@@ -1,0 +1,9 @@
+{
+  "lab": {
+    "title": "Übersetzungen",
+    "greeting": "Hallo, {{name}}!",
+    "items": "{{count}} Elemente",
+    "save": "Save",
+    "legacy": "Alter Text"
+  }
+}
