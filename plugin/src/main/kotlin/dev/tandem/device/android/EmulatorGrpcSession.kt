@@ -1,0 +1,257 @@
+package dev.tandem.device.android
+
+import com.android.emulator.control.EmulatorControllerGrpc
+import com.android.emulator.control.Image
+import com.android.emulator.control.ImageFormat
+import com.android.emulator.control.KeyboardEvent
+import com.android.emulator.control.ParameterValue
+import com.android.emulator.control.PhysicalModelValue
+import com.android.emulator.control.Touch
+import com.google.protobuf.Empty
+import com.intellij.openapi.diagnostic.thisLogger
+import dev.tandem.device.BaseDeviceSession
+import dev.tandem.device.DeviceDescriptor
+import dev.tandem.device.HardwareButton
+import dev.tandem.device.ImageRing
+import dev.tandem.device.KeyInput
+import dev.tandem.device.Orientation
+import dev.tandem.device.SessionCapabilities
+import dev.tandem.device.TouchEvent
+import dev.tandem.device.TouchPhase
+import dev.tandem.device.displayedToNative
+import io.grpc.CallOptions
+import io.grpc.Channel
+import io.grpc.ClientCall
+import io.grpc.ClientInterceptor
+import io.grpc.ClientInterceptors
+import io.grpc.ForwardingClientCall
+import io.grpc.ManagedChannel
+import io.grpc.Metadata
+import io.grpc.MethodDescriptor
+import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
+import io.grpc.stub.StreamObserver
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.awt.image.DataBufferInt
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Streams and controls an Android emulator through its gRPC endpoint (`emulator_controller.proto`).
+ */
+class EmulatorGrpcSession(
+    device: DeviceDescriptor,
+    parent: CoroutineScope,
+    private val emulator: RunningEmulator,
+    private val adb: Adb?,
+) : BaseDeviceSession(device, parent) {
+    override val capabilities = SessionCapabilities(
+        interactive = true,
+        multiTouch = true,
+        rotation = true,
+        buttons = setOf(
+            HardwareButton.HOME, HardwareButton.BACK, HardwareButton.APP_SWITCH,
+            HardwareButton.LOCK, HardwareButton.VOLUME_UP, HardwareButton.VOLUME_DOWN,
+        ),
+        backend = "emulator gRPC",
+    )
+
+    private lateinit var channel: ManagedChannel
+    private lateinit var stub: EmulatorControllerGrpc.EmulatorControllerStub
+    private lateinit var blocking: EmulatorControllerGrpc.EmulatorControllerBlockingStub
+
+    /** Native (portrait) display size in pixels; touches are sent in this space. */
+    @Volatile private var nativeSize: Pair<Int, Int> = 1080 to 2400
+    @Volatile private var quarterTurns = 0
+    @Volatile private var requestedSize: Pair<Int, Int>? = null
+    private val currentStream = AtomicReference<io.grpc.Context.CancellableContext?>(null)
+    private val ring = ImageRing()
+
+    override suspend fun start() {
+        val port = emulator.grpcPort ?: run {
+            fail("The emulator was started without a gRPC port. Restart it from Tandem.")
+            return
+        }
+        channel = NettyChannelBuilder.forAddress("localhost", port)
+            .usePlaintext()
+            .maxInboundMessageSize(128 * 1024 * 1024)
+            .build()
+        val intercepted: Channel = ClientInterceptors.intercept(channel, authInterceptor(emulator.grpcToken))
+        stub = EmulatorControllerGrpc.newStub(intercepted)
+        blocking = EmulatorControllerGrpc.newBlockingStub(intercepted)
+
+        withContext(Dispatchers.IO) {
+            nativeSize = resolveNativeSize()
+        }
+        restartStream()
+    }
+
+    private suspend fun resolveNativeSize(): Pair<Int, Int> {
+        try {
+            val status = blocking.withDeadlineAfter(5, TimeUnit.SECONDS).getStatus(Empty.getDefaultInstance())
+            val config = status.hardwareConfig.entryList.associate { it.key to it.value }
+            val w = config["hw.lcd.width"]?.toIntOrNull()
+            val h = config["hw.lcd.height"]?.toIntOrNull()
+            if (w != null && h != null) return w to h
+        } catch (e: Exception) {
+            thisLogger().info("getStatus failed; falling back to adb for display size", e)
+        }
+        return adb?.displaySize() ?: nativeSize
+    }
+
+    override fun setViewportSize(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        // The emulator fits frames into the requested box in the current orientation, keeping the
+        // aspect ratio, so the viewport box is passed as-is (capped at native resolution).
+        val longest = maxOf(nativeSize.first, nativeSize.second)
+        val target = width.coerceIn(64, longest) to height.coerceIn(64, longest)
+        val previous = requestedSize
+        if (previous != null && kotlin.math.abs(previous.first - target.first) < 16 &&
+            kotlin.math.abs(previous.second - target.second) < 16
+        ) return
+        requestedSize = target
+        if (::stub.isInitialized) restartStream()
+    }
+
+    private fun restartStream() {
+        val (w, h) = requestedSize ?: (nativeSize.first / 2 to nativeSize.second / 2)
+        // A box in the displayed orientation; the emulator fits the frame inside it.
+        val format = ImageFormat.newBuilder()
+            .setFormat(ImageFormat.ImgFormat.RGB888)
+            .setWidth(w)
+            .setHeight(h)
+            .build()
+        val context = io.grpc.Context.current().withCancellation()
+        currentStream.getAndSet(context)?.cancel(null)
+        context.run {
+            stub.streamScreenshot(format, object : StreamObserver<Image> {
+                override fun onNext(value: Image) = onFrame(value)
+                override fun onError(t: Throwable) {
+                    if (context.isCancelled) return
+                    thisLogger().info("Emulator screen stream ended", t)
+                    fail("Lost connection to the emulator: ${t.message}")
+                    scope.launch { delay(2000); if (status.value !is dev.tandem.device.SessionStatus.Closed) restartStream() }
+                }
+                override fun onCompleted() {}
+            })
+        }
+    }
+
+    private fun onFrame(value: Image) {
+        val format = value.format
+        val width = format.width
+        val height = format.height
+        val bytes = value.image
+        if (width <= 0 || height <= 0 || bytes.size() < width * height * 3) return
+        quarterTurns = format.rotation.rotation.number
+        val image = ring.next(width, height)
+        val pixels = (image.raster.dataBuffer as DataBufferInt).data
+        val src = bytes.toByteArray()
+        var s = 0
+        for (i in 0 until width * height) {
+            pixels[i] = ((src[s].toInt() and 0xFF) shl 16) or ((src[s + 1].toInt() and 0xFF) shl 8) or (src[s + 2].toInt() and 0xFF)
+            s += 3
+        }
+        publish(image)
+    }
+
+    override suspend fun touch(event: TouchEvent) = withContext(Dispatchers.IO) {
+        val (nw, nh) = nativeSize
+        val builder = com.android.emulator.control.TouchEvent.newBuilder()
+        event.points.forEachIndexed { index, point ->
+            val native = displayedToNative(point, quarterTurns)
+            builder.addTouches(
+                Touch.newBuilder()
+                    .setX((native.x * (nw - 1)).toInt())
+                    .setY((native.y * (nh - 1)).toInt())
+                    .setIdentifier(index)
+                    .setPressure(if (event.phase == TouchPhase.UP) 0 else 1)
+                    .setExpiration(Touch.EventExpiration.NEVER_EXPIRE)
+                    .build(),
+            )
+        }
+        blocking.sendTouch(builder.build())
+        Unit
+    }
+
+    override suspend fun key(input: KeyInput) = withContext(Dispatchers.IO) {
+        val event = when (input) {
+            is KeyInput.Special -> KeyboardEvent.newBuilder()
+                .setEventType(KeyboardEvent.KeyEventType.keypress)
+                .setKey(input.key.domKey)
+            is KeyInput.Text -> KeyboardEvent.newBuilder().setText(input.text)
+        }
+        blocking.sendKey(event.build())
+        Unit
+    }
+
+    override suspend fun button(button: HardwareButton) = withContext(Dispatchers.IO) {
+        val key = when (button) {
+            HardwareButton.HOME -> "GoHome"
+            HardwareButton.BACK -> "GoBack"
+            HardwareButton.APP_SWITCH -> "AppSwitch"
+            HardwareButton.LOCK -> "Power"
+            HardwareButton.VOLUME_UP -> "AudioVolumeUp"
+            HardwareButton.VOLUME_DOWN -> "AudioVolumeDown"
+        }
+        blocking.sendKey(KeyboardEvent.newBuilder().setEventType(KeyboardEvent.KeyEventType.keypress).setKey(key).build())
+        Unit
+    }
+
+    override suspend fun rotate(orientation: Orientation) = withContext(Dispatchers.IO) {
+        // The emulator's rotation sensor uses the z axis; positive angles turn the device counter-clockwise.
+        val z = when (orientation) {
+            Orientation.PORTRAIT -> 0f
+            Orientation.LANDSCAPE_LEFT -> 90f
+            Orientation.PORTRAIT_UPSIDE_DOWN -> 180f
+            Orientation.LANDSCAPE_RIGHT -> -90f
+        }
+        blocking.setPhysicalModel(
+            PhysicalModelValue.newBuilder()
+                .setTarget(PhysicalModelValue.PhysicalType.ROTATION)
+                .setValue(ParameterValue.newBuilder().addData(0f).addData(0f).addData(z))
+                .build(),
+        )
+        Unit
+    }
+
+    /**
+     * Sets the emulated GPS position. Recent emulators no longer pass the console's `geo fix` on to
+     * the GPS, but take a position through this API.
+     */
+    suspend fun setGps(latitude: Double, longitude: Double) = withContext(Dispatchers.IO) {
+        blocking.setGps(
+            com.android.emulator.control.GpsState.newBuilder()
+                .setPassiveUpdate(false)
+                .setLatitude(latitude)
+                .setLongitude(longitude)
+                .setAltitude(0.0)
+                .setSatellites(8)
+                .build(),
+        )
+        Unit
+    }
+
+    override fun onClose() {
+        currentStream.getAndSet(null)?.cancel(null)
+        if (::channel.isInitialized) channel.shutdownNow()
+    }
+
+    private fun authInterceptor(token: String?): ClientInterceptor = object : ClientInterceptor {
+        override fun <Req, Resp> interceptCall(
+            method: MethodDescriptor<Req, Resp>,
+            options: CallOptions,
+            next: Channel,
+        ): ClientCall<Req, Resp> = object : ForwardingClientCall.SimpleForwardingClientCall<Req, Resp>(next.newCall(method, options)) {
+            override fun start(listener: Listener<Resp>, headers: Metadata) {
+                if (token != null) {
+                    headers.put(Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER), "Bearer $token")
+                }
+                super.start(listener, headers)
+            }
+        }
+    }
+}

@@ -1,0 +1,148 @@
+package dev.tandem.device.android
+
+import com.intellij.openapi.diagnostic.thisLogger
+import dev.tandem.device.BaseDeviceSession
+import dev.tandem.device.DeviceDescriptor
+import dev.tandem.device.DevicePlatform
+import dev.tandem.device.DeviceProvider
+import dev.tandem.device.DeviceSession
+import dev.tandem.device.HardwareButton
+import dev.tandem.device.KeyInput
+import dev.tandem.device.Orientation
+import dev.tandem.device.SessionCapabilities
+import dev.tandem.device.TouchEvent
+import dev.tandem.util.Cli
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.io.File
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+class AndroidDeviceProvider : DeviceProvider {
+    companion object {
+        /** Device ids of phones: "phone:" and the adb serial. */
+        const val PHONE = "phone:"
+
+        /** Tests: drive emulators like phones (adb screencap and input). */
+        val FORCE_ADB: Boolean get() = System.getProperty("tandem.forceAdbSession") == "true"
+    }
+
+    override val platform = DevicePlatform.ANDROID
+
+    private val sdk: AndroidSdk? by lazy { AndroidSdk.locate() }
+
+    override suspend fun unavailableReason(): String? {
+        val sdk = sdk ?: return "Android SDK not found. Set ANDROID_HOME."
+        if (!sdk.emulator.canExecute()) return "Android emulator is not installed in ${sdk.root}."
+        return null
+    }
+
+    override suspend fun list(): List<DeviceDescriptor> {
+        val sdk = sdk ?: return emptyList()
+        val names = Cli.run(sdk.emulator.path, "-list-avds", timeout = 20.seconds).stdout.lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("INFO") && !it.contains(' ') }
+        val running = RunningEmulators.list().map { it.avdName }.toSet()
+        val avdHome = AndroidSdk.avdHome()
+        return phones(sdk) + names.map { name ->
+            val info = AvdReader.read(avdHome, name)
+            DeviceDescriptor(
+                id = name,
+                name = info.displayName,
+                platform = DevicePlatform.ANDROID,
+                osVersion = info.apiLevel?.let { "API $it" } ?: "Android",
+                running = name in running,
+            )
+        }.sortedWith(compareByDescending<DeviceDescriptor> { it.running }.thenBy { it.name })
+    }
+
+    /** Phones on USB or Wi-Fi (adb devices that are not emulators), ready to use. */
+    private suspend fun phones(sdk: AndroidSdk): List<DeviceDescriptor> =
+        Cli.run(listOf(sdk.adb.path, "devices", "-l"), 15.seconds, env = Adb.ENV).stdout.lines().drop(1).mapNotNull { line ->
+            val parts = line.trim().split(Regex("\\s+"))
+            val serial = parts.firstOrNull()?.takeIf { it.isNotEmpty() && !it.startsWith("emulator-") } ?: return@mapNotNull null
+            if (parts.getOrNull(1) != "device" && !FORCE_ADB) return@mapNotNull null
+            val model = parts.firstOrNull { it.startsWith("model:") }?.removePrefix("model:")?.replace('_', ' ') ?: serial
+            DeviceDescriptor(id = PHONE + serial, name = model, platform = DevicePlatform.ANDROID, osVersion = "Android device", running = true)
+        }
+
+    override suspend fun boot(device: DeviceDescriptor): DeviceDescriptor {
+        if (device.id.startsWith(PHONE)) return device
+        val sdk = sdk ?: error("Android SDK not found")
+        val emulator = RunningEmulators.list().firstOrNull { it.avdName == device.id } ?: launch(sdk, device.id)
+        val serial = emulator.serial ?: error("Emulator for ${device.id} did not report its console port")
+        val adb = Adb(sdk, serial)
+        withTimeout(5.minutes) {
+            while (!adb.isBootCompleted()) delay(1000)
+        }
+        return device.copy(running = true)
+    }
+
+    private suspend fun launch(sdk: AndroidSdk, avd: String): RunningEmulator = withContext(Dispatchers.IO) {
+        val log = File(System.getProperty("java.io.tmpdir"), "tandem-emulator-$avd.log")
+        ProcessBuilder(
+            sdk.emulator.path, "-avd", avd,
+            // Headless window, frames are pulled over gRPC; token auth so only we (and tools reading the
+            // discovery file) can connect.
+            "-qt-hide-window", "-grpc-use-token", "-no-boot-anim",
+        )
+            .redirectErrorStream(true)
+            .redirectOutput(log)
+            // The emulator runs adb itself and may start the adb server.
+            .also { it.environment().putAll(Adb.ENV) }
+            .start()
+        thisLogger().info("Launched emulator $avd, log: $log")
+        withTimeout(2.minutes) {
+            var found: RunningEmulator? = null
+            while (found == null) {
+                found = RunningEmulators.list().firstOrNull { it.avdName == avd && it.grpcPort != null }
+                if (found == null) delay(500)
+            }
+            found
+        }
+    }
+
+    override suspend fun shutdown(device: DeviceDescriptor) {
+        if (device.id.startsWith(PHONE)) return
+        val sdk = sdk ?: return
+        val emulator = RunningEmulators.list().firstOrNull { it.avdName == device.id } ?: return
+        emulator.serial?.let { Adb(sdk, it).run("emu", "kill") }
+    }
+
+    override fun openSession(device: DeviceDescriptor, scope: CoroutineScope): DeviceSession {
+        val sdk = sdk
+        if (sdk != null && device.id.startsWith(PHONE)) return AdbSession(device, scope, Adb(sdk, device.id.removePrefix(PHONE)))
+        // For tests: an emulator through the phone path.
+        if (sdk != null && FORCE_ADB) RunningEmulators.list().firstOrNull { it.avdName == device.id }?.serial?.let { return AdbSession(device, scope, Adb(sdk, it)) }
+        val emulator = RunningEmulators.list().firstOrNull { it.avdName == device.id }
+        if (sdk == null || emulator == null) return UnavailableSession(device, scope, "${device.name} is not running.")
+        if (emulator.grpcToken == null && emulator.usesJwt) {
+            return UnavailableSession(
+                device, scope,
+                "${device.name} was started by another tool with JWT-protected gRPC. Close it and start it from Tandem.",
+            )
+        }
+        return EmulatorGrpcSession(device, scope, emulator, emulator.serial?.let { Adb(sdk, it) })
+    }
+
+    fun adbFor(device: DeviceDescriptor): Adb? {
+        val sdk = sdk ?: return null
+        if (device.id.startsWith(PHONE)) return Adb(sdk, device.id.removePrefix(PHONE))
+        val serial = RunningEmulators.list().firstOrNull { it.avdName == device.id }?.serial ?: return null
+        return Adb(sdk, serial)
+    }
+}
+
+/** A session that only reports why it cannot stream. */
+class UnavailableSession(device: DeviceDescriptor, scope: CoroutineScope, private val reason: String) :
+    BaseDeviceSession(device, scope) {
+    override val capabilities = SessionCapabilities(false, false, false, emptySet(), "unavailable")
+    override suspend fun start() = fail(reason)
+    override suspend fun touch(event: TouchEvent) {}
+    override suspend fun key(input: KeyInput) {}
+    override suspend fun button(button: HardwareButton) {}
+    override suspend fun rotate(orientation: Orientation) {}
+}

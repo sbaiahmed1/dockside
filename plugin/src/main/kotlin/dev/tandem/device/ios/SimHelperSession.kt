@@ -1,0 +1,199 @@
+package dev.tandem.device.ios
+
+import com.intellij.openapi.diagnostic.thisLogger
+import dev.tandem.device.BaseDeviceSession
+import dev.tandem.device.DeviceDescriptor
+import dev.tandem.device.HardwareButton
+import dev.tandem.device.HidKeys
+import dev.tandem.device.KeyInput
+import dev.tandem.device.Orientation
+import dev.tandem.device.SessionCapabilities
+import dev.tandem.device.TouchEvent
+import dev.tandem.device.TouchPhase
+import dev.tandem.device.displayedToNative
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import java.io.ByteArrayInputStream
+import java.io.DataInputStream
+import java.io.EOFException
+import java.io.File
+import java.io.OutputStream
+import javax.imageio.ImageIO
+
+/**
+ * Streams an iOS simulator through `tandem-sim-helper`: JPEG frames on its stdout, JSON-line input
+ * commands on its stdin (see sim-helper/Sources/HelperCore/Protocol.swift).
+ */
+class SimHelperSession(
+    device: DeviceDescriptor,
+    parent: CoroutineScope,
+    private val helper: File,
+) : BaseDeviceSession(device, parent) {
+    override val capabilities = SessionCapabilities(
+        interactive = true,
+        multiTouch = true,
+        rotation = true,
+        buttons = setOf(HardwareButton.HOME, HardwareButton.LOCK, HardwareButton.VOLUME_UP, HardwareButton.VOLUME_DOWN),
+        backend = "simulator helper",
+    )
+
+    private var process: Process? = null
+    private var stdin: OutputStream? = null
+    private val writeLock = Any()
+
+    /** Clockwise quarter turns to show the (always portrait) framebuffer upright. */
+    @Volatile private var displayTurns = 0
+    @Volatile var inputReady = false
+        private set
+
+    override suspend fun start() = withContext(Dispatchers.IO) {
+        val started = try {
+            ProcessBuilder(helper.path, "--udid", device.id).start()
+        } catch (e: Exception) {
+            fail("Could not start the simulator helper: ${e.message}")
+            return@withContext
+        }
+        process = started
+        stdin = started.outputStream
+        scope.launch(Dispatchers.IO) { readStderr(started) }
+        scope.launch(Dispatchers.IO) { readFrames(started) }
+    }
+
+    private fun readStderr(process: Process) {
+        process.errorStream.bufferedReader().useLines { lines ->
+            lines.forEach { thisLogger().info(it) }
+        }
+    }
+
+    private fun readFrames(process: Process) {
+        val input = DataInputStream(process.inputStream.buffered(1 shl 16))
+        try {
+            while (true) {
+                val type = input.readUnsignedByte()
+                val length = input.readInt()
+                val payload = ByteArray(length)
+                input.readFully(payload)
+                when (type) {
+                    FRAME -> {
+                        val image = ImageIO.read(ByteArrayInputStream(payload, 8, length - 8))
+                        if (image != null) publish(image, displayTurns)
+                    }
+                    EVENT -> handleEvent(Json.parseToJsonElement(payload.toString(Charsets.UTF_8)).jsonObject)
+                }
+            }
+        } catch (_: EOFException) {
+        } catch (e: Exception) {
+            thisLogger().info("Simulator helper stream ended", e)
+        }
+        val exit = runCatching { process.waitFor() }.getOrNull()
+        if (status.value !is dev.tandem.device.SessionStatus.Closed && status.value !is dev.tandem.device.SessionStatus.Failed) {
+            fail("The simulator helper exited (code $exit).")
+        }
+    }
+
+    private fun handleEvent(event: JsonObject) {
+        when (event["event"]?.jsonPrimitive?.content) {
+            "input" -> {
+                inputReady = event["ready"]?.jsonPrimitive?.boolean == true
+                if (!inputReady) thisLogger().warn("Simulator input unavailable: ${event["message"]}")
+            }
+            "fatal" -> fail(event["message"]?.jsonPrimitive?.content ?: "The simulator helper failed.")
+            "error" -> thisLogger().warn("Simulator helper: ${event["message"]}")
+        }
+    }
+
+    private fun send(command: JsonObject) {
+        val out = stdin ?: return
+        val line = (command.toString() + "\n").toByteArray()
+        synchronized(writeLock) {
+            try {
+                out.write(line)
+                out.flush()
+            } catch (e: Exception) {
+                thisLogger().info("Could not write to the simulator helper", e)
+            }
+        }
+    }
+
+    override fun setViewportSize(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        // Limits apply to the portrait framebuffer.
+        val (w, h) = if (displayTurns % 2 == 0) width to height else height to width
+        send(buildJsonObject { put("cmd", "maxSize"); put("width", w); put("height", h) })
+    }
+
+    override suspend fun touch(event: TouchEvent) {
+        val points = buildJsonArray {
+            event.points.take(2).forEach { p ->
+                val native = displayedToNative(p, displayTurns)
+                add(JsonArray(listOf(JsonPrimitive(native.x), JsonPrimitive(native.y))))
+            }
+        }
+        val phase = when (event.phase) {
+            TouchPhase.DOWN -> "down"
+            TouchPhase.MOVE -> "move"
+            TouchPhase.UP -> "up"
+        }
+        send(buildJsonObject { put("cmd", "touch"); put("phase", phase); put("points", points) })
+    }
+
+    override suspend fun key(input: KeyInput) {
+        when (input) {
+            is KeyInput.Special -> send(buildJsonObject { put("cmd", "keypress"); put("usage", input.key.hidUsage) })
+            // The helper types with the keys of the Mac's keyboard layout, which the simulator applies
+            // (US key codes would give "Qdq" for "Ada" on a French layout).
+            is KeyInput.Text -> send(buildJsonObject { put("cmd", "type"); put("text", input.text) })
+        }
+    }
+
+    override suspend fun button(button: HardwareButton) {
+        val name = when (button) {
+            HardwareButton.HOME -> "home"
+            HardwareButton.LOCK -> "lock"
+            HardwareButton.VOLUME_UP -> "volumeUp"
+            HardwareButton.VOLUME_DOWN -> "volumeDown"
+            HardwareButton.BACK, HardwareButton.APP_SWITCH -> return
+        }
+        send(buildJsonObject { put("cmd", "button"); put("name", name) })
+    }
+
+    override suspend fun rotate(orientation: Orientation) {
+        val (value, turns) = when (orientation) {
+            Orientation.PORTRAIT -> "portrait" to 0
+            Orientation.LANDSCAPE_LEFT -> "landscape-left" to 3
+            Orientation.PORTRAIT_UPSIDE_DOWN -> "pud" to 2
+            Orientation.LANDSCAPE_RIGHT -> "landscape-right" to 1
+        }
+        displayTurns = turns
+        send(buildJsonObject { put("cmd", "orientation"); put("value", value) })
+        // Re-publish the last frame so the view rotates immediately.
+        frames.value?.let { publish(it.image, turns) }
+    }
+
+    override fun onClose() {
+        // Closing stdin makes the helper exit; force it after a grace period without blocking the caller.
+        runCatching { stdin?.close() }
+        process?.let { p ->
+            java.util.concurrent.CompletableFuture.delayedExecutor(2, java.util.concurrent.TimeUnit.SECONDS).execute {
+                if (p.isAlive) p.destroyForcibly()
+            }
+        }
+    }
+
+    private companion object {
+        const val FRAME = 1
+        const val EVENT = 2
+    }
+}

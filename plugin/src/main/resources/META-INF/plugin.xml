@@ -1,0 +1,81 @@
+<idea-plugin>
+    <id>dev.tandem.reactnative</id>
+    <name>Tandem</name>
+    <vendor>Tandem</vendor>
+    <description><![CDATA[
+    <p>A React Native and Expo workspace in WebStorm and IntelliJ IDEA: the iOS Simulator and the Android
+    emulator live in a tool window, connected to your code.</p>
+    <ul>
+      <li><b>Device preview</b>: an interactive simulator or emulator next to the editor (touch, keyboard,
+      rotation, hardware buttons), physical iPhones and Android phones, two devices at once with taps mirrored.</li>
+      <li><b>Run</b>: Metro, native builds (cached by fingerprint), install and launch in one click.</li>
+      <li><b>Debug</b>: breakpoints in the editor, logs with links to the source, network inspector with
+      throttling, mocks and failures.</li>
+      <li><b>Inspect</b>: point at an element to open its component, edit styles live and write them back,
+      component previews with prop editing and visual snapshots.</li>
+      <li><b>Accessibility</b>: audits against EN 301 549 / WCAG (labels, contrast, touch targets, text size,
+      screen reader order), with fixes in the editor and a command-line audit for CI.</li>
+      <li><b>Performance</b>: frame rate, slow commits and why components rendered, memory leaks from heap
+      snapshots, startup time, bundle size by package.</li>
+      <li><b>App data</b>: Async Storage, MMKV, SecureStore and SQLite; Zustand, Redux, Jotai and React Query
+      state with time travel.</li>
+      <li><b>More</b>: Expo Router navigation, device settings, push notifications and deep links, recorded
+      Maestro tests, Expo Doctor and upgrades, EAS builds and updates, language switch and
+      pseudo-localization.</li>
+    </ul>
+    <p>Needs macOS with Xcode for iOS, the Android SDK for Android, and React Native 0.76+ or Expo SDK 52+.</p>
+    ]]></description>
+    <change-notes><![CDATA[
+    <p>First release.</p>
+    ]]></change-notes>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>JavaScript</depends>
+    <depends>com.intellij.modules.json</depends>
+    <depends>com.intellij.xml</depends>
+    <depends optional="true" config-file="tandem-debugger.xml">JavaScriptDebugger</depends>
+    <depends optional="true" config-file="tandem-mcp.xml">com.intellij.mcpServer</depends>
+
+    <dependencies>
+        <module name="intellij.libraries.grpc"/>
+        <module name="intellij.libraries.grpc.netty.shaded"/>
+    </dependencies>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <toolWindow id="Tandem"
+                    factoryClass="dev.tandem.ui.TandemToolWindowFactory"
+                    anchor="right"
+                    icon="AllIcons.Toolwindows.ToolWindowRun"/>
+        <notificationGroup id="Tandem" displayType="BALLOON"/>
+        <projectConfigurable parentId="tools" id="dev.tandem.settings" displayName="Tandem"
+                             instance="dev.tandem.settings.TandemConfigurable" nonDefaultProject="true"/>
+        <codeInsight.lineMarkerProvider language="JavaScript"
+                                        implementationClass="dev.tandem.preview.PreviewLineMarkerProvider"/>
+        <!-- Accessibility in the editor: as you type, and the last audit's issues on their elements. -->
+        <localInspection language="JavaScript" shortName="TandemAccessibility" displayName="React Native accessibility"
+                         groupName="Tandem" enabledByDefault="true" level="WARNING"
+                         implementationClass="dev.tandem.a11y.editor.AccessibilityJsxInspection"/>
+        <externalAnnotator language="JavaScript" implementationClass="dev.tandem.a11y.editor.AuditIssueAnnotator"/>
+        <!-- tandem-a11y: the accessibility audit from the command line (CI). -->
+        <localInspection language="JSON" shortName="TandemProjectHealth" displayName="Expo project health"
+                         groupName="Tandem" enabledByDefault="true" level="WARNING"
+                         implementationClass="dev.tandem.health.ProjectHealthInspection"/>
+        <localInspection language="JavaScript" shortName="TandemHardcodedText" displayName="Text not translated"
+                         groupName="Tandem" enabledByDefault="true" level="WEAK WARNING"
+                         implementationClass="dev.tandem.l10n.HardcodedTextInspection"/>
+        <localInspection language="JavaScript" shortName="TandemLegacyArchitecture" displayName="Old React Native architecture API"
+                         groupName="Tandem" enabledByDefault="true" level="WEAK WARNING"
+                         implementationClass="dev.tandem.health.LegacyArchitectureInspection"/>
+        <appStarter id="tandem-a11y" implementation="dev.tandem.a11y.TandemAuditStarter"/>
+    </extensions>
+    <actions>
+        <action id="Tandem.RunExpoDoctor" class="dev.tandem.health.RunExpoDoctorAction" text="Run Expo Doctor"
+                description="Run Expo's project checks (npx expo-doctor) on the React Native app">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+        <action id="Tandem.Upgrade" class="dev.tandem.health.UpgradeAction" text="Upgrade Expo / React Native…"
+                description="Upgrade the app to a newer Expo SDK or React Native, reviewing the changes first">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>

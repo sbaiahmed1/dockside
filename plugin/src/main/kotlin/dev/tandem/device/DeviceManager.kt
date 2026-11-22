@@ -1,0 +1,225 @@
+package dev.tandem.device
+
+import com.intellij.ide.util.PropertiesComponent
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.service
+import com.intellij.openapi.diagnostic.thisLogger
+import com.intellij.openapi.project.Project
+import dev.tandem.device.android.AndroidDeviceProvider
+import dev.tandem.device.ios.IosDeviceProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** Owns the device list, the selected device and its live session for one project. */
+@Service(Service.Level.PROJECT)
+class DeviceManager(private val project: Project, val scope: CoroutineScope) : Disposable {
+    val ios = IosDeviceProvider()
+    val android = AndroidDeviceProvider()
+    private val providers: List<DeviceProvider> = listOf(ios, android)
+
+    private val _devices = MutableStateFlow<List<DeviceDescriptor>>(emptyList())
+    val devices: StateFlow<List<DeviceDescriptor>> = _devices.asStateFlow()
+
+    private val _problems = MutableStateFlow<List<String>>(emptyList())
+    /** Why a platform is unavailable (missing Xcode, missing SDK...). */
+    val problems: StateFlow<List<String>> = _problems.asStateFlow()
+
+    private val _selected = MutableStateFlow<DeviceDescriptor?>(null)
+    val selected: StateFlow<DeviceDescriptor?> = _selected.asStateFlow()
+
+    private val _session = MutableStateFlow<DeviceSession?>(null)
+    val session: StateFlow<DeviceSession?> = _session.asStateFlow()
+
+    /** A long-running operation in progress ("Booting iPhone 18 Pro..."), or null. */
+    private val _activity = MutableStateFlow<String?>(null)
+    val activity: StateFlow<String?> = _activity.asStateFlow()
+
+    private val selectionMutex = Mutex()
+    private var selectJob: Job? = null
+
+    /** Input is applied strictly in order (a touch's down/move/up must not be reordered). */
+    private val input = Channel<Pair<suspend (DeviceSession) -> Unit, Boolean>>(Channel.UNLIMITED)
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            for ((action, mirror) in input) {
+                val session = _session.value ?: continue
+                try {
+                    action(session)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    thisLogger().info("Device input failed", e)
+                }
+                // The same input on the mirrored device (positions are fractions of the screen); taps are
+                // mirrored by element instead, by the device panel (MirrorService).
+                if (!mirror) continue
+                val mirrored = _mirror.value ?: continue
+                try {
+                    action(mirrored)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    thisLogger().info("Mirrored input failed", e)
+                }
+            }
+        }
+    }
+
+    fun providerFor(platform: DevicePlatform): DeviceProvider = providers.first { it.platform == platform }
+
+    fun refresh(): Job = scope.launch(Dispatchers.IO) {
+        val problems = mutableListOf<String>()
+        val all = providers.flatMap { provider ->
+            val reason = provider.unavailableReason()
+            if (reason != null) {
+                problems += reason
+                emptyList()
+            } else {
+                runCatching { provider.list() }.getOrElse {
+                    problems += "${provider.platform.displayName}: ${it.message}"
+                    emptyList()
+                }
+            }
+        }
+        _devices.value = all
+        _problems.value = problems
+        val current = _selected.value
+        if (current == null) {
+            val remembered = PropertiesComponent.getInstance(project).getValue(LAST_DEVICE_KEY)
+            all.firstOrNull { it.id == remembered && it.running }?.let { select(it) }
+        } else {
+            all.firstOrNull { it.id == current.id }?.let { _selected.value = it }
+        }
+    }
+
+    /** Selects a device: boots it if needed and opens a streaming session. */
+    fun select(device: DeviceDescriptor) {
+        selectJob?.cancel()
+        selectJob = scope.launch(Dispatchers.IO) {
+            selectionMutex.withLock {
+                closeSession()
+                _selected.value = device
+                PropertiesComponent.getInstance(project).setValue(LAST_DEVICE_KEY, device.id)
+                val provider = providerFor(device.platform)
+                try {
+                    // boot() is a no-op for a running device; the cached `running` flag may be stale.
+                    _activity.value = if (device.running) "Connecting to ${device.name}…" else "Booting ${device.name}…"
+                    val booted = provider.boot(device)
+                    _selected.value = booted
+                    _activity.value = "Connecting to ${device.name}…"
+                    val session = provider.openSession(booted, scope)
+                    _session.value = session
+                    session.start()
+                    refreshQuietly(booted)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    thisLogger().warn("Could not open ${device.label}", e)
+                    _session.value = dev.tandem.device.android.UnavailableSession(device, scope, e.message ?: e.toString())
+                        .also { it.start() }
+                } finally {
+                    _activity.value = null
+                }
+            }
+        }
+    }
+
+    private fun refreshQuietly(booted: DeviceDescriptor) {
+        _devices.value = _devices.value.map { if (it.id == booted.id) booted else it }
+    }
+
+    fun shutdownSelected(): Job? {
+        val device = _selected.value ?: return null
+        return scope.launch(Dispatchers.IO) {
+            selectionMutex.withLock {
+                closeSession()
+                _activity.value = "Shutting down ${device.name}…"
+                try {
+                    providerFor(device.platform).shutdown(device)
+                } finally {
+                    _activity.value = null
+                }
+            }
+            refresh()
+        }
+    }
+
+    /**
+     * Shuts the selected device down, runs [whileShutDown] (changes the system only reads at boot)
+     * and boots it again, reconnecting the device panel. Returns once the device streams again.
+     */
+    suspend fun restartSelected(reason: String, whileShutDown: suspend () -> Unit) {
+        val device = _selected.value ?: error("No device is selected.")
+        selectJob?.cancel()
+        selectionMutex.withLock {
+            closeSession()
+            _activity.value = "Restarting ${device.name} $reason…"
+            try {
+                providerFor(device.platform).shutdown(device)
+                whileShutDown()
+            } finally {
+                _activity.value = null
+            }
+        }
+        select(device.copy(running = false))
+        selectJob?.join()
+    }
+
+    private val _mirror = MutableStateFlow<DeviceSession?>(null)
+
+    /** A second device shown next to the selected one, receiving the same input (null: none). */
+    val mirror: StateFlow<DeviceSession?> = _mirror.asStateFlow()
+
+    /** Shows [device] next to the selected one, with input mirrored to it (booted first if needed). */
+    suspend fun startMirror(device: DeviceDescriptor): DeviceSession {
+        stopMirror()
+        val provider = providerFor(device.platform)
+        val booted = if (device.running) device else provider.boot(device)
+        val session = provider.openSession(booted, scope)
+        session.start()
+        _mirror.value = session
+        return session
+    }
+
+    fun stopMirror() {
+        _mirror.value?.close()
+        _mirror.value = null
+    }
+
+    /** Queues an input action for the current session; actions run in submission order. */
+    fun input(mirror: Boolean = true, action: suspend (DeviceSession) -> Unit) {
+        input.trySend(action to mirror)
+    }
+
+    /** Input for the mirrored device only. */
+    fun mirrorInput(action: suspend (DeviceSession) -> Unit) {
+        scope.launch(Dispatchers.IO) { _mirror.value?.let { runCatching { action(it) } } }
+    }
+
+    private fun closeSession() {
+        stopMirror()
+        _session.value?.close()
+        _session.value = null
+    }
+
+    override fun dispose() {
+        closeSession()
+        input.close()
+    }
+
+    companion object {
+        private const val LAST_DEVICE_KEY = "tandem.lastDevice"
+        fun getInstance(project: Project): DeviceManager = project.service()
+    }
+}
