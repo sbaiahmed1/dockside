@@ -1,0 +1,13 @@
+{
+  "name": "tandem-preview",
+  "version": "0.1.0",
+  "description": "Render React Native components in isolation from the Tandem IDE plugin.",
+  "license": "MIT",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": ["index.js", "index.d.ts"],
+  "peerDependencies": {
+    "react": "*",
+    "react-native": "*"
+  }
+}

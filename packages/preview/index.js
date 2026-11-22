@@ -1,0 +1,196 @@
+"use strict";
+
+/**
+ * tandem-preview: register components to be shown in isolation from the IDE.
+ *
+ *   import { preview } from "tandem-preview";
+ *   preview(<PrimaryButton title="Save" />);
+ *
+ * In development builds the IDE shows a preview by running a dedicated root component on the app's
+ * surface (AppRegistry.runApplication), and restores the app by running it again. Release builds
+ * ignore preview() calls entirely.
+ */
+
+const React = require("react");
+const { AppRegistry, View, StyleSheet } = require("react-native");
+
+const previews = new Map();
+const listeners = new Set();
+let selected = null;
+let installed = false;
+/** The width the preview is laid out in (null: the screen's), for the preview matrix. */
+let frameWidth = null;
+/** Props set from the IDE's preview controls, per preview. */
+const propOverrides = new Map();
+
+/** The calling line of preview() as a bundle `url:line:column`, for the IDE to symbolicate. */
+function callSite() {
+  const stack = String(new Error().stack || "").split("\n");
+  // [0] "Error", [1] callSite, [2] preview, [3] the caller.
+  for (let i = 3; i < stack.length; i++) {
+    const match = /((?:https?|file):\/\/[^\s)]+):(\d+):(\d+)/.exec(stack[i]);
+    if (match) return `${match[1]}:${match[2]}:${match[3]}`;
+  }
+  return null;
+}
+
+function notify() {
+  listeners.forEach((listener) => listener());
+}
+
+function PreviewSwitch(props) {
+  const [, setVersion] = React.useState(0);
+  React.useEffect(() => {
+    const listener = () => setVersion((v) => v + 1);
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }, []);
+  const entry = selected ? previews.get(selected) : null;
+  if (!entry) return props.children;
+  const content = frameWidth
+    ? React.createElement(View, { style: { width: frameWidth, flex: 1, alignSelf: "center" }, testID: "tandem-preview-frame" }, entry.render(propOverrides.get(selected)))
+    : entry.render(propOverrides.get(selected));
+  return React.createElement(View, { style: styles.container, testID: "tandem-preview" }, content);
+}
+
+const PREVIEW_APP_KEY = "tandem-preview";
+
+/** Renders the selected preview as a root of its own. */
+function PreviewRoot() {
+  return React.createElement(PreviewSwitch, null, null);
+}
+
+/**
+ * The running app's root: its surface tag and initial props (found via React DevTools' hook). The
+ * most recently mounted root wins: Android recreates the activity, and with it the root, on some
+ * configuration changes (font scale), leaving the old surface gone.
+ */
+function findAppRoot() {
+  const hook = globalThis.__REACT_DEVTOOLS_GLOBAL_HOOK__;
+  if (!hook || !hook.renderers) return null;
+  let found = null;
+  for (const id of hook.renderers.keys()) {
+    const roots = hook.getFiberRoots ? hook.getFiberRoots(id) : null;
+    if (!roots) continue;
+    for (const root of roots) {
+      if (!root.current || !root.current.child) continue; // unmounted
+      const stack = [root.current];
+      let visited = 0;
+      while (stack.length > 0 && visited++ < 200) {
+        const fiber = stack.pop();
+        const props = fiber.memoizedProps;
+        if (props && props.rootTag != null && "initialProps" in props) {
+          found = { rootTag: props.rootTag, initialProps: props.initialProps || {} };
+          break;
+        }
+        if (fiber.sibling) stack.push(fiber.sibling);
+        if (fiber.child) stack.push(fiber.child);
+      }
+    }
+  }
+  return found;
+}
+
+function appKey() {
+  const keys = AppRegistry.getAppKeys().filter((key) => key !== PREVIEW_APP_KEY);
+  return keys.includes("main") ? "main" : keys[0];
+}
+
+let appRoot = null;
+
+function install() {
+  if (installed) return;
+  installed = true;
+  AppRegistry.registerComponent(PREVIEW_APP_KEY, () => PreviewRoot);
+  globalThis.__TANDEM_PREVIEW__ = {
+    list() {
+      return Array.from(previews.entries()).map(([id, entry]) => ({ id, title: entry.title, callSite: entry.callSite }));
+    },
+    /** Replaces the app's root with the preview (the app's state is restored by re-running it on hide). */
+    show(id) {
+      if (!previews.has(id)) return false;
+      selected = id;
+      const current = findAppRoot();
+      // A new root (the activity was recreated) runs the app again: the preview must be started on it.
+      if (current && (!appRoot || current.rootTag !== appRoot.rootTag)) appRoot = current;
+      if (!appRoot) return false;
+      if (listeners.size === 0) {
+        AppRegistry.runApplication(PREVIEW_APP_KEY, { rootTag: appRoot.rootTag, initialProps: {} });
+      } else {
+        notify();
+      }
+      return true;
+    },
+    hide() {
+      selected = null;
+      if (appRoot) {
+        const root = appRoot;
+        appRoot = null;
+        AppRegistry.runApplication(appKey(), { rootTag: root.rootTag, initialProps: root.initialProps });
+      }
+      return true;
+    },
+    get selected() {
+      return selected;
+    },
+    /** Lays the preview out in [width] points (null: the screen's width). */
+    setFrame(width) {
+      frameWidth = typeof width === "number" && width > 0 ? width : null;
+      notify();
+      return true;
+    },
+    /** The preview element's props, as the IDE's controls show them (functions and elements described). */
+    props(id) {
+      const entry = previews.get(id);
+      if (!entry) return null;
+      const element = entry.element;
+      const base = element && element.props ? element.props : {};
+      const merged = Object.assign({}, base, propOverrides.get(id) || {});
+      const out = {};
+      for (const key of Object.keys(merged)) {
+        if (key === "children" && typeof merged[key] !== "string") continue;
+        const value = merged[key];
+        const type = value === null ? "null" : Array.isArray(value) ? "array" : typeof value;
+        if (type === "function") out[key] = { type, editable: false, value: "ƒ " + (value.name || "anonymous") };
+        else if (type === "object" && value && value.$$typeof) out[key] = { type: "element", editable: false, value: "<element>" };
+        else out[key] = { type, editable: true, value: type === "object" || type === "array" ? JSON.stringify(value) : value };
+      }
+      return out;
+    },
+    /** Sets props of the preview (merged over the element's own; null removes the IDE's value). */
+    setProps(id, values) {
+      if (!previews.has(id)) return false;
+      const next = Object.assign({}, propOverrides.get(id) || {});
+      for (const key of Object.keys(values || {})) {
+        if (values[key] === null) delete next[key];
+        else next[key] = values[key];
+      }
+      propOverrides.set(id, next);
+      if (selected === id) notify();
+      return true;
+    },
+  };
+}
+
+function preview(element, options) {
+  if (typeof __DEV__ !== "undefined" && !__DEV__) return;
+  install();
+  const site = callSite();
+  const id = (options && options.id) || site || `preview-${previews.size + 1}`;
+  previews.set(id, {
+    title: (options && options.title) || (element && element.type && (element.type.displayName || element.type.name)) || "Preview",
+    callSite: site,
+    element: typeof element === "function" ? null : element,
+    render: (overrides) => {
+      if (typeof element === "function") return React.createElement(element, overrides || null);
+      return overrides && Object.keys(overrides).length > 0 ? React.cloneElement(element, overrides) : element;
+    },
+  });
+  if (selected === id) notify();
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "white" },
+});
+
+module.exports = { preview };
