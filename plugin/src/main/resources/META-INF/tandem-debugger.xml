@@ -1,0 +1,7 @@
+<idea-plugin>
+    <!-- Loaded only when the JavaScript Debugger plugin is present. -->
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationService serviceInterface="dev.tandem.debugger.JsDebuggerSupport"
+                            serviceImplementation="dev.tandem.debugger.webstorm.WebStormJsDebuggerSupport"/>
+    </extensions>
+</idea-plugin>
