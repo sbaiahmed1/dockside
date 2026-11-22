@@ -1,0 +1,288 @@
+package dev.tandem.project
+
+import com.intellij.execution.process.KillableColoredProcessHandler
+import com.intellij.execution.process.ProcessEvent
+import com.intellij.execution.process.ProcessHandler
+import com.intellij.execution.process.ProcessListener
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.service
+import com.intellij.openapi.diagnostic.thisLogger
+import com.intellij.openapi.project.Project
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.future.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.net.ServerSocket
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.net.http.WebSocket
+import java.time.Duration
+import java.util.concurrent.CompletionStage
+import kotlin.time.Duration.Companion.minutes
+
+sealed interface MetroState {
+    data object Stopped : MetroState
+    data class Starting(val port: Int) : MetroState
+    data class Running(val port: Int) : MetroState
+    data class Failed(val message: String) : MetroState
+}
+
+/** Runs the project's bundler (Metro, through Expo CLI or the React Native CLI). */
+@Service(Service.Level.PROJECT)
+class MetroService(private val project: Project, private val scope: CoroutineScope) : Disposable {
+    private val _state = MutableStateFlow<MetroState>(MetroState.Stopped)
+    val state: StateFlow<MetroState> = _state.asStateFlow()
+
+    /** The running bundler process; the UI attaches a console to it. */
+    private val _process = MutableStateFlow<ProcessHandler?>(null)
+    val process: StateFlow<ProcessHandler?> = _process.asStateFlow()
+
+    private val http: HttpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build()
+
+    /** The bundler's most recent output, for diagnostics. */
+    private val outputTail = ArrayDeque<String>()
+
+    fun outputTail(): String = synchronized(outputTail) { outputTail.joinToString("") }
+
+    val port: Int? get() = when (val s = _state.value) {
+        is MetroState.Running -> s.port
+        is MetroState.Starting -> s.port
+        else -> null
+    }
+
+    /**
+     * Returns the port of this project's bundler, starting one if needed. A bundler already serving
+     * this project is reused wherever it runs (8081-8181, e.g. started in a terminal); otherwise one
+     * is started on the developer's port, or on a free port (the last automatic one when free), so
+     * several projects open in several IDE windows each get their own.
+     */
+    suspend fun ensureRunning(app: RnProject): Int {
+        (_state.value as? MetroState.Running)?.let { if (isAlive(it.port)) return it.port }
+        stop()
+        val settings = TandemSettings.getInstance(project).state
+        val explicit = settings.metroPort.takeIf { it > 0 }
+        val existing = if (explicit != null) explicit.takeIf { servesApp(probe(it), app) } else discover(app, settings.autoMetroPort)
+        if (existing != null) {
+            _state.value = MetroState.Running(existing)
+            _note.value = "Using the bundler already running on port $existing for this app (started outside Tandem): " +
+                "its output is in the terminal that started it. Stop it to have Tandem run its own."
+            thisLogger().info("Reusing the bundler on port $existing for ${app.root}")
+            watchExternal(app, existing)
+            return existing
+        }
+        val port = if (explicit != null) {
+            probe(explicit)?.let { root ->
+                val message = "Port $explicit is used by a bundler for ${root.ifEmpty { "another project" }}. Stop it or change the port in Tandem settings."
+                _state.value = MetroState.Failed(message)
+                throw IllegalStateException(message)
+            }
+            explicit
+        } else {
+            choosePort(settings.autoMetroPort).also { settings.autoMetroPort = it }
+        }
+        _note.value = null
+        _state.value = MetroState.Starting(port)
+        val commands = NodeCommands(project, app)
+        // No CI=1 here: it puts Metro in CI mode, which disables file watching and Fast Refresh.
+        // Without a TTY, the CLIs are non-interactive anyway.
+        // `--localhost` binds to whatever "localhost" resolves to first; with recent Node that can be
+        // ::1 only, which neither Tandem (127.0.0.1) nor the app (RCT_jsLocation 127.0.0.1) reach.
+        // IPv4 first keeps the bundler on 127.0.0.1; the project's own NODE_OPTIONS come after (and win).
+        val nodeOptions = listOfNotNull("--dns-result-order=ipv4first", (settings.metroEnv["NODE_OPTIONS"] ?: System.getenv("NODE_OPTIONS"))?.takeIf { it.isNotBlank() })
+            .joinToString(" ")
+        val env = mapOf("RCT_METRO_PORT" to port.toString(), "EXPO_NO_TELEMETRY" to "1") + settings.metroEnv + ("NODE_OPTIONS" to nodeOptions)
+        val line = when (effectiveMode(app)) {
+            // A physical iPhone reaches the bundler over the network; simulators and adb (reverse) use localhost.
+            BuildMode.EXPO -> if (dev.tandem.device.DeviceManager.getInstance(project).selected.value?.let { dev.tandem.device.ios.Devicectl.isPhysical(it) } == true) {
+                commands.script(commands.expoCli, "start", "--port", port.toString(), "--lan", env = env)
+            } else {
+                commands.script(commands.expoCli, "start", "--port", port.toString(), "--localhost", env = env)
+            }
+            else -> commands.script(commands.reactNativeCli, "start", "--port", port.toString(), env = env)
+        }
+        val handler = withContext(Dispatchers.IO) { KillableColoredProcessHandler(line) }
+        handler.setShouldKillProcessSoftly(true)
+        outputTail.clear()
+        val log = RunLog.start(project, "metro", line.commandLineString)
+        handler.addProcessListener(object : ProcessListener {
+            override fun onTextAvailable(event: ProcessEvent, outputType: com.intellij.openapi.util.Key<*>) {
+                if (outputType != com.intellij.execution.process.ProcessOutputType.SYSTEM) log.append(event.text)
+                synchronized(outputTail) {
+                    outputTail.addLast(event.text)
+                    while (outputTail.size > 60) outputTail.removeFirst()
+                }
+            }
+
+            override fun processTerminated(event: ProcessEvent) {
+                log.close(event.exitCode)
+                if (_process.value === handler) {
+                    _process.value = null
+                    if (_state.value !is MetroState.Stopped) {
+                        _state.value = MetroState.Failed("The bundler exited with code ${event.exitCode}. See the Metro tab.")
+                        restartAfterExit(app)
+                    }
+                }
+            }
+        })
+        _process.value = handler
+        handler.startNotify()
+        val ready = withTimeoutOrNull(3.minutes) {
+            while (!isAlive(port)) {
+                if (handler.isProcessTerminated) return@withTimeoutOrNull false
+                delay(500)
+            }
+            true
+        }
+        if (ready != true) {
+            val message = "The bundler did not start on port $port. See the Metro tab or ${log.file.path}."
+            thisLogger().warn("$message Command: ${line.commandLineString}\nOutput:\n${outputTail()}")
+            _state.value = MetroState.Failed(message)
+            throw IllegalStateException(message)
+        }
+        _state.value = MetroState.Running(port)
+        return port
+    }
+
+    private val recentRestarts = ArrayDeque<Long>()
+
+    /**
+     * The bundler exited without being stopped (killed, crashed): start it again on the same port,
+     * where the app reconnects by itself. Gives up after 3 restarts within a minute.
+     */
+    private fun restartAfterExit(app: RnProject) {
+        val now = System.currentTimeMillis()
+        synchronized(recentRestarts) {
+            while (recentRestarts.isNotEmpty() && now - recentRestarts.first() > 60_000) recentRestarts.removeFirst()
+            if (recentRestarts.size >= 3) return
+            recentRestarts.addLast(now)
+        }
+        scope.launch {
+            delay(1000)
+            if (_state.value !is MetroState.Failed) return@launch
+            thisLogger().info("The bundler exited unexpectedly; starting it again")
+            runCatching { ensureRunning(app) }.onFailure { thisLogger().warn("Could not restart the bundler", it) }
+        }
+    }
+
+    private var externalWatch: kotlinx.coroutines.Job? = null
+
+    private val _note = MutableStateFlow<String?>(null)
+    /** Why the Metro tab has no output of its own (a bundler started outside Tandem is reused). */
+    val note: StateFlow<String?> = _note.asStateFlow()
+
+    /**
+     * A reused bundler (started elsewhere) is not ours to monitor through a process handle: poll it,
+     * and if it goes away start our own on the same port, which the app reconnects to by itself.
+     */
+    private fun watchExternal(app: RnProject, port: Int) {
+        externalWatch?.cancel()
+        externalWatch = scope.launch {
+            var misses = 0
+            while (_state.value == MetroState.Running(port) && _process.value == null) {
+                delay(2000)
+                misses = if (isAlive(port)) 0 else misses + 1
+                if (misses >= 2) {
+                    thisLogger().info("The bundler on port $port stopped; starting one")
+                    _state.value = MetroState.Stopped
+                    runCatching { ensureRunning(app) }.onFailure { thisLogger().warn("Could not restart the bundler", it) }
+                    break
+                }
+            }
+        }
+    }
+
+    fun effectiveMode(app: RnProject): BuildMode {
+        val mode = TandemSettings.getInstance(project).state.buildMode
+        return when {
+            mode != BuildMode.AUTO -> mode
+            app.kind == ProjectKind.EXPO -> BuildMode.EXPO
+            else -> BuildMode.REACT_NATIVE_CLI
+        }
+    }
+
+    /** The last automatic port when it is free, else the first free one from 8081. */
+    internal fun choosePort(preferred: Int): Int {
+        if (preferred > 0 && isFree(preferred)) return preferred
+        return (8081..8181).firstOrNull(::isFree) ?: ServerSocket(0).use { it.localPort }
+    }
+
+    /**
+     * Free means nothing accepts connections there and it can be bound. Binding alone is not
+     * enough on macOS: with address reuse a wildcard bind succeeds next to a bundler listening on
+     * 127.0.0.1 or ::1 only (as `expo start --localhost` does).
+     */
+    private fun isFree(port: Int): Boolean {
+        val listening = listOf("127.0.0.1", "::1").any { host ->
+            runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), 200); true } }.getOrDefault(false)
+        }
+        return !listening && runCatching { ServerSocket(port).use { true } }.getOrDefault(false)
+    }
+
+    /** The port of a bundler already serving [app] (checked first at [preferred]), if any. */
+    internal suspend fun discover(app: RnProject, preferred: Int): Int? = kotlinx.coroutines.coroutineScope {
+        val ports = (listOf(preferred).filter { it > 0 } + (8081..8181)).distinct()
+        val answers = ports.map { port -> async(Dispatchers.IO) { port to probe(port) } }.awaitAll()
+        answers.firstOrNull { (_, root) -> servesApp(root, app) }?.first
+    }
+
+    /** Whether a bundler's reported project root is [app] (bundlers that do not say are not claimed). */
+    private fun servesApp(root: String?, app: RnProject): Boolean =
+        !root.isNullOrEmpty() && runCatching { java.io.File(root).canonicalPath == app.root.canonicalPath }.getOrDefault(false)
+
+    suspend fun isAlive(port: Int): Boolean = probe(port) != null
+
+    /**
+     * Null when no bundler answers on [port]; otherwise the project root it reports
+     * (`X-React-Native-Project-Root`), or an empty string if it does not say.
+     */
+    suspend fun probe(port: Int): String? = runCatching {
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/status")).timeout(Duration.ofSeconds(2)).GET().build()
+        val response = http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
+        if (response.body().trim() != "packager-status:running") null
+        else response.headers().firstValue("X-React-Native-Project-Root").orElse("")
+    }.getOrNull()
+
+    /** Sends a message to every app connected to the bundler (`reload`, `devMenu`). */
+    suspend fun broadcast(method: String): Boolean {
+        val port = (_state.value as? MetroState.Running)?.port ?: return false
+        return runCatching {
+            val socket = http.newWebSocketBuilder()
+                .connectTimeout(Duration.ofSeconds(3))
+                .buildAsync(URI("ws://127.0.0.1:$port/message"), object : WebSocket.Listener {
+                    override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
+                        webSocket.request(1)
+                        return null
+                    }
+                }).await()
+            socket.sendText("""{"version":2,"method":"$method"}""", true).await()
+            socket.sendClose(WebSocket.NORMAL_CLOSURE, "").await()
+            true
+        }.onFailure { thisLogger().info("Metro broadcast $method failed", it) }.getOrDefault(false)
+    }
+
+    fun stop() {
+        externalWatch?.cancel()
+        externalWatch = null
+        val handler = _process.value
+        _process.value = null
+        _state.value = MetroState.Stopped
+        handler?.destroyProcess()
+    }
+
+    override fun dispose() = stop()
+
+    companion object {
+        fun getInstance(project: Project): MetroService = project.service()
+    }
+}
