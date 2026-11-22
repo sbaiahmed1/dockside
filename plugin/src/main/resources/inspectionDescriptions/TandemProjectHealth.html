@@ -1,0 +1,6 @@
+<html><body>
+Checks an Expo project's <code>package.json</code> and <code>app.json</code> without the network: dependency versions
+that do not match the installed Expo SDK (<code>expo/bundledNativeModules.json</code>, what <code>npx expo install</code>
+uses), config plugins that are not installed, and installed packages whose config plugin (permissions, entitlements) is
+missing from <code>app.json</code>. Fixes change the version, remove the plugin, or add it.
+</body></html>
