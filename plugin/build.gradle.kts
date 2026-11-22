@@ -1,0 +1,219 @@
+import org.jetbrains.intellij.platform.gradle.TestFrameworkType
+
+plugins {
+    id("org.jetbrains.kotlin.jvm") version "2.4.21"
+    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21"
+    id("org.jetbrains.intellij.platform") version "2.20.1"
+    id("com.google.protobuf") version "0.9.5"
+}
+
+// gRPC and protobuf are provided by the IDE at runtime (platform modules `intellij.libraries.grpc*`
+// and the boot-classpath protobuf). Code is generated against the same versions so nothing is bundled.
+val protobufVersion = "3.25.5"
+val grpcVersion = "1.73.0"
+
+group = "dev.tandem"
+version = providers.gradleProperty("pluginVersion").get()
+
+repositories {
+    mavenCentral()
+    intellijPlatform {
+        defaultRepositories()
+    }
+}
+
+dependencies {
+    intellijPlatform {
+        val localIde = providers.gradleProperty("localIdePath").orNull
+        if (localIde != null && file(localIde).exists()) {
+            local(localIde)
+        } else {
+            webstorm(providers.gradleProperty("platformVersion").get())
+        }
+        bundledPlugin("JavaScript")
+        bundledPlugin("com.intellij.modules.json")
+        bundledPlugin("com.intellij.xml")
+        bundledPlugin("JavaScriptDebugger")
+        bundledPlugin("com.intellij.mcpServer")
+        bundledModule("intellij.libraries.grpc")
+        bundledModule("intellij.libraries.grpc.netty.shaded")
+        testFramework(TestFrameworkType.Platform)
+    }
+    compileOnly("com.google.protobuf:protobuf-java:$protobufVersion")
+    compileOnly("io.grpc:grpc-protobuf:$grpcVersion")
+    compileOnly("io.grpc:grpc-stub:$grpcVersion")
+    compileOnly("javax.annotation:javax.annotation-api:1.3.2")
+    testImplementation("junit:junit:4.13.2")
+}
+
+protobuf {
+    protoc { artifact = "com.google.protobuf:protoc:$protobufVersion" }
+    plugins {
+        create("grpc") { artifact = "io.grpc:protoc-gen-grpc-java:$grpcVersion" }
+    }
+    generateProtoTasks {
+        all().configureEach {
+            plugins { create("grpc") }
+        }
+    }
+}
+
+kotlin {
+    jvmToolchain(25)
+}
+
+// The iOS simulator helper (Swift), built universal and shipped in the plugin's `bin/` directory.
+val simHelperDir = rootProject.layout.projectDirectory.dir("sim-helper")
+val isMac = System.getProperty("os.name").startsWith("Mac")
+val buildSimHelper = tasks.register<Exec>("buildSimHelper") {
+    description = "Builds tandem-sim-helper (universal macOS binary)."
+    enabled = isMac
+    workingDir(simHelperDir)
+    commandLine("swift", "build", "-c", "release", "--arch", "arm64", "--arch", "x86_64")
+    inputs.dir(simHelperDir.dir("Sources"))
+    inputs.file(simHelperDir.file("Package.swift"))
+    outputs.file(simHelperDir.file(".build/out/Products/Release/tandem-sim-helper"))
+}
+
+// Signed with the hardened runtime: with a Developer ID (TANDEM_SIGN_IDENTITY, e.g. "Developer ID
+// Application: Name (TEAMID)") for release, ad hoc otherwise (fine on the machine that built it).
+val signIdentity = providers.environmentVariable("TANDEM_SIGN_IDENTITY").orElse("-")
+val signedSimHelper = layout.buildDirectory.file("sim-helper/tandem-sim-helper")
+val signSimHelper = tasks.register<Exec>("signSimHelper") {
+    description = "Signs (a copy of) tandem-sim-helper with the hardened runtime."
+    enabled = isMac
+    val source = simHelperDir.file(".build/out/Products/Release/tandem-sim-helper").asFile
+    inputs.files(buildSimHelper)
+    inputs.property("identity", signIdentity)
+    outputs.file(signedSimHelper)
+    val target = signedSimHelper.get().asFile
+    val identity = signIdentity.get()
+    val timestamp = if (identity == "-") "--timestamp=none" else "--timestamp"
+    doFirst {
+        target.parentFile.mkdirs()
+        source.copyTo(target, overwrite = true)
+    }
+    commandLine("codesign", "--force", "--options", "runtime", timestamp, "--identifier", "dev.tandem.sim-helper", "--sign", identity, target.path)
+}
+
+// Notarization of the signed helper (Developer ID only): `xcrun notarytool store-credentials <profile>`
+// once, then TANDEM_NOTARY_PROFILE=<profile> ./gradlew :plugin:notarizeSimHelper. A bare executable
+// cannot be stapled; Gatekeeper looks the ticket up online.
+val notarizeSimHelper = tasks.register<Exec>("notarizeSimHelper") {
+    description = "Sends the signed tandem-sim-helper to Apple's notary service and waits for the result."
+    enabled = isMac
+    dependsOn(signSimHelper)
+    val binary = signedSimHelper.get().asFile
+    val zip = layout.buildDirectory.file("notarize/tandem-sim-helper.zip").get().asFile
+    val profile = providers.environmentVariable("TANDEM_NOTARY_PROFILE")
+    doFirst {
+        require(signIdentity.get() != "-") { "Set TANDEM_SIGN_IDENTITY to a Developer ID Application identity: ad hoc signatures cannot be notarized." }
+        require(profile.isPresent) { "Set TANDEM_NOTARY_PROFILE (xcrun notarytool store-credentials)." }
+        zip.parentFile.mkdirs()
+        ProcessBuilder("ditto", "-c", "-k", "--keepParent", binary.path, zip.path).inheritIO().start().waitFor().let { check(it == 0) }
+    }
+    commandLine("sh", "-c", "xcrun notarytool submit \"${zip.path}\" --keychain-profile \"\$TANDEM_NOTARY_PROFILE\" --wait")
+}
+
+// The JavaScript injected into apps (runtime-js), bundled into the plugin's resources.
+val runtimeJsDir = rootProject.layout.projectDirectory.dir("runtime-js")
+val npmInstallRuntimeJs = tasks.register<Exec>("npmInstallRuntimeJs") {
+    workingDir(runtimeJsDir)
+    commandLine("npm", "ci", "--no-audit", "--no-fund")
+    inputs.file(runtimeJsDir.file("package-lock.json"))
+    outputs.dir(runtimeJsDir.dir("node_modules"))
+}
+val buildRuntimeJs = tasks.register<Exec>("buildRuntimeJs") {
+    description = "Bundles runtime-js into a single script."
+    dependsOn(npmInstallRuntimeJs)
+    workingDir(runtimeJsDir)
+    commandLine("npm", "run", "build")
+    inputs.dir(runtimeJsDir.dir("src"))
+    outputs.file(runtimeJsDir.file("dist/tandem-runtime.js"))
+}
+// Device tests are configured through TANDEM_* variables. Read them through providers so the
+// configuration cache tracks them (and as task inputs, so a run is never reused for other values).
+tasks.test {
+    for (name in listOf("TANDEM_DEVICE_TESTS", "TANDEM_TEST_PLATFORM", "TANDEM_TEST_DEVICE", "TANDEM_TEST_OUT", "TANDEM_A11Y_ONLY", "TANDEM_L10N_ROOT")) {
+        val value = providers.environmentVariable(name)
+        inputs.property(name, value.orElse(""))
+        if (value.isPresent) environment(name, value.get())
+    }
+    if (providers.environmentVariable("TANDEM_DEVICE_TESTS").orNull == "1") outputs.upToDateWhen { false }
+}
+
+tasks.processResources {
+    from(buildRuntimeJs) { into("runtime") }
+}
+
+tasks.runIde {
+    // Open the Expo example by default: `./gradlew runIde -PopenProject=/path` to override.
+    val project = providers.gradleProperty("openProject")
+        .orElse(rootProject.layout.projectDirectory.dir("examples/expo-app").asFile.path)
+    argumentProviders.add(CommandLineArgumentProvider { listOf(project.get()) })
+    jvmArgs("-Didea.trust.all.projects=true")
+}
+
+// The command-line accessibility audit in a headless IDE of its own (its own sandbox):
+// `./gradlew runA11yAudit -PauditArgs="/path/to/app --platform ios --out /tmp/report"`.
+val runA11yAudit by intellijPlatformTesting.runIde.registering {
+    task {
+        val auditArgs = providers.gradleProperty("auditArgs")
+            .orElse(rootProject.layout.projectDirectory.dir("examples/expo-app").asFile.path)
+        argumentProviders.add(CommandLineArgumentProvider { listOf("tandem-a11y") + auditArgs.get().split(" ").filter { it.isNotBlank() } })
+        jvmArgs("-Didea.trust.all.projects=true", "-Djava.awt.headless=true")
+        // A fresh sandbox has no license: use the one of the runIde sandbox (or -PlicenseKey=<file>).
+        val sandboxes = rootProject.layout.projectDirectory.dir(".intellijPlatform/sandbox/plugin").asFile
+        val licenseKey = providers.gradleProperty("licenseKey")
+        doFirst {
+            val key = licenseKey.orNull?.let(::File)
+                ?: sandboxes.walkTopDown().maxDepth(3).firstOrNull { it.name == "webstorm.key" && it.parentFile.name == "config_runIde" }
+            val config = sandboxes.walkTopDown().maxDepth(2).firstOrNull { it.isDirectory && it.name == "config_runA11yAudit" }
+            if (key != null && key.isFile && config != null && !File(config, key.name).isFile) key.copyTo(File(config, key.name))
+        }
+    }
+}
+
+// Applies to every sandbox (prepareSandbox, prepareSandbox_runIde, test sandboxes...).
+tasks.withType<org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask>().configureEach {
+    if (isMac) {
+        from(signSimHelper) {
+            into(intellijPlatform.projectName.map { "$it/bin" })
+            filePermissions { unix("rwxr-xr-x") }
+        }
+        from(simHelperDir.file("THIRD_PARTY_NOTICES")) {
+            into(intellijPlatform.projectName.map { "$it/bin" })
+            rename { "sim-helper-NOTICES.txt" }
+        }
+    }
+}
+
+intellijPlatform {
+    projectName = "tandem"
+    pluginConfiguration {
+        version = project.version.toString()
+        ideaVersion {
+            sinceBuild = "263"
+            untilBuild = provider { null }
+        }
+    }
+    // Marketplace signing and upload, from the environment (never in the repository):
+    // CERTIFICATE_CHAIN, PRIVATE_KEY, PRIVATE_KEY_PASSWORD and PUBLISH_TOKEN.
+    signing {
+        certificateChain = providers.environmentVariable("CERTIFICATE_CHAIN")
+        privateKey = providers.environmentVariable("PRIVATE_KEY")
+        password = providers.environmentVariable("PRIVATE_KEY_PASSWORD")
+    }
+    publishing {
+        token = providers.environmentVariable("PUBLISH_TOKEN")
+        // 1.2.0-beta.1 goes to the "beta" channel, 1.2.0 to the default one.
+        channels = providers.provider { listOf(project.version.toString().substringAfter('-', "").substringBefore('.').ifEmpty { "default" }) }
+    }
+    pluginVerification {
+        ides {
+            // The installed IDE when present (fast, offline); otherwise JetBrains' recommended set.
+            val localIde = providers.gradleProperty("localIdePath").orNull?.let(::file)?.takeIf { it.exists() }
+            if (localIde != null) local(localIde) else recommended()
+        }
+    }
+}
