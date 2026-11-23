@@ -14,7 +14,10 @@ public final class FrameEncoder {
     public init() {}
 
     public func encode(_ surface: IOSurfaceRef) -> (width: Int, height: Int, jpeg: Data)? {
-        let image = CIImage(ioSurface: surface)
+        encode(image: CIImage(ioSurface: surface))
+    }
+
+    public func encode(image: CIImage) -> (width: Int, height: Int, jpeg: Data)? {
         let extent = image.extent
         guard extent.width > 0, extent.height > 0 else { return nil }
         let scale = Self.scale(width: extent.width, height: extent.height, maxWidth: maxWidth, maxHeight: maxHeight)

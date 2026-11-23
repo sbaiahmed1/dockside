@@ -81,7 +81,8 @@ the running app.
 - Choose the final name (Marketplace forbids third-party trademarks in names) and a license / EULA.
 - Sign and notarize `tandem-sim-helper` with a Developer ID (it is ad-hoc signed by local builds).
 - Configure plugin signing (`CERTIFICATE_CHAIN`, `PRIVATE_KEY`, `PRIVATE_KEY_PASSWORD`) and `PUBLISH_TOKEN`.
-- Physical devices are not supported yet (simulators and emulators only); Windows/Linux would need an
-  Android-only build.
+- Physical devices: Run App, logs and the inspectors work; an iPhone or iPad on a cable is shown view-only (input stays on
+  the device); macOS asks once for camera access, since it treats the device's screen as a camera.
+- Windows/Linux would need an Android-only build.
 
 See `THIRD_PARTY_NOTICES.md` for included third-party code.

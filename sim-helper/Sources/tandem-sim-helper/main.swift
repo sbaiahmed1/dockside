@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import HelperCore
 import IOSurface
@@ -8,6 +9,10 @@ import SimBridge
 //       Streams frames to stdout and reads JSON-line commands from stdin. Exits when stdin closes.
 //   tandem-sim-helper --udid <UDID> --snapshot <file.jpg>
 //       Captures one frame to a file and exits (diagnostics).
+//   tandem-sim-helper --capture-device <UDID> [--name <device name>]
+//       Streams the screen of a physical iPhone/iPad connected with a cable (view only).
+//   tandem-sim-helper --list-capture-devices
+//       Prints the screen-capture devices macOS offers (diagnostics).
 
 func argument(_ name: String) -> String? {
     let args = CommandLine.arguments
@@ -74,6 +79,61 @@ if let actionName = argument("--notification-permission") {
     }
 }
 
+/// Applies JSON-line commands from stdin until the plugin closes it, then stops.
+func readCommands(_ handle: @escaping (Command) -> Void, stop: @escaping () -> Void) -> Never {
+    signal(SIGPIPE, SIG_IGN)
+    DispatchQueue.global(qos: .userInitiated).async {
+        while let line = readLine(strippingNewline: true) {
+            if line.isEmpty { continue }
+            do {
+                handle(try Command.parse(line))
+            } catch {
+                Log.info("\(error)")
+            }
+        }
+        stop()
+        exit(0)
+    }
+    dispatchMain()
+}
+
+if CommandLine.arguments.contains("--list-capture-devices") {
+    DeviceScreenHelper.allowScreenCaptureDevices()
+    RunLoop.current.run(until: Date().addingTimeInterval(2))
+    let list = DeviceScreenHelper.captureDevices().map { ["name": $0.localizedName, "uniqueID": $0.uniqueID, "model": $0.modelID] }
+    FileHandle.standardOutput.write(try! JSONSerialization.data(withJSONObject: ["devices": list], options: [.sortedKeys]))
+    FileHandle.standardOutput.write(Data("\n".utf8))
+    exit(0)
+}
+
+if let target = argument("--capture-device") {
+    let name = argument("--name")
+    let label = name ?? target
+    // macOS treats the device's screen as a camera: the app running Tandem needs camera access.
+    switch AVCaptureDevice.authorizationStatus(for: .video) {
+    case .denied, .restricted:
+        fail("Camera access is off for this IDE, and macOS treats \(label)'s screen as a camera. Turn it on in System Settings → Privacy & Security → Camera, then restart the IDE.")
+    case .notDetermined:
+        let answered = DispatchSemaphore(value: 0)
+        var granted = false
+        AVCaptureDevice.requestAccess(for: .video) { granted = $0; answered.signal() }
+        while answered.wait(timeout: .now() + 0.1) == .timedOut { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
+        if !granted { fail("Camera access was not allowed, and macOS treats \(label)'s screen as a camera. Allow it in System Settings → Privacy & Security → Camera, then restart the IDE.") }
+    default:
+        break
+    }
+    guard let device = DeviceScreenHelper.waitFor(udid: target, name: name, timeout: 8) else {
+        fail("No screen from \(label): connect it with a USB cable and unlock it (its screen cannot be shown over Wi-Fi). Run App, logs, the debugger and the inspectors work without it.")
+    }
+    let helper = DeviceScreenHelper(device: device)
+    do {
+        try helper.start()
+    } catch {
+        fail("Could not show \(label)'s screen: \(error)")
+    }
+    readCommands(helper.handle, stop: helper.stop)
+}
+
 guard let udid = argument("--udid") else { fail("--udid is required") }
 
 let simulator: TNDSimulator
@@ -117,26 +177,10 @@ if let snapshotPath = argument("--snapshot") {
     exit(0)
 }
 
-signal(SIGPIPE, SIG_IGN)
 let helper = SimulatorHelper(simulator: simulator)
 do {
     try helper.start()
 } catch {
     fail("Could not capture frames: \(error.localizedDescription)")
 }
-
-// Read commands until the plugin closes stdin.
-DispatchQueue.global(qos: .userInitiated).async {
-    while let line = readLine(strippingNewline: true) {
-        if line.isEmpty { continue }
-        do {
-            helper.handle(try Command.parse(line))
-        } catch {
-            Log.info("\(error)")
-        }
-    }
-    helper.stop()
-    exit(0)
-}
-
-dispatchMain()
+readCommands(helper.handle, stop: helper.stop)

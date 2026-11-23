@@ -123,7 +123,7 @@ a platform cannot do it, on the one that can, with the reason noted).
       Android phones (adb devices that are not emulators) get an adb session: screencap frames, input through `adb shell
       input`; Run App uses their serial. Paired iPhones and iPads are listed through devicectl; Run App builds for them
       (signing with your team), installs and launches with devicectl, pointed at this Mac's network address (Metro then
-      serves on the LAN); their screen is not mirrored. Verified: the phone path on the emulator (frames, typing and taps
+      serves on the LAN). Their screen is shown view-only when connected with a cable: the helper streams the screen-capture device macOS offers (as QuickTime Player does), signed with the camera entitlement; taps stay on the device. Verified: an iPad mini on iPadOS 26 shown live in the panel (its capture ID is not its UDID, so it is found by name). Verified: the phone path on the emulator (frames, typing and taps
       into FormLab), and this Mac's paired iPhone and iPad listed. **Not verified**: no Android phone connected; the app was
       not installed on the iPhone/iPad (needs signing and the owner's go-ahead).
 - [x] **Two devices at once**: iOS and Android side by side, taps mirrored to both.

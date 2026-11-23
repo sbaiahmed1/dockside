@@ -34,20 +34,32 @@ import javax.imageio.ImageIO
 
 /**
  * Streams an iOS simulator through `tandem-sim-helper`: JPEG frames on its stdout, JSON-line input
- * commands on its stdin (see sim-helper/Sources/HelperCore/Protocol.swift).
+ * commands on its stdin (see sim-helper/Sources/HelperCore/Protocol.swift). With [viewOnly], the
+ * screen of a physical device connected with a cable ([physical]): frames only, no input.
  */
 class SimHelperSession(
     device: DeviceDescriptor,
     parent: CoroutineScope,
     private val helper: File,
+    private val viewOnly: Boolean = false,
 ) : BaseDeviceSession(device, parent) {
-    override val capabilities = SessionCapabilities(
-        interactive = true,
-        multiTouch = true,
-        rotation = true,
-        buttons = setOf(HardwareButton.HOME, HardwareButton.LOCK, HardwareButton.VOLUME_UP, HardwareButton.VOLUME_DOWN),
-        backend = "simulator helper",
-    )
+    override val capabilities = if (viewOnly) {
+        SessionCapabilities(interactive = false, multiTouch = false, rotation = false, buttons = emptySet(), backend = "screen capture (view only)")
+    } else {
+        SessionCapabilities(
+            interactive = true,
+            multiTouch = true,
+            rotation = true,
+            buttons = setOf(HardwareButton.HOME, HardwareButton.LOCK, HardwareButton.VOLUME_UP, HardwareButton.VOLUME_DOWN),
+            backend = "simulator helper",
+        )
+    }
+
+    private fun arguments(): List<String> = if (viewOnly) {
+        listOf(helper.path, "--capture-device", Devicectl.udid(device), "--name", device.name)
+    } else {
+        listOf(helper.path, "--udid", device.id)
+    }
 
     private var process: Process? = null
     private var stdin: OutputStream? = null
@@ -60,7 +72,7 @@ class SimHelperSession(
 
     override suspend fun start() = withContext(Dispatchers.IO) {
         val started = try {
-            ProcessBuilder(helper.path, "--udid", device.id).start()
+            ProcessBuilder(arguments()).start()
         } catch (e: Exception) {
             fail("Could not start the simulator helper: ${e.message}")
             return@withContext
@@ -99,7 +111,7 @@ class SimHelperSession(
         }
         val exit = runCatching { process.waitFor() }.getOrNull()
         if (status.value !is dev.tandem.device.SessionStatus.Closed && status.value !is dev.tandem.device.SessionStatus.Failed) {
-            fail("The simulator helper exited (code $exit).")
+            fail(if (viewOnly) "The screen of ${device.name} stopped (code $exit)." else "The simulator helper exited (code $exit).")
         }
     }
 
@@ -135,6 +147,7 @@ class SimHelperSession(
     }
 
     override suspend fun touch(event: TouchEvent) {
+        if (viewOnly) return
         val points = buildJsonArray {
             event.points.take(2).forEach { p ->
                 val native = displayedToNative(p, displayTurns)
@@ -150,6 +163,7 @@ class SimHelperSession(
     }
 
     override suspend fun key(input: KeyInput) {
+        if (viewOnly) return
         when (input) {
             is KeyInput.Special -> send(buildJsonObject { put("cmd", "keypress"); put("usage", input.key.hidUsage) })
             // The helper types with the keys of the Mac's keyboard layout, which the simulator applies
@@ -159,6 +173,7 @@ class SimHelperSession(
     }
 
     override suspend fun button(button: HardwareButton) {
+        if (viewOnly) return
         val name = when (button) {
             HardwareButton.HOME -> "home"
             HardwareButton.LOCK -> "lock"
@@ -170,6 +185,7 @@ class SimHelperSession(
     }
 
     override suspend fun rotate(orientation: Orientation) {
+        if (viewOnly) return
         val (value, turns) = when (orientation) {
             Orientation.PORTRAIT -> "portrait" to 0
             Orientation.LANDSCAPE_LEFT -> "landscape-left" to 3

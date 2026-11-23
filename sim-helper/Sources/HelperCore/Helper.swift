@@ -1,3 +1,4 @@
+import CoreImage
 import Foundation
 import IOSurface
 import SimBridge
@@ -21,16 +22,9 @@ final class OutputWriter {
 public final class SimulatorHelper {
     private let simulator: TNDSimulator
     private let output = OutputWriter()
-    private let encoder = FrameEncoder()
+    private lazy var stream = FrameStream(output: output)
     private let frameQueue = DispatchQueue(label: "dev.tandem.frames", qos: .userInteractive)
-    private let encodeQueue = DispatchQueue(label: "dev.tandem.encode", qos: .userInteractive)
     private let inputQueue = DispatchQueue(label: "dev.tandem.input", qos: .userInteractive)
-    private let lock = NSLock()
-    private var surface: IOSurfaceRef?
-    private var dirty = false
-    private var encoding = false
-    private var lastFrame = DispatchTime(uptimeNanoseconds: 0)
-    private let minFrameInterval: UInt64 = 1_000_000_000 / 60
 
     private var digitizer: DTUHIDConnection?
     private var vendor: DTUHIDConnection?
@@ -68,50 +62,8 @@ public final class SimulatorHelper {
     // MARK: Frames
 
     private func frameArrived(_ surface: IOSurfaceRef) {
-        lock.lock()
-        self.surface = surface
-        dirty = true
-        let start = !encoding
-        if start { encoding = true }
-        lock.unlock()
-        if start { encodeQueue.async { [weak self] in self?.drain() } }
-    }
-
-    private func requestReencode() {
-        lock.lock()
-        let hasSurface = surface != nil
-        lock.unlock()
-        guard let current = currentSurface(), hasSurface else { return }
-        frameArrived(current)
-    }
-
-    private func currentSurface() -> IOSurfaceRef? {
-        lock.lock()
-        defer { lock.unlock() }
-        return surface
-    }
-
-    private func drain() {
-        while true {
-            lock.lock()
-            guard dirty, let surface else {
-                encoding = false
-                lock.unlock()
-                return
-            }
-            dirty = false
-            lock.unlock()
-
-            let now = DispatchTime.now()
-            let elapsed = now.uptimeNanoseconds &- lastFrame.uptimeNanoseconds
-            if elapsed < minFrameInterval {
-                Thread.sleep(forTimeInterval: Double(minFrameInterval - elapsed) / 1e9)
-            }
-            lastFrame = DispatchTime.now()
-            if let frame = encoder.encode(surface) {
-                output.send(.frame(width: frame.width, height: frame.height, jpeg: frame.jpeg), sync: true)
-            }
-        }
+        // The framebuffer is updated in place: the image is made when the frame is encoded.
+        stream.frameArrived { CIImage(ioSurface: surface) }
     }
 
     // MARK: Commands
@@ -119,16 +71,9 @@ public final class SimulatorHelper {
     public func handle(_ command: Command) {
         switch command {
         case let .maxSize(width, height):
-            encodeQueue.async { [weak self] in
-                self?.encoder.maxWidth = width
-                self?.encoder.maxHeight = height
-                self?.requestReencode()
-            }
+            stream.setMaxSize(width: width, height: height)
         case let .quality(value):
-            encodeQueue.async { [weak self] in
-                self?.encoder.quality = min(max(value, 0.1), 1)
-                self?.requestReencode()
-            }
+            stream.setQuality(value)
         default:
             inputQueue.async { [weak self] in self?.applyInput(command) }
         }

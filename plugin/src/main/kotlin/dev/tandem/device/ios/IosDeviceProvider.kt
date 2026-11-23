@@ -29,11 +29,13 @@ class IosDeviceProvider : DeviceProvider {
     }
 
     override fun openSession(device: DeviceDescriptor, scope: CoroutineScope): DeviceSession {
-        if (Devicectl.isPhysical(device)) {
-            return dev.tandem.device.android.UnavailableSession(device, scope,
-                "${device.name} is a physical device: its screen is not mirrored here. Run App builds the app for it (signing with your team), installs and launches it; logs, the debugger and the inspectors work as usual.")
-        }
         val helper = SimHelper.locate()
+        if (Devicectl.isPhysical(device)) {
+            // Shown view-only through the helper's screen capture (cable needed); taps stay on the device.
+            return if (helper != null) SimHelperSession(device, scope, helper, viewOnly = true)
+            else dev.tandem.device.android.UnavailableSession(device, scope,
+                "${device.name} is a physical device: its screen is not shown here. Run App builds the app for it (signing with your team), installs and launches it; logs, the debugger and the inspectors work as usual.")
+        }
         return if (helper != null) SimHelperSession(device, scope, helper) else SimctlScreenshotSession(device, scope)
     }
 }

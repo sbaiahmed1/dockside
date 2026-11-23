@@ -85,6 +85,8 @@ val signSimHelper = tasks.register<Exec>("signSimHelper") {
     val source = simHelperDir.file(".build/out/Products/Release/tandem-sim-helper").asFile
     inputs.files(buildSimHelper)
     inputs.property("identity", signIdentity)
+    val entitlements = simHelperDir.file("tandem-sim-helper.entitlements").asFile
+    inputs.file(entitlements)
     outputs.file(signedSimHelper)
     val target = signedSimHelper.get().asFile
     val identity = signIdentity.get()
@@ -93,7 +95,8 @@ val signSimHelper = tasks.register<Exec>("signSimHelper") {
         target.parentFile.mkdirs()
         source.copyTo(target, overwrite = true)
     }
-    commandLine("codesign", "--force", "--options", "runtime", timestamp, "--identifier", "dev.tandem.sim-helper", "--sign", identity, target.path)
+    commandLine("codesign", "--force", "--options", "runtime", timestamp, "--entitlements", entitlements.path,
+        "--identifier", "dev.tandem.sim-helper", "--sign", identity, target.path)
 }
 
 // Notarization of the signed helper (Developer ID only): `xcrun notarytool store-credentials <profile>`
