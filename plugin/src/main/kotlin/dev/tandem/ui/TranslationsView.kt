@@ -120,7 +120,6 @@ class TranslationsView(private val project: Project, parent: Disposable) : JPane
         table.rowSelectionAllowed = true
         table.cellSelectionEnabled = true
         table.putClientProperty("terminateEditOnFocusLost", true)
-        fillEditors()
         table.addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) {
                 if (e.clickCount == 2 && table.columnAtPoint(e.point) == 0) uiScope.launch { openSelected() }
@@ -192,7 +191,7 @@ class TranslationsView(private val project: Project, parent: Disposable) : JPane
         }
         model.set(rows, languages)
         table.columnModel.getColumn(0).preferredWidth = JBUI.scale(180)
-        for (i in 1 until table.columnCount) table.columnModel.getColumn(i).cellEditor = DefaultCellEditor(JTextField()).apply { clickCountToStart = 2 }
+        for (i in 1 until table.columnCount) table.columnModel.getColumn(i).cellEditor = ValueEditor()
     }
 
     private suspend fun findOnScreen() {
@@ -272,18 +271,22 @@ class TranslationsView(private val project: Project, parent: Disposable) : JPane
         if (row in 0 until table.rowCount && column in 0 until table.columnCount) table.changeSelection(row, column, false, false)
     }
 
-    /** The editor starts with the value as written (the code, for a function), or the source's for a missing one. */
-    private fun fillEditors() {
-        table.addPropertyChangeListener("tableCellEditor") {
-            val editor = table.cellEditor as? DefaultCellEditor ?: return@addPropertyChangeListener
-            val row = table.editingRow
-            val column = table.editingColumn
-            if (row < 0 || column < 1) return@addPropertyChangeListener
-            val r = model.rows[row]
-            val code = model.languages[column - 1]
-            val entry = r.catalog.language(code)?.entries?.get(r.key) ?: r.catalog.sourceLanguage?.entries?.get(r.key)?.takeIf { it.kind == Translations.Kind.CODE }
-            (editor.component as? JTextField)?.text = entry?.value.orEmpty()
-        }
+    /**
+     * Edits a value as text. It starts with the value as written (the code, for a function), or the
+     * source's code for a missing one; the cell's own value (the row and language) is never shown or written.
+     */
+    private inner class ValueEditor : DefaultCellEditor(JTextField()) {
+        init { clickCountToStart = 2 }
+
+        override fun getTableCellEditorComponent(table: JTable, value: Any?, isSelected: Boolean, row: Int, column: Int): java.awt.Component =
+            super.getTableCellEditorComponent(table, editorText(table.convertRowIndexToModel(row), table.convertColumnIndexToModel(column)), isSelected, row, column)
+    }
+
+    internal fun editorText(row: Int, column: Int): String {
+        val r = model.rows.getOrNull(row) ?: return ""
+        val code = model.languages.getOrNull(column - 1) ?: return ""
+        val entry = r.catalog.language(code)?.entries?.get(r.key) ?: r.catalog.sourceLanguage?.entries?.get(r.key)?.takeIf { it.kind == Translations.Kind.CODE }
+        return entry?.value.orEmpty()
     }
 
     private inner class CellRenderer : ColoredTableCellRenderer() {
