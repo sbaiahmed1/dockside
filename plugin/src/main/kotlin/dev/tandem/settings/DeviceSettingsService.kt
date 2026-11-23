@@ -430,7 +430,18 @@ class DeviceSettingsService(private val project: Project, private val scope: kot
     suspend fun openUrl(url: String) {
         val d = device()
         when (d.platform) {
-            DevicePlatform.IOS -> dev.tandem.device.ios.Simctl.openUrl(d.id, url)
+            DevicePlatform.IOS -> if (dev.tandem.device.ios.Devicectl.isPhysical(d)) {
+                // devicectl has no "open URL": the URL goes to the app that opens it, which keeps running.
+                val identity = AppRunner.getInstance(project).identity
+                val scheme = url.substringBefore("://", "").lowercase()
+                val app = when {
+                    scheme == "http" || scheme == "https" -> "com.apple.mobilesafari"
+                    else -> identity?.iosBundleId ?: error("Run the app first: Tandem opens links on a physical device through the app.")
+                }
+                dev.tandem.device.ios.Devicectl.launch(d, app, url = url, terminateExisting = false)
+            } else {
+                dev.tandem.device.ios.Simctl.openUrl(d.id, url)
+            }
             DevicePlatform.ANDROID -> adb(d).openUrl(url, AppRunner.getInstance(project).identity?.androidPackage)
         }
     }

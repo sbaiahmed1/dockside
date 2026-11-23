@@ -59,9 +59,16 @@ object Devicectl {
         Cli.runOrThrow("xcrun", "devicectl", "device", "install", "app", "--device", udid(device), appPath, timeout = 10.minutes)
     }
 
-    suspend fun launch(device: DeviceDescriptor, bundleId: String, args: List<String> = emptyList(), url: String? = null) {
+    /** Launches [bundleId]; with [terminateExisting] false a running app is brought forward and given [url] instead. */
+    suspend fun launch(device: DeviceDescriptor, bundleId: String, args: List<String> = emptyList(), url: String? = null, terminateExisting: Boolean = true) {
+        // `--` ends devicectl's options: the app's own arguments (`-RCT_jsLocation …`) would otherwise be read as devicectl's.
+        Cli.runOrThrow(*(launchCommand(udid(device), bundleId, args, url, terminateExisting)).toTypedArray(), timeout = 2.minutes)
+    }
+
+    fun launchCommand(udid: String, bundleId: String, args: List<String>, url: String?, terminateExisting: Boolean): List<String> {
         val open = if (url != null) listOf("--payload-url", url) else emptyList()
-        Cli.runOrThrow(*(listOf("xcrun", "devicectl", "device", "process", "launch", "--device", udid(device), "--terminate-existing") + open + bundleId + args).toTypedArray(), timeout = 2.minutes)
+        val terminate = if (terminateExisting) listOf("--terminate-existing") else emptyList()
+        return listOf("xcrun", "devicectl", "device", "process", "launch", "--device", udid) + terminate + open + "--" + bundleId + args
     }
 
     suspend fun isInstalled(device: DeviceDescriptor, bundleId: String): Boolean {

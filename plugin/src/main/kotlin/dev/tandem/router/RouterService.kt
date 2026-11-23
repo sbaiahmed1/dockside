@@ -108,7 +108,7 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
             val settings = DeviceSettingsService.getInstance(project)
             // The app's link scheme: from the running app, else from app.json.
             val scheme = AppRunner.getInstance(project).identity?.scheme ?: dev.tandem.settings.PushService.getInstance(project).scheme()
-            when {
+            try { when {
                 "://" in text -> settings.openUrl(text)
                 isExpoRouter(app()) && openInApp(text) -> Unit
                 isExpoRouter(app()) && scheme != null -> settings.openUrl("$scheme://${text.trimStart('/')}")
@@ -118,6 +118,13 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
                         put("names", buildJsonArray { names.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
                     })
                 }
+            } } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                thisLogger().info("Could not open $text", e)
+                com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Tandem")
+                    .createNotification("Could not open $text", e.message.orEmpty(), com.intellij.notification.NotificationType.WARNING)
+                    .notify(project)
             }
         }
     }
