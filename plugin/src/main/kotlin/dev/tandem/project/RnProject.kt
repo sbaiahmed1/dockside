@@ -18,6 +18,8 @@ data class RnProject(
     val expoVersion: String?,
     val hasIosDir: Boolean,
     val hasAndroidDir: Boolean,
+    /** A development build (expo-dev-client): its launcher picks the bundler, not the RN bundle location. */
+    val devClient: Boolean = false,
 ) {
     val name: String get() = root.name
 }
@@ -60,6 +62,7 @@ object RnProjectDetector {
             expoVersion = expo,
             hasIosDir = File(dir, "ios").isDirectory,
             hasAndroidDir = File(dir, "android").isDirectory,
+            devClient = version("expo-dev-client") != null,
         )
     }
 }

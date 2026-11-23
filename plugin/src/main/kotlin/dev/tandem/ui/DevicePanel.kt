@@ -86,6 +86,45 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
         }
     }
 
+    private val flavors = dev.tandem.project.FlavorService.getInstance(project)
+    private var updatingFlavors = false
+
+    /** The app's flavours (APP_ENV=int / qua / prd…); hidden when it has none. */
+    private val flavorCombo = ComboBox<String>().apply {
+        isVisible = false
+        renderer = object : ColoredListCellRenderer<String>() {
+            override fun customizeCellRenderer(list: JList<out String>, value: String?, index: Int, selected: Boolean, hasFocus: Boolean) {
+                value ?: return
+                append(value)
+                if (value == flavors.flavors.value?.default) append("  default", SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES)
+            }
+        }
+        addActionListener {
+            if (updatingFlavors) return@addActionListener
+            val name = selectedItem as? String ?: return@addActionListener
+            if (name != flavors.selectedName.value) {
+                flavors.select(name)
+                statusLabel.text = "Flavour $name: Run App builds and starts it (the bundler restarts with it)."
+            }
+        }
+    }
+
+    private fun showFlavors(found: dev.tandem.project.Flavors?) {
+        updatingFlavors = true
+        try {
+            flavorCombo.removeAllItems()
+            found?.flavors?.forEach { flavorCombo.addItem(it.name) }
+            flavorCombo.selectedItem = flavors.selectedName.value
+            flavorCombo.isVisible = found != null
+            flavorCombo.toolTipText = found?.let { f ->
+                val variable = f.variable?.let { "$it=<flavour>" } ?: "the build profile's variables"
+                "<html>Flavour: Run App sets $variable for the build, the app config and the bundler.<br>Found in ${f.sources.joinToString(", ")}.</html>"
+            }
+        } finally {
+            updatingFlavors = false
+        }
+    }
+
     val screen = DeviceScreen(
         onTouch = { event ->
             // Taps reach a mirrored device through MirrorService (by element).
@@ -112,7 +151,14 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
         val header = JPanel(BorderLayout()).apply {
             border = JBUI.Borders.empty(4, 6)
             add(deviceCombo, BorderLayout.CENTER)
+            add(JPanel(BorderLayout()).apply {
+                border = JBUI.Borders.emptyLeft(6)
+                add(flavorCombo, BorderLayout.CENTER)
+            }, BorderLayout.EAST)
         }
+        uiScope.launch { flavors.flavors.collect { showFlavors(it) } }
+        uiScope.launch { flavors.selectedName.collect { name -> if (name != null && flavorCombo.selectedItem != name) showFlavors(flavors.flavors.value) } }
+        uiScope.launch(Dispatchers.IO) { flavors.refresh() }
         val toolbar = ActionManager.getInstance().createActionToolbar("TandemDevice", createActions(), true)
         toolbar.targetComponent = this
         val top = JPanel(BorderLayout()).apply {

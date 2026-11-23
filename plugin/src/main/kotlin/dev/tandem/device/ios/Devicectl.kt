@@ -59,8 +59,9 @@ object Devicectl {
         Cli.runOrThrow("xcrun", "devicectl", "device", "install", "app", "--device", udid(device), appPath, timeout = 10.minutes)
     }
 
-    suspend fun launch(device: DeviceDescriptor, bundleId: String, args: List<String> = emptyList()) {
-        Cli.runOrThrow(*(listOf("xcrun", "devicectl", "device", "process", "launch", "--device", udid(device), "--terminate-existing", bundleId) + args).toTypedArray(), timeout = 2.minutes)
+    suspend fun launch(device: DeviceDescriptor, bundleId: String, args: List<String> = emptyList(), url: String? = null) {
+        val open = if (url != null) listOf("--payload-url", url) else emptyList()
+        Cli.runOrThrow(*(listOf("xcrun", "devicectl", "device", "process", "launch", "--device", udid(device), "--terminate-existing") + open + bundleId + args).toTypedArray(), timeout = 2.minutes)
     }
 
     suspend fun isInstalled(device: DeviceDescriptor, bundleId: String): Boolean {

@@ -37,6 +37,8 @@ class TandemSettings : PersistentStateComponent<TandemSettings.State> {
         /** Custom fingerprint command; its last stdout line is the hash. */
         var customFingerprint: String = ""
         var metroEnv: MutableMap<String, String> = mutableMapOf()
+        /** The chosen flavour (see [FlavorDetector]); empty = the app config's default. */
+        var flavor: String = ""
         /** Attach the IDE's JavaScript debugger whenever the app connects. */
         var autoAttachDebugger: Boolean = true
     }

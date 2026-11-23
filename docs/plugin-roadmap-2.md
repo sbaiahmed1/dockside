@@ -4,7 +4,7 @@ The second list of features, after `plugin-roadmap.md` (22 items) and `accessibi
 (43 items). Each item is ticked once it works and has been checked on the iOS simulator and the Android
 emulator, with a note on how.
 
-**Done:** 2, 3, 4, 5, 6, 7, 14, 15, 16 and 18.
+**Done:** 2, 3, 4, 5, 6, 7, 14, 15, 16, 18 and 21.
 
 ## Biggest impact
 
@@ -168,3 +168,24 @@ emulator, with a note on how.
 - [ ] **19. Detox support.** Record and run Detox tests, as for Maestro.
 - [ ] **20. Shareable bug reports.** One file with the replay video, logs, network calls and device
       information.
+- [x] **21. Flavours.** Apps built in several environments (int / qua / prd) from one config.
+      Found where projects declare them: app.config.ts / .js reading `process.env.X` (switch/case, ===, a union type,
+      `?? 'prd'` as the default), package.json scripts that set the variable before an expo / react-native / eas
+      command (cross-env too), `.env.<name>` files in the root and fastlane/, eas.json build profiles (profiles with
+      their own env when no variable is switched). A picker beside the device list (hidden without flavours); Run App
+      passes the flavour's variables to `expo config` (the app's IDs), the fingerprint, prebuild, the build and Metro
+      (restarted on a change, as the config is served with the bundle). Each flavour has its own build cache entry;
+      the native folder generated for another flavour is regenerated with `prebuild --clean` (config plugins skip what
+      is already there). Android IDs include an `applicationIdSuffix` a config plugin adds in build.gradle, and
+      `expo run:android` gets `--app-id` for it. MCP: `rn_flavors` lists them (and chooses one), `rn_run_app` takes a
+      `flavor`. Found on the way and fixed: development builds (expo-dev-client)
+      stayed on their launcher when Metro was not on 8081 — they now open on Tandem's bundler through
+      `exp+<slug>://expo-development-client/?url=` (Android starts from the link: one delivered to a launcher still
+      starting is ignored); Expo 57 matches `--device` by name only, so emulators are passed by AVD name and phones by
+      model; the fingerprint skips version numbers, which some configs make from the clock (a new build number each
+      minute rebuilt every run). Verified on a real app (APP_ENV int / qua / prd in app.config.ts, scripts and
+      fastlane): INT built, installed as …beautyadvisor.int and launched on the iPad simulator (its sandbox Okta
+      sign-in opened, so the flavour reached the JavaScript) and on the Android emulator (QUA's native folder
+      regenerated, `.int` suffix, bundle served by Tandem's Metro); a second run of each skipped the native build
+      (4-6 s). Native Android productFlavors and iOS schemes (projects without generated native folders) are not
+      offered yet.

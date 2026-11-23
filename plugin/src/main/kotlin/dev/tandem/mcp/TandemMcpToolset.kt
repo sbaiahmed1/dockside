@@ -45,7 +45,7 @@ class TandemMcpToolset : McpToolset {
             ?: throw McpExpectedError("No device is streaming. Select a device in the Tandem tool window or call select_device.")
 
     @McpTool(name = "rn_list_devices")
-    @McpDescription("Lists iOS simulators and Android emulators, marking running ones and the selected one.")
+    @McpDescription("Lists iOS simulators, Android emulators and connected physical iPhones, iPads and Android phones, marking running (or connected) ones and the selected one.")
     suspend fun listDevices(): String {
         val project = project()
         val manager = DeviceManager.getInstance(project)
@@ -132,9 +132,19 @@ class TandemMcpToolset : McpToolset {
     }
 
     @McpTool(name = "rn_run_app")
-    @McpDescription("Builds (only when native code changed), installs and launches the app on the selected device, and waits for it.")
-    suspend fun runApp(@McpDescription("Force a native rebuild") rebuild: Boolean = false): String {
+    @McpDescription("Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.")
+    suspend fun runApp(
+        @McpDescription("Force a native rebuild") rebuild: Boolean = false,
+        @McpDescription("Flavour to run (a name from rn_flavors, e.g. int); empty for the one chosen in the IDE") flavor: String = "",
+    ): String {
         val project = project()
+        if (flavor.isNotBlank()) {
+            try {
+                dev.tandem.project.FlavorService.getInstance(project).choose(flavor)
+            } catch (e: IllegalArgumentException) {
+                throw McpExpectedError(e.message ?: "Unknown flavour $flavor")
+            }
+        }
         val runner = AppRunner.getInstance(project)
         runner.run(forceRebuild = rebuild).join()
         return when (val state = runner.state.value) {
@@ -151,6 +161,22 @@ class TandemMcpToolset : McpToolset {
             is RunState.Failed -> throw McpExpectedError("${state.message}\n${runner.lastBuildOutput.takeLast(3000)}")
             else -> state.toString()
         }
+    }
+
+    @McpTool(name = "rn_flavors")
+    @McpDescription("The app's flavours (environments such as int / qua / prd, declared in app.config.ts through process.env, package.json scripts, .env.<name> files or eas.json profiles): each with its variables, the default and the one Run App uses. Give select to choose the flavour for the next runs.")
+    suspend fun flavors(@McpDescription("Flavour to choose for the next runs; empty to only list them") select: String = ""): String {
+        val service = dev.tandem.project.FlavorService.getInstance(project())
+        if (select.isNotBlank()) {
+            try {
+                service.choose(select)
+            } catch (e: IllegalArgumentException) {
+                throw McpExpectedError(e.message ?: "Unknown flavour $select")
+            }
+        } else {
+            service.refresh()
+        }
+        return dev.tandem.project.FlavorService.describe(service.flavors.value, service.selectedName.value)
     }
 
     @McpTool(name = "rn_reload")

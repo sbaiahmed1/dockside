@@ -4,13 +4,14 @@ import com.intellij.openapi.project.Project
 import dev.tandem.device.DevicePlatform
 import dev.tandem.util.Cli
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
 
 /** The app's identifiers: iOS bundle id, Android package, URL scheme. */
-data class AppIdentity(val iosBundleId: String?, val androidPackage: String?, val scheme: String?) {
+data class AppIdentity(val iosBundleId: String?, val androidPackage: String?, val scheme: String?, val slug: String? = null) {
     fun idFor(platform: DevicePlatform): String? = if (platform == DevicePlatform.IOS) iosBundleId else androidPackage
 }
 
@@ -27,14 +28,27 @@ object AppIdentityResolver {
         val expo = expoConfig(project, app) ?: return fromNative
         return AppIdentity(
             iosBundleId = expo.iosBundleId ?: fromNative.iosBundleId,
-            androidPackage = expo.androidPackage ?: fromNative.androidPackage,
+            androidPackage = expo.androidPackage?.let { withGradleSuffix(it, app.root) } ?: fromNative.androidPackage,
             scheme = expo.scheme,
+            slug = expo.slug,
         )
     }
 
+    /**
+     * [expoPackage] with the `applicationIdSuffix` the generated build.gradle adds to it (a config
+     * plugin can add one per flavour, which `expo config` does not show).
+     */
+    private fun withGradleSuffix(expoPackage: String, root: File): String {
+        val gradle = gradleFile(root)?.readText() ?: return expoPackage
+        val id = Regex("""applicationId\s*=?\s*["']([^"']+)["']""").find(gradle)?.groupValues?.get(1)
+        return if (id == expoPackage) expoPackage + parseApplicationIdSuffix(gradle).orEmpty() else expoPackage
+    }
+
+    private fun gradleFile(root: File) = listOf("android/app/build.gradle", "android/app/build.gradle.kts").map { File(root, it) }.firstOrNull { it.isFile }
+
     private suspend fun expoConfig(project: Project, app: RnProject): AppIdentity? {
         val commands = NodeCommands(project, app)
-        val line = runCatching { commands.script(commands.expoCli, "config", "--json", "--type", "public", env = mapOf("CI" to "1")) }.getOrNull() ?: return null
+        val line = runCatching { commands.script(commands.expoCli, "config", "--json", "--type", "public", env = mapOf("CI" to "1") + FlavorService.getInstance(project).env()) }.getOrNull() ?: return null
         val result = Cli.run(line.getCommandLineList(null), timeout = 2.minutes, workDir = app.root, env = line.environment)
         if (!result.ok) return null
         return parseExpoConfig(result.stdout)
@@ -47,7 +61,11 @@ object AppIdentityResolver {
         return AppIdentity(
             iosBundleId = config["ios"]?.jsonObject?.get("bundleIdentifier")?.jsonPrimitive?.content,
             androidPackage = config["android"]?.jsonObject?.get("package")?.jsonPrimitive?.content,
-            scheme = config["scheme"]?.let { runCatching { it.jsonPrimitive.content }.getOrNull() },
+            // `scheme` may be a list: the first is the app's own.
+            scheme = config["scheme"]?.let { s ->
+                runCatching { s.jsonPrimitive.content }.getOrNull() ?: runCatching { s.jsonArray.first().jsonPrimitive.content }.getOrNull()
+            },
+            slug = config["slug"]?.let { runCatching { it.jsonPrimitive.content }.getOrNull() },
         )
     }
 
@@ -62,12 +80,32 @@ object AppIdentityResolver {
             .map { it.groupValues[1] }
             .firstOrNull { !it.contains("$(") && !it.endsWith("Tests") }
 
-    fun androidPackageFromGradle(root: File): String? {
-        val gradle = listOf("android/app/build.gradle", "android/app/build.gradle.kts").map { File(root, it) }.firstOrNull { it.isFile } ?: return null
-        return parseApplicationId(gradle.readText())
+    /** The generated app's ID when its defaultConfig adds an `applicationIdSuffix`, else null. */
+    fun androidSuffixedId(root: File): String? {
+        val gradle = gradleFile(root)?.readText() ?: return null
+        if (parseApplicationIdSuffix(gradle).isNullOrEmpty()) return null
+        return parseApplicationId(gradle)
     }
 
-    fun parseApplicationId(gradle: String): String? =
-        Regex("""applicationId\s*=?\s*["']([^"']+)["']""").find(gradle)?.groupValues?.get(1)
+    fun androidPackageFromGradle(root: File): String? = gradleFile(root)?.let { parseApplicationId(it.readText()) }
+
+    /** The installed package: `applicationId` (else the namespace) plus `applicationIdSuffix` of the default config. */
+    fun parseApplicationId(gradle: String): String? {
+        val id = Regex("""applicationId\s*=?\s*["']([^"']+)["']""").find(gradle)?.groupValues?.get(1)
             ?: Regex("""namespace\s*=?\s*["']([^"']+)["']""").find(gradle)?.groupValues?.get(1)
+            ?: return null
+        return id + parseApplicationIdSuffix(gradle).orEmpty()
+    }
+
+    /** `applicationIdSuffix` set in defaultConfig (not a build type's, which `debug`/`release` add only to their builds). */
+    fun parseApplicationIdSuffix(gradle: String): String? {
+        val start = Regex("""defaultConfig\s*\{""").find(gradle) ?: return null
+        var depth = 1
+        var i = start.range.last + 1
+        while (i < gradle.length && depth > 0) {
+            when (gradle[i]) { '{' -> depth++; '}' -> depth-- }
+            i++
+        }
+        return Regex("""applicationIdSuffix\s*=?\s*["']([^"']*)["']""").find(gradle.substring(start.range.last, i))?.groupValues?.get(1)
+    }
 }

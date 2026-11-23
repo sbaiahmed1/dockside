@@ -87,6 +87,9 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
         val app = RnProjectDetector.detect(project)
             ?: throw IllegalStateException("No React Native app found in this project. Set its folder in Settings | Tools | Tandem.")
         this.app = app
+        val flavors = FlavorService.getInstance(project)
+        flavors.refresh()
+        flavors.current()?.let { thisLogger().info("Running flavour ${it.name} (${it.env})") }
         val devices = DeviceManager.getInstance(project)
         val device = devices.selected.value?.takeIf { it.running }
             ?: throw IllegalStateException("Select and start a device first.")
@@ -98,13 +101,15 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
         _state.value = RunState.Working("Reading app configuration…")
         val identity = AppIdentityResolver.resolve(project, app)
         this.identity = identity
-        val appId = identity.idFor(device.platform)
+        var appId = identity.idFor(device.platform)
 
         val cache = BuildCache(project, app)
         _state.value = RunState.Working("Checking native fingerprint…")
         val fingerprint = cache.fingerprint(device.platform)
         val installed = appId != null && isInstalled(device, appId)
-        val upToDate = !forceRebuild && installed && fingerprint != null && cache.lastBuilt(device.platform, device.id) == fingerprint
+        // The native folder generated for another flavour gives that flavour's IDs: rebuild then.
+        val nativeMatches = flavors.current().let { it == null || cache.prebuiltFlavor(device.platform) == it.name }
+        val upToDate = !forceRebuild && installed && nativeMatches && fingerprint != null && cache.lastBuilt(device.platform, device.id) == fingerprint
 
         if (device.platform == DevicePlatform.ANDROID) {
             devices.android.adbFor(device)?.reverse(port)
@@ -114,10 +119,14 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
         if (!upToDate) {
             _state.value = RunState.Working("Building the ${device.platform.displayName} app… (see the Build tab)")
             cache.invalidate(device.platform, device.id)
-            val builtPath = build(app, mode, device, port)
+            val builtPath = build(app, mode, device, port, cache)
             // expo run / react-native run-* install the app themselves; custom builds print its path.
             if (builtPath != null) install(device, builtPath)
             fingerprint?.let { cache.record(device.platform, device.id, it) }
+            // The native project was just generated for this flavour: its ID (an Android suffix) may differ.
+            if (flavors.current() != null) {
+                appId = AppIdentityResolver.resolve(project, app).also { this.identity = it }.idFor(device.platform) ?: appId
+            }
             // Relaunch even when the CLI already did, so the app is pointed at our bundler's port.
             if (appId != null) {
                 _state.value = RunState.Working("Launching $appId…")
@@ -166,11 +175,12 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
     }
 
     /** Runs the build; returns the built artifact path for custom builds, null when the CLI installed it. */
-    private suspend fun build(app: RnProject, mode: BuildMode, device: DeviceDescriptor, port: Int): String? {
+    private suspend fun build(app: RnProject, mode: BuildMode, device: DeviceDescriptor, port: Int, cache: BuildCache): String? {
         val commands = NodeCommands(project, app)
         val settings = TandemSettings.getInstance(project).state
+        val flavor = FlavorService.getInstance(project).current()
         val env = mapOf("CI" to "1", "RCT_METRO_PORT" to port.toString(), "EXPO_NO_TELEMETRY" to "1") +
-            dev.tandem.device.android.Adb.ENV
+            dev.tandem.device.android.Adb.ENV + flavor?.env.orEmpty()
         val ios = device.platform == DevicePlatform.IOS
         val serial = if (ios) null else DeviceManager.getInstance(project).android.adbFor(device)?.serial
         val expo = app.expoVersion != null && mode != BuildMode.REACT_NATIVE_CLI && mode != BuildMode.CUSTOM
@@ -179,7 +189,10 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
             // `expo run` only generates a missing native folder; with an existing one it links new
             // modules but leaves app config changes (permissions, plugins, Info.plist) out. Native
             // code is being rebuilt anyway, so regenerate it from the config first.
-            val prebuild = commands.script(commands.expoCli, "prebuild", "--platform", if (ios) "ios" else "android", "--no-install", env = env)
+            // Another flavour's native folder keeps its IDs and files (config plugins skip what is already
+            // there): generate it from scratch, as `expo prebuild --clean` in the app's own scripts does.
+            val clean = flavor != null && cache.prebuiltFlavor(device.platform) != flavor.name
+            val prebuild = commands.script(commands.expoCli, *listOfNotNull("prebuild", "--platform", if (ios) "ios" else "android", "--no-install", "--clean".takeIf { clean }).toTypedArray(), env = env)
             val prebuildOutput = StringBuilder()
             if (runProcess(prebuild, prebuildOutput, RunLog.start(project, "build", prebuild.commandLineString)) != 0) {
                 lastBuildOutput = synchronized(prebuildOutput) { prebuildOutput.takeLast(4000).toString() }
@@ -192,7 +205,11 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
             BuildMode.EXPO, BuildMode.AUTO -> if (ios) {
                 commands.script(commands.expoCli, "run:ios", "--device", nativeId(device), "--no-bundler", env = env)
             } else {
-                commands.script(commands.expoCli, "run:android", "--device", serial ?: device.id, "--no-bundler", env = env)
+                val adb = DeviceManager.getInstance(project).android.adbFor(device)
+                // A suffix added in build.gradle (by a flavour's config plugin) is unknown to Expo CLI, which
+                // would look for the app without it after installing: tell it the installed ID.
+                val appIdArgs = AppIdentityResolver.androidSuffixedId(app.root)?.let { listOf("--app-id", it) }.orEmpty()
+                commands.script(commands.expoCli, *(listOf("run:android", "--device", adb?.expoDeviceName() ?: serial ?: device.id, "--no-bundler") + appIdArgs).toTypedArray(), env = env)
             }
             BuildMode.REACT_NATIVE_CLI -> if (ios) {
                 commands.script(commands.reactNativeCli, "run-ios", "--udid", nativeId(device), "--no-packager", "--port", port.toString(), env = env)
@@ -214,6 +231,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
             lastBuildOutput = tail
             throw IllegalStateException("The ${device.platform.displayName} build failed (exit code $exit). See the Build tab or ${log.file.path}.")
         }
+        if (expo) cache.recordPrebuild(device.platform, flavor?.name.orEmpty())
         return if (mode == BuildMode.CUSTOM) {
             output.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }
                 ?: throw IllegalStateException("The custom build command did not print the app path.")
@@ -283,7 +301,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
                 // A device reaches the bundler at this Mac's address on the network.
                 val host = dev.tandem.device.ios.Devicectl.macAddress() ?: "127.0.0.1"
                 launchedAt = System.currentTimeMillis()
-                dev.tandem.device.ios.Devicectl.launch(device, appId, listOf("-RCT_jsLocation", "$host:$port"))
+                dev.tandem.device.ios.Devicectl.launch(device, appId, listOf("-RCT_jsLocation", "$host:$port"), devClientUrl("$host:$port"))
             } else {
                 // Point the app at our bundler even if it was built for another port: as a launch
                 // argument (it takes precedence over stored preferences) and in the app's own
@@ -292,6 +310,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
                     .onFailure { thisLogger().info("Could not store the bundler location", it) }
                 launchedAt = System.currentTimeMillis()
                 Simctl.launch(device.id, appId, listOf("-RCT_jsLocation", "127.0.0.1:$port"))
+                devClientUrl("127.0.0.1:$port")?.let { url -> runCatching { Simctl.openUrl(device.id, url) }.onFailure { thisLogger().info("Could not open $url", it) } }
             }
             DevicePlatform.ANDROID -> {
                 val adb = DeviceManager.getInstance(project).android.adbFor(device) ?: return
@@ -307,9 +326,24 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
                 dev.tandem.settings.AndroidFingerprint.unlock(adb)
                 if (!adb.setDebugHttpHost(appId, "localhost:$port")) thisLogger().info("Could not set the bundler location of $appId")
                 launchedAt = System.currentTimeMillis()
-                adb.launch(appId)
+                // A development build opens on the bundler from its link; it must start from that link (a link
+                // delivered to a launcher that is still starting is ignored), so no plain launch before it.
+                val url = devClientUrl("localhost:$port")
+                if (url == null || runCatching { adb.openUrl(url, appId) }.onFailure { thisLogger().info("Could not open $url", it) }.isFailure) {
+                    adb.launch(appId)
+                }
             }
         }
+    }
+
+    /**
+     * A development build (expo-dev-client) opens on its launcher, which looks for bundlers on the
+     * default ports only: its `exp+<slug>://expo-development-client/?url=` link opens the app on ours.
+     */
+    private fun devClientUrl(hostPort: String): String? {
+        if (app?.devClient != true) return null
+        val slug = identity?.slug ?: return null
+        return "exp+$slug://expo-development-client/?url=" + java.net.URLEncoder.encode("http://$hostPort", Charsets.UTF_8)
     }
 
     /**

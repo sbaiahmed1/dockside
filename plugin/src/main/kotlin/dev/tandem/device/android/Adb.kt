@@ -28,6 +28,17 @@ class Adb(private val sdk: AndroidSdk, val serial: String) {
 
     suspend fun shell(vararg args: String, timeout: Duration = 60.seconds): Cli.Result = run("shell", *args, timeout = timeout)
 
+    /**
+     * The name Expo CLI knows this device by (`expo run:android --device <name>`; Expo 57 and older
+     * match names only, not serials): an emulator's AVD name, a phone's model as `adb devices -l`
+     * writes it (spaces as underscores). Null when it cannot be read.
+     */
+    suspend fun expoDeviceName(): String? = if (serial.startsWith("emulator-")) {
+        run("emu", "avd", "name").takeIf { it.ok }?.stdout?.lineSequence()?.map { it.trim() }?.firstOrNull { it.isNotEmpty() && it != "OK" }
+    } else {
+        shell("getprop", "ro.product.model").takeIf { it.ok }?.stdout?.trim()?.takeIf { it.isNotEmpty() }?.replace(' ', '_')
+    }
+
     /** The screen as PNG bytes (`exec-out screencap -p`), or null. */
     suspend fun screencap(): ByteArray? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         runCatching {

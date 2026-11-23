@@ -137,7 +137,7 @@ val buildRuntimeJs = tasks.register<Exec>("buildRuntimeJs") {
 // Device tests are configured through TANDEM_* variables. Read them through providers so the
 // configuration cache tracks them (and as task inputs, so a run is never reused for other values).
 tasks.test {
-    for (name in listOf("TANDEM_DEVICE_TESTS", "TANDEM_TEST_PLATFORM", "TANDEM_TEST_DEVICE", "TANDEM_TEST_OUT", "TANDEM_A11Y_ONLY", "TANDEM_L10N_ROOT")) {
+    for (name in listOf("TANDEM_DEVICE_TESTS", "TANDEM_TEST_PLATFORM", "TANDEM_TEST_DEVICE", "TANDEM_TEST_OUT", "TANDEM_A11Y_ONLY", "TANDEM_L10N_ROOT", "TANDEM_FLAVOR_ROOT", "TANDEM_FLAVOR_APP", "TANDEM_FLAVOR")) {
         val value = providers.environmentVariable(name)
         inputs.property(name, value.orElse(""))
         if (value.isPresent) environment(name, value.get())

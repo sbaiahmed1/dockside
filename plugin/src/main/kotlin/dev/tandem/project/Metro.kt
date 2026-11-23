@@ -68,8 +68,17 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
      * several projects open in several IDE windows each get their own.
      */
     suspend fun ensureRunning(app: RnProject): Int {
-        (_state.value as? MetroState.Running)?.let { if (isAlive(it.port)) return it.port }
+        // The app config (extra, name…) is served with the bundle: a bundler of ours started for
+        // another flavour is restarted. One started outside Tandem is reused as it is.
+        val flavor = FlavorService.getInstance(project).current()
+        val previous = (_state.value as? MetroState.Running)?.let {
+            if (isAlive(it.port) && (_process.value == null || startedFlavor == flavor?.name)) return it.port
+            it.port
+        }
+        val ours = _process.value != null
         stop()
+        // Restarting ours (another flavour): give its port back first, so the new one takes the same.
+        if (ours && previous != null) withTimeoutOrNull(10_000) { while (isAlive(previous)) delay(250) }
         val settings = TandemSettings.getInstance(project).state
         val explicit = settings.metroPort.takeIf { it > 0 }
         val existing = if (explicit != null) explicit.takeIf { servesApp(probe(it), app) } else discover(app, settings.autoMetroPort)
@@ -101,7 +110,8 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
         // IPv4 first keeps the bundler on 127.0.0.1; the project's own NODE_OPTIONS come after (and win).
         val nodeOptions = listOfNotNull("--dns-result-order=ipv4first", (settings.metroEnv["NODE_OPTIONS"] ?: System.getenv("NODE_OPTIONS"))?.takeIf { it.isNotBlank() })
             .joinToString(" ")
-        val env = mapOf("RCT_METRO_PORT" to port.toString(), "EXPO_NO_TELEMETRY" to "1") + settings.metroEnv + ("NODE_OPTIONS" to nodeOptions)
+        val env = mapOf("RCT_METRO_PORT" to port.toString(), "EXPO_NO_TELEMETRY" to "1") + flavor?.env.orEmpty() + settings.metroEnv + ("NODE_OPTIONS" to nodeOptions)
+        startedFlavor = flavor?.name
         val line = when (effectiveMode(app)) {
             // A physical iPhone reaches the bundler over the network; simulators and adb (reverse) use localhost.
             BuildMode.EXPO -> if (dev.tandem.device.DeviceManager.getInstance(project).selected.value?.let { dev.tandem.device.ios.Devicectl.isPhysical(it) } == true) {
@@ -153,6 +163,9 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
         _state.value = MetroState.Running(port)
         return port
     }
+
+    /** The flavour our bundler was started with. */
+    @Volatile private var startedFlavor: String? = null
 
     private val recentRestarts = ArrayDeque<Long>()
 

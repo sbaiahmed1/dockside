@@ -33,16 +33,22 @@ class BuildCache(private val project: Project, private val app: RnProject) {
         val commands = NodeCommands(project, app)
         val platformName = platform.name.lowercase()
         val line = if (settings.customFingerprint.isNotBlank()) {
-            commands.shell(settings.customFingerprint, env = mapOf("TANDEM_PLATFORM" to platformName))
+            commands.shell(settings.customFingerprint, env = mapOf("TANDEM_PLATFORM" to platformName) + flavorEnv())
         } else {
             if (commands.resolve("node_modules/@expo/fingerprint") == null) return null
             commands.command(
                 listOf(
                     commands.node, "-e",
-                    "require('@expo/fingerprint').createProjectHashAsync(process.argv[1],{platforms:[process.argv[2]]})" +
-                        ".then(h=>console.log(h)).catch(e=>{console.error(e);process.exit(1)})",
+                    // Version numbers do not change native code; some configs make them from the clock (a
+                    // build number per minute), which would rebuild on every run. Added to the project's own skips.
+                    "const f=require('@expo/fingerprint'),p=require('path');let o={platforms:[process.argv[2]]};" +
+                        "if(f.SourceSkips&&f.SourceSkips.ExpoConfigVersions){let c;try{c=require(p.join(process.argv[1],'fingerprint.config.js')).sourceSkips}catch(e){}" +
+                        "o.sourceSkips=(c??f.DEFAULT_SOURCE_SKIPS??0)|f.SourceSkips.ExpoConfigVersions}" +
+                        "f.createProjectHashAsync(process.argv[1],o).then(h=>console.log(h)).catch(e=>{console.error(e);process.exit(1)})",
                     app.root.path, platformName,
                 ),
+                // The app config is evaluated for the fingerprint: with the flavour's variables.
+                env = flavorEnv(),
             )
         }
         val result = Cli.run(line.getCommandLineList(null), timeout = 3.minutes, workDir = app.root, env = line.environment)
@@ -68,7 +74,21 @@ class BuildCache(private val project: Project, private val app: RnProject) {
         if (entries.remove(key(platform, deviceId)) != null) file.writeText(JsonObject(entries).toString())
     }
 
-    private fun key(platform: DevicePlatform, deviceId: String) = "${platform.name}:$deviceId"
+    private fun flavorEnv() = FlavorService.getInstance(project).env()
+
+    /** One entry per device and flavour: each flavour is a separate app with its own build. */
+    private fun key(platform: DevicePlatform, deviceId: String) =
+        "${platform.name}:$deviceId" + (FlavorService.getInstance(project).current()?.let { ":${it.name}" } ?: "")
+
+    /** The flavour the native folder of [platform] was last generated for ("" = none), null when unknown. */
+    fun prebuiltFlavor(platform: DevicePlatform): String? = read()["prebuild:${platform.name}"]?.jsonPrimitive?.content
+
+    fun recordPrebuild(platform: DevicePlatform, flavor: String) {
+        val entries = read().toMutableMap()
+        entries["prebuild:${platform.name}"] = JsonPrimitive(flavor)
+        file.parentFile.mkdirs()
+        file.writeText(JsonObject(entries).toString())
+    }
 
     private fun read(): JsonObject =
         runCatching { Json.parseToJsonElement(file.readText()).jsonObject }.getOrDefault(JsonObject(emptyMap()))

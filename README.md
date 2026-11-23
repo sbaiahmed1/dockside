@@ -35,8 +35,9 @@ to give the device more or less room. Styles → Pick on Device turns on Inspect
 | Store checks | Release tab: the iOS privacy manifest (APIs that need a reason, found in the linked native code), permission texts that are missing, generic or never used, icons, launch screens, versions, target SDK, release signing, Android permissions no linked code uses. |
 | Security checks | Release tab: secrets in the production bundle (traced to their source line), the app's code and public .env values; tokens in Async Storage or MMKV; plain-HTTP settings and requests. |
 | App size | Release tab: an APK, AAB, IPA, .app or .xcarchive by category (code, native libraries per ABI, frameworks, JavaScript bundle, assets), compressed and uncompressed, with what changed since the last build. |
+| Flavours | Environments declared in `app.config.ts` (`process.env.APP_ENV` with `int` / `qua` / `prd`…), package.json scripts, `.env.<name>` files or eas.json profiles: a picker beside the device list; Run App sets the flavour's variables for the app config, prebuild (`--clean` when the flavour changes), the build and Metro, with a build cache per flavour. Development builds (expo-dev-client) open straight on Tandem's bundler. |
 | Translations | Localization tab: the app's translation files side by side (JSON catalogs such as i18next, catalogs written in TypeScript as one object per language, iOS `.strings`, Android `strings.xml`); missing, empty and untranslated values, placeholders that differ, unused keys; edit a value in place; the keys of the texts on the screen. |
-| AI / MCP | 22 `rn_*` tools contributed to the IDE's MCP server: screenshot, tap, swipe, type, logs, network, inspect, route, navigate, run, reload, evaluate JS. |
+| AI / MCP | 23 `rn_*` tools contributed to the IDE's MCP server: screenshot, tap, swipe, type, logs, network, inspect, route, navigate, run (with a flavour), flavours, reload, evaluate JS, audits, release checks, translations, app size. |
 
 ## Repository layout
 
