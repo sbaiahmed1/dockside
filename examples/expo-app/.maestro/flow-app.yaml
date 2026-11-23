@@ -1,0 +1,7 @@
+# Recorded with Tandem. Run it from the IDE, or with Maestro: maestro test <this file>
+appId: dev.tandem.examples.expoapp
+---
+- tapOn:
+    point: "60%,94%"
+- tapOn: "File-based routing"
+- tapOn: "File-based routing"
