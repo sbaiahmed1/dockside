@@ -2,6 +2,7 @@ import type { Runtime } from "./bridge";
 import { idOf } from "./tree";
 import {
   creationSite,
+  devtoolsHook,
   displayName,
   type Fiber,
   fiberRoots,
@@ -63,6 +64,27 @@ export function rootHostInstance(global: any): any {
   return null;
 }
 
+/**
+ * The renderers that can inspect [root]: the one whose fiber roots hold it. Another renderer (the
+ * legacy one next to Fabric) rejects the view, logging "expects to receive a host component", and
+ * never calls back. All renderers when none matches.
+ */
+export function renderersFor(global: any, root: any): any[] {
+  const hook = devtoolsHook(global);
+  if (hook?.renderers && typeof hook.getFiberRoots === "function") {
+    for (const [id, renderer] of hook.renderers.entries()) {
+      const set = hook.getFiberRoots(id);
+      let owns = false;
+      set?.forEach((r: any) => {
+        const host = firstHostFiber(r.current);
+        if (host && publicInstance(host) === root) owns = true;
+      });
+      if (owns) return [renderer];
+    }
+  }
+  return renderers(global);
+}
+
 export function viewDataAt(global: any, root: any, x: number, y: number): Promise<any | null> {
   return new Promise((resolve) => {
     let pending = 0;
@@ -77,7 +99,7 @@ export function viewDataAt(global: any, root: any, x: number, y: number): Promis
         resolve(null);
       }
     };
-    for (const renderer of renderers(global)) {
+    for (const renderer of renderersFor(global, root)) {
       const fn = renderer?.rendererConfig?.getInspectorDataForViewAtPoint;
       if (typeof fn !== "function") continue;
       pending++;

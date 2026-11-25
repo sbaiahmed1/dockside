@@ -54,6 +54,20 @@ describe("inspector", () => {
     expect(result.items[1].stack).toContain("index.bundle:42:7");
   });
 
+  it("asks only the renderer that owns the root view", async () => {
+    const app = fakeApp();
+    const hook = app.global.__REACT_DEVTOOLS_GLOBAL_HOOK__ as any;
+    const fabric = hook.renderers.get(1);
+    let legacyCalls = 0;
+    const legacy = { rendererConfig: { getInspectorDataForViewAtPoint: () => { legacyCalls++; } } };
+    const ownRoots = hook.getFiberRoots;
+    hook.renderers = new Map([[1, legacy], [2, fabric]]);
+    hook.getFiberRoots = (id: number) => (id === 2 ? ownRoots() : new Set());
+    const result = await inspectAt(app.global, 0.5, 0.25);
+    expect(legacyCalls).toBe(0);
+    expect(result.items.map((i) => i.name)[0]).toBe("RCTText");
+  });
+
   it("returns nothing without a DevTools hook", async () => {
     const result = await inspectAt({}, 0.5, 0.5);
     expect(result.items).toEqual([]);
