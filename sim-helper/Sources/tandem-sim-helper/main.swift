@@ -97,6 +97,17 @@ func readCommands(_ handle: @escaping (Command) -> Void, stop: @escaping () -> V
     dispatchMain()
 }
 
+// Android phone screen mode:
+//   adb exec-out screenrecord --output-format=h264 - | tandem-sim-helper --decode-h264 [--max-width W --max-height H]
+//       Decodes the H.264 stream on stdin and sends frames to stdout until the input ends.
+if CommandLine.arguments.contains("--decode-h264") {
+    signal(SIGPIPE, SIG_IGN)
+    let helper = H264ScreenHelper(maxWidth: Int(argument("--max-width") ?? "") ?? 0, maxHeight: Int(argument("--max-height") ?? "") ?? 0)
+    helper.run()
+    Log.info("H.264 input ended after \(helper.decodedFrames) frame(s)")
+    exit(0)
+}
+
 if CommandLine.arguments.contains("--list-capture-devices") {
     DeviceScreenHelper.allowScreenCaptureDevices()
     RunLoop.current.run(until: Date().addingTimeInterval(2))

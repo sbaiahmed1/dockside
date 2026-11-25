@@ -1,5 +1,6 @@
 package dev.tandem.device.android
 
+import com.intellij.openapi.diagnostic.thisLogger
 import dev.tandem.device.BaseDeviceSession
 import dev.tandem.device.DeviceDescriptor
 import dev.tandem.device.HardwareButton
@@ -10,78 +11,115 @@ import dev.tandem.device.SpecialKey
 import dev.tandem.device.TouchEvent
 import dev.tandem.device.TouchPhase
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import javax.imageio.ImageIO
+import java.util.concurrent.atomic.AtomicReference
 
 /**
- * A device reached over adb only (a phone on USB or Wi-Fi): the screen is captured with screencap
- * (a few frames a second), input goes through `adb shell input`. Emulators use the faster gRPC session.
+ * A device reached over adb only (a phone on USB or Wi-Fi). The screen comes from [PhoneScreens]
+ * (one capture per phone, shared by every project showing it); input goes through one `adb shell`
+ * kept open. Emulators use the faster gRPC session.
  */
 class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val adb: Adb) : BaseDeviceSession(device, scope) {
     override val capabilities = SessionCapabilities(
         interactive = true, multiTouch = false, rotation = false,
         buttons = setOf(HardwareButton.HOME, HardwareButton.BACK, HardwareButton.APP_SWITCH, HardwareButton.LOCK, HardwareButton.VOLUME_UP, HardwareButton.VOLUME_DOWN),
-        backend = "adb (screencap)",
+        backend = "adb (video)",
     )
 
+    private val shell = AdbShell(adb)
+    private var screen: PhoneScreen? = null
+
+    /** The display in pixels, as input coordinates use it (portrait; swapped when the frames are landscape). */
     private var size: Pair<Int, Int>? = null
-    private var down: Pair<Double, Double>? = null
+    /** `input motionevent` (Android 11+): a drag follows the pointer instead of being sent on release. */
+    private var motionEvents = false
+
+    private var down: Pair<Int, Int>? = null
     private var downAt = 0L
+    private var dragging = false
+    private val pendingMove = AtomicReference<Pair<Int, Int>?>(null)
+    private var moveJob: Job? = null
 
     override suspend fun start() {
         size = adb.displaySize()
-        scope.launch {
-            var failures = 0
-            while (isActive) {
-                val png = adb.screencap()
-                val image = png?.let { runCatching { ImageIO.read(it.inputStream()) }.getOrNull() }
-                if (image != null) {
-                    failures = 0
-                    size = image.width to image.height
-                    publish(image)
-                } else if (++failures == 5) {
-                    fail("${device.name}: the screen could not be captured (is the phone unlocked and authorised for USB debugging?)")
+        motionEvents = (adb.sdkLevel() ?: 0) >= 30
+        val shared = PhoneScreens.getInstance().acquire(adb)
+        screen = shared
+        scope.launch { shared.images.collect { image -> if (image != null) publish(image) } }
+        scope.launch { shared.problem.collect { problem -> if (problem != null) fail("${device.name}: $problem") } }
+    }
+
+    private fun pixels(x: Double, y: Double): Pair<Int, Int> {
+        var (w, h) = size ?: (1080 to 2400)
+        val image = frames.value?.image
+        if (image != null && (image.width > image.height) != (w > h)) w = h.also { h = w }
+        return (x * w).toInt().coerceIn(0, w - 1) to (y * h).toInt().coerceIn(0, h - 1)
+    }
+
+    /**
+     * A press that stays put becomes one `input tap` (or a long press, held as long); once it moves, the
+     * drag is sent as it happens with `input motionevent`, the moves coalesced to what the phone keeps up with.
+     */
+    override suspend fun touch(event: TouchEvent) {
+        val p = event.points.firstOrNull() ?: return
+        val (x, y) = pixels(p.x, p.y)
+        when (event.phase) {
+            TouchPhase.DOWN -> {
+                down = x to y
+                downAt = System.currentTimeMillis()
+                dragging = false
+            }
+            TouchPhase.MOVE -> {
+                val (sx, sy) = down ?: return
+                if (!motionEvents) return
+                if (!dragging) {
+                    if (kotlin.math.hypot((x - sx).toDouble(), (y - sy).toDouble()) < MOVE_SLOP) return
+                    dragging = true
+                    send("input motionevent DOWN $sx $sy")
                 }
-                delay(150)
+                pendingMove.set(x to y)
+                if (moveJob?.isActive != true) moveJob = scope.launch {
+                    while (true) {
+                        val (mx, my) = pendingMove.getAndSet(null) ?: break
+                        send("input motionevent MOVE $mx $my")
+                    }
+                }
+            }
+            TouchPhase.UP -> {
+                val (sx, sy) = down ?: return
+                down = null
+                if (dragging) {
+                    moveJob?.join()
+                    pendingMove.set(null)
+                    send("input motionevent UP $x $y")
+                    return
+                }
+                val held = (System.currentTimeMillis() - downAt).coerceIn(50, 3000)
+                if (kotlin.math.hypot((x - sx).toDouble(), (y - sy).toDouble()) < MOVE_SLOP && held < 500) {
+                    send("input tap $sx $sy")
+                } else {
+                    // A long press, or a swipe on Android 10 and older.
+                    send("input swipe $sx $sy $x $y $held")
+                }
             }
         }
     }
 
-    private fun pixels(x: Double, y: Double): Pair<Int, Int> {
-        val (w, h) = size ?: (1080 to 2400)
-        return (x * w).toInt() to (y * h).toInt()
-    }
-
-    override suspend fun touch(event: TouchEvent) {
-        val p = event.points.firstOrNull() ?: return
-        when (event.phase) {
-            TouchPhase.DOWN -> {
-                down = p.x to p.y
-                downAt = System.currentTimeMillis()
-            }
-            TouchPhase.MOVE -> {}
-            TouchPhase.UP -> {
-                val (sx, sy) = down ?: return
-                down = null
-                val (x1, y1) = pixels(sx, sy)
-                val (x2, y2) = pixels(p.x, p.y)
-                val held = (System.currentTimeMillis() - downAt).coerceIn(50, 3000)
-                if (kotlin.math.hypot((x2 - x1).toDouble(), (y2 - y1).toDouble()) < 20 && held < 500) {
-                    adb.shell("input", "tap", "$x1", "$y1")
-                } else {
-                    adb.shell("input", "swipe", "$x1", "$y1", "$x2", "$y2", "$held")
-                }
-            }
+    private suspend fun send(command: String) {
+        try {
+            shell.run(command)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            thisLogger().info("${device.name}: $command failed", e)
         }
     }
 
     override suspend fun key(input: KeyInput) {
         when (input) {
-            // `input text` needs spaces as %s and shell characters escaped.
-            is KeyInput.Text -> adb.shell("input", "text", "'" + input.text.replace("'", "'\\''").replace(" ", "%s") + "'")
-            is KeyInput.Special -> KEYCODES[input.key]?.let { adb.shell("input", "keyevent", it) }
+            // `input text` needs spaces as %s.
+            is KeyInput.Text -> send("input text " + AdbShell.quote(input.text.replace(" ", "%s")))
+            is KeyInput.Special -> KEYCODES[input.key]?.let { send("input keyevent $it") }
         }
     }
 
@@ -93,14 +131,22 @@ class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val ad
             HardwareButton.LOCK -> "KEYCODE_POWER"
             HardwareButton.VOLUME_UP -> "KEYCODE_VOLUME_UP"
             HardwareButton.VOLUME_DOWN -> "KEYCODE_VOLUME_DOWN"
-            else -> return
         }
-        adb.shell("input", "keyevent", code)
+        send("input keyevent $code")
     }
 
     override suspend fun rotate(orientation: Orientation) {}
 
+    override fun onClose() {
+        screen?.let { PhoneScreens.getInstance().release(it) }
+        screen = null
+        shell.close()
+    }
+
     companion object {
+        /** Pixels a press may move and still be a tap. */
+        private const val MOVE_SLOP = 20
+
         private val KEYCODES = mapOf(
             SpecialKey.ENTER to "KEYCODE_ENTER", SpecialKey.BACKSPACE to "KEYCODE_DEL", SpecialKey.DELETE to "KEYCODE_FORWARD_DEL",
             SpecialKey.TAB to "KEYCODE_TAB", SpecialKey.ESCAPE to "KEYCODE_ESCAPE", SpecialKey.ARROW_LEFT to "KEYCODE_DPAD_LEFT",

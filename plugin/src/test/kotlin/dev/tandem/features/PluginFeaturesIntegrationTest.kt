@@ -992,7 +992,22 @@ class PluginFeaturesIntegrationTest : BasePlatformTestCase() {
             if (part("adbphone") && platform == DevicePlatform.ANDROID) {
                 val session = devices.session.value!!
                 println("Phone path: ${session.capabilities.backend}, frame ${session.frames.value?.width}x${session.frames.value?.height}")
-                assertEquals("adb (screencap)", session.capabilities.backend)
+                assertEquals("adb (video)", session.capabilities.backend)
+                // One capture per phone: another user of the same phone gets the same stream.
+                val phoneAdb = devices.android.adbFor(device)!!
+                val shared = dev.tandem.device.android.PhoneScreens.getInstance().acquire(phoneAdb)
+                try {
+                    assertEquals("video", shared.mode)
+                    val seq = session.frames.value!!.seq
+                    devices.input { it.touch(dev.tandem.device.TouchEvent(dev.tandem.device.TouchPhase.DOWN, listOf(dev.tandem.device.TouchPoint(0.5, 0.75)))) }
+                    for (step in 1..10) devices.input { it.touch(dev.tandem.device.TouchEvent(dev.tandem.device.TouchPhase.MOVE, listOf(dev.tandem.device.TouchPoint(0.5, 0.75 - step * 0.04)))) }
+                    devices.input { it.touch(dev.tandem.device.TouchEvent(dev.tandem.device.TouchPhase.UP, listOf(dev.tandem.device.TouchPoint(0.5, 0.35)))) }
+                    waitUntil(2_000) { false }
+                    println("Phone path: ${session.frames.value!!.seq - seq} frames in 2 s while dragging; mode ${shared.mode}")
+                    assertTrue("frames while dragging", session.frames.value!!.seq - seq >= 5)
+                } finally {
+                    dev.tandem.device.android.PhoneScreens.getInstance().release(shared)
+                }
                 show("FormLab")
                 fun find(text: String? = null, id: String? = null): dev.tandem.device.TouchPoint {
                     val raw = runBlocking { bridge.callAsync("findElement", kotlinx.serialization.json.buildJsonObject { id?.let { put("id", JsonPrimitive(it)) }; text?.let { put("text", JsonPrimitive(it)) } }) }!!.jsonObject

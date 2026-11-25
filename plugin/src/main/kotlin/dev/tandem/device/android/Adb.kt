@@ -9,6 +9,12 @@ import kotlin.time.Duration.Companion.seconds
 class Adb(private val sdk: AndroidSdk, val serial: String) {
     private fun cmd(vararg args: String) = listOf(sdk.adb.path, "-s", serial) + args
 
+    /** The command line for `adb -s <serial> <args>`, for processes Tandem keeps running (run them with [ENV]). */
+    fun command(vararg args: String): List<String> = cmd(*args)
+
+    /** The Android API level (34 for Android 14), or null. */
+    suspend fun sdkLevel(): Int? = shell("getprop", "ro.build.version.sdk", timeout = 10.seconds).stdout.trim().toIntOrNull()
+
     suspend fun run(vararg args: String, timeout: Duration = 60.seconds): Cli.Result {
         var result = Cli.run(cmd(*args), timeout, env = ENV)
         var attempt = 1

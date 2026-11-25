@@ -20,7 +20,7 @@ let package = Package(
             dependencies: ["SimBridge"],
             path: "Sources/HelperCore",
             linkerSettings: [.linkedFramework("CoreImage"), .linkedFramework("ImageIO"), .linkedFramework("AVFoundation"), .linkedFramework("Carbon"),
-                            .linkedFramework("CoreMediaIO"), .linkedFramework("CoreMedia"), .linkedFramework("CoreVideo")]
+                            .linkedFramework("CoreMediaIO"), .linkedFramework("CoreMedia"), .linkedFramework("CoreVideo"), .linkedFramework("VideoToolbox")]
         ),
         .executableTarget(
             name: "tandem-sim-helper",

@@ -120,8 +120,11 @@ a platform cannot do it, on the one that can, with the reason noted).
       notification is delivered in the app through expo-notifications, so its received handlers run (a system notification
       without it). Verified on both platforms: NotifyLab received "Order shipped #42"; expoapp://explore opened the Explore tab.
 - [x] **Physical devices**: USB Android phones and iPhones (needs a connected device to verify).
-      Android phones (adb devices that are not emulators) get an adb session: screencap frames, input through `adb shell
-      input`; Run App uses their serial. Paired iPhones and iPads are listed through devicectl; Run App builds for them
+      Android phones (adb devices that are not emulators) get an adb session: the screen as H.264 video from the phone's
+      hardware encoder (`screenrecord`, decoded by the helper with VideoToolbox; PNG screencaps only as a fallback, which
+      cost a busy phone about 80% of a core each and showed under one frame a second), captured once per phone however
+      many projects show it; input through one `adb shell` kept open, a tap as `input tap`, a drag sent as it moves
+      (`input motionevent`, Android 11+); Run App uses their serial. Paired iPhones and iPads are listed through devicectl; Run App builds for them
       (signing with your team), installs and launches with devicectl, pointed at this Mac's network address (Metro then
       serves on the LAN). Their screen is shown view-only when connected with a cable: the helper streams the screen-capture device macOS offers (as QuickTime Player does), signed with the camera entitlement; taps stay on the device. Verified: an iPad mini on iPadOS 26 shown live in the panel (its capture ID is not its UDID, so it is found by name). Verified: the phone path on the emulator (frames, typing and taps
       into FormLab), and this Mac's paired iPhone and iPad listed. **Not verified**: no Android phone connected; the app was
