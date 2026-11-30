@@ -80,7 +80,7 @@ export function rerenderAll(global: any): number {
   return scheduled;
 }
 
-const PATCHED = "__tandemTextSpacing";
+const PATCHED = "__docksideTextSpacing";
 
 /**
  * A JSX factory that adds the text spacing to Text while it is on. Made by a function of its own:
@@ -89,7 +89,7 @@ const PATCHED = "__tandemTextSpacing";
 function spacingWrapper(global: any, original: (...args: any[]) => any) {
   const wrapped = function (this: any, type: any, props: any, ...rest: any[]) {
     // Text is read on each call: a newer runtime (plugin update) can correct it without re-wrapping.
-    if (global.__TANDEM_TEXT_SPACING__ && type === global.__TANDEM_SPACING_TEXT__ && props && typeof props === "object") {
+    if (global.__DOCKSIDE_TEXT_SPACING__ && type === global.__DOCKSIDE_SPACING_TEXT__ && props && typeof props === "object") {
       props = { ...props, style: [props.style, spacingFor(props.style)] };
     }
     return original.call(this, type, props, ...rest);
@@ -109,8 +109,8 @@ export function setTextSpacing(global: any, on: boolean): { patched: number; rer
   const textExports = metroModules(global, /Libraries\/Text\/Text\.js$/)[0];
   const Text = index?.Text ?? textExports?.default ?? textExports;
   if (!Text) return { patched: 0, rerendered: 0 };
-  global.__TANDEM_TEXT_SPACING__ = on;
-  global.__TANDEM_SPACING_TEXT__ = Text;
+  global.__DOCKSIDE_TEXT_SPACING__ = on;
+  global.__DOCKSIDE_SPACING_TEXT__ = Text;
   let patched = 0;
   const targets: Array<[any, string]> = [];
   for (const m of metroModules(global, /react\/(cjs\/react-jsx-(dev-)?runtime\.(development|production)\.js|jsx-(dev-)?runtime\.js)$/)) {

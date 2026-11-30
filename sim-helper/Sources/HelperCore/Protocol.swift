@@ -8,7 +8,7 @@ public struct HelperError: Error, CustomStringConvertible {
 public enum Log {
     /// Diagnostics go to stderr; stdout carries the binary protocol.
     public static func info(_ message: String) {
-        FileHandle.standardError.write(Data("[tandem-sim-helper] \(message)\n".utf8))
+        FileHandle.standardError.write(Data("[dockside-sim-helper] \(message)\n".utf8))
     }
 }
 

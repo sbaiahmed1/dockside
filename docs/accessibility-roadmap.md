@@ -5,7 +5,7 @@ clause 11 (software), and to the WCAG success criterion each clause references. 
 as RAAM build on EN 301 549. Items are checked off when built and verified on the iOS simulator and the
 Android emulator.
 
-## 1. Dynamic checks (Tandem changes a setting, re-renders, re-audits)
+## 1. Dynamic checks (Dockside changes a setting, re-renders, re-audits)
 
 Accessibility tab → **Run Full Audit**. The device's settings are read first and restored afterwards.
 
@@ -59,7 +59,7 @@ Test screen with each defect: `examples/expo-app/src/app/a11y-lab.tsx` (opened a
 ## 5. Coverage and reporting
 
 - [x] **Native accessibility tree**: what iOS and Android actually expose, including native views (tab
-      bars), compared with the React model. Accessibility tab → **Native tree**. iOS: `tandem-sim-helper
+      bars), compared with the React model. Accessibility tab → **Native tree**. iOS: `dockside-sim-helper
       --accessibility` (AccessibilityPlatformTranslation, as idb; containers without children, such as the
       iOS 26 tab bar, are hit-tested). Android: `android-helper` (UiAutomation through app_process; unlike
       `uiautomator dump` it works while the screen animates). Native-only controls are audited for a name
@@ -121,7 +121,7 @@ Test screen with each defect: `examples/expo-app/src/app/a11y-lab.tsx` (opened a
       decrement actions, underline a link. Verified end to end: the fix applied in the editor, Fast
       Refresh, and the issue gone from the device.
 - [x] **Checks while you type**: the "React native accessibility" inspection (Settings → Editor →
-      Inspections → Tandem) on JSX elements imported from react-native: pressables without a role or a name,
+      Inspections → Dockside) on JSX elements imported from react-native: pressables without a role or a name,
       accessible images without a label, allowFontScaling={false} and low maxFontSizeMultiplier, fields
       named by their placeholder or without a purpose, focusable={false} / tabIndex={-1}, touch-only views,
       adjustable views without actions; with the same fixes. Audit issues it already reports are not shown
@@ -130,7 +130,7 @@ Test screen with each defect: `examples/expo-app/src/app/a11y-lab.tsx` (opened a
 ## 8. Reporting
 
 - [x] **Compare with the last audit**: Accessibility tab → **Save as Baseline** writes
-      `.tandem/accessibility-baseline.json` in the project (shareable, reviewable). Later audits of the same
+      `.dockside/accessibility-baseline.json` in the project (shareable, reviewable). Later audits of the same
       screens are compared with it: the panel marks new issues and sums up new / fixed / still open; the
       report has a "Since the baseline" section with the fixed issues and "new" badges. Issues are matched
       by rule, screen, components, element and the text the message quotes; not by position or measured
@@ -166,7 +166,7 @@ Test screen with each defect: `examples/expo-app/src/app/a11y-lab.tsx` (opened a
       Applied to the Text components on screen through React DevTools' overrideProps (the React Compiler caches elements, so patching JSX alone is not enough) and to new ones through the JSX runtime. Word spacing has no React Native style: not applied. Text held to a fixed-height view that its lines no longer fit is reported.
 - [x] **A real TalkBack run (Android)**: turns TalkBack on, moves its focus through the screen as a user
       swiping right would, records each element it lands on, and compares that order and what is
-      announced with Tandem's model; TalkBack is put back as it was.
+      announced with Dockside's model; TalkBack is put back as it was.
       Swipes are sent as touches on the emulator's screen (TalkBack ignores `adb shell input` swipes); focus is read
       with the helper's new `focus` mode. TalkBack's first-start notification prompt is granted up front. Reported:
       elements read after something shown below them, and model controls TalkBack never reached; the report lists
@@ -200,9 +200,9 @@ Test screen with each defect: `examples/expo-app/src/app/a11y-lab.tsx` (opened a
       (Alt+Enter submenu) applies the first fix of every problem in the file, each element getting its own suggested label;
       each kind of fix has its own family name. Verified: the lab's two unnamed icon buttons are
       named Home and Explore from the editor and announced so on both devices.
-- [x] **Command-line audit**: an IDE command (`tandem-a11y`) that runs headless, opens the project, audits
+- [x] **Command-line audit**: an IDE command (`dockside-a11y`) that runs headless, opens the project, audits
       the app on the running device and writes the JSON, JUnit and HTML reports, for CI.
-      `webstorm tandem-a11y <project> [--platform ios|android] [--device <name>] [--scope screen|full|all] [--route <path>]
+      `webstorm dockside-a11y <project> [--platform ios|android] [--device <name>] [--scope screen|full|all] [--route <path>]
       [--preview <title>] [--out <dir>] [--metro-port <port>] [--fail-on error|warning|none]`; exit code 1 on errors (new
       errors only against a baseline), 2 for wrong arguments, 3 when the app cannot be audited. With WebStorm already
       running, the command runs in it. From this repository: `./gradlew :plugin:runA11yAudit -PauditArgs="…"` (a headless

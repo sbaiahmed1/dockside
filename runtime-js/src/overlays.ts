@@ -330,9 +330,9 @@ export function touchAreas(global: any, limit = 400): TouchArea[] {
  * runs at `speed` and stops while paused, so every worklet animation (withTiming, withSpring,
  * layout animations, keyframes…) slows down or freezes together. A step moves the time one frame on.
  */
-export const CLOCK_WORKLET = `(function tandemAnimationClock(speed, paused, stepMs) {
+export const CLOCK_WORKLET = `(function docksideAnimationClock(speed, paused, stepMs) {
   var g = globalThis;
-  var c = g.__tandemClock;
+  var c = g.__docksideClock;
   if (!c) {
     var raf = g.__nativeRequestAnimationFrame;
     var now = g._getAnimationTimestamp;
@@ -344,7 +344,7 @@ export const CLOCK_WORKLET = `(function tandemAnimationClock(speed, paused, step
     g.__nativeRequestAnimationFrame = function (callback) {
       return c.raf(function (t) { c.frames++; callback(c.map(t)); });
     };
-    g.__tandemClock = c;
+    g.__docksideClock = c;
   }
   if (speed !== null && speed !== undefined) {
     var t = c.now();
@@ -380,7 +380,7 @@ export function makeWorklet(code: string, hash: number): any {
   };
   fn.__closure = {};
   fn.__workletHash = hash;
-  fn.__initData = { code, location: "tandem-runtime", sourceMap: "" };
+  fn.__initData = { code, location: "dockside-runtime", sourceMap: "" };
   return fn;
 }
 

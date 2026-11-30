@@ -1,6 +1,0 @@
-<idea-plugin>
-    <!-- Loaded only when the IDE's MCP server plugin is present. -->
-    <extensions defaultExtensionNs="com.intellij">
-        <mcpServer.mcpToolset implementation="dev.tandem.mcp.TandemMcpToolset"/>
-    </extensions>
-</idea-plugin>

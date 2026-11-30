@@ -1,7 +1,7 @@
 {
-  "name": "tandem-preview",
+  "name": "dockside-preview",
   "version": "0.1.0",
-  "description": "Render React Native components in isolation from the Tandem IDE plugin.",
+  "description": "Render React Native components in isolation from the Dockside IDE plugin.",
   "license": "MIT",
   "main": "index.js",
   "types": "index.d.ts",

@@ -33,7 +33,7 @@ describe("render outlines", () => {
     const fiberRoot = { current: rootFiber };
     const original = vi.fn();
     const global: any = {
-      __tandem: (m: string) => messages.push(JSON.parse(m)),
+      __dockside: (m: string) => messages.push(JSON.parse(m)),
       __REACT_DEVTOOLS_GLOBAL_HOOK__: {
         renderers: new Map([[1, {}]]),
         getFiberRoots: () => new Set([fiberRoot]),

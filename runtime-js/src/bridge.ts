@@ -1,13 +1,13 @@
 /**
  * The channel between the injected runtime and the IDE.
  *
- * App → IDE: the IDE registers a CDP binding (`Runtime.addBinding("__tandem")`), which appears as a
+ * App → IDE: the IDE registers a CDP binding (`Runtime.addBinding("__dockside")`), which appears as a
  * global function; calling it with a string raises `Runtime.bindingCalled` in the IDE.
- * IDE → app: the IDE evaluates `__TANDEM_RUNTIME__.call(name, args)` with `Runtime.evaluate`.
+ * IDE → app: the IDE evaluates `__DOCKSIDE_RUNTIME__.call(name, args)` with `Runtime.evaluate`.
  */
 
-export const BINDING = "__tandem";
-export const GLOBAL = "__TANDEM_RUNTIME__";
+export const BINDING = "__dockside";
+export const GLOBAL = "__DOCKSIDE_RUNTIME__";
 
 export type Handler = (args: any) => unknown;
 
@@ -74,7 +74,7 @@ export function createRuntime(global: any): Runtime {
     },
     call(name, args) {
       const handler = handlers.get(name);
-      if (!handler) throw new Error(`Tandem runtime has no handler "${name}"`);
+      if (!handler) throw new Error(`Dockside runtime has no handler "${name}"`);
       return handler(args);
     },
     register(name, handler) {

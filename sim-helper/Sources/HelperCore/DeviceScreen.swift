@@ -13,7 +13,7 @@ public final class DeviceScreenHelper: NSObject, AVCaptureVideoDataOutputSampleB
     private let output = OutputWriter()
     private lazy var stream = FrameStream(output: output)
     private let session = AVCaptureSession()
-    private let queue = DispatchQueue(label: "dev.tandem.capture", qos: .userInteractive)
+    private let queue = DispatchQueue(label: "dev.dockside.capture", qos: .userInteractive)
     private var disconnected: NSObjectProtocol?
 
     public init(device: AVCaptureDevice) {

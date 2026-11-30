@@ -391,7 +391,7 @@ export function installTree(runtime: Runtime, global: any) {
   let watching = false;
   let timer: unknown = null;
 
-  global.__TANDEM_TREE_SINK__ = () => {
+  global.__DOCKSIDE_TREE_SINK__ = () => {
     if (!watching || timer !== null) return;
     timer = setTimeout(() => {
       timer = null;
@@ -402,17 +402,17 @@ export function installTree(runtime: Runtime, global: any) {
   function patchHook(): boolean {
     const hook = devtoolsHook(global);
     if (!hook) return false;
-    if (hook.__tandemTree) return true;
+    if (hook.__docksideTree) return true;
     const original = hook.onCommitFiberRoot;
     hook.onCommitFiberRoot = function (this: unknown, ...args: unknown[]) {
       try {
-        global.__TANDEM_TREE_SINK__?.();
+        global.__DOCKSIDE_TREE_SINK__?.();
       } catch {
         // never interfere with React
       }
       return typeof original === "function" ? original.apply(this, args) : undefined;
     };
-    hook.__tandemTree = true;
+    hook.__docksideTree = true;
     return true;
   }
 

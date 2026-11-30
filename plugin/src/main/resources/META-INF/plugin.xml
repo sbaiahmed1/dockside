@@ -1,7 +1,7 @@
 <idea-plugin>
-    <id>dev.tandem.reactnative</id>
-    <name>Tandem</name>
-    <vendor>Tandem</vendor>
+    <id>dev.dockside.reactnative</id>
+    <name>Dockside</name>
+    <vendor>Dockside</vendor>
     <description><![CDATA[
     <p>A React Native and Expo workspace in WebStorm and IntelliJ IDEA: the iOS Simulator and the Android
     emulator live in a tool window, connected to your code.</p>
@@ -33,8 +33,8 @@
     <depends>JavaScript</depends>
     <depends>com.intellij.modules.json</depends>
     <depends>com.intellij.xml</depends>
-    <depends optional="true" config-file="tandem-debugger.xml">JavaScriptDebugger</depends>
-    <depends optional="true" config-file="tandem-mcp.xml">com.intellij.mcpServer</depends>
+    <depends optional="true" config-file="dockside-debugger.xml">JavaScriptDebugger</depends>
+    <depends optional="true" config-file="dockside-mcp.xml">com.intellij.mcpServer</depends>
 
     <dependencies>
         <module name="intellij.libraries.grpc"/>
@@ -42,38 +42,39 @@
     </dependencies>
 
     <extensions defaultExtensionNs="com.intellij">
-        <toolWindow id="Tandem"
-                    factoryClass="dev.tandem.ui.TandemToolWindowFactory"
+        <postStartupActivity implementation="dev.dockside.DataFolderMigration"/>
+        <toolWindow id="Dockside"
+                    factoryClass="dev.dockside.ui.DocksideToolWindowFactory"
                     anchor="right"
                     icon="AllIcons.Toolwindows.ToolWindowRun"/>
-        <notificationGroup id="Tandem" displayType="BALLOON"/>
-        <projectConfigurable parentId="tools" id="dev.tandem.settings" displayName="Tandem"
-                             instance="dev.tandem.settings.TandemConfigurable" nonDefaultProject="true"/>
+        <notificationGroup id="Dockside" displayType="BALLOON"/>
+        <projectConfigurable parentId="tools" id="dev.dockside.settings" displayName="Dockside"
+                             instance="dev.dockside.settings.DocksideConfigurable" nonDefaultProject="true"/>
         <codeInsight.lineMarkerProvider language="JavaScript"
-                                        implementationClass="dev.tandem.preview.PreviewLineMarkerProvider"/>
+                                        implementationClass="dev.dockside.preview.PreviewLineMarkerProvider"/>
         <!-- Accessibility in the editor: as you type, and the last audit's issues on their elements. -->
-        <localInspection language="JavaScript" shortName="TandemAccessibility" displayName="React Native accessibility"
-                         groupName="Tandem" enabledByDefault="true" level="WARNING"
-                         implementationClass="dev.tandem.a11y.editor.AccessibilityJsxInspection"/>
-        <externalAnnotator language="JavaScript" implementationClass="dev.tandem.a11y.editor.AuditIssueAnnotator"/>
-        <!-- tandem-a11y: the accessibility audit from the command line (CI). -->
-        <localInspection language="JSON" shortName="TandemProjectHealth" displayName="Expo project health"
-                         groupName="Tandem" enabledByDefault="true" level="WARNING"
-                         implementationClass="dev.tandem.health.ProjectHealthInspection"/>
-        <localInspection language="JavaScript" shortName="TandemHardcodedText" displayName="Text not translated"
-                         groupName="Tandem" enabledByDefault="true" level="WEAK WARNING"
-                         implementationClass="dev.tandem.l10n.HardcodedTextInspection"/>
-        <localInspection language="JavaScript" shortName="TandemLegacyArchitecture" displayName="Old React Native architecture API"
-                         groupName="Tandem" enabledByDefault="true" level="WEAK WARNING"
-                         implementationClass="dev.tandem.health.LegacyArchitectureInspection"/>
-        <appStarter id="tandem-a11y" implementation="dev.tandem.a11y.TandemAuditStarter"/>
+        <localInspection language="JavaScript" shortName="DocksideAccessibility" displayName="React Native accessibility"
+                         groupName="Dockside" enabledByDefault="true" level="WARNING"
+                         implementationClass="dev.dockside.a11y.editor.AccessibilityJsxInspection"/>
+        <externalAnnotator language="JavaScript" implementationClass="dev.dockside.a11y.editor.AuditIssueAnnotator"/>
+        <!-- dockside-a11y: the accessibility audit from the command line (CI). -->
+        <localInspection language="JSON" shortName="DocksideProjectHealth" displayName="Expo project health"
+                         groupName="Dockside" enabledByDefault="true" level="WARNING"
+                         implementationClass="dev.dockside.health.ProjectHealthInspection"/>
+        <localInspection language="JavaScript" shortName="DocksideHardcodedText" displayName="Text not translated"
+                         groupName="Dockside" enabledByDefault="true" level="WEAK WARNING"
+                         implementationClass="dev.dockside.l10n.HardcodedTextInspection"/>
+        <localInspection language="JavaScript" shortName="DocksideLegacyArchitecture" displayName="Old React Native architecture API"
+                         groupName="Dockside" enabledByDefault="true" level="WEAK WARNING"
+                         implementationClass="dev.dockside.health.LegacyArchitectureInspection"/>
+        <appStarter id="dockside-a11y" implementation="dev.dockside.a11y.DocksideAuditStarter"/>
     </extensions>
     <actions>
-        <action id="Tandem.RunExpoDoctor" class="dev.tandem.health.RunExpoDoctorAction" text="Run Expo Doctor"
+        <action id="Dockside.RunExpoDoctor" class="dev.dockside.health.RunExpoDoctorAction" text="Run Expo Doctor"
                 description="Run Expo's project checks (npx expo-doctor) on the React Native app">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
-        <action id="Tandem.Upgrade" class="dev.tandem.health.UpgradeAction" text="Upgrade Expo / React Native…"
+        <action id="Dockside.Upgrade" class="dev.dockside.health.UpgradeAction" text="Upgrade Expo / React Native…"
                 description="Upgrade the app to a newer Expo SDK or React Native, reviewing the changes first">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>

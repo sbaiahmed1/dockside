@@ -54,14 +54,58 @@ export function measureRoot(instance: any): Promise<{ width: number; height: num
   });
 }
 
-/** The first host view of the most recently mounted app root. */
-export function rootHostInstance(global: any): any {
+/**
+ * Whether a host view is still on screen. A root can outlive its surface (LogBox's on Android, a
+ * closed window): its views keep a public instance whose native node is gone, which the renderer
+ * rejects ("getInspectorDataForViewAtPoint expects to receive a host component") without answering.
+ */
+export function isLiveHost(fiber: Fiber, instance: any): boolean {
+  if (!instance) return false;
+  const state: any = fiber.stateNode;
+  // New architecture: { node, canonical }.
+  if (state && typeof state === "object" && "canonical" in state) {
+    if (state.node == null) return false;
+    const handle = instance.__internalInstanceHandle ?? instance._internalInstanceHandle;
+    if (handle == null) return false;
+    if (handle.stateNode != null && handle.stateNode.node == null) return false;
+  }
+  return true;
+}
+
+function area(instance: any): number {
+  try {
+    if (typeof instance.getBoundingClientRect === "function") {
+      const r = instance.getBoundingClientRect();
+      return Math.max(0, r.width) * Math.max(0, r.height);
+    }
+  } catch {
+    // measured later
+  }
+  return -1;
+}
+
+/**
+ * The first host view of every app root that is still on screen, best first: the largest (the app,
+ * not a small overlay root), the most recently mounted among equals.
+ */
+export function rootHostInstances(global: any): any[] {
   const roots = fiberRoots(global);
+  const found: { instance: any; area: number }[] = [];
   for (let i = roots.length - 1; i >= 0; i--) {
     const host = firstHostFiber(roots[i].current);
-    if (host) return publicInstance(host);
+    if (!host) continue;
+    const instance = publicInstance(host);
+    if (!isLiveHost(host, instance)) continue;
+    if (found.some((f) => f.instance === instance)) continue;
+    found.push({ instance, area: area(instance) });
   }
-  return null;
+  // Stable: equal areas keep the most recent first.
+  return found.sort((a, b) => b.area - a.area).map((f) => f.instance);
+}
+
+/** The app's root view: the first host view of the main root still on screen. */
+export function rootHostInstance(global: any): any {
+  return rootHostInstances(global)[0] ?? null;
 }
 
 /**
@@ -130,12 +174,19 @@ export function describeChain(closest: Fiber): InspectedItem[] {
 }
 
 export async function inspectAt(global: any, nx: number, ny: number): Promise<InspectResult> {
-  const root = rootHostInstance(global);
-  const size = (await measureRoot(root)) ?? { width: 0, height: 0 };
-  const empty: InspectResult = { frame: null, root: size, items: [] };
-  if (!root || size.width === 0) return empty;
-  const data = await viewDataAt(global, root, nx * size.width, ny * size.height);
-  if (!data) return empty;
+  let empty: InspectResult | null = null;
+  // The best root first; another one (a second surface) when nothing is found there.
+  for (const root of rootHostInstances(global)) {
+    const size = await measureRoot(root);
+    if (!size || size.width === 0) continue;
+    if (!empty) empty = { frame: null, root: size, items: [] };
+    const data = await viewDataAt(global, root, nx * size.width, ny * size.height);
+    if (data) return resultOf(data, size);
+  }
+  return empty ?? { frame: null, root: { width: 0, height: 0 }, items: [] };
+}
+
+function resultOf(data: any, size: { width: number; height: number }): InspectResult {
   const frame = data.frame ? { x: data.frame.left, y: data.frame.top, width: data.frame.width, height: data.frame.height } : null;
   const closest: Fiber | null = data.closestInstance ?? null;
   const items = closest ? describeChain(closest) : (data.hierarchy ?? []).slice().reverse().map((h: any) => ({ name: h.name, host: false }));

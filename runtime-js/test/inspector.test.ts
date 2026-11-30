@@ -7,7 +7,7 @@ function fiber(partial: Partial<Fiber>): Fiber {
 }
 
 function fakeApp() {
-  const rootView = { getBoundingClientRect: () => ({ width: 400, height: 800 }) };
+  const rootView: any = { getBoundingClientRect: () => ({ width: 400, height: 800 }) };
   const app = fiber({ tag: 0, type: function App() {}, _debugStack: { stack: "Error\n    at App (http://localhost:8081/index.bundle:10:5)" } });
   const button = fiber({
     tag: 0,
@@ -16,7 +16,8 @@ function fakeApp() {
     _debugStack: { stack: "Error\n    at Home (http://localhost:8081/index.bundle:42:7)" },
   });
   const text = fiber({ tag: 5, type: "RCTText", _debugOwner: button, _debugSource: { fileName: "/app/Button.tsx", lineNumber: 12 } });
-  const host = fiber({ tag: 5, type: "RCTView", stateNode: { canonical: { publicInstance: rootView } } });
+  const host = fiber({ tag: 5, type: "RCTView", stateNode: { node: {}, canonical: { publicInstance: rootView } } });
+  rootView.__internalInstanceHandle = host;
   const rootFiber = fiber({ tag: 3, child: app });
   app.child = host;
   host.return = app;
@@ -66,6 +67,40 @@ describe("inspector", () => {
     const result = await inspectAt(app.global, 0.5, 0.25);
     expect(legacyCalls).toBe(0);
     expect(result.items.map((i) => i.name)[0]).toBe("RCTText");
+  });
+
+  it("skips a root whose views left the screen and prefers the largest root", async () => {
+    const app = fakeApp();
+    const hook = app.global.__REACT_DEVTOOLS_GLOBAL_HOOK__ as any;
+    const appRoots: Set<any> = hook.getFiberRoots();
+    // A LogBox surface that was closed: its view's native node is gone.
+    const gone: any = { getBoundingClientRect: () => ({ width: 400, height: 800 }) };
+    const goneHost = fiber({ tag: 5, type: "RCTView", stateNode: { node: null, canonical: { publicInstance: gone } } });
+    gone.__internalInstanceHandle = goneHost;
+    // A small overlay root mounted after the app.
+    const toast: any = { getBoundingClientRect: () => ({ width: 400, height: 60 }) };
+    const toastHost = fiber({ tag: 5, type: "RCTView", stateNode: { node: {}, canonical: { publicInstance: toast } } });
+    toast.__internalInstanceHandle = toastHost;
+    hook.getFiberRoots = () => new Set([...appRoots, { current: fiber({ tag: 3, child: toastHost }) }, { current: fiber({ tag: 3, child: goneHost }) }]);
+    expect(rootHostInstance(app.global)).toBe(app.rootView);
+    const result = await inspectAt(app.global, 0.5, 0.25);
+    expect(result.items[0].name).toBe("RCTText");
+  });
+
+  it("tries the next root when nothing is found in the first", async () => {
+    const app = fakeApp();
+    const hook = app.global.__REACT_DEVTOOLS_GLOBAL_HOOK__ as any;
+    const appRoots: Set<any> = hook.getFiberRoots();
+    const other: any = { getBoundingClientRect: () => ({ width: 400, height: 800 }) };
+    const otherHost = fiber({ tag: 5, type: "RCTView", stateNode: { node: {}, canonical: { publicInstance: other } } });
+    other.__internalInstanceHandle = otherHost;
+    hook.getFiberRoots = () => new Set([...appRoots, { current: fiber({ tag: 3, child: otherHost }) }]);
+    const fabric = hook.renderers.get(1);
+    const answer = fabric.rendererConfig.getInspectorDataForViewAtPoint;
+    fabric.rendererConfig.getInspectorDataForViewAtPoint = (root: any, x: number, y: number, cb: (d: any) => void) =>
+      root === other ? cb({ hierarchy: [] }) : answer(root, x, y, cb);
+    const result = await inspectAt(app.global, 0.5, 0.25);
+    expect(result.items[0].name).toBe("RCTText");
   });
 
   it("returns nothing without a DevTools hook", async () => {

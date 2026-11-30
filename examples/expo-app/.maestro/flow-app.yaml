@@ -1,5 +1,5 @@
-# Recorded with Tandem. Run it from the IDE, or with Maestro: maestro test <this file>
-appId: dev.tandem.examples.expoapp
+# Recorded with Dockside. Run it from the IDE, or with Maestro: maestro test <this file>
+appId: dev.dockside.examples.expoapp
 ---
 - tapOn:
     point: "60%,94%"

@@ -12,7 +12,7 @@ plugins {
 val protobufVersion = "3.25.5"
 val grpcVersion = "1.73.0"
 
-group = "dev.tandem"
+group = "dev.dockside"
 version = providers.gradleProperty("pluginVersion").get()
 
 repositories {
@@ -66,26 +66,26 @@ kotlin {
 val simHelperDir = rootProject.layout.projectDirectory.dir("sim-helper")
 val isMac = System.getProperty("os.name").startsWith("Mac")
 val buildSimHelper = tasks.register<Exec>("buildSimHelper") {
-    description = "Builds tandem-sim-helper (universal macOS binary)."
+    description = "Builds dockside-sim-helper (universal macOS binary)."
     enabled = isMac
     workingDir(simHelperDir)
     commandLine("swift", "build", "-c", "release", "--arch", "arm64", "--arch", "x86_64")
     inputs.dir(simHelperDir.dir("Sources"))
     inputs.file(simHelperDir.file("Package.swift"))
-    outputs.file(simHelperDir.file(".build/out/Products/Release/tandem-sim-helper"))
+    outputs.file(simHelperDir.file(".build/out/Products/Release/dockside-sim-helper"))
 }
 
-// Signed with the hardened runtime: with a Developer ID (TANDEM_SIGN_IDENTITY, e.g. "Developer ID
+// Signed with the hardened runtime: with a Developer ID (DOCKSIDE_SIGN_IDENTITY, e.g. "Developer ID
 // Application: Name (TEAMID)") for release, ad hoc otherwise (fine on the machine that built it).
-val signIdentity = providers.environmentVariable("TANDEM_SIGN_IDENTITY").orElse("-")
-val signedSimHelper = layout.buildDirectory.file("sim-helper/tandem-sim-helper")
+val signIdentity = providers.environmentVariable("DOCKSIDE_SIGN_IDENTITY").orElse("-")
+val signedSimHelper = layout.buildDirectory.file("sim-helper/dockside-sim-helper")
 val signSimHelper = tasks.register<Exec>("signSimHelper") {
-    description = "Signs (a copy of) tandem-sim-helper with the hardened runtime."
+    description = "Signs (a copy of) dockside-sim-helper with the hardened runtime."
     enabled = isMac
-    val source = simHelperDir.file(".build/out/Products/Release/tandem-sim-helper").asFile
+    val source = simHelperDir.file(".build/out/Products/Release/dockside-sim-helper").asFile
     inputs.files(buildSimHelper)
     inputs.property("identity", signIdentity)
-    val entitlements = simHelperDir.file("tandem-sim-helper.entitlements").asFile
+    val entitlements = simHelperDir.file("dockside-sim-helper.entitlements").asFile
     inputs.file(entitlements)
     outputs.file(signedSimHelper)
     val target = signedSimHelper.get().asFile
@@ -96,26 +96,26 @@ val signSimHelper = tasks.register<Exec>("signSimHelper") {
         source.copyTo(target, overwrite = true)
     }
     commandLine("codesign", "--force", "--options", "runtime", timestamp, "--entitlements", entitlements.path,
-        "--identifier", "dev.tandem.sim-helper", "--sign", identity, target.path)
+        "--identifier", "dev.dockside.sim-helper", "--sign", identity, target.path)
 }
 
 // Notarization of the signed helper (Developer ID only): `xcrun notarytool store-credentials <profile>`
-// once, then TANDEM_NOTARY_PROFILE=<profile> ./gradlew :plugin:notarizeSimHelper. A bare executable
+// once, then DOCKSIDE_NOTARY_PROFILE=<profile> ./gradlew :plugin:notarizeSimHelper. A bare executable
 // cannot be stapled; Gatekeeper looks the ticket up online.
 val notarizeSimHelper = tasks.register<Exec>("notarizeSimHelper") {
-    description = "Sends the signed tandem-sim-helper to Apple's notary service and waits for the result."
+    description = "Sends the signed dockside-sim-helper to Apple's notary service and waits for the result."
     enabled = isMac
     dependsOn(signSimHelper)
     val binary = signedSimHelper.get().asFile
-    val zip = layout.buildDirectory.file("notarize/tandem-sim-helper.zip").get().asFile
-    val profile = providers.environmentVariable("TANDEM_NOTARY_PROFILE")
+    val zip = layout.buildDirectory.file("notarize/dockside-sim-helper.zip").get().asFile
+    val profile = providers.environmentVariable("DOCKSIDE_NOTARY_PROFILE")
     doFirst {
-        require(signIdentity.get() != "-") { "Set TANDEM_SIGN_IDENTITY to a Developer ID Application identity: ad hoc signatures cannot be notarized." }
-        require(profile.isPresent) { "Set TANDEM_NOTARY_PROFILE (xcrun notarytool store-credentials)." }
+        require(signIdentity.get() != "-") { "Set DOCKSIDE_SIGN_IDENTITY to a Developer ID Application identity: ad hoc signatures cannot be notarized." }
+        require(profile.isPresent) { "Set DOCKSIDE_NOTARY_PROFILE (xcrun notarytool store-credentials)." }
         zip.parentFile.mkdirs()
         ProcessBuilder("ditto", "-c", "-k", "--keepParent", binary.path, zip.path).inheritIO().start().waitFor().let { check(it == 0) }
     }
-    commandLine("sh", "-c", "xcrun notarytool submit \"${zip.path}\" --keychain-profile \"\$TANDEM_NOTARY_PROFILE\" --wait")
+    commandLine("sh", "-c", "xcrun notarytool submit \"${zip.path}\" --keychain-profile \"\$DOCKSIDE_NOTARY_PROFILE\" --wait")
 }
 
 // The JavaScript injected into apps (runtime-js), bundled into the plugin's resources.
@@ -132,17 +132,17 @@ val buildRuntimeJs = tasks.register<Exec>("buildRuntimeJs") {
     workingDir(runtimeJsDir)
     commandLine("npm", "run", "build")
     inputs.dir(runtimeJsDir.dir("src"))
-    outputs.file(runtimeJsDir.file("dist/tandem-runtime.js"))
+    outputs.file(runtimeJsDir.file("dist/dockside-runtime.js"))
 }
-// Device tests are configured through TANDEM_* variables. Read them through providers so the
+// Device tests are configured through DOCKSIDE_* variables. Read them through providers so the
 // configuration cache tracks them (and as task inputs, so a run is never reused for other values).
 tasks.test {
-    for (name in listOf("TANDEM_DEVICE_TESTS", "TANDEM_TEST_PLATFORM", "TANDEM_TEST_DEVICE", "TANDEM_TEST_OUT", "TANDEM_A11Y_ONLY", "TANDEM_L10N_ROOT", "TANDEM_FLAVOR_ROOT", "TANDEM_FLAVOR_APP", "TANDEM_FLAVOR")) {
+    for (name in listOf("DOCKSIDE_DEVICE_TESTS", "DOCKSIDE_TEST_PLATFORM", "DOCKSIDE_TEST_DEVICE", "DOCKSIDE_TEST_OUT", "DOCKSIDE_A11Y_ONLY", "DOCKSIDE_L10N_ROOT", "DOCKSIDE_FLAVOR_ROOT", "DOCKSIDE_FLAVOR_APP", "DOCKSIDE_FLAVOR")) {
         val value = providers.environmentVariable(name)
         inputs.property(name, value.orElse(""))
         if (value.isPresent) environment(name, value.get())
     }
-    if (providers.environmentVariable("TANDEM_DEVICE_TESTS").orNull == "1") outputs.upToDateWhen { false }
+    if (providers.environmentVariable("DOCKSIDE_DEVICE_TESTS").orNull == "1") outputs.upToDateWhen { false }
 }
 
 tasks.processResources {
@@ -163,7 +163,7 @@ val runA11yAudit by intellijPlatformTesting.runIde.registering {
     task {
         val auditArgs = providers.gradleProperty("auditArgs")
             .orElse(rootProject.layout.projectDirectory.dir("examples/expo-app").asFile.path)
-        argumentProviders.add(CommandLineArgumentProvider { listOf("tandem-a11y") + auditArgs.get().split(" ").filter { it.isNotBlank() } })
+        argumentProviders.add(CommandLineArgumentProvider { listOf("dockside-a11y") + auditArgs.get().split(" ").filter { it.isNotBlank() } })
         jvmArgs("-Didea.trust.all.projects=true", "-Djava.awt.headless=true")
         // A fresh sandbox has no license: use the one of the runIde sandbox (or -PlicenseKey=<file>).
         val sandboxes = rootProject.layout.projectDirectory.dir(".intellijPlatform/sandbox/plugin").asFile
@@ -192,7 +192,7 @@ tasks.withType<org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask>(
 }
 
 intellijPlatform {
-    projectName = "tandem"
+    projectName = "dockside"
     pluginConfiguration {
         version = project.version.toString()
         ideaVersion {

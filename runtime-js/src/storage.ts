@@ -48,10 +48,10 @@ function sqlite(global: any) {
 
 /** Wraps the libraries' functions once, to learn the SecureStore keys, MMKV stores and databases the app uses. */
 export function followStorage(global: any) {
-  if (global.__TANDEM_STORAGE_FOLLOWED__) return;
+  if (global.__DOCKSIDE_STORAGE_FOLLOWED__) return;
   const wrap = (api: any, name: string, record: (args: any[]) => void) => {
     const original = api?.[name];
-    if (typeof original !== "function" || original.__tandem) return;
+    if (typeof original !== "function" || original.__dockside) return;
     const wrapped = function (this: any, ...args: any[]) {
       try {
         record(args);
@@ -60,7 +60,7 @@ export function followStorage(global: any) {
       }
       return original.apply(this, args);
     };
-    (wrapped as any).__tandem = true;
+    (wrapped as any).__dockside = true;
     try {
       api[name] = wrapped;
     } catch {
@@ -74,7 +74,7 @@ export function followStorage(global: any) {
   wrap(mmkvModule(global), "createMMKV", (args) => typeof args[0]?.id === "string" && mmkvIds.add(args[0].id));
   const db = sqlite(global);
   for (const name of ["openDatabaseSync", "openDatabaseAsync"]) wrap(db, name, (args) => typeof args[0] === "string" && sqliteNames.add(args[0]));
-  global.__TANDEM_STORAGE_FOLLOWED__ = !!(secure || db || mmkvModule(global));
+  global.__DOCKSIDE_STORAGE_FOLLOWED__ = !!(secure || db || mmkvModule(global));
 }
 
 /** MMKV values carry no type: a string when it reads as one, else a number or a boolean. */

@@ -5,7 +5,7 @@ import SimBridge
 
 /// Serializes writes to stdout.
 final class OutputWriter {
-    private let queue = DispatchQueue(label: "dev.tandem.output")
+    private let queue = DispatchQueue(label: "dev.dockside.output")
 
     func send(_ message: OutputMessage, sync: Bool = false) {
         let data = message.encoded()
@@ -23,8 +23,8 @@ public final class SimulatorHelper {
     private let simulator: TNDSimulator
     private let output = OutputWriter()
     private lazy var stream = FrameStream(output: output)
-    private let frameQueue = DispatchQueue(label: "dev.tandem.frames", qos: .userInteractive)
-    private let inputQueue = DispatchQueue(label: "dev.tandem.input", qos: .userInteractive)
+    private let frameQueue = DispatchQueue(label: "dev.dockside.frames", qos: .userInteractive)
+    private let inputQueue = DispatchQueue(label: "dev.dockside.input", qos: .userInteractive)
 
     private var digitizer: DTUHIDConnection?
     private var vendor: DTUHIDConnection?

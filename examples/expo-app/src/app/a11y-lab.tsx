@@ -1,9 +1,9 @@
-// A screen with known accessibility defects, used by Tandem's accessibility tests (opened as a
+// A screen with known accessibility defects, used by Dockside's accessibility tests (opened as a
 // preview). Every block below is wrong on purpose; the comments say what the audit should report.
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Image, ImageBackground, PanResponder, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { preview } from 'tandem-preview';
+import { preview } from 'dockside-preview';
 
 export function AccessibilityLab({ overlay = false }: { overlay?: boolean }) {
   const [status, setStatus] = useState('Loading…');

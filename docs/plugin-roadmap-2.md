@@ -1,4 +1,4 @@
-# Tandem roadmap, part 2
+# Dockside roadmap, part 2
 
 The second list of features, after `plugin-roadmap.md` (22 items) and `accessibility-roadmap.md`
 (43 items). Each item is ticked once it works and has been checked on the iOS simulator and the Android
@@ -14,7 +14,7 @@ emulator, with a note on how.
       Previews tab → Screen Tour: Save Baseline / Screen Tour: Compare. Visits every Expo Router route (routes with
       parameters such as [id] are left out and listed) in light and dark mode, with animations off (Reduce Motion; Android
       animation scales 0) and the app reloaded so screens mount without them. Pictures are kept per device in
-      .tandem/tour/<device>; two pictures a second apart mark anything still moving, which comparisons ignore. Results list
+      .dockside/tour/<device>; two pictures a second apart mark anything still moving, which comparisons ignore. Results list
       each screen (changed share of pixels); double-click shows the changes in red. Navigation goes through Expo Router
       inside the app, not deep links (iOS asks "Open in…?" for those; the URL bar uses it too now). Routes no navigator
       shows are reported, not opened. Verified on the iPad simulator and the Android emulator with the example app: an
@@ -58,7 +58,7 @@ emulator, with a note on how.
       New Design tab: choose an image, paste one from the clipboard (Figma's Copy as PNG), or import a Figma frame from its
       link (Figma's API, with a personal access token kept in the IDE's password storage; the token and file key go to
       Figma only). The design belongs to the screen shown (a route or a preview) or to every screen, is kept in
-      .tandem/design, and comes back when that screen is shown again. Overlay with an opacity slider, or Difference (black
+      .dockside/design, and comes back when that screen is shown again. Overlay with an opacity slider, or Difference (black
       where the app matches the design). Verified on the iPad simulator and the Android emulator: the screen itself as the
       design differs by exactly 0, a design with a changed band does not, another screen has no design, a design for every
       screen shows there; unit tests for Figma links (design, file, branch links), the API call against a local server
@@ -126,7 +126,7 @@ emulator, with a note on how.
       http:// in the app's code, and requests the app made without TLS (the bundler left out). MCP tool
       `rn_release_checks` (kind security). Verified on the iPad simulator and the Android emulator with the example app: a
       lab key (AWS's documentation example) is found in the production bundle at dev-lab.tsx:305, a JWT written to Async
-      Storage is reported, a request to http://plain-http.tandem.test is listed, the bundler's requests are not, and the
+      Storage is reported, a request to http://plain-http.dockside.test is listed, the bundler's requests are not, and the
       ATS and cleartext settings pass (local networking and plain HTTP in debug builds only).
 - [x] **16. Native app size.** Breakdown of the IPA and the APK or AAB.
       Release tab → App Size: an APK, AAB, IPA, .app or .xcarchive (chosen, or from Recent Builds: Gradle's outputs,
@@ -135,7 +135,7 @@ emulator, with a note on how.
       largest files, compressed (about the download) and uncompressed (about the install). Folders are measured by
       deflating each file as a ZIP would. Facts: version, minimum iOS, platform, architectures, ABIs, Hermes bytecode or
       plain JavaScript. For an AAB, about what Google Play sends one arm64 phone. Notes: development and simulator builds,
-      several ABIs in an APK (and what an AAB saves), images over 300 KB. Each report is kept in .tandem/size, so the next
+      several ABIs in an APK (and what an AAB saves), images over 300 KB. Each report is kept in .dockside/size, so the next
       shows what grew. MCP tool `rn_app_size`. Verified: unit tests (APK, AAB, IPA, .app); on the example app's builds, the
       development APK and simulator app each device runs, release builds made for the check (APK and AAB for arm64 and
       x86_64, a Release simulator app and an IPA of it): Hermes bytecode found in each release bundle; the AAB's download
@@ -179,13 +179,13 @@ emulator, with a note on how.
       is already there). Android IDs include an `applicationIdSuffix` a config plugin adds in build.gradle, and
       `expo run:android` gets `--app-id` for it. MCP: `rn_flavors` lists them (and chooses one), `rn_run_app` takes a
       `flavor`. Found on the way and fixed: development builds (expo-dev-client)
-      stayed on their launcher when Metro was not on 8081 — they now open on Tandem's bundler through
+      stayed on their launcher when Metro was not on 8081 — they now open on Dockside's bundler through
       `exp+<slug>://expo-development-client/?url=` (Android starts from the link: one delivered to a launcher still
       starting is ignored); Expo 57 matches `--device` by name only, so emulators are passed by AVD name and phones by
       model; the fingerprint skips version numbers, which some configs make from the clock (a new build number each
       minute rebuilt every run). Verified on a real app (APP_ENV int / qua / prd in app.config.ts, scripts and
       fastlane): INT built, installed as …beautyadvisor.int and launched on the iPad simulator (its sandbox Okta
       sign-in opened, so the flavour reached the JavaScript) and on the Android emulator (QUA's native folder
-      regenerated, `.int` suffix, bundle served by Tandem's Metro); a second run of each skipped the native build
+      regenerated, `.int` suffix, bundle served by Dockside's Metro); a second run of each skipped the native build
       (4-6 s). Native Android productFlavors and iOS schemes (projects without generated native folders) are not
       offered yet.

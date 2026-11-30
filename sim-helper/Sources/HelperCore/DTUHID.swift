@@ -127,7 +127,7 @@ public final class DTUHIDConnection {
     private init(connection: xpc_connection_t, service: String) {
         self.connection = connection
         self.service = service
-        self.queue = DispatchQueue(label: "dev.tandem.dtuhid.\(service)")
+        self.queue = DispatchQueue(label: "dev.dockside.dtuhid.\(service)")
         xpc_connection_set_target_queue(connection, queue)
         xpc_connection_set_event_handler(connection) { event in
             if xpc_get_type(event) == XPC_TYPE_ERROR {

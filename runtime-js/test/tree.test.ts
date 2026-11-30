@@ -47,7 +47,7 @@ function app() {
   const fiberRoot = { current: rootFiber };
   const renderer = { overrideProps: vi.fn(), overrideHookState: vi.fn() };
   const global: any = {
-    __tandem: () => {},
+    __dockside: () => {},
     __REACT_DEVTOOLS_GLOBAL_HOOK__: { renderers: new Map([[1, renderer]]), getFiberRoots: () => new Set([fiberRoot]) },
   };
   return { global, counter, appFiber, hostView, renderer, rootFiber, fiberRoot };
@@ -147,7 +147,7 @@ describe("component tree", () => {
     vi.useFakeTimers();
     const messages: any[] = [];
     const { global } = app();
-    global.__tandem = (m: string) => messages.push(JSON.parse(m));
+    global.__dockside = (m: string) => messages.push(JSON.parse(m));
     const original = vi.fn();
     global.__REACT_DEVTOOLS_GLOBAL_HOOK__.onCommitFiberRoot = original;
     const runtime = createRuntime(global);

@@ -40,7 +40,7 @@
     "react-native-web": "~0.21.4",
     "react-native-worklets": "0.13.0",
     "react-redux": "^9.3.1",
-    "tandem-preview": "file:../../packages/preview",
+    "dockside-preview": "file:../../packages/preview",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

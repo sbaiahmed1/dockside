@@ -17,7 +17,7 @@ import { installOverlays } from "./overlays";
 
 declare const globalThis: any;
 
-const BUILD = typeof __TANDEM_BUILD__ === "string" ? __TANDEM_BUILD__ : "dev";
+const BUILD = typeof __DOCKSIDE_BUILD__ === "string" ? __DOCKSIDE_BUILD__ : "dev";
 
 /**
  * Installs the runtime once per JS context; evaluating the same build again is a no-op, while a

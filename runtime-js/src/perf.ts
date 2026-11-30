@@ -139,16 +139,16 @@ export class PerfMonitor {
 
   private watchCommits() {
     const hook = devtoolsHook(this.global);
-    if (!hook || hook.__tandemPerf) return;
-    hook.__tandemPerf = true;
+    if (!hook || hook.__docksidePerf) return;
+    hook.__docksidePerf = true;
     const original = hook.onCommitFiberRoot;
     const g = this.global;
     hook.onCommitFiberRoot = function (this: unknown, rendererId: unknown, root: unknown, ...rest: unknown[]) {
       try {
         // The current monitor: a newer runtime (plugin update) replaces it, the hook stays.
-        const monitor = g.__TANDEM_PERF__;
+        const monitor = g.__DOCKSIDE_PERF__;
         if (monitor?.running) monitor.commit(root);
-        const profiler = g.__TANDEM_PROFILER__;
+        const profiler = g.__DOCKSIDE_PROFILER__;
         if (profiler?.recording) profiler.commit(root);
       } catch {
         // never interfere with the app
@@ -163,9 +163,9 @@ export class PerfMonitor {
 }
 
 export function installPerf(runtime: Runtime, global: any) {
-  const existing = global.__TANDEM_PERF__;
+  const existing = global.__DOCKSIDE_PERF__;
   if (existing && !(existing instanceof PerfMonitor)) existing.stop?.();
-  const monitor: PerfMonitor = existing instanceof PerfMonitor ? existing : (global.__TANDEM_PERF__ = new PerfMonitor(global));
+  const monitor: PerfMonitor = existing instanceof PerfMonitor ? existing : (global.__DOCKSIDE_PERF__ = new PerfMonitor(global));
   runtime.register("perfStart", () => {
     monitor.start();
     return { now: Date.now() };
@@ -175,7 +175,7 @@ export function installPerf(runtime: Runtime, global: any) {
     return true;
   });
   runtime.register("perfSamples", (args: { since?: number }) => monitor.since(args?.since ?? 0));
-  const profiler: RenderProfiler = global.__TANDEM_PROFILER__ instanceof RenderProfiler ? global.__TANDEM_PROFILER__ : (global.__TANDEM_PROFILER__ = new RenderProfiler());
+  const profiler: RenderProfiler = global.__DOCKSIDE_PROFILER__ instanceof RenderProfiler ? global.__DOCKSIDE_PROFILER__ : (global.__DOCKSIDE_PROFILER__ = new RenderProfiler());
   runtime.register("profileStart", () => {
     monitor.watch();
     profiler.start();

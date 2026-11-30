@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { preview } from 'tandem-preview';
+import { preview } from 'dockside-preview';
 
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
@@ -35,5 +35,5 @@ const styles = StyleSheet.create({
   },
 });
 
-// Shown in isolation from the IDE: click the ▶ icon in the gutter (Tandem).
+// Shown in isolation from the IDE: click the ▶ icon in the gutter (Dockside).
 preview(<HintRow title="Preview me" hint="src/components/hint-row.tsx" />);

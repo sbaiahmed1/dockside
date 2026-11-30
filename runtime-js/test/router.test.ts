@@ -49,7 +49,7 @@ describe("router", () => {
   it("navigates nested routes, goes back and reports state changes", () => {
     const app = appWithNavigation();
     const messages: any[] = [];
-    app.global.__tandem = (m: string) => messages.push(JSON.parse(m));
+    app.global.__dockside = (m: string) => messages.push(JSON.parse(m));
     const runtime = createRuntime(app.global);
     installRouter(runtime, app.global);
     const info: any = runtime.call("routerState");

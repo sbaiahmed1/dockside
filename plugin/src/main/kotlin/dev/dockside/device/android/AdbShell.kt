@@ -1,0 +1,81 @@
+package dev.dockside.device.android
+
+import com.intellij.openapi.diagnostic.thisLogger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.BufferedReader
+import java.io.IOException
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+
+/**
+ * One `adb shell` kept open: commands are written to it, so each one does not pay for a new adb
+ * process and connection (input on a busy phone answered late). Commands run one at a time, in order.
+ */
+class AdbShell(private val adb: Adb) : AutoCloseable {
+    private val mutex = Mutex()
+    private var process: Process? = null
+    private var output: BufferedReader? = null
+    private var counter = 0L
+
+    /** Runs [command] (a shell command line) and waits until it finished, at most [timeoutSeconds]. */
+    suspend fun run(command: String, timeoutSeconds: Long = 15) = mutex.withLock {
+        withContext(Dispatchers.IO) {
+            for (attempt in 1..2) {
+                try {
+                    runOnce(command, timeoutSeconds)
+                    return@withContext
+                } catch (e: IOException) {
+                    stop()
+                    if (attempt == 2) throw e
+                }
+            }
+        }
+    }
+
+    private fun runOnce(command: String, timeoutSeconds: Long) {
+        val p = process?.takeIf { it.isAlive } ?: start()
+        val marker = "__dockside_done_${++counter}__"
+        // A command that never ends (a phone gone unresponsive) must not block input forever.
+        var done = false
+        CompletableFuture.delayedExecutor(timeoutSeconds, TimeUnit.SECONDS).execute { if (!done && p.isAlive) p.destroyForcibly() }
+        try {
+            p.outputStream.write("$command; echo $marker\n".toByteArray())
+            p.outputStream.flush()
+            val reader = output ?: throw IOException("no shell output")
+            while (true) {
+                val line = reader.readLine() ?: throw IOException("the shell ended")
+                if (line.trim() == marker) return
+                if (line.isNotBlank()) thisLogger().info("adb shell: $line")
+            }
+        } finally {
+            done = true
+        }
+    }
+
+    private fun start(): Process {
+        // -T: no terminal; the shell reads command lines from stdin.
+        val started = ProcessBuilder(adb.command("shell", "-T"))
+            .also { it.environment().putAll(Adb.ENV) }
+            .redirectErrorStream(true)
+            .start()
+        process = started
+        output = started.inputStream.bufferedReader()
+        return started
+    }
+
+    private fun stop() {
+        process?.let { p -> runCatching { p.outputStream.close() }; p.destroyForcibly() }
+        process = null
+        output = null
+    }
+
+    override fun close() = stop()
+
+    companion object {
+        /** [text] as one single-quoted shell word. */
+        fun quote(text: String): String = "'" + text.replace("'", "'\\''") + "'"
+    }
+}

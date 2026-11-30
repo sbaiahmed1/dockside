@@ -1,4 +1,4 @@
-tandem-sim-helper contains code derived from facebook/idb (https://github.com/facebook/idb):
+dockside-sim-helper contains code derived from facebook/idb (https://github.com/facebook/idb):
 FBSimulatorControl framebuffer discovery, DTUHID message formats and the simulator XPC bridging.
 
 MIT License

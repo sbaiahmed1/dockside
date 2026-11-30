@@ -39,7 +39,7 @@
 - (void)unregisterDamageRectanglesCallbackWithUUID:(NSUUID *)uuid;
 @end
 
-static NSString *const TNDErrorDomain = @"dev.tandem.simhelper";
+static NSString *const TNDErrorDomain = @"dev.dockside.simhelper";
 
 static NSError *TNDError(NSString *message) {
     return [NSError errorWithDomain:TNDErrorDomain code:1 userInfo:@{NSLocalizedDescriptionKey: message}];

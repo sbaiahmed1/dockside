@@ -1,4 +1,4 @@
-// Screens used by Tandem's feature tests (performance, storage, state, network…), opened as previews.
+// Screens used by Dockside's feature tests (performance, storage, state, network…), opened as previews.
 import { memo, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
@@ -15,7 +15,7 @@ import { Provider as ReduxProvider, useSelector } from 'react-redux';
 
 import { t } from '@/lab/i18n';
 import { increment, queryClient, reduxStore, themeAtom, useCartStore } from '@/lab/state';
-import { preview } from 'tandem-preview';
+import { preview } from 'dockside-preview';
 
 /** Blocks the JS thread for about [ms] milliseconds. */
 function busy(ms: number) {

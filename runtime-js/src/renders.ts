@@ -85,22 +85,22 @@ export function installRenders(runtime: Runtime, global: any) {
 
   // The hook is patched once per JS context and forwards to the current runtime's handler, so a
   // newer runtime injected later takes over without patching twice.
-  global.__TANDEM_RENDER_SINK__ = onCommit;
+  global.__DOCKSIDE_RENDER_SINK__ = onCommit;
 
   function patchHook(): boolean {
     const hook = devtoolsHook(global);
     if (!hook) return false;
-    if (hook.__tandemRenders) return true;
+    if (hook.__docksideRenders) return true;
     const original = hook.onCommitFiberRoot;
     hook.onCommitFiberRoot = function (this: unknown, rendererId: unknown, root: unknown, ...rest: unknown[]) {
       try {
-        global.__TANDEM_RENDER_SINK__?.(root);
+        global.__DOCKSIDE_RENDER_SINK__?.(root);
       } catch {
         // never interfere with React
       }
       return typeof original === "function" ? original.call(this, rendererId, root, ...rest) : undefined;
     };
-    hook.__tandemRenders = true;
+    hook.__docksideRenders = true;
     return true;
   }
 

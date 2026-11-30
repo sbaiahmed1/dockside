@@ -18,11 +18,11 @@ only works on the machine that built it.
 1. Create a **Developer ID Application** certificate (developer.apple.com → Certificates) and install it
    in the login keychain. `security find-identity -p codesigning -v` lists it.
 2. Store notary credentials once:
-   `xcrun notarytool store-credentials tandem-notary --apple-id <id> --team-id <TEAMID>`.
+   `xcrun notarytool store-credentials dockside-notary --apple-id <id> --team-id <TEAMID>`.
 3. Build:
 
-       export TANDEM_SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)"
-       export TANDEM_NOTARY_PROFILE=tandem-notary
+       export DOCKSIDE_SIGN_IDENTITY="Developer ID Application: <Name> (<TEAMID>)"
+       export DOCKSIDE_NOTARY_PROFILE=dockside-notary
        ./gradlew :plugin:notarizeSimHelper :plugin:buildPlugin
 
    A bare executable cannot be stapled; Gatekeeper finds the ticket online.
@@ -39,7 +39,7 @@ only works on the machine that built it.
 
 ## 4. Before the first release
 
-- **Name.** "Tandem" (id `dev.tandem.reactnative`) is a working name. Check that it is free on the
+- **Name.** "Dockside" (id `dev.dockside.reactnative`) is a working name. Check that it is free on the
   Marketplace and not someone's trademark. The name is set in `plugin.xml` (`<name>`, `<vendor>`, and the
   id, which cannot change after the first upload) and in the tool window title.
 - **Vendor.** `<vendor>` needs your name or company, with an email or URL.

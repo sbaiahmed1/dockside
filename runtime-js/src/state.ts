@@ -15,9 +15,22 @@ export interface HistoryEntry {
   t: number;
   /** The action type (Redux), "setState" (Zustand), "set" (Jotai) or the cache event (React Query). */
   label: string;
-  /** The state after it, as JSON (shortened). */
-  state: string;
+  /** A Redux thunk (a function dispatched): it changes nothing itself, the actions it dispatches do. */
+  thunk?: boolean;
+  /** The action's payload, as JSON of [plain]. */
   payload?: string;
+  /** What changed from the entry before, as JSON of [Change]s (at most MAX_CHANGES). */
+  diff: string;
+  /** How many changes there were (more than listed in [diff] when it was cut). */
+  changes: number;
+}
+
+/** One changed value: its path from the state's root, and the values before and after (plain). */
+export interface Change {
+  p: (string | number)[];
+  k: "changed" | "added" | "removed";
+  b?: unknown;
+  a?: unknown;
 }
 
 interface Source {
@@ -36,26 +49,137 @@ interface Source {
 const MAX_HISTORY = 100;
 let seq = 0;
 
-/** JSON of any value: cycles, functions and large structures shortened. */
-export function preview(value: unknown, limit = 20_000): string {
-  const seen = new WeakSet<object>();
-  let text: string;
-  try {
-    text = JSON.stringify(value, (_k, v) => {
-      if (typeof v === "function") return `ƒ ${v.name || "anonymous"}`;
-      if (typeof v === "bigint") return `${v}n`;
-      if (v && typeof v === "object") {
-        if (seen.has(v)) return "[circular]";
-        seen.add(v);
-        if (v instanceof Map) return { "[Map]": [...v.entries()] };
-        if (v instanceof Set) return { "[Set]": [...v.values()] };
+/** A value JSON cannot hold (undefined, a function, a cut list…), shown as its text. */
+export const SPECIAL = "__dockside";
+const special = (text: string) => ({ [SPECIAL]: text });
+
+export interface Limits {
+  depth: number;
+  items: number;
+  string: number;
+  /** Values in all, shared by the whole call. */
+  nodes: number;
+}
+
+const STATE_LIMITS: Limits = { depth: 14, items: 300, string: 2000, nodes: 25_000 };
+const SMALL_LIMITS: Limits = { depth: 6, items: 50, string: 500, nodes: 1500 };
+
+/**
+ * A JSON-safe copy of any value, cut to [limits] (depth, list length, string length, size) so it stays
+ * valid JSON however large or cyclic the value is. What JSON cannot hold becomes a [SPECIAL] object.
+ */
+export function plain(value: unknown, limits: Limits = STATE_LIMITS): unknown {
+  let nodes = limits.nodes;
+  const path = new Set<object>();
+  const walk = (v: unknown, depth: number): unknown => {
+    nodes--;
+    if (v === null || typeof v === "boolean") return v;
+    if (typeof v === "number") return Number.isFinite(v) ? v : special(String(v));
+    if (typeof v === "string") return v.length > limits.string ? `${v.slice(0, limits.string)}… (${v.length} characters)` : v;
+    if (v === undefined) return special("undefined");
+    if (typeof v === "bigint") return special(`${v}n`);
+    if (typeof v === "symbol") return special(String(v));
+    if (typeof v === "function") return special(`ƒ ${v.name || "anonymous"}()`);
+    const o = v as any;
+    if (path.has(o)) return special("[circular]");
+    if (o instanceof Date) return special(Number.isNaN(o.getTime()) ? "Invalid Date" : o.toISOString());
+    if (o instanceof Error) return special(`${o.name}: ${o.message}`);
+    if (depth >= limits.depth || nodes <= 0) return special(Array.isArray(o) ? `Array(${o.length})` : "{…}");
+    path.add(o);
+    try {
+      if (o instanceof Map) return { [`${SPECIAL}:Map`]: walk([...o.entries()], depth + 1) };
+      if (o instanceof Set) return { [`${SPECIAL}:Set`]: walk([...o.values()], depth + 1) };
+      if (Array.isArray(o)) {
+        const out: unknown[] = [];
+        for (let i = 0; i < o.length; i++) {
+          if (i >= limits.items || nodes <= 0) {
+            out.push(special(`… ${o.length - i} more`));
+            break;
+          }
+          out.push(walk(o[i], depth + 1));
+        }
+        return out;
       }
-      return v;
-    }, 2) ?? "undefined";
-  } catch (e) {
-    text = `[unreadable: ${String(e)}]`;
+      const out: Record<string, unknown> = {};
+      let keys: string[];
+      try {
+        keys = Object.keys(o);
+      } catch {
+        return special("[unreadable]");
+      }
+      for (let i = 0; i < keys.length; i++) {
+        if (i >= limits.items || nodes <= 0) {
+          out[`${SPECIAL}:more`] = special(`… ${keys.length - i} more keys`);
+          break;
+        }
+        let item: unknown;
+        try {
+          item = o[keys[i]];
+        } catch (e) {
+          item = special(`[unreadable: ${String(e)}]`);
+        }
+        out[keys[i]] = walk(item, depth + 1);
+      }
+      return out;
+    } finally {
+      path.delete(o);
+    }
+  };
+  return walk(value, 0);
+}
+
+export const json = (value: unknown, limits?: Limits) => JSON.stringify(plain(value, limits));
+
+const MAX_CHANGES = 100;
+
+function container(v: unknown): v is object {
+  if (!v || typeof v !== "object") return false;
+  const proto = Object.getPrototypeOf(v);
+  return Array.isArray(v) || proto === Object.prototype || proto === null;
+}
+
+/**
+ * What changed from [before] to [after], as paths. Unchanged parts are skipped by identity first:
+ * Redux, Zustand and Jotai keep them as the same objects, so this costs only what changed.
+ */
+export function diff(before: unknown, after: unknown, max = MAX_CHANGES): { changes: Change[]; count: number } {
+  const changes: Change[] = [];
+  let count = 0;
+  const add = (c: Change) => {
+    count++;
+    if (changes.length < max) changes.push(c);
+  };
+  const walk = (b: unknown, a: unknown, p: (string | number)[], depth: number) => {
+    if (Object.is(b, a)) return;
+    if (container(b) && container(a) && Array.isArray(b) === Array.isArray(a) && depth < 30) {
+      const bo = b as any;
+      const ao = a as any;
+      if (Array.isArray(ao)) {
+        const n = Math.max(bo.length, ao.length);
+        for (let i = 0; i < n; i++) {
+          if (i >= bo.length) add({ p: [...p, i], k: "added", a: plain(ao[i], SMALL_LIMITS) });
+          else if (i >= ao.length) add({ p: [...p, i], k: "removed", b: plain(bo[i], SMALL_LIMITS) });
+          else walk(bo[i], ao[i], [...p, i], depth + 1);
+        }
+      } else {
+        for (const k of Object.keys(bo)) {
+          if (!(k in ao)) add({ p: [...p, k], k: "removed", b: plain(bo[k], SMALL_LIMITS) });
+          else walk(bo[k], ao[k], [...p, k], depth + 1);
+        }
+        for (const k of Object.keys(ao)) if (!(k in bo)) add({ p: [...p, k], k: "added", a: plain(ao[k], SMALL_LIMITS) });
+      }
+      return;
+    }
+    // Leaves, or containers of different shapes: equal content is no change (React Query copies its data).
+    if (JSON.stringify(plain(b, SMALL_LIMITS)) === JSON.stringify(plain(a, SMALL_LIMITS))) return;
+    add({ p, k: "changed", b: plain(b, SMALL_LIMITS), a: plain(a, SMALL_LIMITS) });
+  };
+  try {
+    walk(before, after, [], 0);
+  } catch {
+    // a getter that throws: what was found so far
   }
-  return text.length > limit ? `${text.slice(0, limit)}…` : text;
+  return { changes, count };
 }
 
 function isZustand(v: any) {
@@ -84,8 +208,18 @@ export class StateTracker {
 
   constructor(private global: any) {}
 
-  private push(source: Source, label: string, state: unknown, payload?: unknown) {
-    source.history.push({ seq: ++seq, t: Date.now(), label, state: preview(state), payload: payload === undefined ? undefined : preview(payload, 2000) });
+  private push(source: Source, label: string, state: unknown, payload?: unknown, thunk = false) {
+    const first = source.raw.length === 0;
+    const { changes, count } = first ? { changes: [], count: 0 } : diff(source.raw[source.raw.length - 1], state);
+    source.history.push({
+      seq: ++seq,
+      t: Date.now(),
+      label,
+      thunk: thunk || undefined,
+      payload: payload === undefined ? undefined : json(payload, SMALL_LIMITS),
+      diff: JSON.stringify(changes),
+      changes: count,
+    });
     source.raw.push(state);
     if (source.history.length > MAX_HISTORY) {
       source.history.shift();
@@ -126,14 +260,15 @@ export class StateTracker {
         h.dispatch = function (this: any, action: any, ...rest: any[]) {
           const result = original.call(this, action, ...rest);
           try {
-            if (action?.type !== JUMP) tracker.push(source, String(action?.type ?? "(thunk)"), h.getState(), action?.payload);
+            if (typeof action === "function") tracker.push(source, action.name ? `thunk ${action.name}` : "thunk", h.getState(), undefined, true);
+            else if (action?.type !== JUMP) tracker.push(source, String(action?.type ?? "(unknown)"), h.getState(), reduxPayload(action));
           } catch {
             // never interfere with the app
           }
           return result;
         };
-        // Time travel needs the store to have been made with Tandem's devtools hook (after a reload).
-        source.canJump = () => h.__tandemLifted === true;
+        // Time travel needs the store to have been made with Dockside's devtools hook (after a reload).
+        source.canJump = () => h.__docksideLifted === true;
         break;
       }
       case "jotai": {
@@ -155,7 +290,7 @@ export class StateTracker {
         cache.subscribe((event: any) => {
           try {
             if (event?.type === "updated" || event?.type === "added" || event?.type === "removed") {
-              tracker.push(source, `${event.type} ${preview(event.query?.queryKey, 200)}${event.action?.type ? ` (${event.action.type})` : ""}`, tracker.queries(h));
+              tracker.push(source, `${event.type} ${JSON.stringify(plain(event.query?.queryKey, SMALL_LIMITS))}${event.action?.type ? ` (${event.action.type})` : ""}`, tracker.queries(h));
             }
           } catch {
             // never interfere with the app
@@ -235,7 +370,7 @@ export class StateTracker {
     this.discover();
     return [...this.sources.values()].map((s) => {
       const current = this.current(s);
-      return { id: s.id, kind: s.kind, name: s.name, canJump: s.canJump(), state: preview(current), history: s.history };
+      return { id: s.id, kind: s.kind, name: s.name, canJump: s.canJump(), state: json(current), history: s.history };
     });
   }
 
@@ -249,6 +384,13 @@ export class StateTracker {
       case "react-query":
         return this.queries(s.handle);
     }
+  }
+
+  /** The state after history entry [seq], as JSON of [plain]. */
+  stateAt(id: string, entrySeq: number): string | null {
+    const s = this.sources.get(id);
+    const index = s ? s.history.findIndex((h) => h.seq === entrySeq) : -1;
+    return s && index >= 0 ? json(s.raw[index]) : null;
   }
 
   /** Puts a store back to the state after history entry [seq]. */
@@ -285,7 +427,16 @@ export class StateTracker {
   }
 }
 
-const JUMP = "@@TANDEM/JUMP_TO_STATE";
+const JUMP = "@@DOCKSIDE/JUMP_TO_STATE";
+
+/** What an action carries besides its type: the payload, or the whole action when it has other fields. */
+function reduxPayload(action: any): unknown {
+  if (!action || typeof action !== "object") return undefined;
+  const { type: _type, ...rest } = action;
+  const keys = Object.keys(rest);
+  if (keys.length === 0) return undefined;
+  return keys.length === 1 && keys[0] === "payload" ? rest.payload : rest;
+}
 
 /**
  * The Redux DevTools hook Redux Toolkit's configureStore (and redux's composeWithDevTools) looks for:
@@ -299,7 +450,7 @@ export function installReduxHook(global: any) {
     const store = compose(...enhancers)(createStore)(lift(reducer), preloaded);
     const replace = store.replaceReducer;
     store.replaceReducer = (next: any) => replace(lift(next));
-    store.__tandemLifted = true;
+    store.__docksideLifted = true;
     return store;
   };
   global.__REDUX_DEVTOOLS_EXTENSION_COMPOSE__ = (...args: any[]) => (args.length === 1 && args[0] && typeof args[0] === "object" && !Array.isArray(args[0]) && typeof args[0] !== "function" ? composer : composer(...args));
@@ -307,7 +458,7 @@ export function installReduxHook(global: any) {
 
 export function installState(runtime: Runtime, global: any) {
   installReduxHook(global);
-  const tracker: StateTracker = global.__TANDEM_STATE__ instanceof StateTracker ? global.__TANDEM_STATE__ : (global.__TANDEM_STATE__ = new StateTracker(global));
+  const tracker: StateTracker = global.__DOCKSIDE_STATE__ instanceof StateTracker ? global.__DOCKSIDE_STATE__ : (global.__DOCKSIDE_STATE__ = new StateTracker(global));
   // Stores are found as soon as their modules load, so their changes are recorded from then on.
   const discover = () => {
     try {
@@ -317,8 +468,9 @@ export function installState(runtime: Runtime, global: any) {
     }
   };
   discover();
-  if (!global.__TANDEM_STATE_TIMER__ && typeof global.setInterval === "function") global.__TANDEM_STATE_TIMER__ = global.setInterval(() => global.__TANDEM_STATE__?.discover?.(), 3000);
+  if (!global.__DOCKSIDE_STATE_TIMER__ && typeof global.setInterval === "function") global.__DOCKSIDE_STATE_TIMER__ = global.setInterval(() => global.__DOCKSIDE_STATE__?.discover?.(), 3000);
   runtime.register("stateList", () => tracker.list());
+  runtime.register("stateAt", (args: { id: string; seq: number }) => tracker.stateAt(args.id, args.seq));
   runtime.register("stateJump", (args: { id: string; seq: number }) => tracker.jump(args.id, args.seq));
   runtime.register("stateQuery", (args: { id: string; action: "refetch" | "invalidate"; key: string }) => tracker.query(args.id, args.action, args.key));
 }

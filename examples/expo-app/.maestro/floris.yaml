@@ -1,0 +1,14 @@
+# Recorded with Dockside. Run it from the IDE, or with Maestro: maestro test <this file>
+appId: dev.dockside.examples.expoapp
+---
+- tapOn: "click me"
+- tapOn:
+    point: "59%,94%"
+- swipe:
+    start: "49%,66%"
+    end: "56%,27%"
+- swipe:
+    start: "58%,25%"
+    end: "47%,73%"
+- tapOn: "File-based routing"
+- tapOn: "Android, iOS, and web support"

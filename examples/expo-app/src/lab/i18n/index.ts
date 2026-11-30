@@ -1,4 +1,4 @@
-// A small i18next-style catalog for Tandem's Translations view: nested keys and {{placeholders}}.
+// A small i18next-style catalog for Dockside's Translations view: nested keys and {{placeholders}}.
 // The French and German files have problems on purpose (a missing key, a renamed placeholder, an
 // untranslated value), and lab.legacy is used nowhere.
 import { getLocales } from 'expo-localization';

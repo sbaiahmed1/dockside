@@ -31,7 +31,7 @@ function makeXHR() {
 describe("network interception", () => {
   it("reports request, response and completion with bodies", () => {
     const messages: any[] = [];
-    const global: any = { XMLHttpRequest: makeXHR(), __tandem: (m: string) => messages.push(JSON.parse(m)) };
+    const global: any = { XMLHttpRequest: makeXHR(), __dockside: (m: string) => messages.push(JSON.parse(m)) };
     const runtime = createRuntime(global);
     expect(installNetworkInterception(runtime, global)).toBe(true);
 
@@ -55,7 +55,7 @@ describe("network interception", () => {
 
   it("reports fetch once even when fetch uses XMLHttpRequest underneath", async () => {
     const messages: any[] = [];
-    const global: any = { XMLHttpRequest: makeXHR(), __tandem: (m: string) => messages.push(JSON.parse(m)) };
+    const global: any = { XMLHttpRequest: makeXHR(), __dockside: (m: string) => messages.push(JSON.parse(m)) };
     global.fetch = (url: string) => {
       const xhr = new global.XMLHttpRequest();
       xhr.open("GET", url);
@@ -93,7 +93,7 @@ describe("network interception", () => {
 describe("network conditions", () => {
   it("routes requests through the IDE's proxy, except the bundler", async () => {
     const { routeThroughProxy } = await import("../src/network");
-    const g: any = { __TANDEM_NET__: { proxy: "http://localhost:9000", exclude: ["localhost:8081"] } };
+    const g: any = { __DOCKSIDE_NET__: { proxy: "http://localhost:9000", exclude: ["localhost:8081"] } };
     expect(routeThroughProxy(g, "https://api.example.com/items?page=2")).toBe("http://localhost:9000/p?u=https%3A%2F%2Fapi.example.com%2Fitems%3Fpage%3D2");
     expect(routeThroughProxy(g, "http://localhost:8081/status")).toBeNull();
     expect(routeThroughProxy(g, "http://localhost:9000/p?u=x")).toBeNull();

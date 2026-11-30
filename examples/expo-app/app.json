@@ -9,13 +9,13 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "dev.tandem.examples.expoapp",
+      "bundleIdentifier": "dev.dockside.examples.expoapp",
       "infoPlist": {
         "NSCameraUsageDescription": "Used to check camera permission handling."
       }
     },
     "android": {
-      "package": "dev.tandem.examples.expoapp",
+      "package": "dev.dockside.examples.expoapp",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",

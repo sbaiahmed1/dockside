@@ -8,7 +8,7 @@ import Foundation
 final class FrameStream {
     let output: OutputWriter
     private let encoder = FrameEncoder()
-    private let encodeQueue = DispatchQueue(label: "dev.tandem.encode", qos: .userInteractive)
+    private let encodeQueue = DispatchQueue(label: "dev.dockside.encode", qos: .userInteractive)
     private let lock = NSLock()
     /// Makes the image of the latest frame (read when encoding, so a framebuffer updated in place is current).
     private var latest: (() -> CIImage?)?

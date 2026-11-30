@@ -1,0 +1,39 @@
+package dev.dockside.eas
+
+import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import dev.dockside.project.DocksideSettings
+import kotlinx.coroutines.runBlocking
+import java.io.File
+
+class EasServiceTest : BasePlatformTestCase() {
+    fun testParsesBuildsAndUpdates() {
+        val builds = EasService.parseBuilds(EasService.jsonPart("""
+            ★ eas-cli@16.0.0 is now available.
+            [{"id":"b1c2d3e4-0000","platform":"IOS","status":"FINISHED","buildProfile":"development","appVersion":"1.0.0",
+              "createdAt":"2026-11-20T10:00:00.000Z","artifacts":{"buildUrl":"https://expo.dev/artifacts/eas/x.tar.gz"}},
+             {"id":"f0","platform":"ANDROID","status":"ERRORED","buildProfile":"preview","error":{"message":"Gradle failed"}}]
+        """.trimIndent()))
+        assertEquals(listOf("ios finished https://expo.dev/artifacts/eas/x.tar.gz", "android errored null"), builds.map { "${it.platform} ${it.status} ${it.artifact}" })
+        assertEquals("Gradle failed", builds[1].error)
+        val updates = EasService.parseUpdates(EasService.jsonPart("""{"currentPage":[{"id":"u1","group":"g1","branch":"preview","message":"Fix login","platforms":"android, ios","runtimeVersion":"1.0.0","createdAt":"2026-11-20T11:00:00Z"}]}"""))
+        assertEquals(listOf("preview Fix login 1.0.0"), updates.map { "${it.branch} ${it.message} ${it.runtimeVersion}" })
+        assertTrue(EasService.problem("Error: An Expo user account is required to proceed.").startsWith("Not logged in"))
+    }
+
+    fun testProfilesFromEasJson() {
+        val file = File.createTempFile("eas", ".json").apply { writeText("""{"build":{"development":{"developmentClient":true},"production":{}}}""") }
+        assertEquals(listOf("development", "production"), EasService.profilesOf(file))
+        file.delete()
+    }
+
+    /** Uses the network and the real EAS CLI: this machine is not logged in to Expo. */
+    fun testReportsThatNoOneIsLoggedIn() {
+        if (System.getenv("DOCKSIDE_DEVICE_TESTS") != "1") return
+        DocksideSettings.getInstance(project).state.appRoot = File("../examples/expo-app").canonicalPath
+        val service = EasService.getInstance(project)
+        assertNull(runBlocking { service.whoami() })
+        val builds = runBlocking { service.builds() }
+        println("EAS builds without an account: $builds")
+        assertTrue(builds.toString(), builds is EasService.Result.Failed && "logged in" in builds.message)
+    }
+}

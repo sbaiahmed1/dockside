@@ -139,8 +139,8 @@ export async function layoutSnapshot(global: any): Promise<LayoutSnapshot> {
   const shown = visibilityChecker(global);
   const visible: TextLayout[] = [];
   for (const text of texts) if (await shown(text.id, text.frame)) visible.push(text);
-  global.__TANDEM_SESSION__ ??= `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  return { root, texts: visible, rtl: isRTL(global), session: global.__TANDEM_SESSION__ };
+  global.__DOCKSIDE_SESSION__ ??= `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return { root, texts: visible, rtl: isRTL(global), session: global.__DOCKSIDE_SESSION__ };
 }
 
 /** Whether React Native lays out right to left now. */

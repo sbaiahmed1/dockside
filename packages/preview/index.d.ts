@@ -7,5 +7,5 @@ export interface PreviewOptions {
   title?: string;
 }
 
-/** Registers an element (or component) that the Tandem IDE plugin can show in isolation. No-op in release builds. */
+/** Registers an element (or component) that the Dockside IDE plugin can show in isolation. No-op in release builds. */
 export function preview(element: ReactElement | ComponentType, options?: PreviewOptions): void;

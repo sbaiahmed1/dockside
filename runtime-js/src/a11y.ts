@@ -464,7 +464,7 @@ export function markSeen(fiber: AnyFiber, at: number) {
  * setAccessibilityFocus, found in Metro's module registry (development builds).
  */
 export function trackFocusMoves(global: any) {
-  if (global.__TANDEM_FOCUS_TRACKED__) return;
+  if (global.__DOCKSIDE_FOCUS_TRACKED__) return;
   const metro = global.__r;
   const modules = typeof metro?.getModules === "function" ? metro.getModules() : null;
   if (!modules) return;
@@ -503,7 +503,7 @@ export function trackFocusMoves(global: any) {
     }
     return setFocus.call(this, reactTag, ...rest);
   };
-  global.__TANDEM_FOCUS_TRACKED__ = true;
+  global.__DOCKSIDE_FOCUS_TRACKED__ = true;
 }
 /** Records the content of every text view; a text whose content differs from last time has changed. */
 export function recordTexts(global: any) {
@@ -592,12 +592,12 @@ function messageLike(f: AnyFiber): boolean {
 
 /** Starts following text changes after each React commit (throttled). */
 export function watchTextChanges(global: any) {
-  if (global.__TANDEM_A11Y_WATCHING__) return;
-  global.__TANDEM_A11Y_WATCHING__ = true;
+  if (global.__DOCKSIDE_A11Y_WATCHING__) return;
+  global.__DOCKSIDE_A11Y_WATCHING__ = true;
   // For diagnosis from the IDE.
-  global.__TANDEM_A11Y_RECORDS__ = { firstSeen, focusMoves, changedTexts, panels: () => lastPanelNotes };
+  global.__DOCKSIDE_A11Y_RECORDS__ = { firstSeen, focusMoves, changedTexts, panels: () => lastPanelNotes };
   let pending: unknown = null;
-  global.__TANDEM_A11Y_SINK__ = () => {
+  global.__DOCKSIDE_A11Y_SINK__ = () => {
     if (pending !== null) return;
     pending = setTimeout(() => {
       pending = null;
@@ -609,17 +609,17 @@ export function watchTextChanges(global: any) {
     }, 300);
   };
   const hook = devtoolsHook(global);
-  if (hook && !hook.__tandemA11y) {
+  if (hook && !hook.__docksideA11y) {
     const original = hook.onCommitFiberRoot;
     hook.onCommitFiberRoot = function (this: unknown, ...args: unknown[]) {
       try {
-        global.__TANDEM_A11Y_SINK__?.();
+        global.__DOCKSIDE_A11Y_SINK__?.();
       } catch {
         // never interfere with React
       }
       return typeof original === "function" ? original.apply(this, args) : undefined;
     };
-    hook.__tandemA11y = true;
+    hook.__docksideA11y = true;
   }
   recordTexts(global);
   try {

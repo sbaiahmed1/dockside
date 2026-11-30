@@ -1,0 +1,375 @@
+package dev.dockside.project
+
+import com.intellij.execution.configurations.GeneralCommandLine
+import com.intellij.execution.process.KillableColoredProcessHandler
+import com.intellij.execution.process.ProcessEvent
+import com.intellij.execution.process.ProcessHandler
+import com.intellij.execution.process.ProcessListener
+import com.intellij.execution.process.ProcessOutputType
+import com.intellij.openapi.components.Service
+import com.intellij.openapi.components.service
+import com.intellij.openapi.diagnostic.thisLogger
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.Key
+import dev.dockside.device.DeviceDescriptor
+import dev.dockside.device.DeviceManager
+import dev.dockside.device.DevicePlatform
+import dev.dockside.device.ios.Simctl
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+sealed interface RunState {
+    data object Idle : RunState
+    data class Working(val step: String) : RunState
+    data class Launched(val device: DeviceDescriptor, val appId: String?) : RunState
+    data class Failed(val message: String) : RunState
+}
+
+/** Builds (when native code changed), installs and launches the app on the selected device. */
+@Service(Service.Level.PROJECT)
+class AppRunner(private val project: Project, private val scope: CoroutineScope) {
+    private val _state = MutableStateFlow<RunState>(RunState.Idle)
+    val state: StateFlow<RunState> = _state.asStateFlow()
+
+    /** The current (or last) native build process; the Build console attaches to it. */
+    private val _buildProcess = MutableStateFlow<ProcessHandler?>(null)
+    val buildProcess: StateFlow<ProcessHandler?> = _buildProcess.asStateFlow()
+
+    private val _buildNote = MutableStateFlow<String?>(null)
+    /** Why no build ran (native code unchanged since the installed build). */
+    val buildNote: StateFlow<String?> = _buildNote.asStateFlow()
+
+    @Volatile var app: RnProject? = null
+        private set
+    @Volatile var identity: AppIdentity? = null
+        private set
+
+    private var job: Job? = null
+
+    /** The end of the last failed build's output, for diagnostics. */
+    @Volatile var lastBuildOutput: String = ""
+        private set
+
+    val isRunning: Boolean get() = job?.isActive == true
+
+    fun run(forceRebuild: Boolean = false): Job {
+        job?.cancel()
+        _buildProcess.value?.destroyProcess()
+        return scope.launch(Dispatchers.IO) {
+            try {
+                runPipeline(forceRebuild)
+            } catch (e: CancellationException) {
+                _state.value = RunState.Idle
+                throw e
+            } catch (e: Exception) {
+                thisLogger().info("Run failed", e)
+                _state.value = RunState.Failed(e.message ?: e.toString())
+            }
+        }.also { job = it }
+    }
+
+    fun cancel() {
+        job?.cancel()
+        _buildProcess.value?.destroyProcess()
+        _state.value = RunState.Idle
+    }
+
+    private suspend fun runPipeline(forceRebuild: Boolean) {
+        _state.value = RunState.Working("Looking for the React Native app…")
+        val app = RnProjectDetector.detect(project)
+            ?: throw IllegalStateException("No React Native app found in this project. Set its folder in Settings | Tools | Dockside.")
+        this.app = app
+        val flavors = FlavorService.getInstance(project)
+        flavors.refresh()
+        flavors.current()?.let { thisLogger().info("Running flavour ${it.name} (${it.env})") }
+        val devices = DeviceManager.getInstance(project)
+        val device = devices.selected.value?.takeIf { it.running }
+            ?: throw IllegalStateException("Select and start a device first.")
+
+        val metro = MetroService.getInstance(project)
+        _state.value = RunState.Working("Starting the bundler…")
+        val port = metro.ensureRunning(app)
+
+        _state.value = RunState.Working("Reading app configuration…")
+        val identity = AppIdentityResolver.resolve(project, app)
+        this.identity = identity
+        var appId = identity.idFor(device.platform)
+
+        val cache = BuildCache(project, app)
+        _state.value = RunState.Working("Checking native fingerprint…")
+        val fingerprint = cache.fingerprint(device.platform)
+        val installed = appId != null && isInstalled(device, appId)
+        // The native folder generated for another flavour gives that flavour's IDs: rebuild then.
+        val nativeMatches = flavors.current().let { it == null || cache.prebuiltFlavor(device.platform) == it.name }
+        val upToDate = !forceRebuild && installed && nativeMatches && fingerprint != null && cache.lastBuilt(device.platform, device.id) == fingerprint
+
+        if (device.platform == DevicePlatform.ANDROID) {
+            devices.android.adbFor(device)?.reverse(port)
+        }
+
+        val mode = metro.effectiveMode(app)
+        if (!upToDate) {
+            _state.value = RunState.Working("Building the ${device.platform.displayName} app… (see the Build tab)")
+            cache.invalidate(device.platform, device.id)
+            val builtPath = build(app, mode, device, port, cache)
+            // expo run / react-native run-* install the app themselves; custom builds print its path.
+            if (builtPath != null) install(device, builtPath)
+            fingerprint?.let { cache.record(device.platform, device.id, it) }
+            // The native project was just generated for this flavour: its ID (an Android suffix) may differ.
+            if (flavors.current() != null) {
+                appId = AppIdentityResolver.resolve(project, app).also { this.identity = it }.idFor(device.platform) ?: appId
+            }
+            // Relaunch even when the CLI already did, so the app is pointed at our bundler's port.
+            if (appId != null) {
+                _state.value = RunState.Working("Launching $appId…")
+                launch(device, appId, port)
+            }
+        } else {
+            _buildNote.value = "${java.time.LocalTime.now().withNano(0)}  No native build needed: the app installed on ${device.name} " +
+                "was built from the same native code (fingerprint ${fingerprint?.take(12)}). JavaScript changes load from the bundler.\n" +
+                "Use Rebuild and Run to force a build."
+            _state.value = RunState.Working("Launching ${appId}…")
+            launch(device, appId!!, port)
+        }
+        _state.value = RunState.Launched(device, appId)
+        if (device.platform == DevicePlatform.ANDROID) keepReverseTunnel(device, port)
+    }
+
+    private var tunnelJob: Job? = null
+
+    /**
+     * `adb reverse` rules live in the host adb server and vanish when it restarts (other tools often
+     * restart it), which silently cuts the app off from the bundler. Re-apply them while running.
+     */
+    private fun keepReverseTunnel(device: DeviceDescriptor, port: Int) {
+        tunnelJob?.cancel()
+        tunnelJob = scope.launch(Dispatchers.IO) {
+            val devices = DeviceManager.getInstance(project)
+            while (true) {
+                kotlinx.coroutines.delay(3000)
+                if (devices.selected.value?.id != device.id) break
+                val adb = devices.android.adbFor(device) ?: continue
+                val rules = adb.run("reverse", "--list").stdout
+                if (!rules.contains("tcp:$port")) {
+                    thisLogger().info("Restoring adb reverse for port $port")
+                    runCatching {
+                        adb.reverse(port)
+                        if (port != 8081) adb.reverse(8081, port)
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun isInstalled(device: DeviceDescriptor, appId: String): Boolean = when (device.platform) {
+        DevicePlatform.IOS -> if (dev.dockside.device.ios.Devicectl.isPhysical(device)) dev.dockside.device.ios.Devicectl.isInstalled(device, appId) else Simctl.isInstalled(device.id, appId)
+        DevicePlatform.ANDROID -> DeviceManager.getInstance(project).android.adbFor(device)?.isInstalled(appId) == true
+    }
+
+    /** Runs the build; returns the built artifact path for custom builds, null when the CLI installed it. */
+    private suspend fun build(app: RnProject, mode: BuildMode, device: DeviceDescriptor, port: Int, cache: BuildCache): String? {
+        val commands = NodeCommands(project, app)
+        val settings = DocksideSettings.getInstance(project).state
+        val flavor = FlavorService.getInstance(project).current()
+        val env = mapOf("CI" to "1", "RCT_METRO_PORT" to port.toString(), "EXPO_NO_TELEMETRY" to "1") +
+            dev.dockside.device.android.Adb.ENV + flavor?.env.orEmpty()
+        val ios = device.platform == DevicePlatform.IOS
+        val serial = if (ios) null else DeviceManager.getInstance(project).android.adbFor(device)?.serial
+        val expo = app.expoVersion != null && mode != BuildMode.REACT_NATIVE_CLI && mode != BuildMode.CUSTOM
+        val prebuilt = expo && isGeneratedNativeDir(app, if (ios) "ios" else "android")
+        if (prebuilt) {
+            // `expo run` only generates a missing native folder; with an existing one it links new
+            // modules but leaves app config changes (permissions, plugins, Info.plist) out. Native
+            // code is being rebuilt anyway, so regenerate it from the config first.
+            // Another flavour's native folder keeps its IDs and files (config plugins skip what is already
+            // there): generate it from scratch, as `expo prebuild --clean` in the app's own scripts does.
+            val clean = flavor != null && cache.prebuiltFlavor(device.platform) != flavor.name
+            val prebuild = commands.script(commands.expoCli, *listOfNotNull("prebuild", "--platform", if (ios) "ios" else "android", "--no-install", "--clean".takeIf { clean }).toTypedArray(), env = env)
+            val prebuildOutput = StringBuilder()
+            if (runProcess(prebuild, prebuildOutput, RunLog.start(project, "build", prebuild.commandLineString)) != 0) {
+                lastBuildOutput = synchronized(prebuildOutput) { prebuildOutput.takeLast(4000).toString() }
+                throw IllegalStateException("expo prebuild failed for ${device.platform.displayName}. See the Build tab or ${RunLog.fileFor(project, "build").path}.")
+            }
+        }
+        val line: GeneralCommandLine = when (mode) {
+            // Expo rejects --port with --no-bundler; RCT_METRO_PORT carries the port into the build, and
+            // the launch step points the app at the bundler anyway.
+            BuildMode.EXPO, BuildMode.AUTO -> if (ios) {
+                commands.script(commands.expoCli, "run:ios", "--device", nativeId(device), "--no-bundler", env = env)
+            } else {
+                val adb = DeviceManager.getInstance(project).android.adbFor(device)
+                // A suffix added in build.gradle (by a flavour's config plugin) is unknown to Expo CLI, which
+                // would look for the app without it after installing: tell it the installed ID.
+                val appIdArgs = AppIdentityResolver.androidSuffixedId(app.root)?.let { listOf("--app-id", it) }.orEmpty()
+                commands.script(commands.expoCli, *(listOf("run:android", "--device", adb?.expoDeviceName() ?: serial ?: device.id, "--no-bundler") + appIdArgs).toTypedArray(), env = env)
+            }
+            BuildMode.REACT_NATIVE_CLI -> if (ios) {
+                commands.script(commands.reactNativeCli, "run-ios", "--udid", nativeId(device), "--no-packager", "--port", port.toString(), env = env)
+            } else {
+                commands.script(commands.reactNativeCli, "run-android", "--deviceId", serial ?: device.id, "--no-packager", "--port", port.toString(), env = env)
+            }
+            BuildMode.CUSTOM -> {
+                val custom = if (ios) settings.customIosBuild else settings.customAndroidBuild
+                if (custom.isBlank()) throw IllegalStateException("No custom ${device.platform.displayName} build command is set.")
+                commands.shell(custom, env + mapOf("DOCKSIDE_DEVICE_ID" to device.id))
+            }
+        }
+        val output = StringBuilder()
+        val log = if (prebuilt) RunLog.next(project, "build", line.commandLineString) else RunLog.start(project, "build", line.commandLineString)
+        val exit = runProcess(line, output, log)
+        if (exit != 0) {
+            val tail = synchronized(output) { output.takeLast(4000).toString() }
+            thisLogger().warn("Build failed: ${line.commandLineString}\n$tail")
+            lastBuildOutput = tail
+            throw IllegalStateException("The ${device.platform.displayName} build failed (exit code $exit). See the Build tab or ${log.file.path}.")
+        }
+        if (expo) cache.recordPrebuild(device.platform, flavor?.name.orEmpty())
+        return if (mode == BuildMode.CUSTOM) {
+            output.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }
+                ?: throw IllegalStateException("The custom build command did not print the app path.")
+        } else {
+            null
+        }
+    }
+
+    /**
+     * Whether `ios`/`android` is generated by `expo prebuild` (Continuous Native Generation) rather
+     * than maintained by hand: the folder is listed in the app's .gitignore.
+     */
+    private fun isGeneratedNativeDir(app: RnProject, dir: String): Boolean {
+        if (!java.io.File(app.root, dir).isDirectory) return false
+        val ignored = java.io.File(app.root, ".gitignore").takeIf { it.isFile }?.readLines().orEmpty()
+            .map { it.trim().trimEnd('/') }
+        return ignored.any { it == dir || it == "/$dir" }
+    }
+
+    /** Runs [line] in the Build tab; its whole output (stdout and stderr) also goes to [log]. */
+    private suspend fun runProcess(line: GeneralCommandLine, stdout: StringBuilder, log: RunLog): Int {
+        val handler = try {
+            withContext(Dispatchers.IO) { KillableColoredProcessHandler(line) }
+        } catch (e: Exception) {
+            log.append("Could not start: ${e.message}\n")
+            log.close(null)
+            throw e
+        }
+        val done = CompletableDeferred<Int>()
+        handler.addProcessListener(object : ProcessListener {
+            override fun onTextAvailable(event: ProcessEvent, outputType: Key<*>) {
+                if (outputType != ProcessOutputType.SYSTEM) log.append(event.text)
+                if (outputType == ProcessOutputType.STDOUT) synchronized(stdout) { stdout.append(event.text) }
+            }
+
+            override fun processTerminated(event: ProcessEvent) {
+                log.close(event.exitCode)
+                done.complete(event.exitCode)
+            }
+        })
+        _buildProcess.value = handler
+        handler.startNotify()
+        try {
+            return done.await()
+        } catch (e: CancellationException) {
+            handler.destroyProcess()
+            throw e
+        }
+    }
+
+    private suspend fun install(device: DeviceDescriptor, path: String) {
+        _state.value = RunState.Working("Installing…")
+        when (device.platform) {
+            DevicePlatform.IOS -> if (dev.dockside.device.ios.Devicectl.isPhysical(device)) dev.dockside.device.ios.Devicectl.install(device, path) else Simctl.install(device.id, path)
+            DevicePlatform.ANDROID -> DeviceManager.getInstance(project).android.adbFor(device)?.install(path)
+        }
+    }
+
+    /** When Dockside last launched the app (wall clock, ms), for the startup timing; 0 before. */
+    @Volatile var launchedAt: Long = 0
+        private set
+
+    private suspend fun launch(device: DeviceDescriptor, appId: String, port: Int) {
+        launchedAt = 0
+        when (device.platform) {
+            DevicePlatform.IOS -> if (dev.dockside.device.ios.Devicectl.isPhysical(device)) {
+                // A device reaches the bundler at this Mac's address on the network.
+                val host = dev.dockside.device.ios.Devicectl.macAddress() ?: "127.0.0.1"
+                launchedAt = System.currentTimeMillis()
+                dev.dockside.device.ios.Devicectl.launch(device, appId, listOf("-RCT_jsLocation", "$host:$port"), devClientUrl("$host:$port"))
+            } else {
+                // Point the app at our bundler even if it was built for another port: as a launch
+                // argument (it takes precedence over stored preferences) and in the app's own
+                // preferences, so relaunching it from the home screen keeps working.
+                runCatching { Simctl.writeAppDefault(device.id, appId, "RCT_jsLocation", "-string", "127.0.0.1:$port") }
+                    .onFailure { thisLogger().info("Could not store the bundler location", it) }
+                launchedAt = System.currentTimeMillis()
+                Simctl.launch(device.id, appId, listOf("-RCT_jsLocation", "127.0.0.1:$port"))
+                devClientUrl("127.0.0.1:$port")?.let { url -> runCatching { Simctl.openUrl(device.id, url) }.onFailure { thisLogger().info("Could not open $url", it) } }
+            }
+            DevicePlatform.ANDROID -> {
+                val adb = DeviceManager.getInstance(project).android.adbFor(device) ?: return
+                adb.reverse(port)
+                // Builds made for the default port still reach our bundler.
+                if (port != 8081) adb.reverse(8081, port)
+                // Android 17+ asks before an app may reach the local network, which includes the dev
+                // server; grant it to the debug build up front (fails harmlessly on older Android).
+                adb.shell("pm", "grant", appId, "android.permission.ACCESS_LOCAL_NETWORK")
+                // The app looks for the bundler at the computer's 10.0.2.2:<built-in port>; point it at
+                // ours through the forwarded port instead.
+                adb.shell("am", "force-stop", appId)
+                dev.dockside.settings.AndroidFingerprint.unlock(adb)
+                if (!adb.setDebugHttpHost(appId, "localhost:$port")) thisLogger().info("Could not set the bundler location of $appId")
+                launchedAt = System.currentTimeMillis()
+                // A development build opens on the bundler from its link; it must start from that link (a link
+                // delivered to a launcher that is still starting is ignored), so no plain launch before it.
+                val url = devClientUrl("localhost:$port")
+                if (url == null || runCatching { adb.openUrl(url, appId) }.onFailure { thisLogger().info("Could not open $url", it) }.isFailure) {
+                    adb.launch(appId)
+                }
+            }
+        }
+    }
+
+    /**
+     * A development build (expo-dev-client) opens on its launcher, which looks for bundlers on the
+     * default ports only: its `exp+<slug>://expo-development-client/?url=` link opens the app on ours.
+     */
+    private fun devClientUrl(hostPort: String): String? {
+        if (app?.devClient != true) return null
+        val slug = identity?.slug ?: return null
+        return "exp+$slug://expo-development-client/?url=" + java.net.URLEncoder.encode("http://$hostPort", Charsets.UTF_8)
+    }
+
+    /**
+     * Quits the launched app and starts it again, pointed at the running bundler (for settings the
+     * app reads only when it starts, such as the layout direction). False when nothing is launched.
+     */
+    suspend fun relaunch(): Boolean {
+        val launched = _state.value as? RunState.Launched ?: return false
+        val appId = launched.appId ?: return false
+        val port = MetroService.getInstance(project).port ?: return false
+        withContext(Dispatchers.IO) {
+            if (launched.device.platform == DevicePlatform.IOS && !dev.dockside.device.ios.Devicectl.isPhysical(launched.device)) runCatching { Simctl.terminate(launched.device.id, appId) }
+            launch(launched.device, appId, port)
+        }
+        return true
+    }
+
+    /** The id the platform's tools know the device by (a physical iPhone's UDID, an Android phone's serial). */
+    private fun nativeId(device: DeviceDescriptor): String = device.id.removePrefix(dev.dockside.device.ios.Devicectl.PREFIX).removePrefix(dev.dockside.device.android.AndroidDeviceProvider.PHONE)
+
+    /** Reloads JavaScript in the running app. */
+    fun reload(): Job = scope.launch(Dispatchers.IO) { MetroService.getInstance(project).broadcast("reload") }
+
+    fun openDevMenu(): Job = scope.launch(Dispatchers.IO) { MetroService.getInstance(project).broadcast("devMenu") }
+
+    companion object {
+        fun getInstance(project: Project): AppRunner = project.service()
+    }
+}

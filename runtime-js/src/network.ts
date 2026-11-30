@@ -58,7 +58,7 @@ export interface NetConditions {
 
 /** The proxy URL for [url], or null when it goes out directly. */
 export function routeThroughProxy(global: any, url: unknown): string | null {
-  const cfg: NetConditions | undefined = global.__TANDEM_NET__;
+  const cfg: NetConditions | undefined = global.__DOCKSIDE_NET__;
   if (!cfg?.proxy || typeof url !== "string" || !/^https?:\/\//.test(url)) return null;
   if (url.startsWith(cfg.proxy)) return null;
   const host = url.replace(/^https?:\/\//, "").split(/[/?#]/)[0];
@@ -72,7 +72,7 @@ export function installNetworkInterception(runtime: Runtime, global: any): boole
   const proto = XHR.prototype;
   // The app's own functions, kept from the first patch: a newer runtime (plugin update, or a JS
   // context that outlived the IDE's session) patches again from them, never on top of an old patch.
-  const originals = (global.__TANDEM_NETWORK_ORIGINALS__ ??= {
+  const originals = (global.__DOCKSIDE_NETWORK_ORIGINALS__ ??= {
     open: proto.open,
     send: proto.send,
     setRequestHeader: proto.setRequestHeader,
@@ -80,8 +80,8 @@ export function installNetworkInterception(runtime: Runtime, global: any): boole
     WebSocket: global.WebSocket,
   });
   const tag = runtime.build ?? "dev";
-  if (global.__TANDEM_NETWORK_PATCHED__ === tag) return true;
-  global.__TANDEM_NETWORK_PATCHED__ = tag;
+  if (global.__DOCKSIDE_NETWORK_PATCHED__ === tag) return true;
+  global.__DOCKSIDE_NETWORK_PATCHED__ = tag;
 
   const open = originals.open;
   const send = originals.send;
@@ -92,8 +92,8 @@ export function installNetworkInterception(runtime: Runtime, global: any): boole
   let insideFetch = 0;
 
   proto.open = function (this: any, method: string, url: string, ...rest: unknown[]) {
-    this.__tandem = insideFetch > 0 ? undefined : { id: `js-${nextId++}`, method, url, headers: {} as Record<string, string> };
-    this.__tandemUrl = url;
+    this.__dockside = insideFetch > 0 ? undefined : { id: `js-${nextId++}`, method, url, headers: {} as Record<string, string> };
+    this.__docksideUrl = url;
     return open.call(this, method, url, ...rest);
   };
 
@@ -171,16 +171,16 @@ export function installNetworkInterception(runtime: Runtime, global: any): boole
   }
 
   proto.setRequestHeader = function (this: any, name: string, value: string) {
-    if (this.__tandem) this.__tandem.headers[name] = value;
+    if (this.__dockside) this.__dockside.headers[name] = value;
     return setRequestHeader.call(this, name, value);
   };
 
   proto.send = function (this: any, body?: unknown) {
     // Network conditions and mocks: the request goes through the IDE's proxy, which throttles it,
     // drops it, answers it or holds it (React Native's XHR sends to its _url field).
-    const routed = routeThroughProxy(global, this.__tandemUrl);
+    const routed = routeThroughProxy(global, this.__docksideUrl);
     if (routed && "_url" in this) this._url = routed;
-    const info = this.__tandem;
+    const info = this.__dockside;
     if (info) {
       runtime.send("network", {
         method: "Network.requestWillBeSent",
@@ -265,7 +265,7 @@ export function installNetworkInterception(runtime: Runtime, global: any): boole
 
 export function installNetwork(runtime: Runtime, global: any) {
   runtime.register("netConditions", (args: NetConditions | null) => {
-    global.__TANDEM_NET__ = args?.proxy ? { proxy: args.proxy, exclude: args.exclude ?? [] } : undefined;
+    global.__DOCKSIDE_NET__ = args?.proxy ? { proxy: args.proxy, exclude: args.exclude ?? [] } : undefined;
     return true;
   });
   runtime.register("enableNetworkInterception", () => installNetworkInterception(runtime, global));

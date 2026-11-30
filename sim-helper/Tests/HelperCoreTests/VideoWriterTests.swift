@@ -19,7 +19,7 @@ final class VideoWriterTests: XCTestCase {
     }
 
     func testWritesPlayableMp4() throws {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("tandem-test-\(UUID().uuidString).mp4")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("dockside-test-\(UUID().uuidString).mp4")
         defer { try? FileManager.default.removeItem(at: url) }
         let writer = try VideoWriter(output: url)
         for i in 0..<30 {

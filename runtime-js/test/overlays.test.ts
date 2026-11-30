@@ -112,7 +112,7 @@ describe("touch areas", () => {
 describe("animation clock", () => {
   const g: any = globalThis;
   afterEach(() => {
-    delete g.__tandemClock;
+    delete g.__docksideClock;
     delete g.__nativeRequestAnimationFrame;
     delete g._getAnimationTimestamp;
   });

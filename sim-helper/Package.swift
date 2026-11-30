@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "TandemSimHelper",
+    name: "DocksideSimHelper",
     platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "tandem-sim-helper", targets: ["tandem-sim-helper"]),
+        .executable(name: "dockside-sim-helper", targets: ["dockside-sim-helper"]),
     ],
     targets: [
         // Objective-C layer over the private CoreSimulator APIs: they raise Objective-C exceptions,
@@ -23,9 +23,9 @@ let package = Package(
                             .linkedFramework("CoreMediaIO"), .linkedFramework("CoreMedia"), .linkedFramework("CoreVideo"), .linkedFramework("VideoToolbox")]
         ),
         .executableTarget(
-            name: "tandem-sim-helper",
+            name: "dockside-sim-helper",
             dependencies: ["HelperCore"],
-            path: "Sources/tandem-sim-helper"
+            path: "Sources/dockside-sim-helper"
         ),
         .testTarget(
             name: "HelperCoreTests",

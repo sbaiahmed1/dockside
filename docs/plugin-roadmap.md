@@ -32,22 +32,35 @@ a platform cannot do it, on the one that can, with the reason noted).
       app, react-native-reanimated the largest package (~625 KB), the lab files under (app).
 - [x] **Startup time**: time from launch to the first screen and to an interactive app, per run, with history
       to spot regressions.
-      Performance tab → Startup: each launch from Tandem, split into native start (launch command → React Native starts),
+      Performance tab → Startup: each launch from Dockside, split into native start (launch command → React Native starts),
       runtime and bundle load, and app code to the first screen (React Native's rnStartupTiming marks, turned into wall-clock
       time), compared with the median of the five launches before on the same device (⚠ when 20% slower). React Native's
-      "startup finished" mark stands for interactive: Tandem's runtime arrives after it. Verified on both platforms.
+      "startup finished" mark stands for interactive: Dockside's runtime arrives after it. Verified on both platforms.
 
 ## 2. State and data
 
 - [x] **Storage inspector**: AsyncStorage, MMKV, SecureStore and SQLite on the device: view, edit, delete.
       Tool window → Storage: Async Storage, MMKV (default and other stores, found from their files), SecureStore (no key
       listing exists: keys the app used, or looked up by name) and expo-sqlite databases (with a SQL box), through the app's
-      own modules; edits and deletes. Verified with StorageLab on both platforms (after a native rebuild through Tandem).
+      own modules; edits and deletes. Verified with StorageLab on both platforms (after a native rebuild through Dockside).
 - [x] **State inspector**: Redux, Zustand, Jotai and React Query stores, with an action history and time travel.
       Tool window → State: stores found among the app's module exports and providers (Zustand, Redux, Jotai atoms, React
       Query clients), each change recorded (actions, setState, atom sets, query cache events), Jump to State for Zustand,
-      Jotai and Redux (Redux after a JS reload: the store is then made through Tandem's Redux DevTools hook), Refetch /
+      Jotai and Redux (Redux after a JS reload: the store is then made through Dockside's Redux DevTools hook), Refetch /
       Invalidate for queries. Verified with StateLab on both platforms.
+      Laid out like Redux DevTools: the store in a picker; the action log with how many values each changed (thunks and
+      no-change actions greyed, a filter); Diff (paths, old → new; double-click shows it in the state), Action (payload)
+      and State as a foldable JSON tree in the editor's colours, folds kept from one action to the next. The runtime
+      records each change's diff (identity first, so only what changed is walked) and sends a full state only for the
+      selected action, always valid JSON (cycles, functions, long lists cut). Network uses the same tree: Headers as
+      foldable sections (General, query parameters, response and request headers), Payload and Response as a JSON tree
+      or form fields with a highlighted Raw view, status colours, a waterfall column and timing bars. Verified on the
+      iPad simulator against StateLab and a local server (JSON, JSON POST, form POST, 404 HTML), with rendered images.
+      Storage too: values summed up in the table and shown on the right as the same tree (Raw view, copy), JSON kept
+      inside strings decoded (redux-persist's slices, marked "JSON string"), edited in a JSON editor that checks the
+      JSON and saves it back compact when it was stored compact. SQLite: a list of tables (a click shows the first 100
+      rows), NULL greyed, numbers to the right, and the selected row as fields with JSON cells unfolding. Verified on
+      the iPad simulator with StorageLab, a redux-persist value and a table with a JSON column.
 - [x] **Live style editing**: change the selected element's styles in the inspector, see it on the device,
       write the change back to the code.
       Tool window → Styles: the element picked with Inspect Element (or selected in Components); edit a value or add one, it
@@ -75,10 +88,10 @@ a platform cannot do it, on the one that can, with the reason noted).
       narrow differ; landscape shows its text under the Dynamic Island, a real find).
 - [x] **Preview controls**: edit a preview's props from a form, without touching the code.
       Previews tab: the selected preview's props as a form (text, numbers, switches, JSON); Enter applies the value on the
-      device (tandem-preview merges it over the element's props). Verified: ThemeCard's title and count changed and put back.
+      device (dockside-preview merges it over the element's props). Verified: ThemeCard's title and count changed and put back.
 - [x] **Visual regression**: screenshots of every preview saved as a baseline; after a change, the previews
       that differ, with the changed pixels shown.
-      Previews tab → Save Baseline Pictures (.tandem/previews/<platform>/) / Compare with Baseline: each preview captured again,
+      Previews tab → Save Baseline Pictures (.dockside/previews/<platform>/) / Compare with Baseline: each preview captured again,
       changed pixels counted and shown in red (status bar left out). Verified: no change, then ~10% after a colour edit to
       ThemeCard and none for StyleLab, on both platforms.
 
@@ -86,7 +99,7 @@ a platform cannot do it, on the one that can, with the reason noted).
 
 - [x] **Record a test**: record taps and typing on the device panel, save as a Maestro flow, run it from the IDE.
       Device toolbar → Record Test: taps (by test id or text when the app can tell, else by position), long presses, swipes,
-      typing and Back become a Maestro flow in .maestro/; Run Test… plays a flow through Tandem's input (Maestro itself is not
+      typing and Back become a Maestro flow in .maestro/; Run Test… plays a flow through Dockside's input (Maestro itself is not
       installed here; its CLI runs the same files). Verified with FormLab on both platforms. Fixed on the way: iOS typing
       used US key codes, so on a French (AZERTY) Mac "Ada" came out "Qdq"; the helper now types with the Mac's layout.
 
@@ -156,7 +169,7 @@ a platform cannot do it, on the one that can, with the reason noted).
       dependency on the XML plugin, which would have crashed the JSX inspections in IDEs without it. Replaced
       the internal ModernApplicationStarter (CLI audit, rechecked: wrong arguments → usage, exit 2) and the
       deprecated openFile. The iOS helper is now signed with the hardened runtime (ad hoc by default; Developer
-      ID from TANDEM_SIGN_IDENTITY), and an iOS device test passed with it. Added a notarizeSimHelper task,
+      ID from DOCKSIDE_SIGN_IDENTITY), and an iOS device test passed with it. Added a notarizeSimHelper task,
       Marketplace signing and publishing from environment variables (beta channel from the version), the
       Marketplace description, change notes, the plugin icon and updated notices.
       Waiting for you: a Developer ID Application certificate (only Apple Development is installed, which

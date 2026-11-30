@@ -1,9 +1,9 @@
 "use strict";
 
 /**
- * tandem-preview: register components to be shown in isolation from the IDE.
+ * dockside-preview: register components to be shown in isolation from the IDE.
  *
- *   import { preview } from "tandem-preview";
+ *   import { preview } from "dockside-preview";
  *   preview(<PrimaryButton title="Save" />);
  *
  * In development builds the IDE shows a preview by running a dedicated root component on the app's
@@ -48,12 +48,12 @@ function PreviewSwitch(props) {
   const entry = selected ? previews.get(selected) : null;
   if (!entry) return props.children;
   const content = frameWidth
-    ? React.createElement(View, { style: { width: frameWidth, flex: 1, alignSelf: "center" }, testID: "tandem-preview-frame" }, entry.render(propOverrides.get(selected)))
+    ? React.createElement(View, { style: { width: frameWidth, flex: 1, alignSelf: "center" }, testID: "dockside-preview-frame" }, entry.render(propOverrides.get(selected)))
     : entry.render(propOverrides.get(selected));
-  return React.createElement(View, { style: styles.container, testID: "tandem-preview" }, content);
+  return React.createElement(View, { style: styles.container, testID: "dockside-preview" }, content);
 }
 
-const PREVIEW_APP_KEY = "tandem-preview";
+const PREVIEW_APP_KEY = "dockside-preview";
 
 /** Renders the selected preview as a root of its own. */
 function PreviewRoot() {
@@ -102,7 +102,7 @@ function install() {
   if (installed) return;
   installed = true;
   AppRegistry.registerComponent(PREVIEW_APP_KEY, () => PreviewRoot);
-  globalThis.__TANDEM_PREVIEW__ = {
+  globalThis.__DOCKSIDE_PREVIEW__ = {
     list() {
       return Array.from(previews.entries()).map(([id, entry]) => ({ id, title: entry.title, callSite: entry.callSite }));
     },

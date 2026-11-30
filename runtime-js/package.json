@@ -1,12 +1,12 @@
 {
-  "name": "@tandem/runtime",
+  "name": "@dockside/runtime",
   "private": true,
   "version": "0.1.0",
-  "description": "JavaScript injected into React Native apps by the Tandem IDE plugin over the DevTools protocol.",
+  "description": "JavaScript injected into React Native apps by the Dockside IDE plugin over the DevTools protocol.",
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --format=iife --target=es2020 --minify-syntax --legal-comments=none --define:__TANDEM_BUILD__=\\\"$(date +%s)\\\" --outfile=dist/tandem-runtime.js",
+    "build": "esbuild src/index.ts --bundle --format=iife --target=es2020 --minify-syntax --legal-comments=none --define:__DOCKSIDE_BUILD__=\\\"$(date +%s)\\\" --outfile=dist/dockside-runtime.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
