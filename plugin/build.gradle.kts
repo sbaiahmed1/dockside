@@ -145,6 +145,21 @@ tasks.test {
     if (providers.environmentVariable("DOCKSIDE_DEVICE_TESTS").orNull == "1") outputs.upToDateWhen { false }
 }
 
+// The tests are compiled against the plugin's classes, and Gradle decides whether to compile them
+// again from Kotlin's fingerprint of those classes' API. That fingerprint misses a function moving to
+// a superclass (RuntimeBridge.call to AppBridge.call): the API looks the same, but the compiled call
+// sites are not (RuntimeBridge.call${'$'}default no longer exists), so the test compile counted as up to
+// date and the tests failed with NoSuchMethodError. The plugin's classes, byte for byte, are an input
+// too: any change to them compiles the tests again, in full, never from the build cache. The plugin's
+// own code is unchanged (one module: incremental compilation sees such moves).
+tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileTestKotlin") {
+    inputs.files(sourceSets.main.map { it.output.classesDirs })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("pluginClassesExactly")
+    incremental = false
+    outputs.cacheIf("Test classes must match the plugin classes they were compiled against") { false }
+}
+
 tasks.processResources {
     from(buildRuntimeJs) { into("runtime") }
 }
