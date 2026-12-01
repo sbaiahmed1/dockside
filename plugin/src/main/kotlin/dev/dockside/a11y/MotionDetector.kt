@@ -189,6 +189,12 @@ object MotionDetector {
 
     /** Watches the device screen for [seconds], keeping every new frame. */
     suspend fun watch(session: DeviceSession, seconds: Double = 7.5): Watch {
+        // Every frame, even with the device window hidden.
+        val demand = dev.dockside.device.StreamDemand.fullRate()
+        try { return watchFrames(session, seconds) } finally { demand.dispose() }
+    }
+
+    private suspend fun watchFrames(session: DeviceSession, seconds: Double): Watch {
         val samples = mutableListOf<Pair<Double, FloatArray>>()
         val start = System.nanoTime()
         var lastSeq = -1L

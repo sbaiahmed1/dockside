@@ -117,6 +117,8 @@ class PhoneScreen internal constructor(private val adb: Adb, private val parent:
         Thread { decoder.errorStream.bufferedReader().useLines { lines -> lines.forEach { thisLogger().info(it) } } }.apply { isDaemon = true }.start()
         var frames = 0
         val jpeg = dev.dockside.device.JpegFrames()
+        val gate = dev.dockside.device.StreamDemand.Gate()
+        val keep = dev.dockside.device.JpegFrames.Kept()
         try {
             val input = DataInputStream(decoder.inputStream.buffered(1 shl 16))
             while (true) {
@@ -125,11 +127,19 @@ class PhoneScreen internal constructor(private val adb: Adb, private val parent:
                 val payload = jpeg.buffer(length)
                 input.readFully(payload, 0, length)
                 if (type != 1) continue
-                val image = jpeg.decode(payload, 8, length - 8) ?: continue
+                var image: java.awt.image.BufferedImage? = null
+                gate.offer(
+                    now = { image = jpeg.decode(payload, 8, length - 8) },
+                    later = {
+                        val copy = keep.copy(payload, length)
+                        ({ jpeg.decode(copy, 8, length - 8)?.let { _images.value = it } })
+                    },
+                )
+                val decoded = image ?: continue
                 frames++
                 mode = "video"
                 _problem.value = null
-                _images.value = image
+                _images.value = decoded
             }
         } catch (_: EOFException) {
         } finally {

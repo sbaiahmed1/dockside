@@ -71,6 +71,7 @@ class EmulatorGrpcSession(
     private val ring = ImageRing()
     /** The frame's bytes, copied out of the message into one reused array rather than a new one per frame. */
     private var frameBytes = ByteArray(0)
+    private val gate = dev.dockside.device.StreamDemand.Gate()
 
     override suspend fun start() {
         val port = emulator.grpcPort ?: run {
@@ -143,6 +144,11 @@ class EmulatorGrpcSession(
     }
 
     private fun onFrame(value: Image) {
+        // A message is immutable: one kept for later needs no copy.
+        gate.offer(now = { convert(value) }, later = { { convert(value) } })
+    }
+
+    private fun convert(value: Image) {
         val format = value.format
         val width = format.width
         val height = format.height

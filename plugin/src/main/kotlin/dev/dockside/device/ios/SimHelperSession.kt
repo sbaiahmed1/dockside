@@ -91,6 +91,8 @@ class SimHelperSession(
         val input = DataInputStream(process.inputStream.buffered(1 shl 16))
         // Frames are decoded into reused images from a reused buffer: nothing is allocated per frame.
         val frames = dev.dockside.device.JpegFrames()
+        val gate = dev.dockside.device.StreamDemand.Gate()
+        val keep = dev.dockside.device.JpegFrames.Kept()
         try {
             while (true) {
                 val type = input.readUnsignedByte()
@@ -98,10 +100,13 @@ class SimHelperSession(
                 val payload = frames.buffer(length)
                 input.readFully(payload, 0, length)
                 when (type) {
-                    FRAME -> {
-                        val image = frames.decode(payload, 8, length - 8)
-                        if (image != null) publish(image, displayTurns)
-                    }
+                    FRAME -> gate.offer(
+                        now = { frames.decode(payload, 8, length - 8)?.let { publish(it, displayTurns) } },
+                        later = {
+                            val copy = keep.copy(payload, length)
+                            ({ frames.decode(copy, 8, length - 8)?.let { publish(it, displayTurns) } })
+                        },
+                    )
                     EVENT -> handleEvent(Json.parseToJsonElement(String(payload, 0, length, Charsets.UTF_8)).jsonObject)
                 }
             }

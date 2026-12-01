@@ -46,6 +46,8 @@ class RecordingService(private val project: Project, private val scope: Coroutin
     private var recorder: Process? = null
     private var recorderOut: DataOutputStream? = null
     private var recordingFile: File? = null
+    /** A recording gets every frame, even with the device window hidden. */
+    private var recordingDemand: Disposable? = null
     private var lastFrameMicros = 0L
 
     init {
@@ -105,6 +107,7 @@ class RecordingService(private val project: Project, private val scope: Coroutin
             recorder = process
             recordingFile = file
             recorderOut = DataOutputStream(process.outputStream.buffered(1 shl 16))
+            recordingDemand = dev.dockside.device.StreamDemand.fullRate()
         }
         _recording.value = true
     }
@@ -115,6 +118,8 @@ class RecordingService(private val project: Project, private val scope: Coroutin
             recorder = null
             recorderOut = null
             recordingFile = null
+            recordingDemand?.dispose()
+            recordingDemand = null
             result
         }
         _recording.value = false

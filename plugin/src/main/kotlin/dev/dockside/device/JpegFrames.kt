@@ -69,6 +69,17 @@ class JpegFrames {
         bytes = ByteArray(0)
     }
 
+    /** One reused copy of a frame's bytes, for a frame kept to be decoded later (see StreamDemand.Gate). */
+    class Kept {
+        private var bytes = ByteArray(0)
+
+        fun copy(from: ByteArray, length: Int): ByteArray {
+            if (bytes.size < length) bytes = ByteArray(length)
+            System.arraycopy(from, 0, bytes, 0, length)
+            return bytes
+        }
+    }
+
     private fun rgbBytes(width: Int, height: Int): BufferedImage {
         val model = java.awt.image.ComponentColorModel(
             java.awt.color.ColorSpace.getInstance(java.awt.color.ColorSpace.CS_sRGB), false, false,

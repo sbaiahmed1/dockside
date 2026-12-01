@@ -121,6 +121,15 @@ class DocksideToolWindowFactory : ToolWindowFactory, DumbAware {
         tabs.restore()
 
         DeviceWindow.registerTabs(project, tabs)
+        // Frames are decoded at full rate only while this window shows the device (see StreamDemand).
+        val key = project.locationHash
+        dev.dockside.device.StreamDemand.setShown(key, toolWindow.isVisible)
+        project.messageBus.connect(d).subscribe(com.intellij.openapi.wm.ex.ToolWindowManagerListener.TOPIC, object : com.intellij.openapi.wm.ex.ToolWindowManagerListener {
+            override fun stateChanged(manager: com.intellij.openapi.wm.ToolWindowManager) {
+                dev.dockside.device.StreamDemand.setShown(key, toolWindow.isVisible)
+            }
+        })
+        com.intellij.openapi.util.Disposer.register(d) { dev.dockside.device.StreamDemand.forget(key) }
         val split = com.intellij.ui.OnePixelSplitter(false, "dockside.deviceToolsSplit", 0.42f).apply {
             // The tabs' toolbars ask for a wide minimum; ignoring it lets the divider give the device more room.
             setHonorComponentsMinimumSize(false)
