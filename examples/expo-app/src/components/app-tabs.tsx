@@ -56,8 +56,10 @@ export default function AppTabs() {
       <Tabs.Screen name="explore" />
       <Tabs.Screen name="shop" />
       <Tabs.Screen name="tour" />
-      <Tabs.Screen name="a11y-lab" options={{ href: null }} />
-      <Tabs.Screen name="dev-lab" options={{ href: null }} />
+      {/* Lab screens for Dockside's tests, opened by path. Ordinary tabs on purpose: Expo Router
+          redirects a hidden tab (href: null) to the first one. The bar above draws only the four main tabs. */}
+      <Tabs.Screen name="a11y-lab" />
+      <Tabs.Screen name="dev-lab" />
     </Tabs>
   );
 }
