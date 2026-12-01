@@ -22,7 +22,9 @@ import javax.swing.JComponent
 object DeviceWindow {
     const val DEVICE_ID = "Dockside"
 
-    private val panels = mutableMapOf<Project, WeakReference<DevicePanel>>()
+    // Each entry is removed when its window goes (see register/registerTabs): a key kept here would
+    // keep a closed project, and everything it holds, alive.
+    private val panels = java.util.concurrent.ConcurrentHashMap<Project, WeakReference<DevicePanel>>()
 
     internal fun register(project: Project, panel: DevicePanel) {
         panels[project] = WeakReference(panel)
@@ -38,11 +40,17 @@ object DeviceWindow {
         window.activate { panels[project]?.get()?.startInspect() }
     }
 
-    private val tabsByProject = mutableMapOf<Project, WeakReference<ToolTabs>>()
+    private val tabsByProject = java.util.concurrent.ConcurrentHashMap<Project, WeakReference<ToolTabs>>()
 
-    internal fun registerTabs(project: Project, tabs: ToolTabs) {
+    internal fun registerTabs(project: Project, tabs: ToolTabs, parent: com.intellij.openapi.Disposable) {
         tabsByProject[project] = WeakReference(tabs)
+        com.intellij.openapi.util.Disposer.register(parent) {
+            if (tabsByProject[project]?.get() === tabs) tabsByProject.remove(project)
+        }
     }
+
+    /** How many projects are registered (for tests: none once their windows are gone). */
+    internal val registered: Int get() = panels.size + tabsByProject.size
 
     /** Shows the Dockside window on the tab named [title]. */
     fun showTab(project: Project, title: String) {
@@ -120,7 +128,7 @@ class DocksideToolWindowFactory : ToolWindowFactory, DumbAware {
         )
         tabs.restore()
 
-        DeviceWindow.registerTabs(project, tabs)
+        DeviceWindow.registerTabs(project, tabs, d)
         // Frames are decoded at full rate only while this window shows the device (see StreamDemand).
         val key = project.locationHash
         dev.dockside.device.StreamDemand.setShown(key, toolWindow.isVisible)
