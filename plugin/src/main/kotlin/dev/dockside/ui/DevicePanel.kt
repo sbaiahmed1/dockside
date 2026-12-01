@@ -133,7 +133,8 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
             dev.dockside.testing.FlowRecorder.getInstance(project).onTouch(event)
         },
         onKey = { key ->
-            manager.input { it.key(key) }
+            manager.input(mirror = false) { it.key(key) }
+            dev.dockside.testing.MirrorService.getInstance(project).onKey(key)
             dev.dockside.testing.FlowRecorder.getInstance(project).onKey(key)
         },
         onViewportChanged = { w, h -> manager.session.value?.setViewportSize(w, h) },
@@ -189,16 +190,40 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
             interactive = false
             toolTipText = "Mirrored: taps and typing on the left screen are sent here too"
         }
+        // Under the mirrored screen when it no longer shows what the main one does.
+        val syncLabel = com.intellij.ui.components.JBLabel(com.intellij.icons.AllIcons.General.Warning)
+        val syncBar = JPanel(java.awt.FlowLayout(java.awt.FlowLayout.LEFT, JBUI.scale(4), 0)).apply {
+            isVisible = false
+            add(syncLabel)
+            add(com.intellij.ui.components.ActionLink("Resync") { dev.dockside.testing.MirrorService.getInstance(project).resync() })
+        }
+        val mirrorPane = JPanel(BorderLayout()).apply {
+            add(mirrorScreen, BorderLayout.CENTER)
+            add(syncBar, BorderLayout.SOUTH)
+        }
         uiScope.launch {
             var frames: kotlinx.coroutines.Job? = null
+            var syncWatch: kotlinx.coroutines.Job? = null
             manager.mirror.collect { session ->
                 frames?.cancel()
+                syncWatch?.cancel()
                 screens.removeAll()
                 screens.add(screen)
                 if (session != null) {
+                    // Connect to the mirrored app now, so the first tap already goes by component.
+                    val mirroring = dev.dockside.testing.MirrorService.getInstance(project) // connects to the mirrored app and warms both up
                     (screens.layout as java.awt.GridLayout).columns = 2
-                    screens.add(mirrorScreen)
+                    screens.add(mirrorPane)
                     frames = launch { session.frames.collect { mirrorScreen.frame = it } }
+                    syncWatch = launch {
+                        mirroring.sync.collect { state ->
+                            val out = state as? dev.dockside.testing.MirrorSync.OutOfSync
+                            syncLabel.text = out?.let { "Out of sync: ${it.reason}" }
+                            syncLabel.toolTipText = out?.reason
+                            syncBar.isVisible = out != null
+                            mirrorPane.revalidate()
+                        }
+                    }
                 } else {
                     (screens.layout as java.awt.GridLayout).columns = 1
                     mirrorScreen.frame = null

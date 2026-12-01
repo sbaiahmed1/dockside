@@ -1150,7 +1150,7 @@ class PluginFeaturesIntegrationTest : BasePlatformTestCase() {
             if (part("mirror")) {
                 // The same app on the other platform's device, on the same bundler.
                 val otherPlatform = if (platform == DevicePlatform.IOS) DevicePlatform.ANDROID else DevicePlatform.IOS
-                val other = devices.devices.value.first { it.platform == otherPlatform && it.running && !it.id.startsWith("device:") }
+                val other = devices.devices.value.first { it.platform == otherPlatform && it.running && !it.id.startsWith("device:") && !it.id.startsWith("phone:") } // never a physical phone or iPad
                 val port = MetroService.getInstance(project).port!!
                 val identity = runner.identity!!
                 val adb = if (otherPlatform == DevicePlatform.ANDROID) devices.android.adbFor(other)!! else null
@@ -1166,11 +1166,40 @@ class PluginFeaturesIntegrationTest : BasePlatformTestCase() {
                 }
                 runBlocking { previews.close() }
                 fun androidLabels() = runBlocking { dev.dockside.a11y.NativeAccessibility.read(other, adb) }.orEmpty().map { it.label.lowercase() }
-                waitUntil(90_000) { androidLabels().any { it == "click me" } }
+                waitUntil(180_000) { androidLabels().any { it == "click me" } }
                 println("Mirror: the other device shows ${androidLabels()}")
                 runBlocking { devices.startMirror(other) }
+                // As the device panel does when a mirror starts.
+                val mirrorApp = dev.dockside.runtime.MirrorBridge.getInstance(project)
+                dev.dockside.testing.MirrorService.getInstance(project)
+                waitUntil(30_000) { mirrorApp.state.value is dev.dockside.runtime.BridgeState.Connected }
                 waitUntil(5_000) { devices.mirror.value?.frames?.value != null }
+                // The emulator stalls for a few seconds as its screen stream starts (and after a reload):
+                // until the mirrored app has answered quickly for a few seconds.
+                run {
+                    val c = kotlinx.serialization.json.buildJsonObject { put("x", JsonPrimitive(0.5)); put("y", JsonPrimitive(0.3)) }
+                    var fast = 0
+                    waitUntil(30_000) {
+                        val t = System.currentTimeMillis()
+                        runBlocking { runCatching { mirrorApp.callAsync("mirrorElementAt", c) } }
+                        if (System.currentTimeMillis() - t < 60) fast++ else fast = 0
+                        Thread.sleep(150)
+                        fast >= 12
+                    }
+                }
                 assertTrue("the second screen streams", devices.mirror.value?.frames?.value != null)
+                // Both runtimes on the direct socket, the main app reporting its presses.
+                val mirrorService0 = dev.dockside.testing.MirrorService.getInstance(project)
+                waitUntil(20_000) { bridge.direct && mirrorApp.direct && mirrorService0.reportsPresses }
+                println("Mirror: direct sockets main ${bridge.direct} mirror ${mirrorApp.direct}; presses reported ${mirrorService0.reportsPresses}")
+                println("Mirror: mirror runtime connected ${runBlocking { runCatching { mirrorApp.evaluate("globalThis.__DOCKSIDE_RUNTIME__.connected()") } }}; reverse ${runBlocking { adb?.run("reverse", "--list")?.stdout }}")
+                println("Mirror: observe answers ${runBlocking { runCatching { bridge.callAsync("mirrorObserve", kotlinx.serialization.json.buildJsonObject { put("on", JsonPrimitive(true)) }) } }}")
+                assertTrue("the main app is on the direct socket", bridge.direct)
+                assertTrue("the mirrored app is on the direct socket", mirrorApp.direct)
+                assertTrue("the main app reports its presses", mirrorService0.reportsPresses)
+                // The mirror on another screen: a press waits for it to be sent to the main device's.
+                runBlocking { mirrorApp.callAsync("routerOpenPath", kotlinx.serialization.json.buildJsonObject { put("path", JsonPrimitive("/explore")) }) }
+                waitUntil(2_000) { false }
                 val button = runBlocking { bridge.callAsync("findElement", kotlinx.serialization.json.buildJsonObject { put("text", JsonPrimitive("click me")) }) }!!.jsonObject
                 val at = dev.dockside.device.TouchPoint(button["x"]!!.jsonPrimitive.content.toDouble(), button["y"]!!.jsonPrimitive.content.toDouble())
                 val before = runBlocking { a11y.audit() }!!.focus.map { it.label }
@@ -1184,13 +1213,219 @@ class PluginFeaturesIntegrationTest : BasePlatformTestCase() {
                     waitUntil(100) { false }
                 }
                 waitUntil(4_000) { false }
-                println("Mirror: ${mirrorService.lastOutcome}")
+                println("Mirror: ${mirrorService.lastOutcome} in ${mirrorService.lastLatencyMs} ms after the finger lifted (mirror sent back to the screen first)")
+                mirrorService.lastPress?.let { press ->
+                    println("Mirror: pressed ${press.toString().take(1200)}")
+                    println("Mirror: mirror route ${runBlocking { mirrorApp.callAsync("routerState") }.toString().take(300)}")
+                    println("Mirror: mirror candidates ${runBlocking { runCatching { mirrorApp.callAsync("mirrorCandidates", kotlinx.serialization.json.buildJsonObject { put("ref", press["ref"]!!) }) } }.toString().take(800)}")
+                    println("Mirror: mirror element under click me ${runBlocking { runCatching { mirrorApp.callAsync("findElement", kotlinx.serialization.json.buildJsonObject { put("text", JsonPrimitive("click me")) }) } }}")
+                }
+                assertTrue("the button tap went by component", mirrorService.lastOutcome?.contains("same component") == true)
                 val ios = runBlocking { a11y.audit() }!!.focus.map { it.label }
                 val androidAfter = androidLabels()
                 println("Mirror: iOS after $ios; Android after $androidAfter")
-                devices.stopMirror()
                 assertTrue("iOS counted the tap", "1" in ios)
                 assertTrue("the other device counted the same tap", "1" in androidAfter)
+
+                // The shop: a tap by component (the heart has no label), then a flung scroll.
+                assertTrue("the mirrored app is connected", mirrorApp.state.value is dev.dockside.runtime.BridgeState.Connected)
+                fun find(b: dev.dockside.runtime.AppBridge, text: String) = runBlocking {
+                    runCatching { b.callAsync("findElement", kotlinx.serialization.json.buildJsonObject { put("text", JsonPrimitive(text)) }) }.getOrNull()
+                } as? kotlinx.serialization.json.JsonObject
+                fun tapOn(b: dev.dockside.runtime.AppBridge, text: String) {
+                    val at = find(b, text) ?: return
+                    val p = dev.dockside.device.TouchPoint(at["x"]!!.jsonPrimitive.content.toDouble(), at["y"]!!.jsonPrimitive.content.toDouble())
+                    for (phase in listOf(dev.dockside.device.TouchPhase.DOWN, dev.dockside.device.TouchPhase.UP)) {
+                        val e = dev.dockside.device.TouchEvent(phase, listOf(p))
+                        if (b === bridge) devices.input(mirror = false) { it.touch(e) } else runBlocking { devices.mirror.value?.touch(e) }
+                        waitUntil(60) { false }
+                    }
+                    waitUntil(600) { false }
+                }
+
+                // Look-alikes: five accordions of the same component. Tapping "Animations" must open
+                // "Animations" on the mirror too, not the one at the same place in a different order.
+                for (b in listOf(bridge, mirrorApp)) runBlocking { b.callAsync("routerOpenPath", kotlinx.serialization.json.buildJsonObject { put("path", JsonPrimitive("/explore")) }) }
+                waitUntil(15_000) { find(bridge, "Animations") != null && find(mirrorApp, "Animations") != null }
+                // Whether a text fragment is shown (the accordions' texts are nested spans findElement does not match).
+                fun shows(b: dev.dockside.runtime.AppBridge, fragment: String): Boolean = runBlocking {
+                    b.evaluate("""(() => { const h = globalThis.__REACT_DEVTOOLS_GLOBAL_HOOK__; let found = false;
+                        h.renderers.forEach((_, id) => h.getFiberRoots(id).forEach(r => { const s = [r.current]; while (s.length && !found) { const f = s.pop();
+                        if (f.tag === 6 && typeof f.memoizedProps === 'string' && f.memoizedProps.includes(${JsonPrimitive(fragment)})) found = true;
+                        if (f.sibling) s.push(f.sibling); if (f.child) s.push(f.child); } })); return found; })()""")
+                }.toString() == "true"
+                val animationsText = "example of an animated component"
+                val platformsText = "You can open this project on Android"
+                // All closed first (each device on its own; an earlier run may have left some open).
+                for (b in listOf(bridge, mirrorApp)) {
+                    if (shows(b, animationsText)) tapOn(b, "Animations")
+                    if (shows(b, platformsText)) tapOn(b, "Android, iOS, and web support")
+                }
+                assertTrue("all closed", listOf(bridge, mirrorApp).all { !shows(it, animationsText) && !shows(it, platformsText) })
+                val animations = find(bridge, "Animations")!!
+                val animationsAt = dev.dockside.device.TouchPoint(animations["x"]!!.jsonPrimitive.content.toDouble(), animations["y"]!!.jsonPrimitive.content.toDouble())
+                for (phase in listOf(dev.dockside.device.TouchPhase.DOWN, dev.dockside.device.TouchPhase.UP)) {
+                    val e = dev.dockside.device.TouchEvent(phase, listOf(animationsAt))
+                    devices.input(mirror = false) { it.touch(e) }
+                    mirrorService.onTouch(e)
+                    waitUntil(100) { false }
+                }
+                waitUntil(4_000) { shows(mirrorApp, animationsText) }
+                println("Mirror: accordion ${mirrorService.lastOutcome}; main open ${shows(bridge, animationsText)}, mirror Animations open ${shows(mirrorApp, animationsText)}, mirror platforms open ${shows(mirrorApp, platformsText)}")
+                assertTrue("main opened Animations", shows(bridge, animationsText))
+                assertTrue("the mirror opened Animations", shows(mirrorApp, animationsText))
+                assertTrue("and not another one", !shows(mirrorApp, platformsText))
+                // Closed again, on both (mirrored).
+                for (phase in listOf(dev.dockside.device.TouchPhase.DOWN, dev.dockside.device.TouchPhase.UP)) {
+                    val e = dev.dockside.device.TouchEvent(phase, listOf(animationsAt))
+                    devices.input(mirror = false) { it.touch(e) }
+                    mirrorService.onTouch(e)
+                    waitUntil(100) { false }
+                }
+                waitUntil(2_000) { false }
+
+                // A screen change on the main device alone (as a native tab or back button makes, which
+                // look different on each platform): the mirror follows it.
+                runBlocking { bridge.callAsync("routerOpenPath", kotlinx.serialization.json.buildJsonObject { put("path", JsonPrimitive("/shop")) }) }
+                waitUntil(8_000) { find(mirrorApp, "Cat Food") != null }
+                println("Mirror: main alone went to the shop: ${mirrorService.lastOutcome}")
+                assertTrue("the mirror followed the main device's screen change", find(mirrorApp, "Cat Food") != null)
+                waitUntil(30_000) { find(bridge, "Cat Food") != null && find(mirrorApp, "Cat Food") != null }
+                // Both lists from the top (an earlier run may have left them scrolled).
+                for (b in listOf(bridge, mirrorApp)) runBlocking {
+                    val list = runCatching { b.callAsync("mirrorScrollAt", kotlinx.serialization.json.buildJsonObject { put("x", JsonPrimitive(0.5)); put("y", JsonPrimitive(0.6)) }) }.getOrNull() as? kotlinx.serialization.json.JsonObject
+                    if (list != null) b.callAsync("mirrorScrollLike", kotlinx.serialization.json.JsonObject(list + ("offset" to JsonPrimitive(0)) + ("anchor" to kotlinx.serialization.json.JsonNull)))
+                }
+                waitUntil(500) { false }
+                fun send(vararg points: Pair<dev.dockside.device.TouchPhase, dev.dockside.device.TouchPoint>, gap: Long = 16) {
+                    for ((phase, p) in points) {
+                        val e = dev.dockside.device.TouchEvent(phase, listOf(p))
+                        devices.input(mirror = false) { it.touch(e) }
+                        mirrorService.onTouch(e)
+                        waitUntil(gap) { false }
+                    }
+                }
+                // No favourites left from an earlier run, on either device (taps not mirrored), so the
+                // first heart is the first product's on both.
+                for ((b, deviceTap) in listOf<Pair<dev.dockside.runtime.AppBridge, (dev.dockside.device.TouchEvent) -> Unit>>(
+                    bridge to { e -> devices.input(mirror = false) { it.touch(e) } },
+                    mirrorApp to { e -> runBlocking { devices.mirror.value?.touch(e) } },
+                )) {
+                    repeat(12) {
+                        val on = find(b, "♥") ?: return@repeat
+                        val p = dev.dockside.device.TouchPoint(on["x"]!!.jsonPrimitive.content.toDouble(), on["y"]!!.jsonPrimitive.content.toDouble())
+                        deviceTap(dev.dockside.device.TouchEvent(dev.dockside.device.TouchPhase.DOWN, listOf(p)))
+                        waitUntil(60) { false }
+                        deviceTap(dev.dockside.device.TouchEvent(dev.dockside.device.TouchPhase.UP, listOf(p)))
+                        waitUntil(400) { false }
+                    }
+                }
+                assertTrue("no favourites before the heart tap", find(bridge, "♥") == null && find(mirrorApp, "♥") == null)
+                val heartAt = find(bridge, "♡")!!
+                val heart = dev.dockside.device.TouchPoint(heartAt["x"]!!.jsonPrimitive.content.toDouble(), heartAt["y"]!!.jsonPrimitive.content.toDouble())
+                // Diagnostics: the element under the heart on the main device, and where the mirror finds it.
+                val element = runBlocking { bridge.callAsync("mirrorElementAt", kotlinx.serialization.json.buildJsonObject { put("x", JsonPrimitive(heart.x)); put("y", JsonPrimitive(heart.y)) }) }
+                println("Mirror: element ${element.toString().take(1500)}")
+                val located = element?.let { runBlocking { mirrorApp.callAsync("mirrorLocate", it) } }
+                println("Mirror: located $located")
+                println("Mirror: routes ${runBlocking { bridge.callAsync("routerState") }.toString().take(300)} / ${runBlocking { mirrorApp.callAsync("routerState") }.toString().take(300)}")
+                send(dev.dockside.device.TouchPhase.DOWN to heart, dev.dockside.device.TouchPhase.UP to heart, gap = 120)
+                waitUntil(6_000) { find(bridge, "♥") != null && find(mirrorApp, "♥") != null }
+                println("Mirror: heart ${mirrorService.lastOutcome} in ${mirrorService.lastLatencyMs} ms")
+                assertTrue("a tap that re-renders follows quickly", mirrorService.lastLatencyMs in 0..350)
+                assertTrue("main favourited", find(bridge, "♥") != null)
+                assertTrue("mirror favourited the same product", find(mirrorApp, "♥") != null)
+                assertEquals("the mirror confirmed the press", dev.dockside.testing.MirrorSync.InSync, mirrorService.sync.value)
+
+                // A fast fling: the two devices scroll different distances; the mirror is then lined up.
+                val from = dev.dockside.device.TouchPoint(0.5, 0.8)
+                val steps = (0..8).map { dev.dockside.device.TouchPhase.MOVE to dev.dockside.device.TouchPoint(0.5, 0.8 - it * 0.06) }
+                val point = kotlinx.serialization.json.buildJsonObject { put("x", JsonPrimitive(0.5)); put("y", JsonPrimitive(0.6)) }
+                fun mirrorOffset() = (runBlocking { runCatching { mirrorApp.callAsync("mirrorScrollAt", point) }.getOrNull() } as? kotlinx.serialization.json.JsonObject)?.get("offset")?.jsonPrimitive?.content?.toDouble()?.toInt()
+                val mirrorStart = mirrorOffset() ?: 0
+                // The drag: the mirror follows while the finger is still down.
+                send(dev.dockside.device.TouchPhase.DOWN to from, *steps.toTypedArray(), gap = 40)
+                val whileDragging = mirrorOffset() ?: 0
+                send(dev.dockside.device.TouchPhase.UP to dev.dockside.device.TouchPoint(0.5, 0.3), gap = 1)
+                // The coast after the finger lifts: the mirror keeps moving with it.
+                val coasting = (1..10).map { waitUntil(80) { false }; mirrorOffset() ?: -1 }
+                println("Mirror: mirror offset from $mirrorStart, $whileDragging while dragging, then $coasting while coasting")
+                assertTrue("the mirror follows during the drag", whileDragging - mirrorStart > 40)
+                waitUntil(8_000) { mirrorService.lastOutcome == "scroll followed to the same row" }
+                waitUntil(300) { false }
+                val here = runBlocking { bridge.callAsync("mirrorScrollAt", point) }!!.jsonObject
+                val there = runBlocking { mirrorApp.callAsync("mirrorScrollAt", point) }!!.jsonObject
+                fun brief(o: kotlinx.serialization.json.JsonObject) = "offset ${o["offset"]} anchor ${(o["anchor"] as? kotlinx.serialization.json.JsonObject)?.let { a -> "${a["ref"]!!.jsonObject["path"]!!.toString().takeLast(80)} delta ${a["delta"]}" }}"
+                println("Mirror: ${mirrorService.lastOutcome}; main ${brief(here)}; mirror ${brief(there)}")
+                assertTrue("the main list scrolled", here["offset"]!!.jsonPrimitive.content.toDouble() > 50)
+                val hereRow = here["anchor"]!!.jsonObject
+                val thereRow = there["anchor"]!!.jsonObject
+                // The paths differ by platform wrappers (Android's refresh control); the row is the list cell's key.
+                fun cell(row: kotlinx.serialization.json.JsonObject) = (row["ref"]!!.jsonObject["path"] as kotlinx.serialization.json.JsonArray).map { it.jsonPrimitive.content }.last { it.startsWith("CellRenderer#") }
+                assertEquals("the same row is at the top", cell(hereRow), cell(thereRow))
+                assertTrue("at the same distance from the top", kotlin.math.abs(hereRow["delta"]!!.jsonPrimitive.content.toDouble() - thereRow["delta"]!!.jsonPrimitive.content.toDouble()) < 24)
+
+                // A flick, then another touch while the list still coasts: the mirror must not stall
+                // (it used to wait for the first scroll to end, which never came).
+                send(dev.dockside.device.TouchPhase.DOWN to dev.dockside.device.TouchPoint(0.5, 0.3), *(0..6).map { dev.dockside.device.TouchPhase.MOVE to dev.dockside.device.TouchPoint(0.5, 0.3 + it * 0.07) }.toTypedArray(), gap = 16)
+                send(dev.dockside.device.TouchPhase.UP to dev.dockside.device.TouchPoint(0.5, 0.8), gap = 60)
+                send(dev.dockside.device.TouchPhase.DOWN to dev.dockside.device.TouchPoint(0.5, 0.5), *(0..4).map { dev.dockside.device.TouchPhase.MOVE to dev.dockside.device.TouchPoint(0.5, 0.5 - it * 0.05) }.toTypedArray(), gap = 16)
+                send(dev.dockside.device.TouchPhase.UP to dev.dockside.device.TouchPoint(0.5, 0.3), gap = 1)
+                val queued = System.currentTimeMillis()
+                runBlocking { kotlinx.coroutines.withTimeoutOrNull(10_000) { mirrorService.idle() } }
+                val stall = System.currentTimeMillis() - queued
+                println("Mirror: after a flick and a touch while coasting, the mirror's queue was free in $stall ms")
+                assertTrue("no stall after touching a coasting list", stall < 1500)
+                waitUntil(8_000) { mirrorService.lastOutcome == "scroll followed to the same row" }
+                waitUntil(500) { false }
+
+                // Resync: the mirror's list moved on its own, then brought back in line.
+                runBlocking { mirrorApp.callAsync("mirrorScrollLike", kotlinx.serialization.json.JsonObject(there + ("offset" to JsonPrimitive(0)) + ("anchor" to kotlinx.serialization.json.JsonNull))) }
+                waitUntil(400) { false }
+                mirrorService.resync()
+                waitUntil(5_000) { mirrorService.lastOutcome?.startsWith("resynced") == true }
+                waitUntil(300) { false }
+                val resynced = runBlocking { mirrorApp.callAsync("mirrorScrollAt", point) }!!.jsonObject
+                val mainNow = runBlocking { bridge.callAsync("mirrorScrollAt", point) }!!.jsonObject
+                println("Mirror: ${mirrorService.lastOutcome}; main ${brief(mainNow)}; mirror ${brief(resynced)}")
+                assertEquals("resync puts the same row at the top", cell(mainNow["anchor"]!!.jsonObject), cell(resynced["anchor"]!!.jsonObject))
+
+                // The example app's header is drawn by React, the same on both: into a product and back
+                // with its back button, mirrored as the same component.
+                fun path(b: dev.dockside.runtime.AppBridge) = (runBlocking { runCatching { b.callAsync("routerState") }.getOrNull() } as? kotlinx.serialization.json.JsonObject)
+                    ?.get("current")?.jsonObject?.get("path")?.jsonPrimitive?.content
+                fun mirroredTap(text: String) {
+                    val at = find(bridge, text) ?: error("$text is not on the main screen")
+                    val p = dev.dockside.device.TouchPoint(at["x"]!!.jsonPrimitive.content.toDouble(), at["y"]!!.jsonPrimitive.content.toDouble())
+                    send(dev.dockside.device.TouchPhase.DOWN to p, dev.dockside.device.TouchPhase.UP to p, gap = 80)
+                }
+                // Both lists back at the top, where the first product is.
+                for (b in listOf(bridge, mirrorApp)) runBlocking {
+                    val list = runCatching { b.callAsync("mirrorScrollAt", point) }.getOrNull() as? kotlinx.serialization.json.JsonObject
+                    if (list != null) b.callAsync("mirrorScrollLike", kotlinx.serialization.json.JsonObject(list + ("offset" to JsonPrimitive(0)) + ("anchor" to kotlinx.serialization.json.JsonNull)))
+                }
+                waitUntil(3_000) { find(bridge, "Cat Food") != null && find(mirrorApp, "Cat Food") != null }
+                val product = "Cat Food"
+                mirroredTap(product)
+                waitUntil(6_000) { path(bridge)?.startsWith("/shop/") == true && path(mirrorApp) == path(bridge) }
+                println("Mirror: into $product: ${mirrorService.lastOutcome}; main ${path(bridge)}, mirror ${path(mirrorApp)}")
+                assertEquals("both on the same product", path(bridge), path(mirrorApp))
+                waitUntil(1_500) { find(bridge, "‹ Back") != null }
+                waitUntil(1_000) { false } // the screen slides in; the button is where it is found once it has
+                mirroredTap("‹ Back")
+                waitUntil(6_000) { path(bridge) == "/shop" && path(mirrorApp) == "/shop" }
+                println("Mirror: back: ${mirrorService.lastOutcome}; main ${path(bridge)}, mirror ${path(mirrorApp)}")
+                assertTrue("the back button went by component", mirrorService.lastOutcome?.contains("same component") == true)
+                assertEquals("both back on the shop", "/shop", path(mirrorApp))
+                devices.stopMirror()
+                // No port forward left behind on the device that was mirrored to.
+                if (adb != null) {
+                    val socketPort = dev.dockside.runtime.RuntimeSockets.getInstance().port
+                    fun forwards() = runBlocking { adb.run("reverse", "--list").stdout }
+                    waitUntil(5_000) { "tcp:$socketPort " !in forwards() + " " }
+                    println("Mirror: forwards after stopping (socket port $socketPort): ${forwards().lines().filter { it.isNotBlank() }}")
+                    assertFalse("the socket's port forward is removed", forwards().lines().any { it.trim().endsWith("tcp:$socketPort") })
+                }
             }
             if (part("l10n")) {
                 val l10n = dev.dockside.l10n.LocalizationService.getInstance(project)

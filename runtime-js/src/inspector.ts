@@ -129,6 +129,33 @@ export function renderersFor(global: any, root: any): any[] {
   return renderers(global);
 }
 
+/**
+ * The renderer's data for the view at a point when it answers at once (Fabric does), undefined when
+ * it would answer later: a caller in a hurry then avoids waiting for a promise.
+ */
+export function viewDataAtNow(global: any, root: any, x: number, y: number): any | null | undefined {
+  let answer: any = undefined;
+  let asked = 0;
+  for (const renderer of renderersFor(global, root)) {
+    const fn = renderer?.rendererConfig?.getInspectorDataForViewAtPoint;
+    if (typeof fn !== "function") continue;
+    asked++;
+    let replied = false;
+    try {
+      fn(root, x, y, (data: any) => {
+        replied = true;
+        if (answer === undefined || answer === null) answer = data && data.hierarchy && data.hierarchy.length > 0 ? data : null;
+      });
+    } catch {
+      replied = true;
+      if (answer === undefined) answer = null;
+    }
+    if (!replied) return undefined;
+    if (answer) return answer;
+  }
+  return asked === 0 ? null : (answer ?? null);
+}
+
 export function viewDataAt(global: any, root: any, x: number, y: number): Promise<any | null> {
   return new Promise((resolve) => {
     let pending = 0;

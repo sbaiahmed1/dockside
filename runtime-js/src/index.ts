@@ -12,6 +12,7 @@ import { installPerf } from "./perf";
 import { installStorage } from "./storage";
 import { installState } from "./state";
 import { installStyle } from "./style";
+import { installMirror } from "./mirror";
 import { installTesting } from "./testing";
 import { installOverlays } from "./overlays";
 
@@ -48,6 +49,7 @@ function install(): Runtime {
   installState(runtime, globalThis);
   installStyle(runtime, globalThis);
   installTesting(runtime, globalThis);
+  installMirror(runtime, globalThis);
   installOverlays(runtime, globalThis);
 
   runtime.send("ready", {

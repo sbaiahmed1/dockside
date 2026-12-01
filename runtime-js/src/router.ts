@@ -73,6 +73,32 @@ export interface RouteInfo {
   names: string[];
   params: unknown;
   canGoBack: boolean;
+  /** With Expo Router: the screen's path ("/shop/12"), worked out from the route names. */
+  path?: string;
+}
+
+/**
+ * The Expo Router path of a route: its file-based names without the root, groups ("(tabs)") and
+ * "index", with dynamic segments filled from the params.
+ */
+export function routePath(names: string[], params: any): string {
+  const parts: string[] = [];
+  for (const name of names) {
+    if (name === "__root") continue;
+    for (const segment of name.split("/")) {
+      if (!segment || segment === "index" || /^\(.*\)$/.test(segment) || segment.startsWith("+") || segment === "_layout") continue;
+      const rest = /^\[\.\.\.(.+)\]$/.exec(segment);
+      const one = /^\[(.+)\]$/.exec(segment);
+      if (rest) {
+        const value = params?.[rest[1]];
+        parts.push(...(Array.isArray(value) ? value.map(String) : value != null ? [String(value)] : []));
+      } else if (one) {
+        const value = params?.[one[1]];
+        if (value != null) parts.push(encodeURIComponent(String(value)));
+      } else parts.push(segment);
+    }
+  }
+  return "/" + parts.join("/");
 }
 
 /** Follows the focused route through nested navigators. */
@@ -106,10 +132,14 @@ export function installRouter(runtime: Runtime, global: any) {
   let ref: NavigationRef | null = null;
   let unsubscribe: (() => void) | null = null;
 
+  let expo: any = undefined;
+  const expoRouterOnce = () => (expo === undefined || expo === null ? (expo = expoRouter(global)) : expo);
+
   function current(): RouteInfo | null {
     if (!ref) return null;
     const info = focusedRoute(ref.getRootState());
     info.canGoBack = typeof ref.canGoBack === "function" ? !!ref.canGoBack() : false;
+    if (expoRouterOnce()) info.path = routePath(info.names, info.params);
     return info;
   }
 
@@ -158,7 +188,7 @@ export function installRouter(runtime: Runtime, global: any) {
   // Returns false only when the app has no Expo Router (then a deep link is the way); a path no
   // navigator shows is handled (nothing happens) rather than sent as a deep link.
   runtime.register("routerOpenPath", (args: { path: string }) => {
-    const router = expoRouter(global);
+    const router = expoRouterOnce();
     if (!router || typeof router.navigate !== "function") return false;
     try {
       router.navigate(args.path);

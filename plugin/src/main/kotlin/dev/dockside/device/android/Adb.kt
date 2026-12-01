@@ -69,6 +69,11 @@ class Adb(private val sdk: AndroidSdk, val serial: String) {
         run("reverse", "tcp:$devicePort", "tcp:$hostPort").orThrow(cmd("reverse", "tcp:$devicePort", "tcp:$hostPort"))
     }
 
+    /** Undoes [reverse] for that device port (nothing happens when there is none). */
+    suspend fun removeReverse(devicePort: Int) {
+        run("reverse", "--remove", "tcp:$devicePort")
+    }
+
     suspend fun launch(packageName: String) {
         shell("am", "force-stop", packageName)
         shell("monkey", "-p", packageName, "-c", "android.intent.category.LAUNCHER", "1").orThrow(cmd("monkey", packageName))

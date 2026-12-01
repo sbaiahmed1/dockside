@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRuntime } from "../src/bridge";
-import { findNavigationRef, focusedRoute, installRouter, routeNames } from "../src/router";
+import { findNavigationRef, focusedRoute, installRouter, routeNames, routePath } from "../src/router";
 
 const state = {
   index: 0,
@@ -77,5 +77,14 @@ describe("router", () => {
     roots.push({ current: second.global.__REACT_DEVTOOLS_GLOBAL_HOOK__.getFiberRoots().values().next().value.current });
     expect((runtime.call("routerState") as any).current.names).toEqual(["index"]);
     expect(second.listeners.length).toBe(1);
+  });
+});
+
+describe("route paths", () => {
+  it("turns Expo Router route names into the screen's path", () => {
+    expect(routePath(["__root", "(tabs)", "index"], {})).toBe("/");
+    expect(routePath(["__root", "(tabs)", "explore"], {})).toBe("/explore");
+    expect(routePath(["__root", "shop/[id]"], { id: 12 })).toBe("/shop/12");
+    expect(routePath(["__root", "docs/[...slug]"], { slug: ["a", "b"] })).toBe("/docs/a/b");
   });
 });
