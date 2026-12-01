@@ -8,6 +8,7 @@
     "scheme": "expoapp",
     "userInterfaceStyle": "automatic",
     "ios": {
+      "supportsTablet": true,
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "dev.dockside.examples.expoapp",
       "infoPlist": {

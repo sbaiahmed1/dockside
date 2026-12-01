@@ -1,0 +1,32 @@
+{
+  "shop": {
+    "title": "Market",
+    "search": "Search products",
+    "nearest": "Nearest store: {{store}}, {{km}} km",
+    "findStore": "Find the nearest store",
+    "add": "Add to cart",
+    "added": "Added",
+    "inStock": "{{count}} in stock",
+    "lowStock": "Only {{count}} left"
+  },
+  "cart": {
+    "title": "Cart",
+    "empty": "Your cart is empty.",
+    "total": "Total",
+    "checkout": "Check out",
+    "confirm": "Confirm your order",
+    "swipe": "Swipe a line left to remove it."
+  },
+  "orders": {
+    "title": "Orders",
+    "none": "No orders yet.",
+    "order": "Order #{{id}}",
+    "preparing": "Preparing",
+    "ready": "Ready for pickup",
+    "readyTitle": "Order #{{id}} is ready"
+  },
+  "tour": {
+    "title": "Tour",
+    "subtitle": "Every Dockside feature, and what to do here to see it."
+  }
+}
