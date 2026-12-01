@@ -1168,6 +1168,8 @@ class PluginFeaturesIntegrationTest : BasePlatformTestCase() {
                 fun androidLabels() = runBlocking { dev.dockside.a11y.NativeAccessibility.read(other, adb) }.orEmpty().map { it.label.lowercase() }
                 waitUntil(180_000) { androidLabels().any { it == "click me" } }
                 println("Mirror: the other device shows ${androidLabels()}")
+                // The instant replay, as the device window starts it.
+                val replay = dev.dockside.recording.RecordingService.getInstance(project)
                 runBlocking { devices.startMirror(other) }
                 // As the device panel does when a mirror starts.
                 val mirrorApp = dev.dockside.runtime.MirrorBridge.getInstance(project)
@@ -1417,6 +1419,9 @@ class PluginFeaturesIntegrationTest : BasePlatformTestCase() {
                 println("Mirror: back: ${mirrorService.lastOutcome}; main ${path(bridge)}, mirror ${path(mirrorApp)}")
                 assertTrue("the back button went by component", mirrorService.lastOutcome?.contains("same component") == true)
                 assertEquals("both back on the shop", "/shop", path(mirrorApp))
+                println("Mirror: instant replay holds ${replay.replaySize / 1024} KB")
+                assertTrue("the replay fills", replay.replaySize > 0)
+                assertTrue("within its budget", replay.replaySize <= dev.dockside.recording.RecordingService.MAX_REPLAY_BYTES)
                 devices.stopMirror()
                 // No port forward left behind on the device that was mirrored to.
                 if (adb != null) {

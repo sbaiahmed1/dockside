@@ -33,6 +33,11 @@ import javax.imageio.ImageWriteParam
 /**
  * Screenshots, recordings and instant replays of the device screen, made from the frames the
  * preview already receives. Videos are encoded to H.264 MP4 by the bundled helper (AVFoundation).
+ *
+ * The instant replay keeps the last 30 seconds within [MAX_REPLAY_BYTES]: 10 frames a second, at
+ * most [REPLAY_LONG_SIDE] pixels on the long side, each turned upright, scaled and converted in one
+ * draw into a reused image and encoded by a reused writer. An explicit recording gets full-size
+ * frames at 15 a second. The replay is dropped when the device changes and when the project closes.
  */
 @Service(Service.Level.PROJECT)
 class RecordingService(private val project: Project, private val scope: CoroutineScope) : Disposable {
@@ -50,11 +55,20 @@ class RecordingService(private val project: Project, private val scope: Coroutin
     private var recordingDemand: Disposable? = null
     private var lastFrameMicros = 0L
 
+    // Before init, which starts the frame collector that uses them.
+    private var lastRecordedMicros = 0L
+    private val replayEncoder = JpegEncoder(REPLAY_QUALITY)
+    private val recordingEncoder = JpegEncoder(RECORDING_QUALITY)
+
     init {
         @OptIn(ExperimentalCoroutinesApi::class)
         scope.launch(Dispatchers.Default) {
             DeviceManager.getInstance(project).session
-                .flatMapLatest { it?.frames ?: flowOf(null) }
+                .flatMapLatest { session ->
+                    // Another device: its replay starts afresh.
+                    clearReplay()
+                    session?.frames ?: flowOf(null)
+                }
                 .filterNotNull()
                 .conflate()
                 .collect(::onFrame)
@@ -63,19 +77,100 @@ class RecordingService(private val project: Project, private val scope: Coroutin
 
     private fun onFrame(frame: Frame) {
         val micros = frame.timestampNanos / 1000
-        if (micros - lastFrameMicros < FRAME_INTERVAL_MICROS) return
+        val recording = synchronized(this) { recorderOut != null }
+        if (recording && micros - lastRecordedMicros >= RECORDING_INTERVAL_MICROS) {
+            lastRecordedMicros = micros
+            val jpeg = runCatching { recordingEncoder.encode(frame, Int.MAX_VALUE) }.getOrNull()
+            if (jpeg != null) synchronized(this) {
+                recorderOut?.let { out -> runCatching { writeFrame(out, Encoded(micros, jpeg)) }.onFailure { thisLogger().info("Recording write failed", it) } }
+            }
+        }
+        if (micros - lastFrameMicros < REPLAY_INTERVAL_MICROS) return
         lastFrameMicros = micros
-        val jpeg = runCatching { encodeJpeg(upright(frame)) }.getOrNull() ?: return
-        val encoded = Encoded(micros, jpeg)
+        val jpeg = runCatching { replayEncoder.encode(frame, REPLAY_LONG_SIDE) }.getOrNull() ?: return
         synchronized(replay) {
-            replay.addLast(encoded)
+            replay.addLast(Encoded(micros, jpeg))
             replayBytes += jpeg.size
             while (replay.isNotEmpty() && (micros - replay.first().timestampMicros > REPLAY_MICROS || replayBytes > MAX_REPLAY_BYTES)) {
                 replayBytes -= replay.removeFirst().jpeg.size
             }
         }
-        synchronized(this) {
-            recorderOut?.let { out -> runCatching { writeFrame(out, encoded) }.onFailure { thisLogger().info("Recording write failed", it) } }
+    }
+
+    /** Forgets the instant replay (another device, the project closing, memory running low). */
+    fun clearReplay() {
+        synchronized(replay) {
+            replay.clear()
+            replayBytes = 0
+        }
+    }
+
+    /** The replay's size in bytes (for tests). */
+    val replaySize: Long get() = synchronized(replay) { replayBytes }
+
+    /**
+     * Encodes frames upright, scaled to fit [longSide], as JPEG: the turn, the scaling and the
+     * conversion to RGB are one draw into a reused image, and the writer and its buffer are reused.
+     */
+    internal class JpegEncoder(private val quality: Float) {
+        private var canvas: BufferedImage? = null
+        /** The canvas as R, G, B bytes: what the JPEG writer reads row by row without copies (from INT_RGB it allocated twice the frame). */
+        private var rgb: BufferedImage? = null
+        private val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
+        private val buffer = ByteArrayOutputStream(256 * 1024)
+
+        @Synchronized
+        fun encode(frame: Frame, longSide: Int): ByteArray {
+            val turns = Math.floorMod(frame.rotation, 4)
+            val src = frame.image
+            val uprightW = if (turns % 2 == 0) src.width else src.height
+            val uprightH = if (turns % 2 == 0) src.height else src.width
+            val scale = minOf(1.0, longSide.toDouble() / maxOf(uprightW, uprightH))
+            // Even sizes: H.264 needs them.
+            val w = maxOf(2, (uprightW * scale).toInt() and 1.inv())
+            val h = maxOf(2, (uprightH * scale).toInt() and 1.inv())
+            val out = canvas?.takeIf { it.width == w && it.height == h } ?: BufferedImage(w, h, BufferedImage.TYPE_INT_RGB).also { canvas = it }
+            val g = out.createGraphics()
+            try {
+                g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+                g.translate(w / 2.0, h / 2.0)
+                g.rotate(Math.toRadians(90.0 * turns))
+                val dw = if (turns % 2 == 0) w else h
+                val dh = if (turns % 2 == 0) h else w
+                g.drawImage(src, -dw / 2, -dh / 2, dw, dh, null)
+            } finally {
+                g.dispose()
+            }
+            val bytes = rgb?.takeIf { it.width == w && it.height == h } ?: rgbBytes(w, h).also { rgb = it }
+            val pixels = (out.raster.dataBuffer as java.awt.image.DataBufferInt).data
+            val dst = (bytes.raster.dataBuffer as java.awt.image.DataBufferByte).data
+            var d = 0
+            for (p in pixels) {
+                dst[d] = (p shr 16).toByte()
+                dst[d + 1] = (p shr 8).toByte()
+                dst[d + 2] = p.toByte()
+                d += 3
+            }
+            buffer.reset()
+            javax.imageio.stream.MemoryCacheImageOutputStream(buffer).use { stream ->
+                writer.output = stream
+                val params = writer.defaultWriteParam.apply {
+                    compressionMode = ImageWriteParam.MODE_EXPLICIT
+                    compressionQuality = quality
+                }
+                writer.write(null, IIOImage(bytes, null, null), params)
+            }
+            writer.output = null
+            return buffer.toByteArray()
+        }
+
+        private fun rgbBytes(width: Int, height: Int): BufferedImage {
+            val model = java.awt.image.ComponentColorModel(
+                java.awt.color.ColorSpace.getInstance(java.awt.color.ColorSpace.CS_sRGB), false, false,
+                java.awt.Transparency.OPAQUE, java.awt.image.DataBuffer.TYPE_BYTE,
+            )
+            val raster = java.awt.image.Raster.createInterleavedRaster(java.awt.image.DataBuffer.TYPE_BYTE, width, height, width * 3, 3, intArrayOf(0, 1, 2), null)
+            return BufferedImage(model, raster, false, null)
         }
     }
 
@@ -166,24 +261,6 @@ class RecordingService(private val project: Project, private val scope: Coroutin
         return out
     }
 
-    private fun encodeJpeg(image: BufferedImage): ByteArray {
-        val rgb = if (image.type == BufferedImage.TYPE_INT_RGB) image else BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_RGB).also {
-            it.createGraphics().apply { drawImage(image, 0, 0, null); dispose() }
-        }
-        val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
-        val bytes = ByteArrayOutputStream()
-        ImageIO.createImageOutputStream(bytes).use { stream ->
-            writer.output = stream
-            val params = writer.defaultWriteParam.apply {
-                compressionMode = ImageWriteParam.MODE_EXPLICIT
-                compressionQuality = 0.8f
-            }
-            writer.write(null, IIOImage(rgb, null, null), params)
-        }
-        writer.dispose()
-        return bytes.toByteArray()
-    }
-
     private fun outputFile(folder: String, extension: String, prefix: String = "Screenshot"): File {
         val dir = File(System.getProperty("user.home"), "$folder/Dockside").apply { mkdirs() }
         val device = DeviceManager.getInstance(project).selected.value?.name?.replace(Regex("[^A-Za-z0-9 ]"), "") ?: "Device"
@@ -195,13 +272,19 @@ class RecordingService(private val project: Project, private val scope: Coroutin
         synchronized(this) {
             runCatching { recorderOut?.close() }
             recorder?.destroy()
+            recordingDemand?.dispose()
         }
+        clearReplay()
     }
 
     companion object {
-        const val FRAME_INTERVAL_MICROS = 1_000_000L / 15
+        const val REPLAY_INTERVAL_MICROS = 1_000_000L / 10
+        const val RECORDING_INTERVAL_MICROS = 1_000_000L / 15
         const val REPLAY_MICROS = 30_000_000L
-        const val MAX_REPLAY_BYTES = 150L * 1024 * 1024
+        const val MAX_REPLAY_BYTES = 32L * 1024 * 1024
+        const val REPLAY_LONG_SIDE = 1280
+        const val REPLAY_QUALITY = 0.7f
+        const val RECORDING_QUALITY = 0.8f
 
         fun getInstance(project: Project): RecordingService = project.service()
     }
