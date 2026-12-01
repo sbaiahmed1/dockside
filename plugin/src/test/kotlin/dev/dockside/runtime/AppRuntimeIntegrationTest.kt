@@ -21,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.put
 import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
@@ -106,13 +107,9 @@ class AppRuntimeIntegrationTest : BasePlatformTestCase() {
             val renders = runBlocking {
                 val first = async { withTimeoutOrNull(15.seconds) { bridge.messages.first { it.type == "renders" } } }
                 kotlinx.coroutines.delay(300)
-                // Navigating to another tab re-renders the tree; a deep link works on both platforms.
-                val selected = devices.selected.value!!
-                if (selected.platform == DevicePlatform.IOS) {
-                    dev.dockside.device.ios.Simctl.openUrl(selected.id, "expoapp://explore")
-                } else {
-                    devices.android.adbFor(selected)!!.openUrl("expoapp://explore")
-                }
+                // Navigating to another tab re-renders the tree. Inside the app (Expo Router): a deep link
+                // waits on iOS's "Open in …?" confirmation.
+                bridge.callAsync("routerOpenPath", kotlinx.serialization.json.buildJsonObject { put("path", JsonPrimitive("/explore")) })
                 first.await()
             }
             assertNotNull("renders reported", renders)
