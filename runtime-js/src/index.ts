@@ -12,7 +12,7 @@ import { installPerf } from "./perf";
 import { installStorage } from "./storage";
 import { installState } from "./state";
 import { installStyle } from "./style";
-import { installMirror } from "./mirror";
+import { findModule, installMirror } from "./mirror";
 import { installTesting } from "./testing";
 import { installOverlays } from "./overlays";
 
@@ -32,6 +32,14 @@ function install(): Runtime {
   globalThis[GLOBAL] = runtime;
 
   runtime.register("ping", () => "pong");
+  // Clears React Native's error and warning overlays (LogBox): a screen that throws leaves its red
+  // overlay over every screen after it. False when LogBox is not loaded.
+  runtime.register("dismissErrorOverlays", () => {
+    const logBox = findModule(globalThis, (name) => name?.endsWith("Libraries/LogBox/LogBox.js") === true);
+    if (typeof logBox?.clearAllLogs !== "function") return false;
+    logBox.clearAllLogs();
+    return true;
+  });
   installInspector(runtime, globalThis);
   installNetwork(runtime, globalThis);
   // JavaScript requests are always captured here; the DevTools Network domain is not enabled in

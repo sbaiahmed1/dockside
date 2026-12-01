@@ -701,7 +701,7 @@ function metroModules(global: any): any[] | null {
 }
 
 /** The exports of the first loaded module [test] accepts (by its path, when Metro kept it, and its exports). */
-function findModule(global: any, test: (name: string | undefined, exports: any) => boolean): any {
+export function findModule(global: any, test: (name: string | undefined, exports: any) => boolean): any {
   for (const mod of metroModules(global) ?? []) {
     if (!mod?.isInitialized) continue;
     const exports = mod.publicModule?.exports;

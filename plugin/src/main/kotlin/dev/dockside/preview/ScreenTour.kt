@@ -101,6 +101,8 @@ class ScreenTour(private val project: Project) {
                         capture.screen()?.let(PreviewCapture::withoutStatusBar)?.let { again -> movingPixels(it, again) }
                     }
                     stops += each(Stop(route, appearance, image, problem ?: if (image == null) "no picture of the device" else null, moving))
+                    // A screen that throws leaves React Native's red overlay over every screen after it.
+                    runCatching { dev.dockside.runtime.RuntimeBridge.getInstance(project).call("dismissErrorOverlays") }
                 }
             }
         } finally {
