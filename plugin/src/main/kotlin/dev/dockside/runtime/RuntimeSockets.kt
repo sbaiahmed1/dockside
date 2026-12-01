@@ -95,15 +95,17 @@ class RuntimeSockets : Disposable {
             out.flush()
             val connection = Connection(socket)
             listener.onOpen(connection)
-            val message = java.io.ByteArrayOutputStream()
+            var message = java.io.ByteArrayOutputStream()
             while (true) {
                 val frame = readFrame(input)
                 when (frame.opcode) {
                     0x0, 0x1, 0x2 -> {
+                        if (message.size() + frame.payload.size > MAX_TOTAL_MESSAGE) throw java.io.IOException("Runtime socket message over ${MAX_TOTAL_MESSAGE / 1024 / 1024} MB")
                         message.write(frame.payload)
                         if (frame.fin) {
                             val text = message.toString(Charsets.UTF_8)
-                            message.reset()
+                            // A large message's buffer is not kept for the rest of the connection.
+                            if (message.size() > 1024 * 1024) message = java.io.ByteArrayOutputStream() else message.reset()
                             runCatching { listener.onText(text) }.onFailure { thisLogger().info("Runtime socket message failed", it) }
                         }
                     }
@@ -193,7 +195,9 @@ class RuntimeSockets : Disposable {
 
     companion object {
         private const val GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-        private const val MAX_MESSAGE = 64L * 1024 * 1024
+        private const val MAX_MESSAGE = 16L * 1024 * 1024
+        /** One message, however many frames it comes in (the connection closes past it; calls go over CDP then). */
+        private const val MAX_TOTAL_MESSAGE = 16L * 1024 * 1024
         const val PREFERRED_PORT = 47821
 
         internal fun writeFrame(out: OutputStream, opcode: Int, payload: ByteArray) {

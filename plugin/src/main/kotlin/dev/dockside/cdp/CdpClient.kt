@@ -36,7 +36,7 @@ class CdpException(val code: Int, message: String) : RuntimeException(message)
 class CdpClient private constructor(private val url: String) {
     private val nextId = AtomicInteger(1)
     private val pending = ConcurrentHashMap<Int, CompletableDeferred<JsonObject>>()
-    private val _events = MutableSharedFlow<CdpEvent>(extraBufferCapacity = 4096, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val _events = MutableSharedFlow<CdpEvent>(extraBufferCapacity = 1024, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val events: SharedFlow<CdpEvent> = _events.asSharedFlow()
     private val _connected = MutableStateFlow(false)
     val connected: StateFlow<Boolean> = _connected.asStateFlow()
@@ -67,6 +67,8 @@ class CdpClient private constructor(private val url: String) {
                     if (last) {
                         val text = buffer.toString()
                         buffer.setLength(0)
+                        // A large message (a heap snapshot chunk) leaves its capacity behind: let it go.
+                        if (buffer.capacity() > 1024 * 1024) buffer.trimToSize()
                         dispatch(text)
                     }
                     webSocket.request(1)

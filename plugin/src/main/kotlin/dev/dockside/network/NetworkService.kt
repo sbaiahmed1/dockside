@@ -45,6 +45,12 @@ class NetworkRequest(val id: String, val url: String, val method: String) {
     val frames = mutableListOf<WebSocketFrame>()
     /** Whether the body must be fetched with `Network.getResponseBody` (CDP source). */
     var bodyFromCdp = false
+    /** Whether its body (or a WebSocket's older messages) was let go to stay within the memory budget. */
+    @Volatile var bodyDropped = false
+
+    /** Characters of body and messages kept for it (what the memory budget counts). */
+    internal fun keptChars(): Long =
+        (requestBody?.length ?: 0).toLong() + (responseBody?.length ?: 0) + synchronized(frames) { frames.sumOf { it.data.length.toLong() } }
 
     val isWebSocket: Boolean get() = type == "WebSocket"
     val finished: Boolean get() = endTime != null || error != null
@@ -60,7 +66,7 @@ class NetworkService(private val project: Project, private val scope: CoroutineS
     private val requests = ConcurrentHashMap<String, NetworkRequest>()
     private val order = mutableListOf<NetworkRequest>()
 
-    private val _changes = MutableSharedFlow<NetworkRequest?>(extraBufferCapacity = 1024, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val _changes = MutableSharedFlow<NetworkRequest?>(extraBufferCapacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** Emits a changed request, or null when the list was cleared. */
     val changes: SharedFlow<NetworkRequest?> = _changes.asSharedFlow()
 
@@ -94,10 +100,11 @@ class NetworkService(private val project: Project, private val scope: CoroutineS
     fun clear() {
         synchronized(order) { order.clear() }
         requests.clear()
+        keptChars.set(0)
         _changes.tryEmit(null)
     }
 
-    private fun handle(method: String, params: JsonObject, fromCdp: Boolean) {
+    internal fun handle(method: String, params: JsonObject, fromCdp: Boolean) {
         val id = params["requestId"].str() ?: return
         when (method) {
             "Network.requestWillBeSent" -> {
@@ -113,13 +120,8 @@ class NetworkService(private val project: Project, private val scope: CoroutineS
                     bodyFromCdp = fromCdp
                 }
                 // A redirect reuses the id: keep the latest hop.
-                requests[id] = entry
-                synchronized(order) {
-                    order.removeAll { it.id == id }
-                    order += entry
-                    if (order.size > MAX_REQUESTS) order.removeAt(0).also { requests.remove(it.id) }
-                }
-                _changes.tryEmit(entry)
+                add(entry, replacing = true)
+                keep(entry.requestBody?.length ?: 0)
             }
             "Network.responseReceived" -> update(id) {
                 val response = params["response"]?.jsonObject ?: return@update
@@ -134,7 +136,10 @@ class NetworkService(private val project: Project, private val scope: CoroutineS
             "Network.loadingFinished" -> update(id) {
                 endTime = params["timestamp"].double() ?: responseTime ?: startTime
                 params["encodedDataLength"]?.jsonPrimitive?.longOrNull?.takeIf { it > 0 }?.let { size = it }
-                params["body"].str()?.let { responseBody = it }
+                params["body"].str()?.let {
+                    responseBody = it
+                    keep(it.length)
+                }
             }
             "Network.loadingFailed" -> update(id) {
                 error = if (params["canceled"]?.jsonPrimitive?.boolean == true) "Canceled" else params["errorText"].str() ?: "Failed"
@@ -146,17 +151,24 @@ class NetworkService(private val project: Project, private val scope: CoroutineS
                     type = "WebSocket"
                     startTime = System.currentTimeMillis() / 1000.0
                 }
-                requests[id] = entry
-                synchronized(order) { order += entry }
-                _changes.tryEmit(entry)
+                add(entry, replacing = false)
             }
             "Network.webSocketHandshakeResponseReceived" -> update(id) {
                 status = params["response"]?.jsonObject?.get("status")?.jsonPrimitive?.intOrNull
             }
             "Network.webSocketFrameSent", "Network.webSocketFrameReceived" -> update(id) {
-                val data = params["response"]?.jsonObject?.get("payloadData").str().orEmpty()
-                synchronized(frames) { frames += WebSocketFrame(method.endsWith("Sent"), data, params["timestamp"].double() ?: 0.0) }
-                size += data.length
+                val full = params["response"]?.jsonObject?.get("payloadData").str().orEmpty()
+                val data = if (full.length > MAX_FRAME_CHARS) full.take(MAX_FRAME_CHARS) + "… (${full.length - MAX_FRAME_CHARS} more characters)" else full
+                var freed = 0L
+                synchronized(frames) {
+                    frames += WebSocketFrame(method.endsWith("Sent"), data, params["timestamp"].double() ?: 0.0)
+                    while (frames.size > MAX_FRAMES_PER_SOCKET) {
+                        freed += frames.removeAt(0).data.length
+                        bodyDropped = true
+                    }
+                }
+                size += full.length
+                keep(data.length - freed)
             }
             "Network.webSocketClosed" -> update(id) { endTime = params["timestamp"].double() ?: (System.currentTimeMillis() / 1000.0) }
         }
@@ -168,15 +180,64 @@ class NetworkService(private val project: Project, private val scope: CoroutineS
         _changes.tryEmit(entry)
     }
 
+    /** Characters of bodies and messages kept (see [MAX_BODY_CHARS]). */
+    private val keptChars = java.util.concurrent.atomic.AtomicLong()
+
+    /** Characters of bodies and messages kept now (for tests). */
+    internal val kept: Long get() = keptChars.get()
+
+    /** Adds a request (or WebSocket) to the list, the oldest going past [MAX_REQUESTS]. */
+    private fun add(entry: NetworkRequest, replacing: Boolean) {
+        requests[entry.id] = entry
+        synchronized(order) {
+            if (replacing) order.removeAll { (it.id == entry.id).also { same -> if (same) keptChars.addAndGet(-it.keptChars()) } }
+            order += entry
+            while (order.size > MAX_REQUESTS) order.removeAt(0).also {
+                requests.remove(it.id)
+                keptChars.addAndGet(-it.keptChars())
+            }
+        }
+        _changes.tryEmit(entry)
+    }
+
+    /**
+     * Counts [chars] more kept, and past the budget lets go of the oldest bodies and messages
+     * (the requests stay listed, saying so): a few large responses or a chatty WebSocket must not
+     * hold hundreds of megabytes.
+     */
+    private fun keep(chars: Long) {
+        if (keptChars.addAndGet(chars) <= MAX_BODY_CHARS) return
+        synchronized(order) {
+            for (old in order) {
+                if (keptChars.get() <= MAX_BODY_CHARS * 3 / 4) break
+                val before = old.keptChars()
+                if (before == 0L) continue
+                old.requestBody = null
+                old.responseBody = null
+                synchronized(old.frames) { old.frames.clear() }
+                old.bodyDropped = true
+                keptChars.addAndGet(-before)
+            }
+        }
+    }
+
+    private fun keep(chars: Int) = keep(chars.toLong())
+
     /** Loads the response body (lazily, for DevTools-protocol requests). */
     suspend fun loadBody(request: NetworkRequest): String? {
         request.responseBody?.let { return it }
+        if (request.bodyDropped && !request.bodyFromCdp) return null
         if (!request.bodyFromCdp || !request.finished) return null
         val cdp = RuntimeBridge.getInstance(project).client ?: return null
         val result = runCatching { cdp.send("Network.getResponseBody", buildJsonObject { put("requestId", request.id) }) }.getOrNull() ?: return null
         request.responseBodyBase64 = result["base64Encoded"]?.jsonPrimitive?.boolean == true
-        request.responseBody = result["body"].str()
-        return request.responseBody
+        val body = result["body"].str()
+        // A large body is shown, not kept: fetched again when it is looked at again.
+        if (body != null && body.length <= MAX_KEPT_FETCHED_CHARS) {
+            request.responseBody = body
+            keep(body.length)
+        }
+        return body
     }
 
     private fun headers(element: kotlinx.serialization.json.JsonElement?): Map<String, String> =
@@ -185,7 +246,13 @@ class NetworkService(private val project: Project, private val scope: CoroutineS
     private fun kotlinx.serialization.json.JsonElement?.double(): Double? = (this as? JsonPrimitive)?.doubleOrNull
 
     companion object {
-        const val MAX_REQUESTS = 2000
+        const val MAX_REQUESTS = 1000
+        /** Bodies and WebSocket messages kept, in characters (about twice as many bytes). */
+        const val MAX_BODY_CHARS = 32L * 1024 * 1024
+        /** A body fetched over the DevTools protocol larger than this is shown but not kept. */
+        const val MAX_KEPT_FETCHED_CHARS = 1024 * 1024
+        const val MAX_FRAMES_PER_SOCKET = 1000
+        const val MAX_FRAME_CHARS = 64 * 1024
         private val JS_REQUEST_TYPES = setOf("XHR", "Fetch", "WebSocket")
         fun getInstance(project: Project): NetworkService = project.service()
     }

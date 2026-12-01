@@ -77,6 +77,7 @@ class MiniWebSocketServer(
                     var length = (b1 and 0x7F).toLong()
                     if (length == 126L) length = input.readUnsignedShort().toLong()
                     else if (length == 127L) length = input.readLong()
+                    if (length < 0 || length + message.size() > MAX_MESSAGE) throw java.io.IOException("WebSocket message too large: $length")
                     val mask = if (b1 and 0x80 != 0) ByteArray(4).also { input.readFully(it) } else null
                     val data = ByteArray(length.toInt())
                     input.readFully(data)
@@ -178,5 +179,10 @@ class MiniWebSocketServer(
         closed = true
         connections.forEach { it.close() }
         runCatching { server.close() }
+    }
+
+    private companion object {
+        /** One message from a debugger frontend (Chrome DevTools sends small ones). */
+        const val MAX_MESSAGE = 64L * 1024 * 1024
     }
 }

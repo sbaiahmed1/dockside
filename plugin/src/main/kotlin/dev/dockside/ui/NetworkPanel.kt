@@ -179,7 +179,8 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
         timingView.request = r
         if (r.isWebSocket) {
             val frames = synchronized(r.frames) { r.frames.joinToString("\n") { (if (it.sent) "↑ " else "↓ ") + it.data } }
-            if (frames.isEmpty()) responseView.showMessage("No messages yet") else responseView.showBody(frames)
+            val note = if (r.bodyDropped) "(Older messages were let go to save memory.)\n" else ""
+            if (frames.isEmpty()) responseView.showMessage(if (r.bodyDropped) "Older messages were let go to save memory" else "No messages yet") else responseView.showBody(note + frames)
             return
         }
         responseView.showMessage(if (r.finished) "Loading…" else "Waiting for the response…")
@@ -187,6 +188,7 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
             val body = service.loadBody(r)
             if (selected() !== r) return@launch
             when {
+                body == null && r.bodyDropped -> responseView.showMessage("The body was let go to save memory (Dockside keeps the most recent ones)")
                 body == null -> responseView.showMessage(if (r.error != null) "The request failed: ${r.error}" else if (r.finished) "The body is not available" else "Waiting for the response…")
                 r.responseBodyBase64 -> responseView.showMessage("Binary data, ${formatSize(body.length * 3L / 4)}")
                 body.isEmpty() -> responseView.showMessage("The response has no body")

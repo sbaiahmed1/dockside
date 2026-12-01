@@ -41,10 +41,19 @@ class LogService(private val project: Project, private val scope: CoroutineScope
     private val _cleared = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
     val cleared: SharedFlow<Unit> = _cleared.asSharedFlow()
 
+    /**
+     * Entries waiting for their stack to be mapped through Metro, in order: the event collector only
+     * reads the event, so a slow symbolication never holds up (and fills) the app's event buffer.
+     */
+    private val toSymbolicate = kotlinx.coroutines.channels.Channel<suspend () -> LogEntry?>(capacity = 4096, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
     init {
         val bridge = RuntimeBridge.getInstance(project)
         scope.launch {
-            bridge.events.collect { event -> toEntry(event, bridge.symbolicator)?.let(::add) }
+            bridge.events.collect { event -> read(event, bridge.symbolicator)?.let { toSymbolicate.trySend(it) } }
+        }
+        scope.launch {
+            for (next in toSymbolicate) runCatching { next() }.getOrNull()?.let(::add)
         }
     }
 
@@ -63,7 +72,8 @@ class LogService(private val project: Project, private val scope: CoroutineScope
         _entries.tryEmit(entry)
     }
 
-    private suspend fun toEntry(event: CdpEvent, symbolicator: Symbolicator?): LogEntry? = when (event.method) {
+    /** What an event says, read now; its stack is mapped when the returned step runs. */
+    private fun read(event: CdpEvent, symbolicator: Symbolicator?): (suspend () -> LogEntry?)? = when (event.method) {
         "Runtime.consoleAPICalled" -> {
             val params = event.params
             val level = when (params["type"].str()) {
@@ -74,15 +84,24 @@ class LogService(private val project: Project, private val scope: CoroutineScope
                 else -> LogLevel.LOG
             }
             val args = (params["args"] as? JsonArray).orEmpty().map { formatRemoteObject(it.jsonObject) }
-            val stack = resolve(Symbolicator.fromCdp(params["stackTrace"] as? JsonObject), symbolicator)
-            stripAnsi(args.joinToString(" ")).takeUnless(::isDebuggerNotice)?.let { LogEntry(level, it, stack.firstOrNull { f -> f.isProjectSource }, stack) }
+            val frames = Symbolicator.fromCdp(params["stackTrace"] as? JsonObject).take(MAX_STACK)
+            stripAnsi(capped(args.joinToString(" "))).takeUnless(::isDebuggerNotice)?.let { text ->
+                suspend {
+                    val stack = resolve(frames, symbolicator)
+                    LogEntry(level, text, stack.firstOrNull { f -> f.isProjectSource }, stack)
+                }
+            }
         }
         "Runtime.exceptionThrown" -> {
             val details = event.params["exceptionDetails"]?.jsonObject
             val exception = details?.get("exception") as? JsonObject
             val text = exception?.get("description").str() ?: details?.get("text").str() ?: "Uncaught exception"
-            val stack = resolve(Symbolicator.fromCdp(details?.get("stackTrace") as? JsonObject), symbolicator)
-            LogEntry(LogLevel.ERROR, stripAnsi(text.lineSequence().first()), stack.firstOrNull { it.isProjectSource }, stack)
+            val frames = Symbolicator.fromCdp(details?.get("stackTrace") as? JsonObject).take(MAX_STACK)
+            val line = stripAnsi(capped(text.lineSequence().first()))
+            suspend {
+                val stack = resolve(frames, symbolicator)
+                LogEntry(LogLevel.ERROR, line, stack.firstOrNull { it.isProjectSource }, stack)
+            }
         }
         "Log.entryAdded" -> {
             val entry = event.params["entry"]?.jsonObject
@@ -92,7 +111,7 @@ class LogService(private val project: Project, private val scope: CoroutineScope
                 "verbose" -> LogLevel.DEBUG
                 else -> LogLevel.INFO
             }
-            entry?.get("text").str()?.let(::stripAnsi)?.takeUnless(::isDebuggerNotice)?.let { LogEntry(level, it, null, emptyList()) }
+            entry?.get("text").str()?.let { stripAnsi(capped(it)) }?.takeUnless(::isDebuggerNotice)?.let { text -> suspend { LogEntry(level, text, null, emptyList()) } }
         }
         else -> null
     }
@@ -102,6 +121,13 @@ class LogService(private val project: Project, private val scope: CoroutineScope
 
     companion object {
         const val MAX_ENTRIES = 5000
+        /** Characters kept of one log line (a logged response or a huge object). */
+        const val MAX_TEXT = 16 * 1024
+        /** Stack frames kept per entry. */
+        const val MAX_STACK = 30
+
+        fun capped(text: String): String =
+            if (text.length <= MAX_TEXT) text else text.take(MAX_TEXT) + "… (${text.length - MAX_TEXT} more characters)"
 
         fun getInstance(project: Project): LogService = project.service()
 

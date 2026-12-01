@@ -64,11 +64,12 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
     private val _state = MutableStateFlow<BridgeState>(BridgeState.Disconnected)
     val state: StateFlow<BridgeState> = _state.asStateFlow()
 
-    private val _events = MutableSharedFlow<CdpEvent>(extraBufferCapacity = 4096, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    // Buffers hold whole events while a collector is busy: kept modest (each can be large).
+    private val _events = MutableSharedFlow<CdpEvent>(extraBufferCapacity = 1024, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     /** Every CDP event from the app (console, exceptions, network...). */
     val events: SharedFlow<CdpEvent> = _events.asSharedFlow()
 
-    private val _messages = MutableSharedFlow<RuntimeMessage>(extraBufferCapacity = 1024, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val _messages = MutableSharedFlow<RuntimeMessage>(extraBufferCapacity = 512, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val messages: SharedFlow<RuntimeMessage> = _messages.asSharedFlow()
 
     @Volatile var client: CdpClient? = null

@@ -26,18 +26,24 @@ data class StackFrame(val functionName: String, val file: String, val line: Int,
 /** Maps bundle locations to source files through Metro's `/symbolicate` endpoint. */
 class Symbolicator(private val port: Int) {
     private val http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build()
-    private val cache = ConcurrentHashMap<StackFrame, StackFrame>()
+    /** Mapped frames, the least recently used going past [MAX_CACHED] (a long session maps many). */
+    private val cache = object : LinkedHashMap<StackFrame, StackFrame>(1024, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<StackFrame, StackFrame>?) = size > MAX_CACHED
+    }
 
     suspend fun symbolicate(frames: List<StackFrame>): List<StackFrame> {
-        val missing = frames.filter { !cache.containsKey(it) && it.file.startsWith("http") }.distinct()
+        val missing = synchronized(cache) { frames.filter { !cache.containsKey(it) && it.file.startsWith("http") }.distinct() }
         if (missing.isNotEmpty()) {
             val mapped = runCatching { request(missing) }.getOrNull()
             if (mapped != null && mapped.size == missing.size) {
-                missing.zip(mapped).forEach { (from, to) -> cache[from] = to }
+                synchronized(cache) { missing.zip(mapped).forEach { (from, to) -> cache[from] = to } }
             }
         }
-        return frames.map { cache[it] ?: it }
+        return synchronized(cache) { frames.map { cache[it] ?: it } }
     }
+
+    /** Forgets mapped frames (memory running low); they are asked again when needed. */
+    fun clear() = synchronized(cache) { cache.clear() }
 
     private suspend fun request(frames: List<StackFrame>): List<StackFrame> {
         val body = buildJsonObject {
@@ -62,6 +68,7 @@ class Symbolicator(private val port: Int) {
     }
 
     companion object {
+        const val MAX_CACHED = 20_000
         fun parse(body: String): List<StackFrame> {
             val stack = CdpClient.json.parseToJsonElement(body).jsonObject["stack"] as? JsonArray ?: return emptyList()
             return stack.map { element ->

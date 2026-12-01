@@ -70,7 +70,7 @@ class CdpProxy(private val upstream: CdpClient, private val title: String, priva
         val id = message["id"]?.jsonPrimitive?.int ?: return
         val method = message["method"].str()
         recentCommands += if (method == "Debugger.setPauseOnExceptions" || method == "Debugger.resume" || method == "Debugger.setBlackboxPatterns" || method == "Debugger.setSkipAllPauses" || method == "Debugger.setBreakpointByUrl" || method == "Debugger.setBreakpoint") "$method ${message["params"] ?: ""}" else method.orEmpty()
-        if (recentCommands.size > 200) recentCommands.removeAt(0)
+        synchronized(recentCommands) { while (recentCommands.size > 200) recentCommands.removeAt(0) }
         if (method in swallowed) {
             connection.send(buildJsonObject { put("id", id); put("result", JsonObject(emptyMap())) }.toString())
             return
