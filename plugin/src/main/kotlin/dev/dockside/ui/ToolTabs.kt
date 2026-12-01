@@ -25,7 +25,21 @@ import javax.swing.JPanel
  * each group are remembered.
  */
 class ToolTabs(private val project: Project) : JPanel(BorderLayout()) {
-    class Tool(val title: String, val component: JComponent)
+    /** A tool, built the first time it is shown (two dozen panels, most never opened in a session). */
+    class Tool(val title: String, private val create: () -> JComponent) {
+        internal val holder = JPanel(BorderLayout())
+        private var built: JComponent? = null
+
+        /** Whether it has been built yet. */
+        val created: Boolean get() = built != null
+
+        val component: JComponent
+            get() = built ?: create().also {
+                built = it
+                holder.add(it, BorderLayout.CENTER)
+                holder.revalidate()
+            }
+    }
     class Group(val name: String, val tools: List<Tool>)
 
     private val groups = ArrayList<Group>()
@@ -64,10 +78,14 @@ class ToolTabs(private val project: Project) : JPanel(BorderLayout()) {
 
     private val header get() = getComponent(0) as JPanel
 
-    fun addGroup(name: String, vararg tools: Pair<String, JComponent>) {
+    fun addGroup(name: String, vararg tools: Pair<String, JComponent>) =
+        addLazyGroup(name, *tools.map { (title, component) -> title to { component } }.toTypedArray())
+
+    /** A group whose tools are built when first shown. */
+    fun addLazyGroup(name: String, vararg tools: Pair<String, () -> JComponent>) {
         val group = Group(name, tools.map { Tool(it.first, it.second) })
         groups += group
-        group.tools.forEach { content.add(it.component, it.title) }
+        group.tools.forEach { content.add(it.holder, it.title) }
         groupRow.add(GroupButton(group))
     }
 
@@ -98,6 +116,7 @@ class ToolTabs(private val project: Project) : JPanel(BorderLayout()) {
     private fun selectTool(group: Group, tool: Tool) {
         selectedTool = tool
         properties.setValue(tabKey(group), tool.title)
+        tool.component // built now if it was not yet
         cards.show(content, tool.title)
         tabRow.revalidate()
         tabRow.repaint()

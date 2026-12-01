@@ -73,6 +73,8 @@ object DeviceWindow {
         dev.dockside.network.NetworkLabService.getInstance(project)
         // Keeps the instant-replay buffer filling while a device is shown.
         dev.dockside.recording.RecordingService.getInstance(project)
+        // Lets go of caches and the replay when the IDE runs low on memory.
+        dev.dockside.memory.MemoryRelief.getInstance(project)
     }
 
     internal fun addTab(toolWindow: ToolWindow, component: JComponent, title: String) {
@@ -92,39 +94,39 @@ class DocksideToolWindowFactory : ToolWindowFactory, DumbAware {
         val d = toolWindow.disposable
         val tabs = ToolTabs(project)
         // Four groups, each in a fixed order: what acts on the screen, the app's data, its output, shipping.
-        tabs.addGroup("Inspect",
-            "Styles" to StylePanel(project, d),
-            "Components" to ComponentsPanel(project, d),
-            "Accessibility" to AccessibilityPanel(project, d),
-            "Previews" to PreviewsPanel(project, d),
-            "Design" to DesignPanel(project, d),
-            "Animations" to AnimationsPanel(project, d),
+        tabs.addLazyGroup("Inspect",
+            "Styles" to { StylePanel(project, d) },
+            "Components" to { ComponentsPanel(project, d) },
+            "Accessibility" to { AccessibilityPanel(project, d) },
+            "Previews" to { PreviewsPanel(project, d) },
+            "Design" to { DesignPanel(project, d) },
+            "Animations" to { AnimationsPanel(project, d) },
         )
-        tabs.addGroup("Data",
-            "Logs" to LogsPanel(project, d),
-            "Network" to NetworkPanel(project, d),
-            "State" to StatePanel(project, d),
-            "Storage" to StoragePanel(project, d),
-            "Crashes" to CrashesPanel(project, d),
-            "Performance" to PerformancePanel(project, d),
+        tabs.addLazyGroup("Data",
+            "Logs" to { LogsPanel(project, d) },
+            "Network" to { NetworkPanel(project, d) },
+            "State" to { StatePanel(project, d) },
+            "Storage" to { StoragePanel(project, d) },
+            "Crashes" to { CrashesPanel(project, d) },
+            "Performance" to { PerformancePanel(project, d) },
         )
-        tabs.addGroup("Output",
-            "Metro" to ProcessConsoleTab(project, MetroService.getInstance(project).process, d,
+        tabs.addLazyGroup("Output",
+            "Metro" to { ProcessConsoleTab(project, MetroService.getInstance(project).process, d,
                 placeholder = "The bundler's output appears here once Dockside starts it (Run).",
-                note = MetroService.getInstance(project).note),
-            "Build" to ProcessConsoleTab(project, AppRunner.getInstance(project).buildProcess, d,
+                note = MetroService.getInstance(project).note) },
+            "Build" to { ProcessConsoleTab(project, AppRunner.getInstance(project).buildProcess, d,
                 placeholder = "Native build output appears here when Run needs to build the app.",
-                note = AppRunner.getInstance(project).buildNote),
-            "Native Logs" to ProcessConsoleTab(project, NativeLogService.getInstance(project).process, d,
-                placeholder = "The app's native log appears here once Dockside launches the app (Run)."),
+                note = AppRunner.getInstance(project).buildNote) },
+            "Native Logs" to { ProcessConsoleTab(project, NativeLogService.getInstance(project).process, d,
+                placeholder = "The app's native log appears here once Dockside launches the app (Run).") },
         )
-        tabs.addGroup("Ship",
-            "Release" to ReleasePanel(project, d),
-            "Bundle" to BundlePanel(project, d),
-            "EAS" to EasPanel(project, d),
-            "New Arch" to ArchitecturePanel(project, d),
-            "Localization" to LocalizationPanel(project, d),
-            "Push & Links" to PushPanel(project, d),
+        tabs.addLazyGroup("Ship",
+            "Release" to { ReleasePanel(project, d) },
+            "Bundle" to { BundlePanel(project, d) },
+            "EAS" to { EasPanel(project, d) },
+            "New Arch" to { ArchitecturePanel(project, d) },
+            "Localization" to { LocalizationPanel(project, d) },
+            "Push & Links" to { PushPanel(project, d) },
         )
         tabs.restore()
 

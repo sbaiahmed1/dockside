@@ -138,36 +138,57 @@ class PreviewCapture(private val project: Project) {
         return File(dir, "$name$where.png")
     }
 
-    /** Shows each preview and captures it (status bar left out: its clock changes). */
-    private suspend fun captureAll(list: List<RegisteredPreview>, progress: (String) -> Unit): List<Pair<RegisteredPreview, BufferedImage>> {
-        val out = mutableListOf<Pair<RegisteredPreview, BufferedImage>>()
+    /**
+     * Shows each preview, captures it (status bar left out: its clock changes) and hands the picture
+     * to [each] at once: full-size pictures of many previews are never held together.
+     */
+    private suspend fun captureEach(list: List<RegisteredPreview>, progress: (String) -> Unit, each: (RegisteredPreview, BufferedImage) -> Unit) {
         for ((i, p) in list.withIndex()) {
             progress("Capturing ${p.title} (${i + 1} of ${list.size})…")
             previews.show(p)
             settle(2000)
-            screen()?.let { out += p to withoutStatusBar(it) }
+            screen()?.let { each(p, withoutStatusBar(it)) }
         }
-        return out
     }
 
     /** Saves a picture of every preview [only] (all by default) as the baseline. */
     suspend fun saveBaseline(only: (RegisteredPreview) -> Boolean = { true }, progress: (String) -> Unit = {}): Int {
-        val shots = captureAll(previews.list().filter(only), progress)
-        shots.forEach { (p, img) -> fileFor(p)?.let { f -> f.parentFile.mkdirs(); ImageIO.write(img, "png", f) } }
-        return shots.size
+        var saved = 0
+        captureEach(previews.list().filter(only), progress) { p, img ->
+            fileFor(p)?.let { f -> f.parentFile.mkdirs(); ImageIO.write(img, "png", f) }
+            saved++
+        }
+        return saved
     }
 
-    /** Captures every preview again and compares each with its baseline. */
-    suspend fun compare(only: (RegisteredPreview) -> Boolean = { true }, progress: (String) -> Unit = {}): List<Comparison> =
-        captureAll(previews.list().filter(only), progress).map { (p, img) ->
-            val file = fileFor(p)
-            val baseline = file?.takeIf { it.isFile }?.let { ImageIO.read(it) }
-            if (baseline == null) Comparison(p.title, 1.0, null, baselineMissing = true)
-            else diff(baseline, img).let { (share, image) -> Comparison(p.title, share, image) }
+    /** Captures every preview again and compares each with its baseline (keeping a reduced difference). */
+    suspend fun compare(only: (RegisteredPreview) -> Boolean = { true }, progress: (String) -> Unit = {}): List<Comparison> {
+        val results = mutableListOf<Comparison>()
+        captureEach(previews.list().filter(only), progress) { p, img ->
+            val baseline = fileFor(p)?.takeIf { it.isFile }?.let { ImageIO.read(it) }
+            results += if (baseline == null) Comparison(p.title, 1.0, null, baselineMissing = true)
+            else diff(baseline, img).let { (share, image) -> Comparison(p.title, share, thumbnail(image)) }
         }
+        return results
+    }
 
     companion object {
         fun getInstance(project: Project): PreviewCapture = project.service()
+
+        /** [image] scaled down to fit [longSide] (kept for results lists; the full size is on disk). */
+        fun thumbnail(image: BufferedImage, longSide: Int = 1000): BufferedImage {
+            val scale = longSide.toDouble() / maxOf(image.width, image.height)
+            if (scale >= 1) return image
+            val w = maxOf(1, (image.width * scale).toInt())
+            val h = maxOf(1, (image.height * scale).toInt())
+            return BufferedImage(w, h, BufferedImage.TYPE_INT_RGB).also { out ->
+                out.createGraphics().apply {
+                    setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+                    drawImage(image, 0, 0, w, h, null)
+                    dispose()
+                }
+            }
+        }
 
         /** The top 7% of the screen (status bar) painted grey, so its clock does not count as a change. */
         fun withoutStatusBar(image: BufferedImage): BufferedImage {

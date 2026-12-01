@@ -65,8 +65,16 @@ class ScreenTour(private val project: Project) {
         return null
     }
 
-    /** Captures every route in [appearances]. The device's appearance and the route are put back after. */
-    suspend fun run(appearances: List<Appearance> = listOf(Appearance.LIGHT, Appearance.DARK), progress: (String) -> Unit = {}): List<Stop> {
+    /**
+     * Captures every route in [appearances]. The device's appearance and the route are put back after.
+     * Each stop goes to [each] as soon as it is taken (to be saved or compared), and what [each]
+     * returns is kept: without the full-size picture, so a tour of many screens does not hold them all.
+     */
+    suspend fun run(
+        appearances: List<Appearance> = listOf(Appearance.LIGHT, Appearance.DARK),
+        progress: (String) -> Unit = {},
+        each: (Stop) -> Stop = { it.copy(image = it.image?.let(PreviewCapture::thumbnail)) },
+    ): List<Stop> {
         val (routes, _) = plan()
         val settings = DeviceSettingsService.getInstance(project)
         val previews = PreviewService.getInstance(project)
@@ -92,7 +100,7 @@ class ScreenTour(private val project: Project) {
                         delay(1000)
                         capture.screen()?.let(PreviewCapture::withoutStatusBar)?.let { again -> movingPixels(it, again) }
                     }
-                    stops += Stop(route, appearance, image, problem ?: if (image == null) "no picture of the device" else null, moving)
+                    stops += each(Stop(route, appearance, image, problem ?: if (image == null) "no picture of the device" else null, moving))
                 }
             }
         } finally {
@@ -117,29 +125,39 @@ class ScreenTour(private val project: Project) {
 
     /** A tour saved as the new baseline: how many pictures were saved. */
     suspend fun saveBaseline(progress: (String) -> Unit = {}): List<Stop> {
-        val stops = run(progress = progress)
         baselineDir()?.let { dir -> dir.deleteRecursively(); dir.mkdirs() }
-        stops.forEach { stop ->
-            val img = stop.image ?: return@forEach
-            val file = fileFor(stop) ?: return@forEach
-            ImageIO.write(img, "png", file)
-            stop.moving?.let { ImageIO.write(maskImage(it, img.width, img.height), "png", maskFile(file)) }
+        // Each picture written as it is taken.
+        return run(progress = progress) { stop ->
+            val img = stop.image
+            val file = fileFor(stop)
+            if (img != null && file != null) {
+                ImageIO.write(img, "png", file)
+                stop.moving?.let { ImageIO.write(maskImage(it, img.width, img.height), "png", maskFile(file)) }
+            }
+            stop.copy(image = img?.let(PreviewCapture::thumbnail), moving = null)
         }
-        return stops
     }
 
     /** A tour compared with the baseline: one result per route and appearance. */
-    suspend fun compare(progress: (String) -> Unit = {}): List<PreviewCapture.Comparison> = run(progress = progress).map { stop ->
-        val image = stop.image ?: return@map PreviewCapture.Comparison(stop.label, 1.0, null, problem = stop.problem)
-        val baseline = fileFor(stop)?.takeIf { it.isFile }?.let { ImageIO.read(it) }
-        if (baseline == null) PreviewCapture.Comparison(stop.label, 1.0, null, baselineMissing = true)
-        else {
-            // Left out: what moved now or when the baseline was taken.
-            val ignored = java.util.BitSet()
-            stop.moving?.let(ignored::or)
-            fileFor(stop)?.let(::maskFile)?.takeIf { it.isFile }?.let { ImageIO.read(it) }?.let { ignored.or(maskBits(it)) }
-            diff(baseline, image, ignored).let { (share, diff) -> PreviewCapture.Comparison(stop.label, share, diff) }
+    suspend fun compare(progress: (String) -> Unit = {}): List<PreviewCapture.Comparison> {
+        // Each picture compared as it is taken; only the (reduced) difference is kept.
+        val results = mutableListOf<PreviewCapture.Comparison>()
+        run(progress = progress) { stop ->
+            results += compareStop(stop)
+            stop.copy(image = null, moving = null)
         }
+        return results
+    }
+
+    private fun compareStop(stop: Stop): PreviewCapture.Comparison {
+        val image = stop.image ?: return PreviewCapture.Comparison(stop.label, 1.0, null, problem = stop.problem)
+        val baseline = fileFor(stop)?.takeIf { it.isFile }?.let { ImageIO.read(it) }
+            ?: return PreviewCapture.Comparison(stop.label, 1.0, null, baselineMissing = true)
+        // Left out: what moved now or when the baseline was taken.
+        val ignored = java.util.BitSet()
+        stop.moving?.let(ignored::or)
+        fileFor(stop)?.let(::maskFile)?.takeIf { it.isFile }?.let { ImageIO.read(it) }?.let { ignored.or(maskBits(it)) }
+        return diff(baseline, image, ignored).let { (share, diff) -> PreviewCapture.Comparison(stop.label, share, PreviewCapture.thumbnail(diff)) }
     }
 
     private fun maskFile(picture: File) = File(picture.parentFile, picture.nameWithoutExtension + ".moving.png")

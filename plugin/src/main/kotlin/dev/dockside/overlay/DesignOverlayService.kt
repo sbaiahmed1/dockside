@@ -68,6 +68,13 @@ class DesignOverlayService(private val project: Project, private val scope: Coro
 
     fun folder(): File? = project.basePath?.let { File(it, ".dockside/design") }
 
+    /** Forgets loaded design images (memory running low); the one shown stays, others load again when needed. */
+    fun dropCache() {
+        val keep = _shown.value
+        synchronized(images) { images.clear() }
+        if (keep != null) _shown.value = keep
+    }
+
     /** The screen on the device now: the open preview, else the route. */
     fun screenKey(): String? {
         PreviewService.getInstance(project).open.value?.let { return "preview:${it.title}" }

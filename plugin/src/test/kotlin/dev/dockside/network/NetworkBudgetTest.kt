@@ -57,4 +57,21 @@ class NetworkBudgetTest : BasePlatformTestCase() {
         assertTrue(capped.endsWith("more characters)"))
         assertEquals("short", LogService.capped("short"))
     }
+
+    fun testLowMemoryLetsGoOfBodies() {
+        val service = NetworkService.getInstance(project)
+        service.clear()
+        service.handle("Network.requestWillBeSent", event("big") {
+            put("request", buildJsonObject { put("url", "https://api.example.com/big"); put("method", "GET") })
+            put("type", "Fetch")
+        }, fromCdp = false)
+        service.handle("Network.loadingFinished", event("big") { put("body", "b".repeat(100_000)) }, fromCdp = false)
+        assertTrue(service.kept > 0)
+        dev.dockside.memory.MemoryRelief.getInstance(project).relieve()
+        assertEquals(0L, service.kept)
+        val request = service.all().single()
+        assertNull(request.responseBody)
+        assertTrue(request.bodyDropped)
+        service.clear()
+    }
 }

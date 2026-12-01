@@ -154,11 +154,11 @@ class HeapSnapshot private constructor(
     }
 
     companion object {
-        fun parse(json: String): HeapSnapshot {
+        fun parse(json: CharSequence): HeapSnapshot {
             val metaStart = json.indexOf("\"snapshot\"")
             val metaObjectStart = json.indexOf('{', metaStart)
             val metaEnd = matchingBrace(json, metaObjectStart)
-            val snapshot = CdpClient.json.parseToJsonElement(json.substring(metaObjectStart, metaEnd + 1)).jsonObject
+            val snapshot = CdpClient.json.parseToJsonElement(json.subSequence(metaObjectStart, metaEnd + 1).toString()).jsonObject
             val meta = snapshot["meta"]!!.jsonObject
             val nodeFields = meta["node_fields"]!!.jsonArray.map { it.jsonPrimitive.content }
             val edgeFields = meta["edge_fields"]!!.jsonArray.map { it.jsonPrimitive.content }
@@ -183,7 +183,7 @@ class HeapSnapshot private constructor(
             )
         }
 
-        private fun matchingBrace(s: String, start: Int): Int {
+        private fun matchingBrace(s: CharSequence, start: Int): Int {
             var depth = 0
             var inString = false
             var i = start
@@ -201,7 +201,7 @@ class HeapSnapshot private constructor(
             error("unbalanced snapshot metadata")
         }
 
-        private fun intArray(s: String, key: String, from: Int): IntArray {
+        private fun intArray(s: CharSequence, key: String, from: Int): IntArray {
             var i = s.indexOf('[', s.indexOf(key, from)) + 1
             var out = IntArray(1 shl 16)
             var size = 0
@@ -226,7 +226,7 @@ class HeapSnapshot private constructor(
             return out.copyOf(size)
         }
 
-        private fun stringArray(s: String, key: String, from: Int): List<String> {
+        private fun stringArray(s: CharSequence, key: String, from: Int): List<String> {
             var i = s.indexOf('[', s.indexOf(key, from)) + 1
             val out = ArrayList<String>()
             val sb = StringBuilder()
@@ -241,7 +241,7 @@ class HeapSnapshot private constructor(
                             i++
                             when (val e = s[i]) {
                                 'n' -> sb.append('\n'); 't' -> sb.append('\t'); 'r' -> sb.append('\r'); 'b' -> sb.append('\b'); 'f' -> sb.append('\u000c')
-                                'u' -> { sb.append(s.substring(i + 1, i + 5).toInt(16).toChar()); i += 4 }
+                                'u' -> { sb.append(s.subSequence(i + 1, i + 5).toString().toInt(16).toChar()); i += 4 }
                                 else -> sb.append(e)
                             }
                         } else sb.append(s[i])

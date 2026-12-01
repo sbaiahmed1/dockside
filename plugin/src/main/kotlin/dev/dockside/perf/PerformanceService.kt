@@ -144,7 +144,8 @@ class PerformanceService(private val project: Project, private val scope: Corout
             } finally {
                 collecting.cancel()
             }
-            if (json.isEmpty()) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { HeapSnapshot.parse(json.toString()) }
+            // Parsed from the collected text itself: a copy into a String doubled the peak (a snapshot is often 100 MB+).
+            if (json.isEmpty()) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { HeapSnapshot.parse(json) }
         }
     }
 

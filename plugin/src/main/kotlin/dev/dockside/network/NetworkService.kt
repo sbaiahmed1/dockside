@@ -223,6 +223,20 @@ class NetworkService(private val project: Project, private val scope: CoroutineS
 
     private fun keep(chars: Int) = keep(chars.toLong())
 
+    /** Lets go of every kept body and WebSocket message (memory running low); the requests stay listed. */
+    fun dropBodies() {
+        synchronized(order) {
+            for (r in order) {
+                if (r.keptChars() == 0L) continue
+                r.requestBody = null
+                r.responseBody = null
+                synchronized(r.frames) { r.frames.clear() }
+                r.bodyDropped = true
+            }
+        }
+        keptChars.set(0)
+    }
+
     /** Loads the response body (lazily, for DevTools-protocol requests). */
     suspend fun loadBody(request: NetworkRequest): String? {
         request.responseBody?.let { return it }
