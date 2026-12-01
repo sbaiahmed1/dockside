@@ -25,12 +25,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.io.EOFException
 import java.io.File
 import java.io.OutputStream
-import javax.imageio.ImageIO
 
 /**
  * Streams an iOS simulator through `dockside-sim-helper`: JPEG frames on its stdout, JSON-line input
@@ -91,23 +89,27 @@ class SimHelperSession(
 
     private fun readFrames(process: Process) {
         val input = DataInputStream(process.inputStream.buffered(1 shl 16))
+        // Frames are decoded into reused images from a reused buffer: nothing is allocated per frame.
+        val frames = dev.dockside.device.JpegFrames()
         try {
             while (true) {
                 val type = input.readUnsignedByte()
                 val length = input.readInt()
-                val payload = ByteArray(length)
-                input.readFully(payload)
+                val payload = frames.buffer(length)
+                input.readFully(payload, 0, length)
                 when (type) {
                     FRAME -> {
-                        val image = ImageIO.read(ByteArrayInputStream(payload, 8, length - 8))
+                        val image = frames.decode(payload, 8, length - 8)
                         if (image != null) publish(image, displayTurns)
                     }
-                    EVENT -> handleEvent(Json.parseToJsonElement(payload.toString(Charsets.UTF_8)).jsonObject)
+                    EVENT -> handleEvent(Json.parseToJsonElement(String(payload, 0, length, Charsets.UTF_8)).jsonObject)
                 }
             }
         } catch (_: EOFException) {
         } catch (e: Exception) {
             thisLogger().info("Simulator helper stream ended", e)
+        } finally {
+            frames.dispose()
         }
         val exit = runCatching { process.waitFor() }.getOrNull()
         if (status.value !is dev.dockside.device.SessionStatus.Closed && status.value !is dev.dockside.device.SessionStatus.Failed) {

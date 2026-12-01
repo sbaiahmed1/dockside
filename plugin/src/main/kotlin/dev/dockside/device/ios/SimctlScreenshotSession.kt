@@ -13,8 +13,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.ByteArrayInputStream
-import javax.imageio.ImageIO
 
 /**
  * View-only fallback: polls `simctl io screenshot`. Used when the simulator helper is unavailable.
@@ -31,10 +29,11 @@ class SimctlScreenshotSession(device: DeviceDescriptor, parent: CoroutineScope) 
     override suspend fun start() {
         scope.launch {
             var failures = 0
+            val jpeg = dev.dockside.device.JpegFrames()
             while (isActive) {
                 try {
                     val bytes = Simctl.screenshotJpeg(device.id)
-                    val image = ImageIO.read(ByteArrayInputStream(bytes))
+                    val image = jpeg.decode(bytes, 0, bytes.size)
                     if (image != null) publish(image)
                     failures = 0
                 } catch (e: CancellationException) {

@@ -69,6 +69,8 @@ class EmulatorGrpcSession(
     @Volatile private var requestedSize: Pair<Int, Int>? = null
     private val currentStream = AtomicReference<io.grpc.Context.CancellableContext?>(null)
     private val ring = ImageRing()
+    /** The frame's bytes, copied out of the message into one reused array rather than a new one per frame. */
+    private var frameBytes = ByteArray(0)
 
     override suspend fun start() {
         val port = emulator.grpcPort ?: run {
@@ -77,7 +79,7 @@ class EmulatorGrpcSession(
         }
         channel = NettyChannelBuilder.forAddress("localhost", port)
             .usePlaintext()
-            .maxInboundMessageSize(128 * 1024 * 1024)
+            .maxInboundMessageSize(64 * 1024 * 1024) // a 4K frame is 25 MB
             .build()
         val intercepted: Channel = ClientInterceptors.intercept(channel, authInterceptor(emulator.grpcToken))
         stub = EmulatorControllerGrpc.newStub(intercepted)
@@ -149,7 +151,10 @@ class EmulatorGrpcSession(
         quarterTurns = format.rotation.rotation.number
         val image = ring.next(width, height)
         val pixels = (image.raster.dataBuffer as DataBufferInt).data
-        val src = bytes.toByteArray()
+        val size = width * height * 3
+        if (frameBytes.size < size) frameBytes = ByteArray(size)
+        val src = frameBytes
+        bytes.copyTo(src, 0, 0, size)
         var s = 0
         for (i in 0 until width * height) {
             pixels[i] = ((src[s].toInt() and 0xFF) shl 16) or ((src[s + 1].toInt() and 0xFF) shl 8) or (src[s + 2].toInt() and 0xFF)
