@@ -46,7 +46,7 @@
         <toolWindow id="Dockside"
                     factoryClass="dev.dockside.ui.DocksideToolWindowFactory"
                     anchor="right"
-                    icon="AllIcons.Toolwindows.ToolWindowRun"/>
+                    icon="/icons/toolWindow.svg"/>
         <notificationGroup id="Dockside" displayType="BALLOON"/>
         <projectConfigurable parentId="tools" id="dev.dockside.settings" displayName="Dockside"
                              instance="dev.dockside.settings.DocksideConfigurable" nonDefaultProject="true"/>
