@@ -53,7 +53,9 @@ function measure(instance: any): Box | null {
 export function installRenders(runtime: Runtime, global: any) {
   let enabled = false;
   const pending = new Map<string, { box: Box; name: string; count: number }>();
-  const counts = new Map<string, number>();
+  // Per component instance: a fiber and its alternate are the same instance. Weak, so unmounted
+  // components are let go.
+  let counts = new WeakMap<object, number>();
   let timer: unknown = null;
 
   function flush() {
@@ -63,6 +65,14 @@ export function installRenders(runtime: Runtime, global: any) {
     const items = Array.from(pending.values()).slice(0, MAX_ITEMS);
     pending.clear();
     runtime.send("renders", { root: root ? { width: root.width, height: root.height } : null, items });
+  }
+
+  /** How many times this instance rendered since the outlines were turned on (ten rows rendering once each are each ×1). */
+  function renderCount(fiber: any): number {
+    const count = (counts.get(fiber) ?? (fiber.alternate ? counts.get(fiber.alternate) : undefined) ?? 0) + 1;
+    counts.set(fiber, count);
+    if (fiber.alternate) counts.set(fiber.alternate, count);
+    return count;
   }
 
   function onCommit(fiberRoot: any) {
@@ -75,8 +85,7 @@ export function installRenders(runtime: Runtime, global: any) {
       const box = hostBox(global, host);
       if (!box || box.width <= 0 || box.height <= 0) continue;
       const name = displayName(fiber);
-      const count = (counts.get(name) ?? 0) + 1;
-      counts.set(name, count);
+      const count = renderCount(fiber);
       const key = `${Math.round(box.x)}:${Math.round(box.y)}:${Math.round(box.width)}:${Math.round(box.height)}`;
       pending.set(key, { box, name, count });
     }
@@ -106,7 +115,7 @@ export function installRenders(runtime: Runtime, global: any) {
 
   runtime.register("setRenderOutlines", (on: boolean) => {
     enabled = !!on;
-    counts.clear();
+    counts = new WeakMap();
     pending.clear();
     return enabled && patchHook();
   });

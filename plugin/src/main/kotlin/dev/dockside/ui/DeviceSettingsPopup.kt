@@ -31,7 +31,12 @@ import javax.swing.JComponent
 object DeviceSettingsPopup {
     fun show(project: Project, scope: CoroutineScope, anchor: RelativePoint) {
         val settings = DeviceSettingsService.getInstance(project)
-        val ios = DeviceManager.getInstance(project).selected.value?.platform == DevicePlatform.IOS
+        val device = DeviceManager.getInstance(project).selected.value
+        val ios = device?.platform == DevicePlatform.IOS
+        // Apple's tools (simctl) change settings on simulators only: on an iPhone, only links work.
+        val physicalIos = ios && device != null && dev.dockside.device.ios.Devicectl.isPhysical(device)
+        // Fingerprints are the emulator's (adb emu finger), not a phone's.
+        val androidPhone = !ios && device?.id?.startsWith(dev.dockside.device.android.AndroidDeviceProvider.PHONE) == true
 
         fun apply(what: String, action: suspend () -> Unit) {
             scope.launch {
@@ -44,7 +49,13 @@ object DeviceSettingsPopup {
         }
 
         val content: JComponent = panel {
-            group("Display") {
+            if (physicalIos) {
+                row {
+                    comment("On a physical ${device!!.name}, Dockside can open links. Appearance, text size, language, location, " +
+                        "permissions and Face ID are changed in the device's Settings app: Apple's tools change them on simulators only.", maxLineLength = 60)
+                }
+            }
+            if (!physicalIos) group("Display") {
                 row("Appearance:") {
                     segmentedButton(Appearance.entries) { text = it.name.lowercase().replaceFirstChar(Char::uppercase) }
                         .whenItemSelected { apply("the appearance") { settings.setAppearance(it) } }
@@ -63,7 +74,7 @@ object DeviceSettingsPopup {
                     checkBox("Clean status bar (9:41, full battery)").onChanged { box -> apply("the status bar") { settings.setCleanStatusBar(box.isSelected) } }
                 }
             }
-            group("Locale and location") {
+            if (!physicalIos) group("Locale and location") {
                 row("Language:") {
                     val field = textField().columns(COLUMNS_SHORT).text("en-US")
                     button("Apply") { apply("the language") { settings.setLocale(field.component.text.trim()) } }
@@ -79,7 +90,7 @@ object DeviceSettingsPopup {
                     }
                 }
             }
-            group("Permissions") {
+            if (!physicalIos) group("Permissions") {
                 row {
                     val permission = comboBox(AppPermission.entries.filter { if (ios) it.iosService != null || it == AppPermission.NOTIFICATIONS else it.androidPermissions.isNotEmpty() }, textListCellRenderer { it?.label })
                     for (action in PermissionAction.entries) {
@@ -90,7 +101,7 @@ object DeviceSettingsPopup {
                     }
                 }
             }
-            group(if (ios) "Face ID" else "Fingerprint") {
+            if (!physicalIos && !androidPhone) group(if (ios) "Face ID" else "Fingerprint") {
                 row {
                     val what = if (ios) "Face ID enrollment" else "fingerprint enrollment"
                     button("Enroll") { apply(what) { settings.setBiometricEnrolled(true) } }
@@ -99,8 +110,8 @@ object DeviceSettingsPopup {
                     button("Failing scan") { apply("the biometric scan") { settings.biometricScan(false) } }
                 }
             }
-            group("Clipboard and links") {
-                row {
+            group(if (physicalIos) "Links" else "Clipboard and links") {
+                if (!physicalIos) row {
                     button("Send clipboard to device") {
                         val text = CopyPasteManager.getInstance().getContents<String>(DataFlavor.stringFlavor)
                         if (!text.isNullOrEmpty()) apply("the clipboard") { settings.pasteToDevice(text) }

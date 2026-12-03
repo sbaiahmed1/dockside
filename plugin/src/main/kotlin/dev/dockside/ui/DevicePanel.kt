@@ -137,7 +137,7 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
             dev.dockside.testing.MirrorService.getInstance(project).onKey(key)
             dev.dockside.testing.FlowRecorder.getInstance(project).onKey(key)
         },
-        onViewportChanged = { w, h -> manager.session.value?.setViewportSize(w, h) },
+        onViewportChanged = { w, h -> manager.setViewport(w, h) },
     )
 
     /** Inspect Element on: the next click on the device picks an element (Styles' Pick on Device). */
@@ -498,7 +498,7 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
             screen.interactive = session.capabilities.interactive
             // Size hint for the stream, in case layout happened before the session existed.
             val scale = com.intellij.ui.scale.JBUIScale.sysScale(screen).toDouble()
-            session.setViewportSize((screen.width * scale).toInt(), (screen.height * scale).toInt())
+            manager.setViewport((screen.width * scale).toInt(), (screen.height * scale).toInt())
         }
         if (session == null) screen.frame = null
         screen.message = when {

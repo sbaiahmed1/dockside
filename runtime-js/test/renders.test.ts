@@ -53,4 +53,35 @@ describe("render outlines", () => {
     expect(renders[0].payload.items).toEqual([{ box: { x: 5, y: 10, width: 50, height: 20 }, name: "Counter", count: 2 }]);
     vi.useRealTimers();
   });
+
+  it("counts renders per instance, not per component name", async () => {
+    vi.useFakeTimers();
+    const messages: any[] = [];
+    const box = (y: number) => ({ getBoundingClientRect: () => ({ x: 0, y, width: 100, height: 20 }) });
+    // Three rows of the same component, each rendering once.
+    const rows = [0, 1, 2].map((i) => node({ tag: 0, type: { displayName: "Row" }, memoizedProps: {}, child: node({ tag: 5, stateNode: box(i * 30) }) }));
+    rows[0].sibling = rows[1];
+    rows[1].sibling = rows[2];
+    const rootHost = node({ tag: 5, stateNode: box(0), child: rows[0] });
+    const fiberRoot = { current: node({ tag: 3, child: rootHost }) };
+    const global: any = {
+      __dockside: (m: string) => messages.push(JSON.parse(m)),
+      __REACT_DEVTOOLS_GLOBAL_HOOK__: { renderers: new Map([[1, {}]]), getFiberRoots: () => new Set([fiberRoot]), onCommitFiberRoot: () => {} },
+    };
+    const runtime = createRuntime(global);
+    installRenders(runtime, global);
+    runtime.call("setRenderOutlines", true);
+    global.__REACT_DEVTOOLS_GLOBAL_HOOK__.onCommitFiberRoot(1, fiberRoot);
+    vi.advanceTimersByTime(200);
+    let items = messages.filter((m) => m.type === "renders").flatMap((m) => m.payload.items);
+    expect(items.map((i: any) => `${i.name}×${i.count}`)).toEqual(["Row×1", "Row×1", "Row×1"]);
+
+    // The second row renders again, as its new fiber (React's alternate of the first).
+    const again = node({ tag: 0, type: { displayName: "Row" }, memoizedProps: { changed: true }, alternate: rows[1], child: node({ tag: 5, stateNode: box(30) }) });
+    global.__REACT_DEVTOOLS_GLOBAL_HOOK__.onCommitFiberRoot(1, { current: node({ tag: 3, child: node({ tag: 5, stateNode: box(0), child: again }) }) });
+    vi.advanceTimersByTime(200);
+    items = messages.filter((m) => m.type === "renders").slice(-1).flatMap((m) => m.payload.items);
+    expect(items.map((i: any) => `${i.name}×${i.count}`)).toEqual(["Row×2"]);
+    vi.useRealTimers();
+  });
 });

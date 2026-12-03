@@ -40,6 +40,37 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
     private val _session = MutableStateFlow<DeviceSession?>(null)
     val session: StateFlow<DeviceSession?> = _session.asStateFlow()
 
+    /** The size the device panel paints the main screen at, in device pixels. */
+    @Volatile private var panelViewport: Pair<Int, Int>? = null
+    /** Larger frames asked for (a recording, the instant replay): the longest side each needs. */
+    private val longSideRequests = java.util.concurrent.ConcurrentHashMap<Any, Int>()
+
+    /** Where the panel paints the main screen; the stream is sized to it, or larger when asked ([requestLongSide]). */
+    fun setViewport(width: Int, height: Int) {
+        if (width <= 0 || height <= 0) return
+        panelViewport = width to height
+        applyViewport()
+    }
+
+    /**
+     * Frames of the main screen at least [pixels] on their long side (capped at the device's own
+     * size) until the returned handle is disposed: what a recording keeps should not depend on how
+     * large the panel happens to be.
+     */
+    fun requestLongSide(pixels: Int): Disposable {
+        val key = Any()
+        longSideRequests[key] = pixels
+        applyViewport()
+        return Disposable {
+            if (longSideRequests.remove(key) != null) applyViewport()
+        }
+    }
+
+    private fun applyViewport() {
+        val (w, h) = viewportFor(panelViewport ?: return, longSideRequests.values.maxOrNull() ?: 0)
+        _session.value?.setViewportSize(w, h)
+    }
+
     /** A long-running operation in progress ("Booting iPhone 18 Pro..."), or null. */
     private val _activity = MutableStateFlow<String?>(null)
     val activity: StateFlow<String?> = _activity.asStateFlow()
@@ -223,3 +254,11 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
         fun getInstance(project: Project): DeviceManager = project.service()
     }
 }
+
+/**
+ * The box frames are fitted into: the panel's, grown in both directions to [longSide] when that is
+ * larger. Both, because the device's shape may differ from the panel's (a portrait phone in a wide
+ * panel would otherwise be limited by the panel's height).
+ */
+internal fun viewportFor(panel: Pair<Int, Int>, longSide: Int): Pair<Int, Int> =
+    maxOf(panel.first, longSide) to maxOf(panel.second, longSide)

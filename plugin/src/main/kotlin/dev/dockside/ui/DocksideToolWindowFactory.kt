@@ -118,7 +118,8 @@ class DocksideToolWindowFactory : ToolWindowFactory, DumbAware {
                 placeholder = "Native build output appears here when Run needs to build the app.",
                 note = AppRunner.getInstance(project).buildNote) },
             "Native Logs" to { ProcessConsoleTab(project, NativeLogService.getInstance(project).process, d,
-                placeholder = "The app's native log appears here once Dockside launches the app (Run).") },
+                placeholder = "The app's native log appears here once Dockside launches the app (Run).",
+                note = NativeLogService.getInstance(project).note) },
         )
         tabs.addLazyGroup("Ship",
             "Release" to { ReleasePanel(project, d) },

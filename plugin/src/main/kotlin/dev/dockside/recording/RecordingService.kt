@@ -53,12 +53,16 @@ class RecordingService(private val project: Project, private val scope: Coroutin
     private var recordingFile: File? = null
     /** A recording gets every frame, even with the device window hidden. */
     private var recordingDemand: Disposable? = null
+    private var recordingSize: Disposable? = null
     private var lastFrameMicros = 0L
 
     // Before init, which starts the frame collector that uses them.
     private var lastRecordedMicros = 0L
     private val replayEncoder = JpegEncoder(REPLAY_QUALITY)
     private val recordingEncoder = JpegEncoder(RECORDING_QUALITY)
+
+    /** The replay keeps frames up to [REPLAY_LONG_SIDE], whatever the panel's size. */
+    private val replayFrameSize = DeviceManager.getInstance(project).requestLongSide(REPLAY_LONG_SIDE)
 
     init {
         @OptIn(ExperimentalCoroutinesApi::class)
@@ -205,6 +209,8 @@ class RecordingService(private val project: Project, private val scope: Coroutin
             recordingFile = file
             recorderOut = DataOutputStream(process.outputStream.buffered(1 shl 16))
             recordingDemand = dev.dockside.device.StreamDemand.fullRate()
+            // The device's own size: the stream is otherwise only as large as the panel.
+            recordingSize = DeviceManager.getInstance(project).requestLongSide(FULL_SIZE)
         }
         _recording.value = true
     }
@@ -217,6 +223,8 @@ class RecordingService(private val project: Project, private val scope: Coroutin
             recordingFile = null
             recordingDemand?.dispose()
             recordingDemand = null
+            recordingSize?.dispose()
+            recordingSize = null
             result
         }
         _recording.value = false
@@ -275,7 +283,9 @@ class RecordingService(private val project: Project, private val scope: Coroutin
             runCatching { recorderOut?.close() }
             recorder?.destroy()
             recordingDemand?.dispose()
+            recordingSize?.dispose()
         }
+        replayFrameSize.dispose()
         clearReplay()
     }
 
@@ -285,6 +295,8 @@ class RecordingService(private val project: Project, private val scope: Coroutin
         const val REPLAY_MICROS = 30_000_000L
         const val MAX_REPLAY_BYTES = 32L * 1024 * 1024
         const val REPLAY_LONG_SIDE = 1280
+        /** Larger than any screen: the device's own size (each stream caps it there). */
+        const val FULL_SIZE = 100_000
         const val REPLAY_QUALITY = 0.7f
         const val RECORDING_QUALITY = 0.8f
 

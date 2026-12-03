@@ -29,6 +29,10 @@ class NativeLogService(private val project: Project, private val scope: Coroutin
 
     private var streamJob: kotlinx.coroutines.Job? = null
 
+    /** Shown in the Native Logs tab when the log can't be streamed (a physical iPhone). */
+    private val _note = MutableStateFlow<String?>(null)
+    val note: StateFlow<String?> = _note.asStateFlow()
+
     init {
         scope.launch {
             AppRunner.getInstance(project).state.collect { state ->
@@ -44,6 +48,13 @@ class NativeLogService(private val project: Project, private val scope: Coroutin
     private fun follow(state: RunState.Launched) {
         streamJob?.cancel()
         stop()
+        if (state.device.platform == DevicePlatform.IOS && isPhysical(state.device.id)) {
+            // Apple's tools stream a simulator's log, not a device's.
+            _note.value = "Native logs from a physical iPhone or iPad are not shown here yet: open Console.app, choose " +
+                "${state.device.name} in its sidebar, press Start and search for ${state.appId}. The JavaScript logs are in the Logs tab."
+            return
+        }
+        _note.value = null
         streamJob = scope.launch {
             while (true) {
                 val selected = DeviceManager.getInstance(project).selected.value
@@ -95,6 +106,8 @@ class NativeLogService(private val project: Project, private val scope: Coroutin
         val plist = "$container/Info.plist"
         return Cli.run("/usr/libexec/PlistBuddy", "-c", "Print :CFBundleExecutable", plist).stdout.trim().ifEmpty { null }
     }
+
+    private fun isPhysical(id: String) = id.startsWith(dev.dockside.device.ios.Devicectl.PREFIX)
 
     fun stop() {
         _process.value?.destroyProcess()
