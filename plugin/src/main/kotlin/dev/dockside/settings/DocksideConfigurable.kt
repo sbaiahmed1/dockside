@@ -1,6 +1,9 @@
 package dev.dockside.settings
 
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
+import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.options.BoundConfigurable
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogPanel
@@ -12,9 +15,11 @@ import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.dsl.builder.toNullableProperty
 import com.intellij.ui.layout.selectedValueIs
+import dev.dockside.mcp.ClaudeSetup
 import dev.dockside.project.BuildMode
 import dev.dockside.project.RnProjectDetector
 import dev.dockside.project.DocksideSettings
+import java.awt.datatransfer.StringSelection
 import javax.swing.DefaultComboBoxModel
 
 /** Settings | Tools | Dockside. */
@@ -68,6 +73,37 @@ class DocksideConfigurable(private val project: Project) : BoundConfigurable("Do
                 row {
                     checkBox("Attach the JavaScript debugger when the app starts").bindSelected(state::autoAttachDebugger)
                 }
+            }
+            group("AI Agents") {
+                val launch = ClaudeSetup.launch(ClaudeSetup.node(project))
+                val command = ClaudeSetup.claudeCodeCommand(launch).joinToString(" ") { if (it.contains(' ')) "'$it'" else it }
+                lateinit var result: javax.swing.JLabel
+                fun add(what: () -> Result<String>) {
+                    result.text = "Adding…"
+                    ApplicationManager.getApplication().executeOnPooledThread {
+                        val outcome = what()
+                        ApplicationManager.getApplication().invokeLater({
+                            result.text = "<html>" + com.intellij.openapi.util.text.StringUtil.escapeXmlEntities(
+                                outcome.getOrElse { it.message ?: "It didn't work." },
+                            ).replace("\n", "<br>") + "</html>"
+                        }, ModalityState.any())
+                    }
+                }
+                row {
+                    text("Claude and other MCP clients use Dockside's tools (see and drive the device, run the app, read its logs and network traffic) " +
+                        "through the ${ClaudeSetup.PACKAGE} package. It finds the project from the folder Claude works in. WebStorm must be open.")
+                }
+                row {
+                    button("Add to Claude Code") { add { ClaudeSetup.addToClaudeCode(launch) } }
+                    button("Add to Claude Desktop") { add { ClaudeSetup.addToClaudeDesktop(launch) } }
+                }
+                row {
+                    result = label("").component
+                }
+                row("Or run:") {
+                    textField().align(AlignX.FILL).applyToComponent { text = command; isEditable = false }
+                    button("Copy") { CopyPasteManager.getInstance().setContents(StringSelection(command)) }
+                }.rowComment("Other MCP clients: start ${launch.display()}")
             }
         }
     }

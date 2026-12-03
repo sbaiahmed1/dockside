@@ -1,0 +1,385 @@
+{
+    "protocol": 1,
+    "tools": [
+        {
+            "name": "rn_list_devices",
+            "description": "Lists iOS simulators, Android emulators and connected physical iPhones, iPads and Android phones, marking running (or connected) ones and the selected one.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        },
+        {
+            "name": "rn_select_device",
+            "description": "Selects a device (booting it if needed) and shows it in the Dockside tool window.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "Device id from rn_list_devices (simulator UDID or AVD name)"
+                    }
+                },
+                "required": [
+                    "id"
+                ]
+            }
+        },
+        {
+            "name": "rn_screenshot",
+            "description": "Saves a PNG screenshot of the device screen and returns its path (open the file to see it).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        },
+        {
+            "name": "rn_tap",
+            "description": "Taps the device screen at a point given as fractions of its width and height.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "number",
+                        "description": "0 = left edge, 1 = right edge"
+                    },
+                    "y": {
+                        "type": "number",
+                        "description": "0 = top edge, 1 = bottom edge"
+                    }
+                },
+                "required": [
+                    "x",
+                    "y"
+                ]
+            }
+        },
+        {
+            "name": "rn_swipe",
+            "description": "Swipes between two points (fractions of the screen). Swipe up (fromY > toY) to scroll content down.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "fromX": {
+                        "type": "number"
+                    },
+                    "fromY": {
+                        "type": "number"
+                    },
+                    "toX": {
+                        "type": "number"
+                    },
+                    "toY": {
+                        "type": "number"
+                    },
+                    "durationMs": {
+                        "type": "integer",
+                        "description": "Duration in milliseconds",
+                        "default": 300
+                    }
+                },
+                "required": [
+                    "fromX",
+                    "fromY",
+                    "toX",
+                    "toY"
+                ]
+            }
+        },
+        {
+            "name": "rn_type_text",
+            "description": "Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "text"
+                ]
+            }
+        },
+        {
+            "name": "rn_press_key",
+            "description": "Presses a special key: Enter, Escape, Backspace, Tab, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "key"
+                ]
+            }
+        },
+        {
+            "name": "rn_press_button",
+            "description": "Presses a hardware button: home, back (Android), app_switch (Android), lock, volume_up, volume_down.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "button": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "button"
+                ]
+            }
+        },
+        {
+            "name": "rn_run_app",
+            "description": "Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "rebuild": {
+                        "type": "boolean",
+                        "description": "Force a native rebuild",
+                        "default": false
+                    },
+                    "flavor": {
+                        "type": "string",
+                        "description": "Flavour to run (a name from rn_flavors, e.g. int); empty for the one chosen in the IDE",
+                        "default": ""
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_flavors",
+            "description": "The app's flavours (environments such as int / qua / prd, declared in app.config.ts through process.env, package.json scripts, .env.<name> files or eas.json profiles): each with its variables, the default and the one Run App uses. Give select to choose the flavour for the next runs.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "select": {
+                        "type": "string",
+                        "description": "Flavour to choose for the next runs; empty to only list them",
+                        "default": ""
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_reload",
+            "description": "Reloads the app's JavaScript.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        },
+        {
+            "name": "rn_logs",
+            "description": "Returns recent JavaScript console output and uncaught errors, with source locations.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "level": {
+                        "type": "string",
+                        "description": "Minimum level: debug, log, info, warn, error",
+                        "default": "log"
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Maximum number of entries, newest last",
+                        "default": 100
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_network_requests",
+            "description": "Lists recent network requests made by the app.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "limit": {
+                        "type": "integer",
+                        "description": "Maximum number, newest last",
+                        "default": 50
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_network_request_details",
+            "description": "Headers and bodies of one request from rn_network_requests.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id"
+                ]
+            }
+        },
+        {
+            "name": "rn_inspect_at",
+            "description": "Finds the React components at a point of the screen (fractions) and where they are defined in the source.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "x": {
+                        "type": "number"
+                    },
+                    "y": {
+                        "type": "number"
+                    }
+                },
+                "required": [
+                    "x",
+                    "y"
+                ]
+            }
+        },
+        {
+            "name": "rn_current_route",
+            "description": "The app's current navigation route and the known routes.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        },
+        {
+            "name": "rn_navigate",
+            "description": "Navigates the app: a path like /settings (Expo Router), route names separated by /, or a full deep link URL.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "target": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "target"
+                ]
+            }
+        },
+        {
+            "name": "rn_set_appearance",
+            "description": "Switches the device between light and dark mode.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "appearance": {
+                        "type": "string",
+                        "description": "light or dark"
+                    }
+                },
+                "required": [
+                    "appearance"
+                ]
+            }
+        },
+        {
+            "name": "rn_evaluate_js",
+            "description": "Evaluates a JavaScript expression in the running app (development builds) and returns its JSON value.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "expression": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "expression"
+                ]
+            }
+        },
+        {
+            "name": "rn_accessibility_audit",
+            "description": "Audits the app's accessibility (EN 301 549 / WCAG) and returns the result as JSON (or JUnit XML for CI). scope: screen (the screen shown), full (also text size, dark mode, landscape, motion, Reduce Motion; takes about a minute) or all (every route). With a saved baseline, issues are marked new or open and fixed ones are listed.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "scope": {
+                        "type": "string",
+                        "description": "screen, full or all",
+                        "default": "screen"
+                    },
+                    "format": {
+                        "type": "string",
+                        "description": "json or junit",
+                        "default": "json"
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_release_checks",
+            "description": "Checks the app before a store release and returns the findings, worst first. kind: store (privacy manifest, permission texts, icons, launch screens, versions, unused permissions, target SDK, signing) or security (secrets in the app and its production bundle, tokens in Async Storage / MMKV, plain-HTTP configuration and traffic; the running app is checked too). Each line: severity, area, platform, title, detail, file:line.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "kind": {
+                        "type": "string",
+                        "description": "store or security",
+                        "default": "store"
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_translations",
+            "description": "The app's translation files (JSON catalogs such as i18next, catalogs written in TypeScript/JavaScript as one object per language, iOS .strings, Android strings.xml) and what needs fixing: keys missing in a language, empty values, values left as in the source language, placeholders that differ from the source, and keys no code uses. One line per problem: catalog, key, language, problem, value, source value, file:line. With catalog and key and language and value, writes that translation instead (added when missing; the file keeps its formatting).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "catalog": {
+                        "type": "string",
+                        "description": "Only this catalog (its name as listed, or part of it); empty for all",
+                        "default": ""
+                    },
+                    "key": {
+                        "type": "string",
+                        "description": "To write a value: the key",
+                        "default": ""
+                    },
+                    "language": {
+                        "type": "string",
+                        "description": "To write a value: the language code, as listed",
+                        "default": ""
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "To write a value: the text (code for catalogs whose value is a function)",
+                        "default": ""
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_app_size",
+            "description": "Breaks down the size of a built app (APK, AAB, IPA, .app or .xcarchive) by category: code, native libraries, frameworks, JavaScript bundle, assets, resources. Without a path, the project's most recent build. Sizes in bytes, compressed and uncompressed, with the change since the platform's previous report.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "path": {
+                        "type": "string",
+                        "description": "Path of the build; empty for the most recent one",
+                        "default": ""
+                    }
+                },
+                "required": []
+            }
+        }
+    ]
+}

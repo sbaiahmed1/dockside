@@ -1,0 +1,32 @@
+{
+  "$schema": "https://unpkg.com/release-it@21/schema/release-it.json",
+  "git": {
+    "tagName": "@dockside/mcp@${version}",
+    "tagMatch": "@dockside/mcp@*",
+    "tagAnnotation": "@dockside/mcp ${version}",
+    "commitMessage": "chore(mcp): release @dockside/mcp ${version}",
+    "commitsPath": ".",
+    "requireCommits": true,
+    "requireCommitsFail": false,
+    "requireCleanWorkingDir": true,
+    "requireUpstream": false,
+    "push": false
+  },
+  "npm": {
+    "publish": true
+  },
+  "github": {
+    "release": false
+  },
+  "hooks": { "before:init": ["npm run typecheck", "npm test"], "after:bump": "npm run build" },
+  "plugins": {
+    "@release-it/conventional-changelog": {
+      "preset": { "name": "conventionalcommits" },
+      "infile": "CHANGELOG.md",
+      "header": "# Changelog",
+      "tagOpts": { "prefix": "@dockside/mcp@" },
+      "commitsOpts": { "path": "." },
+      "gitRawCommitsOpts": { "path": "." }
+    }
+  }
+}

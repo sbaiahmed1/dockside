@@ -43,6 +43,8 @@
 
     <extensions defaultExtensionNs="com.intellij">
         <postStartupActivity implementation="dev.dockside.DataFolderMigration"/>
+        <!-- Dockside's own MCP server, which @dockside/mcp connects agents such as Claude to. -->
+        <postStartupActivity implementation="dev.dockside.mcp.DocksideMcpServer$Startup"/>
         <toolWindow id="Dockside"
                     factoryClass="dev.dockside.ui.DocksideToolWindowFactory"
                     anchor="right"
@@ -70,6 +72,10 @@
         <appStarter id="dockside-a11y" implementation="dev.dockside.a11y.DocksideAuditStarter"/>
     </extensions>
     <actions>
+        <action id="Dockside.ConnectClaude" class="dev.dockside.mcp.ConnectClaudeAction" text="Connect Claude to Dockside…"
+                description="Let Claude Code or Claude Desktop use Dockside's tools: the device, the app, its logs and network traffic">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
         <action id="Dockside.RunExpoDoctor" class="dev.dockside.health.RunExpoDoctorAction" text="Run Expo Doctor"
                 description="Run Expo's project checks (npx expo-doctor) on the React Native app">
             <add-to-group group-id="ToolsMenu" anchor="last"/>

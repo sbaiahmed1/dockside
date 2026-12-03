@@ -1,0 +1,149 @@
+package dev.dockside.mcp
+
+import com.intellij.openapi.project.Project
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import java.lang.reflect.Proxy
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.nio.file.attribute.PosixFilePermissions
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class McpEndpointTest {
+    private fun project(name: String, path: String): Project =
+        Proxy.newProxyInstance(Project::class.java.classLoader, arrayOf(Project::class.java)) { _, method, _ ->
+            when (method.name) {
+                "getName" -> name
+                "getBasePath" -> path
+                "isDisposed" -> false
+                "toString" -> name
+                "hashCode" -> name.hashCode()
+                else -> null
+            }
+        } as Project
+
+    private val tools = listOf(
+        DocksideTool("echo", "Says which project and what text.", listOf(ToolParam("text", ToolParam.Type.STRING, "Text", null), ToolParam("times", ToolParam.Type.INTEGER, null, 1))) { p, args ->
+            ToolOutput("${p.name}: ${args.string("text").repeat(args.int("times"))}")
+        },
+        DocksideTool("oops", "Fails as a mistake.", emptyList()) { _, _ -> throw ToolError("Select a device first.") },
+        DocksideTool("crash", "Fails.", emptyList()) { _, _ -> error("boom") },
+    )
+    private var open = listOf(project("app", "/work/app"))
+    private val http = McpHttp(McpEndpoint("secret", "1.2.3", { tools }, { open }), 0)
+    private val client = HttpClient.newHttpClient()
+
+    @After
+    fun stop() = http.stop()
+
+    private fun post(body: String, token: String? = "secret", vararg headers: String): HttpResponse<String> {
+        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:${http.port}/mcp")).POST(HttpRequest.BodyPublishers.ofString(body))
+        token?.let { request.header("Authorization", "Bearer $it") }
+        headers.toList().chunked(2).forEach { (k, v) -> request.header(k, v) }
+        return client.send(request.build(), HttpResponse.BodyHandlers.ofString())
+    }
+
+    private fun call(tool: String, arguments: String = "{}", vararg headers: String): JsonObject {
+        val response = post("""{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"$tool","arguments":$arguments}}""", "secret", *headers)
+        assertEquals(200, response.statusCode())
+        return Json.parseToJsonElement(response.body()).jsonObject["result"]!!.jsonObject
+    }
+
+    private fun JsonObject.text() = this["content"]!!.jsonArray.last().jsonObject["text"]!!.jsonPrimitive.content
+    private fun JsonObject.isError() = this["isError"]!!.jsonPrimitive.content.toBoolean()
+
+    @Test
+    fun `initializes, lists the tools and calls them`() {
+        val init = Json.parseToJsonElement(post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}""").body()).jsonObject
+        assertEquals("2025-03-26", init["result"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content)
+        assertEquals("1.2.3", init["result"]!!.jsonObject["serverInfo"]!!.jsonObject["version"]!!.jsonPrimitive.content)
+        // An unknown version is answered with the newest.
+        val newer = Json.parseToJsonElement(post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}""").body()).jsonObject
+        assertEquals(McpEndpoint.MCP_VERSIONS.last(), newer["result"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content)
+
+        assertEquals(202, post("""{"jsonrpc":"2.0","method":"notifications/initialized"}""").statusCode())
+
+        val list = Json.parseToJsonElement(post("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""").body()).jsonObject["result"]!!.jsonObject["tools"] as JsonArray
+        assertEquals(listOf("echo", "oops", "crash"), list.map { it.jsonObject["name"]!!.jsonPrimitive.content })
+        assertEquals("""["text"]""", list[0].jsonObject["inputSchema"]!!.jsonObject["required"].toString())
+
+        val echo = call("echo", """{"text":"hi","times":2}""")
+        assertFalse(echo.isError())
+        assertEquals("app: hihi", echo.text())
+        assertEquals("app: hi", call("echo", """{"text":"hi"}""").text())
+    }
+
+    @Test
+    fun `mistakes and failures come back as tool errors`() {
+        call("echo").let { assertTrue(it.isError()); assertEquals("Missing argument text.", it.text()) }
+        call("oops").let { assertTrue(it.isError()); assertEquals("Select a device first.", it.text()) }
+        call("crash").let { assertTrue(it.isError()); assertTrue(it.text(), it.text().contains("boom")) }
+        call("nope").let { assertTrue(it.isError()); assertTrue(it.text().contains("Unknown tool")) }
+        val unknown = Json.parseToJsonElement(post("""{"jsonrpc":"2.0","id":3,"method":"resources/list"}""").body()).jsonObject
+        assertEquals(-32601, unknown["error"]!!.jsonObject["code"]!!.jsonPrimitive.content.toInt())
+        assertEquals(400, post("not json").statusCode())
+    }
+
+    @Test
+    fun `only local programs with the key get in`() {
+        assertEquals(401, post("""{"jsonrpc":"2.0","id":1,"method":"ping"}""", token = null).statusCode())
+        assertEquals(401, post("""{"jsonrpc":"2.0","id":1,"method":"ping"}""", token = "wrong").statusCode())
+        assertEquals(403, post("""{"jsonrpc":"2.0","id":1,"method":"ping"}""", "secret", "Origin", "https://evil.example").statusCode())
+        assertEquals(200, post("""{"jsonrpc":"2.0","id":1,"method":"ping"}""", "secret", "Origin", "http://localhost:3000").statusCode())
+        val get = client.send(HttpRequest.newBuilder(URI("http://127.0.0.1:${http.port}/mcp")).header("Authorization", "Bearer secret").GET().build(), HttpResponse.BodyHandlers.ofString())
+        assertEquals(405, get.statusCode())
+    }
+
+    @Test
+    fun `the project is chosen by folder when several are open`() {
+        open = listOf(project("app", "/work/app"), project("other", "/work/other"), project("nested", "/work/app/packages/nested"))
+        call("echo", """{"text":"x"}""").let { assertTrue(it.isError()); assertTrue(it.text(), it.text().contains("DOCKSIDE_PROJECT")) }
+        assertEquals("other: x", call("echo", """{"text":"x"}""", "X-Dockside-Project", "/work/other").text())
+        assertEquals("app: x", call("echo", """{"text":"x"}""", "X-Dockside-Project", "/work/app/src").text())
+        assertEquals("nested: x", call("echo", """{"text":"x"}""", "X-Dockside-Project", "/work/app/packages/nested/src").text())
+        open = emptyList()
+        call("echo", """{"text":"x"}""").let { assertTrue(it.isError()); assertTrue(it.text().contains("No project")) }
+    }
+
+    @Test
+    fun `the instance file is written whole and readable only by the user`() {
+        val dir = Files.createTempDirectory("dockside-instances").toFile()
+        try {
+            val file = File(dir, "instances/123.json")
+            DocksideMcpServer.writePrivately(file, """{"port":1}""")
+            DocksideMcpServer.writePrivately(file, """{"port":2}""")
+            assertEquals("""{"port":2}""", file.readText())
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file.toPath())))
+            assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file.parentFile.toPath())))
+            assertEquals(listOf("123.json"), file.parentFile.list()!!.toList())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a screenshot is sent as a small JPEG`() {
+        val png = File.createTempFile("shot", ".png")
+        try {
+            javax.imageio.ImageIO.write(java.awt.image.BufferedImage(1290, 2796, java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", png)
+            val data = java.util.Base64.getDecoder().decode(McpEndpoint.image(png)!!)
+            val image = javax.imageio.ImageIO.read(data.inputStream())
+            assertEquals(1280, image.height)
+            assertEquals(590, image.width)
+        } finally {
+            png.delete()
+        }
+    }
+}
