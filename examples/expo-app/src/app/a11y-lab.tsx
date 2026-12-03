@@ -3,7 +3,7 @@
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Image, ImageBackground, PanResponder, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { preview } from 'dockside-preview';
+import { preview } from '@dockside/preview';
 
 export function AccessibilityLab({ overlay = false }: { overlay?: boolean }) {
   const [status, setStatus] = useState('Loading…');

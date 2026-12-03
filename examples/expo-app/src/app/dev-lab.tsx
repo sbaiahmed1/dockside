@@ -15,7 +15,7 @@ import { Provider as ReduxProvider, useSelector } from 'react-redux';
 
 import { t } from '@/lab/i18n';
 import { increment, queryClient, reduxStore, themeAtom, useCartStore } from '@/lab/state';
-import { preview } from 'dockside-preview';
+import { preview } from '@dockside/preview';
 
 /** Blocks the JS thread for about [ms] milliseconds. */
 function busy(ms: number) {
