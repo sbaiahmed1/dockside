@@ -1,0 +1,70 @@
+# Publishes each released package to GitHub Packages too, so the repository's Packages section lists
+# them. npm (npmjs.com) stays where people install from: GitHub's registry needs a token even to
+# install. GitHub's registry only takes names scoped by the owner, so dockside-mcp is published there
+# as @<owner>/dockside-mcp. Runs on the tags release-it pushes (dockside-mcp@1.2.0), or by hand.
+name: GitHub Packages
+
+on:
+  push:
+    tags:
+      - "dockside-mcp@*"
+      - "dockside-preview@*"
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "Package to publish (its version as in package.json)"
+        type: choice
+        options: [dockside-mcp, dockside-preview]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Which package
+        id: which
+        run: |
+          name="${{ inputs.package }}"
+          if [ -z "$name" ]; then name="${GITHUB_REF_NAME%@*}"; fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "dir=packages/${name#dockside-}" >> "$GITHUB_OUTPUT"
+          echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://npm.pkg.github.com
+          scope: "@${{ steps.which.outputs.owner }}"
+
+      - name: Build
+        working-directory: ${{ steps.which.outputs.dir }}
+        run: |
+          if node -e "process.exit(require('./package.json').scripts?.build ? 0 : 1)"; then
+            npm ci --no-audit --no-fund
+            npm run build
+          fi
+
+      - name: Name it for GitHub's registry
+        working-directory: ${{ steps.which.outputs.dir }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            pkg.name = '@${{ steps.which.outputs.owner }}/' + pkg.name;
+            pkg.repository = { type: 'git', url: 'git+https://github.com/${{ github.repository }}.git', directory: '${{ steps.which.outputs.dir }}' };
+            pkg.publishConfig = { registry: 'https://npm.pkg.github.com' };
+            delete pkg.scripts;
+            fs.writeFileSync('package.json', JSON.stringify(pkg, null, 2) + '\n');
+            console.log('Publishing', pkg.name, pkg.version);
+          "
+
+      - name: Publish
+        working-directory: ${{ steps.which.outputs.dir }}
+        run: npm publish --ignore-scripts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

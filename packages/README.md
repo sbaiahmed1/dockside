@@ -31,7 +31,9 @@ In the package's folder (`packages/mcp` or `packages/preview`):
 The first release keeps the version in `package.json` (0.1.0): `npm run release:prepare -- --no-increment`.
 
 Publishing needs `npm login` as the packages' owner (and your two-factor code). The release commit and
-its tag are pushed to GitHub.
+its tag are pushed to GitHub, where a workflow (`.github/workflows/github-packages.yml`) publishes the same
+version to GitHub Packages as `@<owner>/dockside-mcp` and `@<owner>/dockside-preview`, so the repository
+lists them. npm stays the place to install from: GitHub's registry needs a token even to install.
 
 The script names start with `release:` on purpose: npm runs scripts called `prepare` and `publish` by itself
 (on install, and after `npm publish`).
