@@ -65,6 +65,13 @@ jobs:
 
       - name: Publish
         working-directory: ${{ steps.which.outputs.dir }}
-        run: npm publish --ignore-scripts
+        run: |
+          spec=$(node -p "const p = require('./package.json'); p.name + '@' + p.version")
+          # Already there (published by hand, or a tag pushed again): nothing to do.
+          if npm view "$spec" version > /dev/null 2>&1; then
+            echo "$spec is already on GitHub Packages."
+            exit 0
+          fi
+          npm publish --ignore-scripts
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
