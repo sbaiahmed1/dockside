@@ -1,0 +1,59 @@
+# Builds the plugin's ZIP on every push to main, kept as a downloadable artifact of the run (Actions ›
+# the run › Artifacts). On macOS: the iOS helper is built with Swift and signed (ad hoc, as local
+# builds are). WebStorm is downloaded by the build (gradle.properties' localIdePath does not exist here).
+name: Plugin
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push to main replaces a build still running for an older one.
+concurrency:
+  group: plugin-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: runtime-js/package-lock.json
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build the plugin
+        run: ./gradlew :plugin:buildPlugin --stacktrace
+
+      - name: Check the ZIP
+        id: zip
+        run: |
+          zip=$(ls plugin/build/distributions/*.zip)
+          echo "Built $zip ($(du -h "$zip" | cut -f1))"
+          unzip -l "$zip" | grep -q "dockside/bin/dockside-sim-helper" || { echo "The iOS helper is missing from the ZIP"; exit 1; }
+          tmp=$(mktemp -d) && unzip -q "$zip" -d "$tmp"
+          found=""
+          for jar in "$tmp"/dockside/lib/*.jar; do unzip -l "$jar" | grep -q "runtime/dockside-runtime.js" && found=1; done
+          [ -n "$found" ] || { echo "The injected runtime is missing from the plugin's jar"; exit 1; }
+          echo "name=dockside-$(sed -n 's/^pluginVersion=//p' gradle.properties)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.zip.outputs.name }}
+          path: plugin/build/distributions/*.zip
+          if-no-files-found: error
+          retention-days: 30
