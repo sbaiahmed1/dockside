@@ -3,12 +3,8 @@ package dev.dockside.health
 import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
-import com.intellij.openapi.progress.ProgressIndicator
-import com.intellij.openapi.progress.ProgressManager
-import com.intellij.openapi.progress.Task
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.ui.Messages
 import dev.dockside.project.AppRunner
 import dev.dockside.project.NodeCommands
 import dev.dockside.project.RnProjectDetector
@@ -31,20 +27,12 @@ object ExpoDoctor {
     }
 }
 
-/** Tools → Run Expo Doctor. */
+/** Tools → Run Expo Doctor: runs it in the Dockside window's Health tab. */
 class RunExpoDoctorAction : DumbAwareAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
-        ProgressManager.getInstance().run(object : Task.Backgroundable(project, "Running expo-doctor", true) {
-            override fun run(indicator: ProgressIndicator) {
-                val report = ExpoDoctor.run(project)
-                com.intellij.openapi.application.ApplicationManager.getApplication().invokeLater {
-                    if (report == null) Messages.showInfoMessage(project, "This is not an Expo project.", "Expo Doctor")
-                    else Messages.showMessageDialog(project, report.output.takeLast(6000), "Expo Doctor: ${report.summary}",
-                        if (report.passed) Messages.getInformationIcon() else Messages.getWarningIcon())
-                }
-            }
-        })
+        dev.dockside.ui.DeviceWindow.showTab(project, "Health")
+        HealthService.getInstance(project).runDoctor()
     }
 
     override fun update(e: AnActionEvent) {

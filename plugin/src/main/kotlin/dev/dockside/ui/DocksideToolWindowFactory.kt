@@ -125,6 +125,7 @@ class DocksideToolWindowFactory : ToolWindowFactory, DumbAware {
             "Release" to { ReleasePanel(project, d) },
             "Bundle" to { BundlePanel(project, d) },
             "EAS" to { EasPanel(project, d) },
+            "Health" to { HealthPanel(project, d) },
             "New Arch" to { ArchitecturePanel(project, d) },
             "Localization" to { LocalizationPanel(project, d) },
             "Push & Links" to { PushPanel(project, d) },

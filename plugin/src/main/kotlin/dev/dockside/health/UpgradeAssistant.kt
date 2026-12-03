@@ -43,21 +43,75 @@ object UpgradeAssistant {
 
     private fun json(text: String?): JsonObject? = text?.let { runCatching { CdpClient.json.parseToJsonElement(it).jsonObject }.getOrNull() }
 
-    /** Newer Expo SDK releases (newest patch of each SDK above the current one, and of the current one). */
-    fun expoTargets(current: String): List<String> {
-        val tags = json(get("$registry/-/package/expo/dist-tags")) ?: return emptyList()
-        val major = current.substringBefore('.').filter { it.isDigit() }.toIntOrNull() ?: return emptyList()
-        return tags.entries.mapNotNull { (tag, v) ->
-            val version = (v as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
-            if ((tag == "latest" || tag.matches(Regex("sdk-\\d+"))) && !version.contains('-')) version else null
-        }.distinct().filter { v ->
-            val m = v.substringBefore('.').toInt()
-            m > major || (m == major && ProjectHealth.Semver.satisfies(v, ">$current"))
-        }.sortedWith(compareBy({ it.substringBefore('.').toInt() }, { it }))
+    /** A version to upgrade to: the newest release of one series (an Expo SDK, a React Native 0.NN). */
+    data class Target(
+        val version: String,
+        /** "55" for Expo SDK 55, "0.83" for React Native 0.83. */
+        val series: String,
+        /** The next series after the current one (or the current one's newest patch): Expo upgrades one SDK at a time. */
+        val recommended: Boolean,
+        val latest: Boolean,
+        /** For Expo: the React Native version that SDK uses. */
+        val reactNative: String? = null,
+    )
+
+    /**
+     * Every newer Expo SDK, each at its newest patch, and the current SDK's newest patch when newer.
+     * Read from npm's list of versions (dist-tags name only some SDKs); dist-tags when that fails.
+     */
+    fun expoTargets(current: String): List<Target> =
+        targets("expo", current) { it.major.toString() }
+            ?: fromDistTags(current)
+
+    /** Every newer React Native 0.NN, each at its newest patch, for apps without Expo. */
+    fun reactNativeTargets(current: String): List<Target> =
+        targets("react-native", current) { "${it.major}.${it.minor}" } ?: emptyList()
+
+    /** The React Native version an Expo SDK release uses. */
+    fun reactNativeForExpo(version: String): String? =
+        (json(get("$unpkg/expo@$version/bundledNativeModules.json"))?.get("react-native") as? JsonPrimitive)?.contentOrNull
+
+    data class Release(val major: Int, val minor: Int, val patch: Int) : Comparable<Release> {
+        override fun compareTo(other: Release) = compareValuesBy(this, other, { it.major }, { it.minor }, { it.patch })
+        override fun toString() = "$major.$minor.$patch"
+
+        companion object {
+            fun parse(v: String): Release? = Regex("""^[~^=v]*(\d+)\.(\d+)\.(\d+)$""").find(v.trim())?.destructured?.let { (a, b, c) -> Release(a.toInt(), b.toInt(), c.toInt()) }
+        }
     }
 
-    /** The newest React Native release, for apps without Expo. */
-    fun reactNativeLatest(): String? = (json(get("$registry/-/package/react-native/dist-tags"))?.get("latest") as? JsonPrimitive)?.contentOrNull
+    /** From [versions] (npm's, with whether each is deprecated): the newest stable release of each newer series. */
+    fun newerReleases(versions: Map<String, Boolean>, current: String, series: (Release) -> String): List<Target> {
+        val now = Release.parse(current) ?: return emptyList()
+        val nowSeries = series(now)
+        val newest = versions.filterValues { deprecated -> !deprecated }.keys.mapNotNull(Release::parse)
+            .groupBy(series).mapValues { (_, list) -> list.max() }
+        val newer = newest.values.filter { it > now }.sorted()
+        if (newer.isEmpty()) return emptyList()
+        // Recommended: the next series; the current series' patch only when it is all there is.
+        val next = newer.firstOrNull { series(it) != nowSeries } ?: newer.first()
+        return newer.map { r -> Target(r.toString(), series(r), recommended = r == next, latest = r == newer.last()) }
+    }
+
+    private fun targets(pkg: String, current: String, series: (Release) -> String): List<Target>? {
+        // The abbreviated document: versions without their readmes (about 2 MB for expo).
+        val text = runCatching {
+            val request = HttpRequest.newBuilder(URI("$registry/$pkg")).timeout(Duration.ofSeconds(60))
+                .header("Accept", "application/vnd.npm.install-v1+json").GET().build()
+            http.send(request, HttpResponse.BodyHandlers.ofString()).takeIf { it.statusCode() == 200 }?.body()
+        }.getOrNull()
+        val versions = (json(text)?.get("versions") as? JsonObject) ?: return null
+        return newerReleases(versions.mapValues { (_, v) -> (v as? JsonObject)?.get("deprecated") != null }, current, series)
+    }
+
+    private fun fromDistTags(current: String): List<Target> {
+        val tags = json(get("$registry/-/package/expo/dist-tags")) ?: return emptyList()
+        val versions = tags.entries.mapNotNull { (tag, v) ->
+            val version = (v as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+            if ((tag == "latest" || tag.matches(Regex("sdk-\\d+"))) && !version.contains('-')) version else null
+        }
+        return newerReleases(versions.associateWith { false }, current) { it.major.toString() }
+    }
 
     /** What upgrading the app in [root] to Expo [target] changes. */
     fun expoPlan(root: File, target: String): Plan? {
