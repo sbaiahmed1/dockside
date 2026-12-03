@@ -9,8 +9,8 @@
     "requireCommits": true,
     "requireCommitsFail": false,
     "requireCleanWorkingDir": true,
-    "requireUpstream": false,
-    "push": false
+    "requireUpstream": true,
+    "push": true
   },
   "npm": {
     "publish": true
