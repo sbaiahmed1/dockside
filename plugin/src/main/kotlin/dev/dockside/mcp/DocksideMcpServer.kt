@@ -44,7 +44,7 @@ import javax.imageio.ImageIO
 /**
  * The MCP endpoint, without the HTTP: what a JSON-RPC request is answered with. MCP's "Streamable
  * HTTP" transport, answering each request with plain JSON (no event stream, no sessions): enough for
- * `@dockside/mcp`, and for any MCP client given the address and key.
+ * `dockside-mcp`, and for any MCP client given the address and key.
  */
 class McpEndpoint(
     private val token: String,
@@ -227,7 +227,7 @@ class McpHttp(endpoint: McpEndpoint, port: Int) {
  * Dockside's own MCP server, for agents outside the IDE (Claude Code, Claude Desktop): the same
  * tools as in the IDE's MCP server, without needing it. It listens on the loopback interface with a
  * key, and says where in `~/.dockside/instances/<pid>.json` (only the user can read it), with the
- * open projects; `@dockside/mcp` reads that file, so its setup never names a port or key. The file
+ * open projects; `dockside-mcp` reads that file, so its setup never names a port or key. The file
  * goes when the IDE closes.
  */
 @Service(Service.Level.APP)

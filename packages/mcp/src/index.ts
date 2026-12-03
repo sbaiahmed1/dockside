@@ -9,7 +9,7 @@ import { readInstances } from "./instances.js";
  * dockside-mcp: an MCP server on stdio that connects agents such as Claude Code and Claude Desktop
  * to the Dockside plugin running in WebStorm.
  *
- *   claude mcp add dockside -- npx -y @dockside/mcp
+ *   claude mcp add dockside -- npx -y dockside-mcp
  */
 
 function readJson(url: URL): any {

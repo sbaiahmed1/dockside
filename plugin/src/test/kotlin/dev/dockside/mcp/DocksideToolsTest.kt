@@ -62,7 +62,7 @@ class DocksideToolsTest {
     }
 
     /**
-     * `@dockside/mcp` ships this list, to offer the tools while the IDE is closed. When a tool
+     * `dockside-mcp` ships this list, to offer the tools while the IDE is closed. When a tool
      * changes, run the tests once with DOCKSIDE_UPDATE_SNAPSHOTS=1 to write it again.
      */
     @Test

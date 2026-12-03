@@ -14,7 +14,7 @@ import com.intellij.psi.PsiElement
 import dev.dockside.device.DeviceManager
 import kotlinx.coroutines.launch
 
-/** A ▶ gutter icon on every `preview(...)` call from `@dockside/preview`, showing it on the device. */
+/** A ▶ gutter icon on every `preview(...)` call from `dockside-preview`, showing it on the device. */
 class PreviewLineMarkerProvider : LineMarkerProvider {
     override fun getLineMarkerInfo(element: PsiElement): LineMarkerInfo<*>? {
         // Markers belong on leaf elements: the `preview` identifier of the call.
@@ -24,7 +24,7 @@ class PreviewLineMarkerProvider : LineMarkerProvider {
         val call = reference.parent as? JSCallExpression ?: return null
         if (call.methodExpression !== reference) return null
         val text = element.containingFile.text
-        if (!text.contains("@dockside/preview") && !text.contains("dockside-preview")) return null
+        if (!text.contains("dockside-preview")) return null
 
         return LineMarkerInfo(
             element,

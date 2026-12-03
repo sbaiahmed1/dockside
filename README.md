@@ -23,7 +23,7 @@ to give the device more or less room. Styles → Pick on Device turns on Inspect
 | Network inspector | `fetch` / XHR / WebSocket captured in JavaScript (works with Expo's native fetch), plus DevTools `Network` events for native loads. |
 | Re-render outlines | React commit hook; changed components are outlined over the device image with render counts. |
 | Router | Current route and route list (Expo Router file routes or React Navigation state), navigate by path or deep link, back. |
-| Component previews | `preview(<Component />)` from the `@dockside/preview` package; ▶ gutter icon shows it alone on the device. |
+| Component previews | `preview(<Component />)` from the `dockside-preview` package; ▶ gutter icon shows it alone on the device. |
 | Device settings | Appearance, text size, contrast, locale, location, clean status bar, permissions, Face ID / fingerprint, clipboard, open URL. |
 | Recording | Screenshots, screen recording and "save replay" (last 30 seconds) as H.264 MP4, encoded by the helper (AVFoundation). |
 | Screen tour | Visits every Expo Router route in light and dark mode with animations off, keeps the pictures as a baseline and shows which screens changed later. |
@@ -45,7 +45,7 @@ to give the device more or less room. Styles → Pick on Device turns on Inspect
 plugin/        Kotlin plugin (IntelliJ Platform Gradle Plugin 2.x)
 sim-helper/    Swift package: dockside-sim-helper (iOS streaming/input, video encoding)
 runtime-js/    TypeScript injected into the app over the DevTools protocol (bundled into the plugin)
-packages/preview/  npm package `@dockside/preview`
+packages/preview/  npm package `dockside-preview`
 examples/expo-app/ Expo SDK 58 app used for manual and automated testing
 ```
 

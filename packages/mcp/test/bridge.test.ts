@@ -110,7 +110,7 @@ describe("the bridge", () => {
 
   it("says which side to update when the versions don't match", async () => {
     const newer = setup({ running: [instance({ protocol: PROTOCOL + 1, version: "0.9.0" })] });
-    expect(textOf((await newer.ask("tools/call", { name: "rn_tap" })).result)).toContain("@dockside/mcp@latest");
+    expect(textOf((await newer.ask("tools/call", { name: "rn_tap" })).result)).toContain("dockside-mcp@latest");
     expect(newer.requests).toHaveLength(0);
     const older = setup({ running: [instance({ protocol: PROTOCOL - 1, version: "0.0.1" })] });
     expect(textOf((await older.ask("tools/call", { name: "rn_tap" })).result)).toContain("Update the plugin in WebStorm");

@@ -95,11 +95,11 @@ class ToolArgs(private val values: JsonObject, private val params: List<ToolPara
  * inspect components and run the app. Coordinates are fractions (0..1) of the screen as displayed.
  *
  * One list for every way they are offered: Dockside's own MCP server ([DocksideMcpServer], which
- * the `@dockside/mcp` package connects Claude and other agents to) and the IDE's MCP server
+ * the `dockside-mcp` package connects Claude and other agents to) and the IDE's MCP server
  * ([DocksideMcpToolset]).
  */
 object DocksideTools {
-    /** Version of what the plugin and `@dockside/mcp` say to each other; raised when that changes incompatibly. */
+    /** Version of what the plugin and `dockside-mcp` say to each other; raised when that changes incompatibly. */
     const val PROTOCOL = 1
 
     fun find(name: String): DocksideTool? = all.firstOrNull { it.name == name }

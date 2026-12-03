@@ -1,4 +1,4 @@
-# @dockside/mcp
+# dockside-mcp
 
 Connects Claude and other AI agents to Dockside, the React Native and Expo
 plugin for WebStorm. The agent can see and drive the iOS simulator or Android emulator, run the app, read its
@@ -12,7 +12,7 @@ WebStorm must be open with your project and the Dockside plugin installed. The e
 **Claude Code**
 
 ```sh
-claude mcp add --scope user dockside -- npx -y @dockside/mcp
+claude mcp add --scope user dockside -- npx -y dockside-mcp
 ```
 
 **Claude Desktop** (`~/Library/Application Support/Claude/claude_desktop_config.json`)
@@ -20,12 +20,12 @@ claude mcp add --scope user dockside -- npx -y @dockside/mcp
 ```json
 {
   "mcpServers": {
-    "dockside": { "command": "npx", "args": ["-y", "@dockside/mcp"] }
+    "dockside": { "command": "npx", "args": ["-y", "dockside-mcp"] }
   }
 }
 ```
 
-Any other MCP client: start `npx -y @dockside/mcp`; it speaks MCP over stdio.
+Any other MCP client: start `npx -y dockside-mcp`; it speaks MCP over stdio.
 
 ## How it finds Dockside
 

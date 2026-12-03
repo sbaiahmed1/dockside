@@ -17,14 +17,14 @@ import kotlinx.serialization.json.putJsonObject
 import java.io.File
 
 /**
- * Connects Claude to Dockside: adds `@dockside/mcp` to Claude Code (with its `claude mcp add`) and
+ * Connects Claude to Dockside: adds `dockside-mcp` to Claude Code (with its `claude mcp add`) and
  * to Claude Desktop (in its configuration file), started with this machine's Node.
  */
 object ClaudeSetup {
     const val SERVER_NAME = "dockside"
-    const val PACKAGE = "@dockside/mcp"
+    const val PACKAGE = "dockside-mcp"
 
-    /** How Claude starts `@dockside/mcp`; [path] is what it needs on PATH (Claude Desktop starts with almost none). */
+    /** How Claude starts `dockside-mcp`; [path] is what it needs on PATH (Claude Desktop starts with almost none). */
     data class Launch(val command: String, val args: List<String>, val path: String) {
         /** The command line, quoted for a shell where needed. */
         fun display(): String = (listOf(command) + args).joinToString(" ") { if (it.any { c -> c.isWhitespace() || c in "'\"$&;|<>()" }) "'$it'" else it }

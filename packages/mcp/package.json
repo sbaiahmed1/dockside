@@ -1,5 +1,5 @@
 {
-  "name": "@dockside/mcp",
+  "name": "dockside-mcp",
   "version": "0.1.0",
   "description": "Connects Claude and other AI agents to Dockside, the React Native and Expo plugin for WebStorm: drive the simulator, run the app, read its logs and network traffic.",
   "license": "MIT",
@@ -34,7 +34,7 @@
     "prepack": "npm run build",
     "release:dry": "release-it --dry-run",
     "release:prepare": "release-it --no-npm.publish",
-    "release:publish": "git describe --exact-match --tags --match '@dockside/mcp@*' HEAD >/dev/null 2>&1 || (echo 'Run npm run release:prepare first: this commit is not a @dockside/mcp release.' && exit 1); npm publish",
+    "release:publish": "git describe --exact-match --tags --match 'dockside-mcp@*' HEAD >/dev/null 2>&1 || (echo 'Run npm run release:prepare first: this commit is not a dockside-mcp release.' && exit 1); npm publish",
     "release": "release-it"
   },
   "devDependencies": {

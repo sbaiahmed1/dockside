@@ -1,5 +1,5 @@
 {
-  "name": "@dockside/preview",
+  "name": "dockside-preview",
   "version": "0.1.0",
   "description": "Render React Native components in isolation from the Dockside IDE plugin.",
   "license": "MIT",
@@ -16,7 +16,7 @@
   "scripts": {
     "release:dry": "release-it --dry-run",
     "release:prepare": "release-it --no-npm.publish",
-    "release:publish": "git describe --exact-match --tags --match '@dockside/preview@*' HEAD >/dev/null 2>&1 || (echo 'Run npm run release:prepare first: this commit is not a @dockside/preview release.' && exit 1); npm publish",
+    "release:publish": "git describe --exact-match --tags --match 'dockside-preview@*' HEAD >/dev/null 2>&1 || (echo 'Run npm run release:prepare first: this commit is not a dockside-preview release.' && exit 1); npm publish",
     "release": "release-it"
   },
   "author": "Ahmed Sbai",

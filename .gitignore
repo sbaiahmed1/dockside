@@ -14,5 +14,5 @@ runtime-js/dist/
 examples/expo-app/ios/
 examples/expo-app/android/
 
-# @dockside/mcp build output (built again when packed)
+# dockside-mcp build output (built again when packed)
 packages/mcp/dist/

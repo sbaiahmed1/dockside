@@ -1,9 +1,9 @@
 "use strict";
 
 /**
- * @dockside/preview: register components to be shown in isolation from the IDE.
+ * dockside-preview: register components to be shown in isolation from the IDE.
  *
- *   import { preview } from "@dockside/preview";
+ *   import { preview } from "dockside-preview";
  *   preview(<PrimaryButton title="Save" />);
  *
  * In development builds the IDE shows a preview by running a dedicated root component on the app's

@@ -1,10 +1,10 @@
 {
   "$schema": "https://unpkg.com/release-it@21/schema/release-it.json",
   "git": {
-    "tagName": "@dockside/mcp@${version}",
-    "tagMatch": "@dockside/mcp@*",
-    "tagAnnotation": "@dockside/mcp ${version}",
-    "commitMessage": "chore(mcp): release @dockside/mcp ${version}",
+    "tagName": "dockside-mcp@${version}",
+    "tagMatch": "dockside-mcp@*",
+    "tagAnnotation": "dockside-mcp ${version}",
+    "commitMessage": "chore(mcp): release dockside-mcp ${version}",
     "commitsPath": ".",
     "requireCommits": true,
     "requireCommitsFail": false,
@@ -24,7 +24,7 @@
       "preset": { "name": "conventionalcommits" },
       "infile": "CHANGELOG.md",
       "header": "# Changelog",
-      "tagOpts": { "prefix": "@dockside/mcp@" },
+      "tagOpts": { "prefix": "dockside-mcp@" },
       "commitsOpts": { "path": "." },
       "gitRawCommitsOpts": { "path": "." }
     }

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { preview } from '@dockside/preview';
+import { preview } from 'dockside-preview';
 
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';

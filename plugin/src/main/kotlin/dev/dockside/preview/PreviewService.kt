@@ -25,7 +25,7 @@ sealed interface PreviewResult {
     data class Failed(val message: String) : PreviewResult
 }
 
-/** Shows components registered with `@dockside/preview` in isolation on the device. */
+/** Shows components registered with `dockside-preview` in isolation on the device. */
 @Service(Service.Level.PROJECT)
 class PreviewService(private val project: Project) {
     private val _open = MutableStateFlow<RegisteredPreview?>(null)
@@ -64,7 +64,7 @@ class PreviewService(private val project: Project) {
         }
         if (match == null) {
             return PreviewResult.Failed(
-                if (previews.isEmpty()) "No previews are registered. Is this file imported by the app, and is @dockside/preview installed?"
+                if (previews.isEmpty()) "No previews are registered. Is this file imported by the app, and is dockside-preview installed?"
                 else "This preview is not registered in the running app. Save the file and try again.",
             )
         }
