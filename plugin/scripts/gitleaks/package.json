@@ -1,0 +1,12 @@
+{
+  "name": "dockside-gitleaks-rules",
+  "private": true,
+  "description": "Converts gitleaks' rule set into the JSON the plugin's security checks read.",
+  "type": "module",
+  "scripts": {
+    "update": "node update.mjs"
+  },
+  "devDependencies": {
+    "smol-toml": "1.9.0"
+  }
+}

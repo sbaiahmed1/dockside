@@ -44,24 +44,45 @@ object SecurityChecks {
 
     data class SecretHit(val pattern: SecretPattern, val value: String, val offset: Int)
 
-    /** The secrets in [text], each value once. */
-    fun findSecrets(text: String): List<SecretHit> {
+    /**
+     * The secrets in [text], each value once, most specific first: Dockside's own patterns (with
+     * advice for apps), then gitleaks' rules for every other provider ([GitleaksRules]), then the
+     * catch-all "Hard-coded secret" for what no rule names. Text one of them found is not reported
+     * again by the next. [path] is the file's path relative to the app, for rules about certain files.
+     */
+    fun findSecrets(text: String, path: String? = null, rules: GitleaksRules.RuleSet = GitleaksRules.shipped): List<SecretHit> {
         val out = mutableListOf<SecretHit>()
         val seen = HashSet<String>()
-        for (p in SECRETS) {
+        val spans = mutableListOf<IntRange>()
+        fun taken(range: IntRange) = spans.any { it.first <= range.last && range.first <= it.last }
+        for (p in SECRETS.filter { it.name != HARD_CODED }) {
             for (m in p.regex.findAll(text)) {
-                val value = if (p.name == "Hard-coded secret") m.groupValues[2] else m.value
-                if (p.name == "Hard-coded secret" && placeholder(value)) continue
-                if (!seen.add(value)) continue
+                spans += m.range
+                if (!seen.add(m.value)) continue
                 // A JWT may be a Supabase service key: full access to the database.
-                val pattern = if (p.name == "JSON Web Token" && jwtRole(value) == "service_role") {
+                val pattern = if (p.name == "JSON Web Token" && jwtRole(m.value) == "service_role") {
                     SecretPattern("Supabase service role key", p.regex, Severity.ERROR, "It bypasses row-level security: only the anon key may ship in an app. $SERVER_SIDE")
                 } else p
-                out += SecretHit(pattern, value, m.range.first)
+                out += SecretHit(pattern, m.value, m.range.first)
             }
+        }
+        for (hit in rules.find(text, path)) {
+            val range = hit.offset until hit.end
+            if (taken(range)) continue
+            spans += range
+            if (!seen.add(hit.secret)) continue
+            out += SecretHit(SecretPattern(hit.rule.name, hit.rule.regex, hit.rule.severity, "${hit.rule.advice} (gitleaks rule ${hit.rule.id})"), hit.secret, hit.offset)
+        }
+        val generic = SECRETS.first { it.name == HARD_CODED }
+        for (m in generic.regex.findAll(text)) {
+            val value = m.groups[2] ?: continue
+            if (placeholder(value.value) || taken(value.range) || !seen.add(value.value)) continue
+            out += SecretHit(generic, value.value, m.range.first)
         }
         return out.sortedBy { it.offset }
     }
+
+    private const val HARD_CODED = "Hard-coded secret"
 
     /** Not a secret: a placeholder, a reference, or a plain word ("new-password", an autofill hint). */
     private fun placeholder(v: String) = Regex("""^[A-Za-z]+([_-][A-Za-z]+)*$""").matches(v) || Regex("""(?i)^(x+|\*+|\.+|<.*>|\$\{.*}|%.*%|your[_-]?\w*|change[_-]?me|placeholder|example\w*|test|password\d*|secret)$""").matches(v) ||
@@ -129,7 +150,7 @@ object SecurityChecks {
             .filter { it.isFile && it.extension in setOf("js", "jsx", "ts", "tsx", "json") && it.length() < 1_000_000 && it.name !in setOf("package.json", "package-lock.json", "tsconfig.json", "app.json", "eas.json") }
             .forEach { file ->
                 val text = runCatching { file.readText() }.getOrNull() ?: return@forEach
-                for (hit in findSecrets(text)) {
+                for (hit in findSecrets(text, file.relativeTo(root).invariantSeparatorsPath)) {
                     val line = text.substring(0, hit.offset).count { it == '\n' } + 1
                     out += Finding(hit.pattern.severity, "Secrets", Platform.BOTH, "${hit.pattern.name} in ${file.name}", "${redact(hit.value)}: ${hit.pattern.advice}", file, line)
                 }
