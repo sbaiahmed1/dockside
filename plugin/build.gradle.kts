@@ -65,6 +65,7 @@ kotlin {
 // The iOS simulator helper (Swift), built universal and shipped in the plugin's `bin/` directory.
 val simHelperDir = rootProject.layout.projectDirectory.dir("sim-helper")
 val isMac = System.getProperty("os.name").startsWith("Mac")
+val builtSimHelper = layout.buildDirectory.file("sim-helper/built/dockside-sim-helper")
 val buildSimHelper = tasks.register<Exec>("buildSimHelper") {
     description = "Builds dockside-sim-helper (universal macOS binary)."
     enabled = isMac
@@ -72,7 +73,18 @@ val buildSimHelper = tasks.register<Exec>("buildSimHelper") {
     commandLine("swift", "build", "-c", "release", "--arch", "arm64", "--arch", "x86_64")
     inputs.dir(simHelperDir.dir("Sources"))
     inputs.file(simHelperDir.file("Package.swift"))
-    outputs.file(simHelperDir.file(".build/out/Products/Release/dockside-sim-helper"))
+    // Where SwiftPM puts a universal build depends on Xcode: .build/out with Xcode 27, .build/apple
+    // before (GitHub's runners). The newest one is copied to a fixed place.
+    val candidates = listOf("out", "apple").map { simHelperDir.file(".build/$it/Products/Release/dockside-sim-helper").asFile }
+    val built = builtSimHelper.get().asFile
+    outputs.file(built)
+    doLast {
+        val binary = candidates.filter { it.isFile }.maxByOrNull { it.lastModified() }
+            ?: throw GradleException("swift build made no dockside-sim-helper in ${candidates.joinToString { it.parentFile.path }}")
+        built.parentFile.mkdirs()
+        binary.copyTo(built, overwrite = true)
+        built.setExecutable(true)
+    }
 }
 
 // Signed with the hardened runtime: with a Developer ID (DOCKSIDE_SIGN_IDENTITY, e.g. "Developer ID
@@ -82,7 +94,7 @@ val signedSimHelper = layout.buildDirectory.file("sim-helper/dockside-sim-helper
 val signSimHelper = tasks.register<Exec>("signSimHelper") {
     description = "Signs (a copy of) dockside-sim-helper with the hardened runtime."
     enabled = isMac
-    val source = simHelperDir.file(".build/out/Products/Release/dockside-sim-helper").asFile
+    val source = builtSimHelper.get().asFile
     inputs.files(buildSimHelper)
     inputs.property("identity", signIdentity)
     val entitlements = simHelperDir.file("dockside-sim-helper.entitlements").asFile
