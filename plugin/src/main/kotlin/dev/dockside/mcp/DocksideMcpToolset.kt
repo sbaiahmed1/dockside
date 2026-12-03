@@ -104,6 +104,10 @@ class DocksideMcpToolset : McpToolset {
     @McpDescription("Finds the React components at a point of the screen (fractions) and where they are defined in the source.")
     suspend fun inspectAt(x: Double, y: Double): String = run("rn_inspect_at", "x" to x, "y" to y)
 
+    @McpTool(name = "rn_inspect_mode")
+    @McpDescription("Switches Inspect Element on the device panel on or off. While on, the user's pointer inspects components instead of touching the device, and rn_inspect_at outlines what it found.")
+    suspend fun inspectMode(@McpDescription("true to switch it on, false to switch it off") on: Boolean): String = run("rn_inspect_mode", "on" to on)
+
     @McpTool(name = "rn_current_route")
     @McpDescription("The app's current navigation route and the known routes.")
     suspend fun currentRoute(): String = run("rn_current_route")

@@ -45,6 +45,17 @@ data class Inspection(val highlight: NormalizedRect?, val components: List<Inspe
 /** Finds the React component under a point of the device screen and its source location. */
 @Service(Service.Level.PROJECT)
 class InspectorService(private val project: Project) {
+    /** Inspect mode of the device panel: the pointer inspects components instead of touching the device. */
+    val mode = kotlinx.coroutines.flow.MutableStateFlow(false)
+
+    /** An element to outline on the device panel while in inspect mode (an agent's rn_inspect_at). */
+    val shown = kotlinx.coroutines.flow.MutableStateFlow<NormalizedRect?>(null)
+
+    fun setMode(on: Boolean) {
+        if (!on) shown.value = null
+        mode.value = on
+    }
+
     suspend fun inspectAt(point: TouchPoint): Inspection? {
         val bridge = RuntimeBridge.getInstance(project)
         val raw = bridge.callAsync("inspectAt", buildJsonObject { put("x", point.x); put("y", point.y) })

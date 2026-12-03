@@ -304,14 +304,23 @@ object DocksideTools {
 
         tool("rn_inspect_at", "Finds the React components at a point of the screen (fractions) and where they are defined in the source.",
             num("x"), num("y")) { project, args ->
-            val inspection = InspectorService.getInstance(project).inspectAt(TouchPoint(args.double("x"), args.double("y")))
+            val inspector = InspectorService.getInstance(project)
+            val inspection = inspector.inspectAt(TouchPoint(args.double("x"), args.double("y")))
                 ?: throw ToolError("No React component found. Is the app running in development mode?")
+            if (inspector.mode.value) inspector.shown.value = inspection.highlight
             buildString {
                 inspection.highlight?.let { appendLine("Bounds (fractions): x=%.3f y=%.3f w=%.3f h=%.3f".format(java.util.Locale.ROOT, it.x, it.y, it.width, it.height)) }
                 inspection.components.take(15).forEach { c ->
                     appendLine("${c.name}${c.location?.let { "  ${it.file}:${it.line}" }.orEmpty()}")
                 }
             }
+        },
+
+        tool("rn_inspect_mode", "Switches Inspect Element on the device panel on or off. While on, the user's pointer inspects components instead of touching the device, and rn_inspect_at outlines what it found.",
+            bool("on", "true to switch it on, false to switch it off")) { project, args ->
+            val on = args.boolean("on")
+            InspectorService.getInstance(project).setMode(on)
+            if (on) "Inspect Element is on." else "Inspect Element is off."
         },
 
         tool("rn_current_route", "The app's current navigation route and the known routes.") { project, _ ->

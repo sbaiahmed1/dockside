@@ -238,6 +238,11 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
 
     private fun installInspector() {
         val inspector = InspectorService.getInstance(project)
+        // Inspect mode is the service's, so agents can switch it too.
+        uiScope.launch { inspector.mode.collect { applyInspect(it) } }
+        uiScope.launch {
+            inspector.shown.collect { rect -> if (rect != null && screen.inspectMode) screen.highlight = toDisplayed(rect) }
+        }
         // Outline the component selected in the Components tab.
         uiScope.launch {
             dev.dockside.components.ComponentTreeService.getInstance(project).highlight.collect { rect ->
@@ -400,7 +405,9 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
         }
     }
 
-    private fun setInspect(on: Boolean) {
+    private fun setInspect(on: Boolean) = InspectorService.getInstance(project).setMode(on)
+
+    private fun applyInspect(on: Boolean) {
         screen.inspectMode = on
         if (!on) dev.dockside.overlay.LayoutOverlayService.getInstance(project).hovered = null
     }
@@ -664,7 +671,7 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
         add(object : com.intellij.openapi.actionSystem.ToggleAction(
             "Inspect Element", "Hover the device to highlight components, click to open the source", DocksideIcons.Inspect,
         ) {
-            override fun isSelected(e: AnActionEvent) = screen.inspectMode
+            override fun isSelected(e: AnActionEvent) = InspectorService.getInstance(project).mode.value
             override fun setSelected(e: AnActionEvent, state: Boolean) = setInspect(state)
             override fun getActionUpdateThread() = ActionUpdateThread.EDT
         })

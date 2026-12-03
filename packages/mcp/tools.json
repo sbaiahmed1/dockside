@@ -247,6 +247,22 @@
             }
         },
         {
+            "name": "rn_inspect_mode",
+            "description": "Switches Inspect Element on the device panel on or off. While on, the user's pointer inspects components instead of touching the device, and rn_inspect_at outlines what it found.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "on": {
+                        "type": "boolean",
+                        "description": "true to switch it on, false to switch it off"
+                    }
+                },
+                "required": [
+                    "on"
+                ]
+            }
+        },
+        {
             "name": "rn_current_route",
             "description": "The app's current navigation route and the known routes.",
             "inputSchema": {
