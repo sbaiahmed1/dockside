@@ -34,6 +34,41 @@ function callSite() {
   return null;
 }
 
+/**
+ * Whether [element] only provides context to the one element inside it (a Redux Provider, a
+ * NavigationContainer, a theme): a single element child and no prop the form could edit. The props
+ * form then edits what it wraps.
+ */
+function isWrapper(element) {
+  const props = element && element.props;
+  if (!props || !React.isValidElement(props.children)) return false;
+  return Object.keys(props).every((key) => {
+    if (key === "children") return true;
+    const type = typeof props[key];
+    return props[key] !== null && type !== "string" && type !== "number" && type !== "boolean";
+  });
+}
+
+/** The element whose props the form shows: [element], or the one its wrappers wrap. */
+function target(element) {
+  let current = element;
+  for (let depth = 0; depth < 10 && isWrapper(current); depth++) current = current.props.children;
+  return current;
+}
+
+/** [element] with [overrides] applied to its target, its wrappers kept. */
+function withProps(element, overrides) {
+  if (element === target(element)) return React.cloneElement(element, overrides);
+  return React.cloneElement(element, null, withProps(element.props.children, overrides));
+}
+
+function componentName(element) {
+  const type = element && element.type;
+  if (!type) return null;
+  if (typeof type === "string") return type;
+  return type.displayName || type.name || (type.type && (type.type.displayName || type.type.name)) || null;
+}
+
 function notify() {
   listeners.forEach((listener) => listener());
 }
@@ -143,7 +178,7 @@ function install() {
     props(id) {
       const entry = previews.get(id);
       if (!entry) return null;
-      const element = entry.element;
+      const element = entry.element && target(entry.element);
       const base = element && element.props ? element.props : {};
       const merged = Object.assign({}, base, propOverrides.get(id) || {});
       const out = {};
@@ -156,6 +191,11 @@ function install() {
         else out[key] = { type, editable: true, value: type === "object" || type === "array" ? JSON.stringify(value) : value };
       }
       return out;
+    },
+    /** The component the props form edits (the one wrappers such as a Redux Provider wrap). */
+    component(id) {
+      const entry = previews.get(id);
+      return entry ? componentName(entry.element ? target(entry.element) : entry.component) : null;
     },
     /** Sets props of the preview (merged over the element's own; null removes the IDE's value). */
     setProps(id, values) {
@@ -177,13 +217,17 @@ function preview(element, options) {
   install();
   const site = callSite();
   const id = (options && options.id) || site || `preview-${previews.size + 1}`;
+  const Wrapper = options && options.wrapper;
+  const wrap = (node) => (Wrapper ? React.createElement(Wrapper, null, node) : node);
+  const isComponent = typeof element === "function" || (element && !React.isValidElement(element) && typeof element === "object");
   previews.set(id, {
-    title: (options && options.title) || (element && element.type && (element.type.displayName || element.type.name)) || "Preview",
+    title: (options && options.title) || componentName(isComponent ? { type: element } : target(element)) || "Preview",
     callSite: site,
-    element: typeof element === "function" ? null : element,
+    element: isComponent ? null : element,
+    component: isComponent ? { type: element } : null,
     render: (overrides) => {
-      if (typeof element === "function") return React.createElement(element, overrides || null);
-      return overrides && Object.keys(overrides).length > 0 ? React.cloneElement(element, overrides) : element;
+      if (isComponent) return wrap(React.createElement(element, overrides || null));
+      return wrap(overrides && Object.keys(overrides).length > 0 ? withProps(element, overrides) : element);
     },
   });
   if (selected === id) notify();

@@ -106,8 +106,11 @@ class ScreenTour(private val project: Project) {
                 }
             }
         } finally {
-            runCatching { settings.restoreDisplay(original) }
-            startedOn?.let { runCatching { router.open(it) } }
+            // Also when stopped: the device and the app are put back as they were.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                runCatching { settings.restoreDisplay(original) }
+                startedOn?.let { runCatching { router.open(it) } }
+            }
         }
         return stops
     }

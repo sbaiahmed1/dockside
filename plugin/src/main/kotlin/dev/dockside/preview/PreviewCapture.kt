@@ -49,6 +49,7 @@ class PreviewCapture(private val project: Project) {
             settle()
             screen()?.let { shots += Shot(label, it) }
         }
+        var rotated = false
         try {
             settings.setAppearance(Appearance.LIGHT)
             settle()
@@ -68,17 +69,23 @@ class PreviewCapture(private val project: Project) {
             screen()?.let { shots += Shot("Narrow (320 pt)", it) }
             previews.setFrame(null)
             if (devices.session.value?.capabilities?.rotation == true) {
+                rotated = true
                 devices.input { it.rotate(Orientation.LANDSCAPE_LEFT) }
                 settle(2500)
                 capture("Landscape")
                 devices.input { it.rotate(Orientation.PORTRAIT) }
+                rotated = false
                 settle(2000)
             }
         } finally {
-            runCatching { previews.setFrame(null) }
-            runCatching { settings.restoreDisplay(original) }
-            settle()
-            runCatching { previews.show(preview) }
+            // Also when stopped: the device is put back as it was.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                if (rotated) runCatching { devices.input { it.rotate(Orientation.PORTRAIT) } }
+                runCatching { previews.setFrame(null) }
+                runCatching { settings.restoreDisplay(original) }
+                settle()
+                runCatching { previews.show(preview) }
+            }
         }
         return shots
     }

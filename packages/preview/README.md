@@ -18,4 +18,27 @@ preview(<PrimaryButton title="Save" />);
 ```
 
 WebStorm shows a ▶ icon next to each `preview(…)` call. Click it to show that component alone on the device, and
-edit its props from the IDE. Release builds ignore `preview()` calls.
+edit its props from the IDE: those the preview sets, and those its props type declares (with their defaults).
+Release builds ignore `preview()` calls.
+
+## Providers (Redux, navigation, theme)
+
+A preview is shown as a root of its own, outside your app's providers. Put the ones the component needs around
+it; the props form still edits the component, not the providers:
+
+```tsx
+preview(
+  <Provider store={store}>
+    <NavigationContainer>
+      <Header showSignIn />
+    </NavigationContainer>
+  </Provider>,
+);
+```
+
+Or with the `wrapper` option:
+
+```tsx
+const Providers = ({ children }) => <Provider store={store}>{children}</Provider>;
+preview(<Header showSignIn />, { wrapper: Providers });
+```

@@ -41,10 +41,11 @@ class PreviewService(private val project: Project) {
         val known = frames.filterNotNull()
         val mapped = if (symbolicator != null && known.isNotEmpty()) symbolicator.symbolicate(known) else known
         val byFrame = known.zip(mapped).toMap()
-        // After Fast Refresh the file registers its previews again (new ids): the latest one counts.
-        return entries.mapIndexed { i, e ->
+        val all = entries.mapIndexed { i, e ->
             RegisteredPreview(e["id"].str().orEmpty(), e["title"].str() ?: "Preview", frames[i]?.let { byFrame[it] })
-        }.asReversed().distinctBy { p -> p.title to p.location?.let { File(it.file).canonicalPath to it.line } }.asReversed()
+        }
+        val counts = all.mapNotNull { it.location?.file }.distinct().associateWith { DeclaredProps.callCount(project, it) }
+        return latest(all) { file -> counts[file] }
     }
 
     /** Shows the preview whose `preview(...)` call is at [file]:[line] (1-based). */
@@ -87,15 +88,66 @@ class PreviewService(private val project: Project) {
     suspend fun setFrame(width: Int?): Boolean =
         (RuntimeBridge.getInstance(project).evaluate("globalThis.__DOCKSIDE_PREVIEW__ && globalThis.__DOCKSIDE_PREVIEW__.setFrame ? globalThis.__DOCKSIDE_PREVIEW__.setFrame(${width ?: "null"}) : false") as? JsonPrimitive)?.content == "true"
 
-    /** One prop of a preview's element, for the preview controls. */
-    data class Prop(val name: String, val type: String, val editable: Boolean, val value: kotlinx.serialization.json.JsonElement)
+    /**
+     * One prop of a preview's component, for the preview controls. [set]: the preview's element sets
+     * it (else it is only declared, and [value] is its default, or null). [choices]: a union of strings.
+     */
+    data class Prop(
+        val name: String,
+        val type: String,
+        val editable: Boolean,
+        val value: kotlinx.serialization.json.JsonElement,
+        val set: Boolean = true,
+        val choices: List<String> = emptyList(),
+    )
 
+    /** The props the preview's element sets, then those its component declares and it leaves out. */
     suspend fun props(preview: RegisteredPreview): List<Prop> {
-        val raw = RuntimeBridge.getInstance(project).evaluate("globalThis.__DOCKSIDE_PREVIEW__ && globalThis.__DOCKSIDE_PREVIEW__.props ? globalThis.__DOCKSIDE_PREVIEW__.props(${JsonPrimitive(preview.id)}) : null")
-            as? kotlinx.serialization.json.JsonObject ?: return emptyList()
-        return raw.map { (name, v) ->
-            val o = v.jsonObject
-            Prop(name, o["type"].str() ?: "string", (o["editable"] as? JsonPrimitive)?.content == "true", o["value"] ?: kotlinx.serialization.json.JsonNull)
+        // Each half on its own: the app not answering must not hide the props the code declares.
+        val raw = try {
+            RuntimeBridge.getInstance(project).evaluate("globalThis.__DOCKSIDE_PREVIEW__ && globalThis.__DOCKSIDE_PREVIEW__.props ? globalThis.__DOCKSIDE_PREVIEW__.props(${JsonPrimitive(preview.id)}) : null")
+                as? kotlinx.serialization.json.JsonObject
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LOG.info("The app did not report the props of ${preview.title}", e)
+            null
+        }
+        val declared = preview.location?.let { DeclaredProps.of(project, it.file, it.line) }.orEmpty()
+        return merge(raw, declared)
+    }
+
+    companion object {
+        private val LOG = com.intellij.openapi.diagnostic.logger<PreviewService>()
+
+        fun getInstance(project: Project): PreviewService = project.service()
+
+        /**
+         * The previews as the source has them now. After Fast Refresh or a reload, an edited file
+         * registers its previews again, under new ids (their lines moved), and the old ones stay
+         * registered: of each file's previews, in the order registered, only the last [calls] (as many
+         * as the file has `preview(…)` calls) are current.
+         */
+        fun latest(all: List<RegisteredPreview>, calls: (String) -> Int?): List<RegisteredPreview> {
+            val byLocation = all.asReversed().distinctBy { p -> p.title to p.location?.let { File(it.file).canonicalPath to it.line } }.asReversed()
+            val keep = byLocation.groupBy { it.location?.file }.flatMap { (file, previews) ->
+                val n = file?.let(calls)
+                if (n == null || n <= 0) previews else previews.takeLast(n)
+            }.toSet()
+            return byLocation.filter { it in keep }
+        }
+
+        fun merge(raw: kotlinx.serialization.json.JsonObject?, declared: List<DeclaredProps.Declared>): List<Prop> {
+            val byName = declared.associateBy { it.name }
+            val set = raw.orEmpty().map { (name, v) ->
+                val o = v.jsonObject
+                Prop(name, o["type"].str() ?: "string", (o["editable"] as? JsonPrimitive)?.content == "true", o["value"] ?: kotlinx.serialization.json.JsonNull,
+                    choices = byName[name]?.choices.orEmpty())
+            }
+            val missing = declared.filter { d -> set.none { it.name == d.name } }.map { d ->
+                Prop(d.name, d.type, d.type in setOf("boolean", "number", "string"), d.default ?: kotlinx.serialization.json.JsonNull, set = false, choices = d.choices)
+            }
+            return set + missing
         }
     }
 
@@ -108,9 +160,5 @@ class PreviewService(private val project: Project) {
     suspend fun close() {
         runCatching { RuntimeBridge.getInstance(project).evaluate("globalThis.__DOCKSIDE_PREVIEW__ && globalThis.__DOCKSIDE_PREVIEW__.hide()") }
         _open.value = null
-    }
-
-    companion object {
-        fun getInstance(project: Project): PreviewService = project.service()
     }
 }
