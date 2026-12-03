@@ -112,13 +112,17 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
     fun refresh(): Job = scope.launch(Dispatchers.IO) {
         val problems = mutableListOf<String>()
         val all = providers.flatMap { provider ->
-            val reason = provider.unavailableReason()
+            val reason = runCatching { provider.unavailableReason() }.getOrElse { "${provider.platform.displayName}: ${it.message ?: it}" }
             if (reason != null) {
+                thisLogger().info("${provider.platform.displayName} devices unavailable: $reason")
                 problems += reason
                 emptyList()
             } else {
                 runCatching { provider.list() }.getOrElse {
-                    problems += "${provider.platform.displayName}: ${it.message}"
+                    if (it is CancellationException) throw it
+                    // Not silent: the other platform's devices may hide it in the panel.
+                    thisLogger().warn("Could not list ${provider.platform.displayName} devices", it)
+                    problems += "${provider.platform.displayName}: ${it.message ?: it}"
                     emptyList()
                 }
             }

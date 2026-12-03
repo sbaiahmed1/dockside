@@ -132,9 +132,12 @@ object DocksideTools {
             val manager = DeviceManager.getInstance(project)
             manager.refresh().join()
             val selected = manager.selected.value?.id
-            manager.devices.value.joinToString("\n") { d ->
+            val list = manager.devices.value.joinToString("\n") { d ->
                 "${d.id}\t${d.name}\t${d.osVersion}\t${if (d.running) "running" else "off"}${if (d.id == selected) "\tselected" else ""}"
             }.ifEmpty { "No devices found." }
+            // A platform that could not be listed says why (its devices are missing above).
+            val problems = manager.problems.value
+            if (problems.isEmpty()) list else list + "\n\nProblems:\n" + problems.joinToString("\n")
         },
 
         tool("rn_select_device", "Selects a device (booting it if needed) and shows it in the Dockside tool window.",

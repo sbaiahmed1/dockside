@@ -507,6 +507,8 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
             s.status is SessionStatus.Starting -> "Connecting…"
             session == null && s.noDevices && s.problems.isNotEmpty() -> s.problems.joinToString("\n")
             session == null && s.noDevices -> "No simulators or emulators found."
+            // One platform listed, the other not: say why it is missing.
+            session == null && s.problems.isNotEmpty() -> "Select a device to start.\n\n" + s.problems.joinToString("\n")
             session == null -> "Select a device to start."
             else -> null
         }
