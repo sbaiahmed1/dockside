@@ -1,5 +1,6 @@
-# Builds the plugin's ZIP on every push to main, kept as a downloadable artifact of the run (Actions ›
-# the run › Artifacts). On macOS: the iOS helper is built with Swift and signed (ad hoc, as local
+# Builds the plugin's ZIP on every push to main. The newest is attached to the "Latest plugin build"
+# pre-release (Releases, tag plugin-latest; a fixed link), and each run keeps its own as an artifact for
+# 30 days (Actions › the run › Artifacts). On macOS: the iOS helper is built with Swift and signed (ad hoc, as local
 # builds are). WebStorm is downloaded by the build (gradle.properties' localIdePath does not exist here).
 name: Plugin
 
@@ -14,7 +15,8 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  # Writing the plugin-latest release.
+  contents: write
 
 jobs:
   build:
@@ -49,6 +51,8 @@ jobs:
           found=""
           for jar in "$tmp"/dockside/lib/*.jar; do unzip -l "$jar" | grep -q "runtime/dockside-runtime.js" && found=1; done
           [ -n "$found" ] || { echo "The injected runtime is missing from the plugin's jar"; exit 1; }
+          echo "zip=$zip" >> "$GITHUB_OUTPUT"
+          echo "version=$(sed -n 's/^pluginVersion=//p' gradle.properties)" >> "$GITHUB_OUTPUT"
           echo "name=dockside-$(sed -n 's/^pluginVersion=//p' gradle.properties)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
@@ -57,3 +61,25 @@ jobs:
           path: plugin/build/distributions/*.zip
           if-no-files-found: error
           retention-days: 30
+
+      # One release for the newest build of main, replaced each time: its ZIP is always at
+      # releases/download/plugin-latest/dockside-latest.zip.
+      - name: Update the Latest plugin build release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP: ${{ steps.zip.outputs.zip }}
+          VERSION: ${{ steps.zip.outputs.version }}
+        run: |
+          cp "$ZIP" dockside-latest.zip
+          message=$(git log -1 --format=%s "$GITHUB_SHA")
+          cat > notes.md <<NOTES
+          The plugin built from main at ${GITHUB_SHA::7} ($message), $(date -u '+%Y-%m-%d %H:%M UTC').
+
+          Version $VERSION. Install: WebStorm › Settings › Plugins › ⚙ › Install Plugin from Disk…, and choose dockside-latest.zip (don't unzip it).
+
+          This release is replaced by every push to main. Earlier builds are kept for 30 days as artifacts of their runs in Actions.
+          NOTES
+          gh release delete plugin-latest --cleanup-tag --yes 2>/dev/null || true
+          gh release create plugin-latest dockside-latest.zip --target "$GITHUB_SHA" --prerelease \
+            --title "Latest plugin build" --notes-file notes.md
