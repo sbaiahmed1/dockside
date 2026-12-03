@@ -35,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
@@ -103,6 +104,26 @@ class EmulatorGrpcSession(
             thisLogger().info("getStatus failed; falling back to adb for display size", e)
         }
         return adb?.displaySize() ?: nativeSize
+    }
+
+    override suspend fun captureFull(): dev.dockside.device.Frame? = withContext(Dispatchers.IO) {
+        if (!::blocking.isInitialized) return@withContext null
+        runCatching {
+            val format = ImageFormat.newBuilder().setFormat(ImageFormat.ImgFormat.RGB888).build()
+            val value = blocking.withDeadlineAfter(15, java.util.concurrent.TimeUnit.SECONDS).getScreenshot(format)
+            val width = value.format.width
+            val height = value.format.height
+            val bytes = value.image.toByteArray()
+            if (width <= 0 || height <= 0 || bytes.size < width * height * 3) return@runCatching null
+            val image = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB)
+            val pixels = (image.raster.dataBuffer as DataBufferInt).data
+            var s = 0
+            for (i in 0 until width * height) {
+                pixels[i] = ((bytes[s].toInt() and 0xFF) shl 16) or ((bytes[s + 1].toInt() and 0xFF) shl 8) or (bytes[s + 2].toInt() and 0xFF)
+                s += 3
+            }
+            captured(image)
+        }.onFailure { thisLogger().info("Emulator screenshot failed", it) }.getOrNull()
     }
 
     override fun setViewportSize(width: Int, height: Int) {

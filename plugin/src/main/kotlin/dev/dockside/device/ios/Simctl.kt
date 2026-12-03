@@ -63,8 +63,19 @@ object Simctl {
         Cli.run("xcrun", "simctl", "shutdown", udid, timeout = 1.minutes)
     }
 
-    suspend fun screenshotJpeg(udid: String): ByteArray =
-        Cli.runOrThrow("xcrun", "simctl", "io", udid, "screenshot", "--type=jpeg", "-", timeout = 15.seconds).stdoutBytes
+    /**
+     * The screen as JPEG, at the simulator's resolution. Written to a file: Xcode 27's simctl writes `-`
+     * as a file of that name in the working folder instead of to its output.
+     */
+    suspend fun screenshotJpeg(udid: String): ByteArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val file = java.io.File.createTempFile("dockside-screenshot", ".jpg")
+        try {
+            Cli.runOrThrow("xcrun", "simctl", "io", udid, "screenshot", "--type=jpeg", file.path, timeout = 15.seconds)
+            file.readBytes().also { if (it.isEmpty()) error("simctl wrote no screenshot.") }
+        } finally {
+            file.delete()
+        }
+    }
 
     suspend fun openUrl(udid: String, url: String) {
         Cli.runOrThrow("xcrun", "simctl", "openurl", udid, url)

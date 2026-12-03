@@ -146,6 +146,11 @@ class SimHelperSession(
         }
     }
 
+    override suspend fun captureFull(): dev.dockside.device.Frame? {
+        if (viewOnly) return null
+        return simulatorScreenshot(device.id)?.let { captured(it, likeStream = true) }
+    }
+
     override fun setViewportSize(width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
         // Limits apply to the portrait framebuffer.

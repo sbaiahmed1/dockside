@@ -31,6 +31,13 @@ abstract class BaseDeviceSession(
         if (_status.value != SessionStatus.Streaming) _status.value = SessionStatus.Streaming
     }
 
+    /** A captured image as a frame (not shown), turned like the stream when it has the stream's raw shape. */
+    protected fun captured(image: BufferedImage, likeStream: Boolean = false): Frame {
+        val reference = frames.value
+        val rotation = if (likeStream && reference != null && (image.width >= image.height) == (reference.width >= reference.height)) reference.rotation else 0
+        return Frame(image, seq.incrementAndGet(), System.nanoTime(), rotation)
+    }
+
     protected fun fail(message: String) {
         _status.value = SessionStatus.Failed(message)
     }

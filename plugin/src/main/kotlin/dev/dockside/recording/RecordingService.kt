@@ -175,8 +175,10 @@ class RecordingService(private val project: Project, private val scope: Coroutin
     }
 
     /** Saves the current frame as PNG and returns the file. */
+    /** Saves the screen as PNG: captured at the device's resolution when it can be, else the latest streamed frame. */
     suspend fun screenshot(): File = withContext(Dispatchers.IO) {
-        val frame = DeviceManager.getInstance(project).session.value?.frames?.value ?: error("No device frame to capture.")
+        val session = DeviceManager.getInstance(project).session.value
+        val frame = session?.captureFull() ?: session?.frames?.value ?: error("No device frame to capture.")
         val file = outputFile("Pictures", "png")
         ImageIO.write(upright(frame), "png", file)
         file

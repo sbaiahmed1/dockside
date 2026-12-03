@@ -104,6 +104,13 @@ interface DeviceSession : AutoCloseable {
 
     /** Hint about how large the frames will be painted, in device pixels, so streams can be scaled. */
     fun setViewportSize(width: Int, height: Int) {}
+
+    /**
+     * The screen at the device's own resolution, captured now, with the [Frame.rotation] that shows it
+     * upright; null when the device has no such capture (the streamed [frames] are all there is).
+     * Streamed frames are only as large as the panel showing them, small or tiny when it is hidden.
+     */
+    suspend fun captureFull(): Frame? = null
 }
 
 interface DeviceProvider {

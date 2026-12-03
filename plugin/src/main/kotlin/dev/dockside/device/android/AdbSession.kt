@@ -41,6 +41,9 @@ class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val ad
     private val pendingMove = AtomicReference<Pair<Int, Int>?>(null)
     private var moveJob: Job? = null
 
+    override suspend fun captureFull(): dev.dockside.device.Frame? =
+        adb.screencap()?.let { runCatching { javax.imageio.ImageIO.read(it.inputStream()) }.getOrNull() }?.let { captured(it) }
+
     override suspend fun start() {
         size = adb.displaySize()
         motionEvents = (adb.sdkLevel() ?: 0) >= 30

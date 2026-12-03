@@ -51,8 +51,15 @@ class SimctlScreenshotSession(device: DeviceDescriptor, parent: CoroutineScope) 
         }
     }
 
+    override suspend fun captureFull(): dev.dockside.device.Frame? = simulatorScreenshot(device.id)?.let { captured(it, likeStream = true) }
+
     override suspend fun touch(event: TouchEvent) {}
     override suspend fun key(input: KeyInput) {}
     override suspend fun button(button: HardwareButton) {}
     override suspend fun rotate(orientation: Orientation) {}
 }
+
+/** The simulator's screen at full resolution (`simctl io screenshot`), or null. */
+internal suspend fun simulatorScreenshot(udid: String): java.awt.image.BufferedImage? = runCatching {
+    javax.imageio.ImageIO.read(Simctl.screenshotJpeg(udid).inputStream())
+}.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
