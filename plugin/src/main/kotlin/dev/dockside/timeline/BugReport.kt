@@ -84,7 +84,9 @@ main { display:grid; grid-template-columns:minmax(220px, 360px) 1fr; gap:16px; p
 @media (max-width: 760px) { main { grid-template-columns:1fr; padding:8px 16px 16px; } }
 .player, .events { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px; }
 .screen { width:100%; border-radius:8px; background:#000; aspect-ratio:9/19; object-fit:contain; display:block; }
-.empty { display:flex; align-items:center; justify-content:center; color:#aaa; }
+.empty { display:flex; align-items:center; justify-content:center; color:#aaa; text-align:center; padding:16px; font-size:13px; }
+[hidden] { display:none !important; }
+.lane i.video { background:var(--muted); opacity:.45; cursor:default; }
 .controls { display:flex; align-items:center; gap:8px; margin-top:10px; }
 button { font:inherit; border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:6px; padding:4px 10px; cursor:pointer; }
 input[type=range] { flex:1; accent-color:var(--accent); }
@@ -114,6 +116,7 @@ input[type=range] { flex:1; accent-color:var(--accent); }
 <main>
   <section class="player">
     <img id="screen" class="screen" alt="Device screen">
+    <div id="novideo" class="screen empty" hidden></div>
     <div class="controls"><button id="play">Play</button><input id="seek" type="range" min="0" step="10"><span class="time" id="time"></span></div>
     <div class="lanes" id="lanes"><div class="cursor" id="cursor"></div></div>
   </section>
@@ -132,6 +135,18 @@ ${'$'}("note").textContent = D.note || "";
 const seek = ${'$'}("seek"); seek.max = D.duration;
 let now = D.frames.length ? D.frames[D.frames.length - 1].t : D.duration, timer = null;
 const hidden = new Set();
+const first = D.frames.length ? D.frames[0].t : null, last = D.frames.length ? D.frames[D.frames.length - 1].t : null;
+// The screen takes the shape of the device (a phone, a tablet, landscape).
+${'$'}("screen").onload = (e) => { const r = e.target.naturalWidth + " / " + e.target.naturalHeight; ${'$'}("screen").style.aspectRatio = r; ${'$'}("novideo").style.aspectRatio = r; };
+if (first !== null) {
+  // Where the capture has video: the device may have started streaming partway through.
+  const lane = document.createElement("div"); lane.className = "lane";
+  const n = document.createElement("span"); n.className = "name"; n.textContent = "Video"; lane.append(n);
+  const i = document.createElement("i"); i.className = "video";
+  i.style.left = (100 * first / D.duration) + "%"; i.style.width = Math.max(0.3, 100 * (last - first) / D.duration) + "%";
+  i.title = "Video from " + fmt(first) + " to " + fmt(last);
+  lane.append(i); ${'$'}("lanes").append(lane);
+}
 D.lanes.forEach((name) => {
   const l = document.createElement("label");
   const c = document.createElement("input"); c.type = "checkbox"; c.checked = true;
@@ -165,7 +180,7 @@ const items = D.events.map((e) => {
   return { e, row };
 });
 function renderList() { const list = ${'$'}("list"); list.replaceChildren(...items.filter((x) => !hidden.has(x.e.lane)).map((x) => x.row)); mark(); }
-function frameAt(t) { let f = null; for (const x of D.frames) { if (x.t <= t) f = x; else break; } return f || D.frames[0]; }
+function frameAt(t) { let f = null; for (const x of D.frames) { if (x.t <= t) f = x; else break; } return f; }
 function mark() {
   let current = null;
   for (const x of items) { x.row.classList.toggle("future", x.e.t > now); x.row.classList.remove("current"); if (x.e.t <= now && !hidden.has(x.e.lane)) current = x; }
@@ -176,14 +191,18 @@ function show(t) {
   ${'$'}("time").textContent = fmt(now);
   ${'$'}("cursor").style.left = (100 * now / D.duration) + "%";
   const f = frameAt(now);
-  const img = ${'$'}("screen");
-  if (f) img.src = f.src; else { img.removeAttribute("src"); img.classList.add("empty"); img.alt = "No video in this capture"; }
+  const img = ${'$'}("screen"), none = ${'$'}("novideo");
+  // Before the first frame there is nothing to show: say so instead of a frozen picture.
+  if (f) { if (img.getAttribute("src") !== f.src) img.src = f.src; }
+  else none.textContent = first === null ? "No video in this capture" : "No video before " + fmt(first) + ": the device was not on screen yet";
+  img.hidden = !f; none.hidden = !!f;
   mark();
 }
 seek.oninput = () => show(+seek.value);
 ${'$'}("play").onclick = () => {
   if (timer) { clearInterval(timer); timer = null; ${'$'}("play").textContent = "Play"; return; }
-  if (now >= D.duration) show(0);
+  // Opened on the last frame: Play starts from the beginning (within half a second of the end counts as the end).
+  if (now >= Math.min(D.duration, last === null ? D.duration : last) - 500) show(0);
   ${'$'}("play").textContent = "Pause";
   timer = setInterval(() => { if (now >= D.duration) { ${'$'}("play").click(); return; } show(now + 100); }, 100);
 };
