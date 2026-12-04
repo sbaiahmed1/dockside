@@ -1,7 +1,8 @@
 # Publishes each released package to GitHub Packages too, so the repository's Packages section lists
 # them. npm (npmjs.com) stays where people install from: GitHub's registry needs a token even to
 # install. GitHub's registry only takes names scoped by the owner, so dockside-mcp is published there
-# as @<owner>/dockside-mcp. Runs on the tags release-it pushes (dockside-mcp@1.2.0), or by hand.
+# as @<owner>/dockside-mcp. Each version also gets a release on GitHub with its changelog and the package
+# attached. Runs on the tags release-it pushes (dockside-mcp@1.2.0), or by hand.
 name: GitHub Packages
 
 on:
@@ -17,7 +18,8 @@ on:
         options: [dockside-mcp, dockside-preview]
 
 permissions:
-  contents: read
+  # Writing the package's release.
+  contents: write
   packages: write
 
 jobs:
@@ -48,6 +50,30 @@ jobs:
             npm ci --no-audit --no-fund
             npm run build
           fi
+
+      # A release for the version, with its section of the changelog and the package as npm has it.
+      - name: Release notes and package
+        working-directory: ${{ steps.which.outputs.dir }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ steps.which.outputs.name }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="$NAME@$version"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "$tag is already released."
+            exit 0
+          fi
+          tarball=$(npm pack --silent | tail -1)
+          python3 "$GITHUB_WORKSPACE/.github/scripts/changelog-section.py" CHANGELOG.md "$version" > "$RUNNER_TEMP/notes.md"
+          cat >> "$RUNNER_TEMP/notes.md" <<NOTES
+
+          ---
+          Install: \`npm install $NAME@$version\` ([npm](https://www.npmjs.com/package/$NAME/v/$version)). The package is attached below.
+          NOTES
+          gh release create "$tag" "$tarball" --verify-tag --latest=false --title "$NAME $version" --notes-file "$RUNNER_TEMP/notes.md" \
+            || gh release create "$tag" "$tarball" --target "$GITHUB_SHA" --latest=false --title "$NAME $version" --notes-file "$RUNNER_TEMP/notes.md"
+          rm -f "$tarball"
 
       - name: Name it for GitHub's registry
         working-directory: ${{ steps.which.outputs.dir }}

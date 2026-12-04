@@ -1,5 +1,6 @@
 # Builds the plugin's ZIP on every push to main. The newest is attached to the "Latest plugin build"
-# pre-release (Releases, tag plugin-latest; a fixed link), and each run keeps its own as an artifact for
+# pre-release (Releases, tag plugin-latest; a fixed link), each version gets its own release with its change
+# notes and ZIP (tag dockside-plugin@<version>), and each run keeps its own as an artifact for
 # 30 days (Actions › the run › Artifacts). On macOS: the iOS helper is built with Swift and signed (ad hoc, as local
 # builds are). WebStorm is downloaded by the build (gradle.properties' localIdePath does not exist here).
 name: Plugin
@@ -98,3 +99,29 @@ jobs:
           gh release delete plugin-latest --cleanup-tag --yes 2>/dev/null || true
           gh release create plugin-latest dockside-latest.zip --target "$GITHUB_SHA" --prerelease \
             --title "Latest plugin build" --notes-file notes.md
+
+      # One release for each version, made by the first build of main that has it (so: bump pluginVersion
+      # and write the change notes in plugin.xml to release). It keeps its ZIP and its notes for good.
+      - name: Release this version
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ZIP: ${{ steps.zip.outputs.zip }}
+          VERSION: ${{ steps.zip.outputs.version }}
+          SIGNED: ${{ steps.zip.outputs.signed }}
+        run: |
+          tag="dockside-plugin@$VERSION"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "$tag is already released."
+            exit 0
+          fi
+          python3 .github/scripts/plugin-change-notes.py plugin/src/main/resources/META-INF/plugin.xml > version-notes.md
+          cat >> version-notes.md <<NOTES
+
+          ---
+          Install: download $(basename "$ZIP") below ($SIGNED; don't unzip it), then WebStorm › Settings › Plugins › ⚙ › Install Plugin from Disk…
+          Built from ${GITHUB_SHA::7}.
+          NOTES
+          flags="--latest"
+          case "$VERSION" in *-*) flags="--prerelease" ;; esac
+          gh release create "$tag" "$ZIP" --target "$GITHUB_SHA" $flags --title "Dockside plugin $VERSION" --notes-file version-notes.md
