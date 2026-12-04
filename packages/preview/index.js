@@ -261,4 +261,6 @@ const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: "center", backgroundColor: "white" },
 });
 
-module.exports = { preview };
+const { command, panel } = require("./tools");
+
+module.exports = { preview, command, panel };

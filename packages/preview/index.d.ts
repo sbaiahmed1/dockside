@@ -24,3 +24,34 @@ export interface PreviewOptions {
 
 /** Registers an element (or component) that the Dockside IDE plugin can show in isolation. No-op in release builds. */
 export function preview(element: ReactElement | ComponentType, options?: PreviewOptions): void;
+
+/** An argument of a command: its type, and optionally a default, a description and the values to choose from. */
+export type CommandArg =
+  | "string"
+  | "number"
+  | "boolean"
+  | { type: "string" | "number" | "boolean"; default?: string | number | boolean; description?: string; choices?: string[] };
+
+export interface CommandOptions<A extends Record<string, CommandArg> = Record<string, CommandArg>> {
+  /** Shown in the IDE and given to AI agents. */
+  description?: string;
+  /** The arguments, by name: the IDE builds a form from them. */
+  args?: A;
+}
+
+/**
+ * Registers a command the Dockside IDE plugin (and AI agents, through its MCP tools) can run in the
+ * app: "Log in as the test user", "Clear the cart". What the handler returns (or resolves to) is
+ * shown as its result. Returns a function that removes the command. No-op in release builds.
+ */
+export function command(
+  name: string,
+  handler: (args: Record<string, string | number | boolean>) => unknown | Promise<unknown>,
+  options?: CommandOptions,
+): () => void;
+
+/**
+ * Registers data the Dockside IDE plugin shows in its App tab and reads again on demand: the cart,
+ * the feature flags, the current user. Returns a function that removes the panel. No-op in release builds.
+ */
+export function panel(name: string, read: () => unknown | Promise<unknown>, options?: { description?: string }): () => void;

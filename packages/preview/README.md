@@ -53,3 +53,43 @@ preview(<ActionCard title="Scan" />, { height: 160 });              // a card in
 preview(<ActionCard title="Scan" />, { width: 180, height: 240 });  // a card in a grid
 preview(<PrimaryButton title="Save" />, { layout: "centered" });    // its own height, centred
 ```
+
+## Commands and panels
+
+Your app can give Dockside its own debugging tools. They appear in the **App** tab, and AI agents get them
+through Dockside's MCP tools (`rn_app_tools`, `rn_app_command`, `rn_app_panel`).
+
+A **command** is a function Dockside runs in the app. Its arguments become a form:
+
+```ts
+import { command, panel } from "dockside-preview";
+
+command(
+  "Log in as a test user",
+  async ({ email }) => {
+    await auth.signIn(String(email), "test-password");
+    return { user: auth.currentUser?.id };
+  },
+  {
+    description: "Signs in without typing, to reach the screens behind the login.",
+    args: { email: { type: "string", default: "test@example.com" } },
+  },
+);
+
+command("Empty the cart", () => store.dispatch(cartCleared()));
+```
+
+An argument is `"string"`, `"number"` or `"boolean"`, or an object with `type` and optionally `default`,
+`description` and `choices` (a list to choose from). What the handler returns, or resolves to, is shown as
+the command's result; an error it throws is shown as the failure.
+
+A **panel** is data Dockside shows as a tree and reads again when you ask:
+
+```ts
+panel("Cart", () => store.getState().cart, { description: "What is in the cart now." });
+panel("Feature flags", () => flags.all());
+```
+
+Register them in a module the app imports (for example next to the store). Both return a function that
+removes them, for a `useEffect` clean-up, and both do nothing in release builds.
+
