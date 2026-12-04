@@ -1,13 +1,12 @@
 package dev.dockside.mcp
 
-import com.intellij.ide.plugins.PluginManagerCore
+import com.intellij.ide.plugins.cl.PluginAwareClassLoader
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationInfo
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.thisLogger
-import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectCloseListener
 import com.intellij.openapi.project.ProjectManager
@@ -233,7 +232,7 @@ class McpHttp(endpoint: McpEndpoint, port: Int) {
 @Service(Service.Level.APP)
 class DocksideMcpServer : Disposable {
     private val token = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-    private val version = PluginManagerCore.getPlugin(PluginId.getId("dev.dockside.reactnative"))?.version ?: "dev"
+    private val version = (DocksideMcpServer::class.java.classLoader as? PluginAwareClassLoader)?.pluginDescriptor?.version ?: "dev"
     private val http = McpHttp(McpEndpoint(token, version, { DocksideTools.all }, { ProjectManager.getInstance().openProjects.toList() }), PREFERRED_PORT)
     private val file = File(instancesDir(), "${ProcessHandle.current().pid()}.json")
     private val shutdownHook = Thread { file.delete() }
