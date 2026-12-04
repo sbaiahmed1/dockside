@@ -16,3 +16,6 @@ examples/expo-app/android/
 
 # dockside-mcp build output (built again when packed)
 packages/mcp/dist/
+
+# Bug reports exported from the Timeline tab
+Bug report *.html
