@@ -38,14 +38,28 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Signed for the Marketplace when the repository has the signing secrets (a fork does not: it builds unsigned).
       - name: Build the plugin
-        run: ./gradlew :plugin:buildPlugin --stacktrace
+        env:
+          CERTIFICATE_CHAIN: ${{ secrets.CERTIFICATE_CHAIN }}
+          PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
+          PRIVATE_KEY_PASSWORD: ${{ secrets.PRIVATE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$CERTIFICATE_CHAIN" ] && [ -n "$PRIVATE_KEY" ]; then
+            ./gradlew :plugin:signPlugin --stacktrace
+          else
+            echo "No signing secrets: building the unsigned ZIP"
+            ./gradlew :plugin:buildPlugin --stacktrace
+          fi
 
       - name: Check the ZIP
         id: zip
         run: |
-          zip=$(ls plugin/build/distributions/*.zip)
-          echo "Built $zip ($(du -h "$zip" | cut -f1))"
+          # The signed ZIP when there is one (the unsigned one is built next to it).
+          zip=$(ls plugin/build/distributions/*-signed.zip 2>/dev/null || ls plugin/build/distributions/*.zip)
+          case "$zip" in *-signed.zip) signed="signed" ;; *) signed="unsigned" ;; esac
+          echo "Built $zip ($(du -h "$zip" | cut -f1), $signed)"
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
           unzip -l "$zip" | grep -q "dockside/bin/dockside-sim-helper" || { echo "The iOS helper is missing from the ZIP"; exit 1; }
           tmp=$(mktemp -d) && unzip -q "$zip" -d "$tmp"
           found=""
@@ -58,7 +72,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.zip.outputs.name }}
-          path: plugin/build/distributions/*.zip
+          path: ${{ steps.zip.outputs.zip }}
           if-no-files-found: error
           retention-days: 30
 
@@ -70,13 +84,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ZIP: ${{ steps.zip.outputs.zip }}
           VERSION: ${{ steps.zip.outputs.version }}
+          SIGNED: ${{ steps.zip.outputs.signed }}
         run: |
           cp "$ZIP" dockside-latest.zip
           message=$(git log -1 --format=%s "$GITHUB_SHA")
           cat > notes.md <<NOTES
           The plugin built from main at ${GITHUB_SHA::7} ($message), $(date -u '+%Y-%m-%d %H:%M UTC').
 
-          Version $VERSION. Install: WebStorm › Settings › Plugins › ⚙ › Install Plugin from Disk…, and choose dockside-latest.zip (don't unzip it).
+          Version $VERSION ($SIGNED). Install: WebStorm › Settings › Plugins › ⚙ › Install Plugin from Disk…, and choose dockside-latest.zip (don't unzip it).
 
           This release is replaced by every push to main. Earlier builds are kept for 30 days as artifacts of their runs in Actions.
           NOTES
