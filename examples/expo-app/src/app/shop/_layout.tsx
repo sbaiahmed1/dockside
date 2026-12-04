@@ -11,6 +11,7 @@ import { SameHeader } from '@/components/same-header';
 import { t } from '@/shop/i18n';
 import { restored, shopQueryClient, shopStore } from '@/shop/state';
 import { countLaunch, loadCart, markReady } from '@/shop/storage';
+import '@/shop/dev-tools';
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
