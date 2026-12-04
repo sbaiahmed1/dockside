@@ -131,11 +131,13 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
             manager.input(mirror = false) { it.touch(event) }
             dev.dockside.testing.MirrorService.getInstance(project).onTouch(event)
             dev.dockside.testing.FlowRecorder.getInstance(project).onTouch(event)
+            dev.dockside.timeline.TimelineService.getInstance(project).onTouch(event)
         },
         onKey = { key ->
             manager.input(mirror = false) { it.key(key) }
             dev.dockside.testing.MirrorService.getInstance(project).onKey(key)
             dev.dockside.testing.FlowRecorder.getInstance(project).onKey(key)
+            dev.dockside.timeline.TimelineService.getInstance(project).onKey(key)
         },
         onViewportChanged = { w, h -> manager.setViewport(w, h) },
     )
@@ -755,6 +757,7 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
             override fun actionPerformed(e: AnActionEvent) {
                 manager.input { it.button(button) }
                 dev.dockside.testing.FlowRecorder.getInstance(project).onButton(button)
+                dev.dockside.timeline.TimelineService.getInstance(project).note(dev.dockside.timeline.Lane.INPUT, "Button ${button.label}")
             }
 
             override fun update(e: AnActionEvent) {

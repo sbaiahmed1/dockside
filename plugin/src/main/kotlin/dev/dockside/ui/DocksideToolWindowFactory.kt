@@ -103,6 +103,7 @@ class DocksideToolWindowFactory : ToolWindowFactory, DumbAware {
             "Animations" to { AnimationsPanel(project, d) },
         )
         tabs.addLazyGroup("Data",
+            "Timeline" to { TimelinePanel(project, d) },
             "Logs" to { LogsPanel(project, d) },
             "Network" to { NetworkPanel(project, d) },
             "State" to { StatePanel(project, d) },

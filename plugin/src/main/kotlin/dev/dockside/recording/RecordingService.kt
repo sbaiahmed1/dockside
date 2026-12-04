@@ -41,7 +41,10 @@ import javax.imageio.ImageWriteParam
  */
 @Service(Service.Level.PROJECT)
 class RecordingService(private val project: Project, private val scope: CoroutineScope) : Disposable {
-    private class Encoded(val timestampMicros: Long, val jpeg: ByteArray)
+    private class Encoded(val timestampMicros: Long, val jpeg: ByteArray, val wallMillis: Long = System.currentTimeMillis())
+
+    /** A frame of the instant replay: when it was shown (wall clock, ms) and the picture as JPEG. */
+    class ReplayFrame(val wallMillis: Long, val jpeg: ByteArray)
 
     private val replay = ArrayDeque<Encoded>()
     private var replayBytes = 0L
@@ -100,6 +103,9 @@ class RecordingService(private val project: Project, private val scope: Coroutin
             }
         }
     }
+
+    /** The instant replay's frames (the last 30 seconds), oldest first. */
+    fun replayFrames(): List<ReplayFrame> = synchronized(replay) { replay.map { ReplayFrame(it.wallMillis, it.jpeg) } }
 
     /** Forgets the instant replay (another device, the project closing, memory running low). */
     fun clearReplay() {

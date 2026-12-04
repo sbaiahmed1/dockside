@@ -104,6 +104,7 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
     fun open(target: String) {
         val text = target.trim()
         if (text.isEmpty()) return
+        dev.dockside.timeline.TimelineService.getInstance(project).note(dev.dockside.timeline.Lane.ROUTE, "Open $text")
         scope.launch {
             val settings = DeviceSettingsService.getInstance(project)
             // The app's link scheme: from the running app, else from app.json.
