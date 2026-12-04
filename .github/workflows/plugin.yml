@@ -125,3 +125,15 @@ jobs:
           flags="--latest"
           case "$VERSION" in *-*) flags="--prerelease" ;; esac
           gh release create "$tag" "$ZIP" --target "$GITHUB_SHA" $flags --title "Dockside plugin $VERSION" --notes-file version-notes.md
+
+      # The upload to the Marketplace is launched by hand: say where, on the run's page.
+      - name: How to upload this build to the Marketplace
+        if: github.ref == 'refs/heads/main'
+        env:
+          VERSION: ${{ steps.zip.outputs.version }}
+          SIGNED: ${{ steps.zip.outputs.signed }}
+        run: |
+          {
+            echo "### Dockside $VERSION ($SIGNED) is built"
+            echo "To upload it to the JetBrains Marketplace: [Actions › Marketplace › Run workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/marketplace.yml), or \`gh workflow run marketplace.yml\`."
+          } >> "$GITHUB_STEP_SUMMARY"

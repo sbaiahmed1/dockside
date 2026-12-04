@@ -1,0 +1,77 @@
+# Uploads a plugin build to the JetBrains Marketplace. Launched by hand: Actions › Marketplace › Run workflow
+# (or `gh workflow run marketplace.yml`). By default it uploads the build of the newest push to main, the
+# ZIP of the "Latest plugin build" release, which the Plugin workflow signs; give a version's tag
+# (dockside-plugin@0.3.0) to upload that release instead.
+#
+# The Marketplace takes each version once, and the plugin's first version has to be uploaded on
+# plugins.jetbrains.com by hand: this works from the second one on. Needs the PUBLISH_TOKEN secret.
+name: Marketplace
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Release to upload (plugin-latest: the newest build of main)"
+        default: plugin-latest
+      channel:
+        description: "Marketplace channel (empty: from the version, 1.2.0-beta.1 goes to beta, 1.2.0 to the default one)"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketplace
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download the ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          gh release download "$RELEASE" --repo "$GITHUB_REPOSITORY" --pattern '*.zip' --dir zip
+          zip=$(ls zip/*.zip | head -1)
+          # The version is the one in the plugin's own plugin.xml, whatever the file is called.
+          mkdir unpacked && unzip -q "$zip" -d unpacked
+          version=""
+          for jar in unpacked/*/lib/*.jar; do
+            xml=$(unzip -p "$jar" META-INF/plugin.xml 2>/dev/null || true)
+            found=$(printf '%s' "$xml" | sed -n 's:.*<version>\(.*\)</version>.*:\1:p' | head -1)
+            if printf '%s' "$xml" | grep -q '<id>dev.dockside.reactnative</id>' && [ -n "$found" ]; then version="$found"; fi
+          done
+          [ -n "$version" ] || { echo "No version found in $zip"; exit 1; }
+          echo "Uploading $zip: version $version"
+          echo "ZIP=$zip" >> "$GITHUB_ENV"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Upload to the Marketplace
+        env:
+          PUBLISH_TOKEN: ${{ secrets.PUBLISH_TOKEN }}
+          CHANNEL: ${{ inputs.channel }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          [ -n "$PUBLISH_TOKEN" ] || { echo "The PUBLISH_TOKEN secret is not set."; exit 1; }
+          channel="$CHANNEL"
+          if [ -z "$channel" ]; then
+            case "$VERSION" in *-*) channel=$(printf '%s' "${VERSION#*-}" | cut -d. -f1) ;; esac
+          fi
+          args=(--form-string "xmlId=dev.dockside.reactnative" -F "file=@$ZIP")
+          if [ -n "$channel" ]; then args+=(--form-string "channel=$channel"); fi
+          status=$(curl -sS -o response.txt -w '%{http_code}' -H "Authorization: Bearer $PUBLISH_TOKEN" "${args[@]}" https://plugins.jetbrains.com/plugin/uploadPlugin)
+          echo "The Marketplace answered $status:"
+          head -c 2000 response.txt; echo
+          {
+            echo "### Marketplace upload"
+            echo "Dockside $VERSION from the release \`$RELEASE\`, channel ${channel:-default}: HTTP $status"
+            echo
+            echo '```'
+            head -c 2000 response.txt
+            echo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$status" in 2*) ;; *) exit 1 ;; esac
