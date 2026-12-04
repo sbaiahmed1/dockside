@@ -109,6 +109,12 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
             val settings = DeviceSettingsService.getInstance(project)
             // The app's link scheme: from the running app, else from app.json.
             val scheme = AppRunner.getInstance(project).identity?.scheme ?: dev.dockside.settings.PushService.getInstance(project).scheme()
+            // A launched app that is still connecting gets a moment: inside the app no deep link is needed.
+            if ("://" !in text && AppRunner.getInstance(project).state.value is dev.dockside.project.RunState.Launched) {
+                kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                    while (RuntimeBridge.getInstance(project).state.value !is dev.dockside.runtime.BridgeState.Connected) kotlinx.coroutines.delay(250)
+                }
+            }
             try { when {
                 "://" in text -> settings.openUrl(text)
                 isExpoRouter(app()) && openInApp(text) -> Unit

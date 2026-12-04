@@ -81,6 +81,34 @@ object Simctl {
         Cli.runOrThrow("xcrun", "simctl", "openurl", udid, url)
     }
 
+    /**
+     * The installed apps (not Apple's) that open links with [scheme]: when several do, iOS picks one
+     * of them for `simctl openurl`, often not the app being developed.
+     */
+    suspend fun appsClaiming(udid: String, scheme: String): List<String> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val listed = Cli.run("xcrun", "simctl", "listapps", udid)
+        if (!listed.ok) return@withContext emptyList()
+        val file = java.io.File.createTempFile("dockside-apps", ".plist")
+        try {
+            file.writeBytes(listed.stdoutBytes)
+            val json = Cli.run("plutil", "-convert", "json", "-o", "-", file.path)
+            val apps = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(json.stdout) as JsonObject }.getOrNull() ?: return@withContext emptyList()
+            apps.entries.filter { (_, info) -> (info as? JsonObject)?.string("ApplicationType") == "User" }.mapNotNull { (bundle, info) ->
+                val path = (info as JsonObject).string("Path") ?: return@mapNotNull null
+                val types = Cli.run("plutil", "-extract", "CFBundleURLTypes", "json", "-o", "-", "$path/Info.plist").takeIf { it.ok }?.stdout ?: return@mapNotNull null
+                bundle.takeIf { urlSchemes(types).any { it.equals(scheme, ignoreCase = true) } }
+            }
+        } finally {
+            file.delete()
+        }
+    }
+
+    /** The schemes in an Info.plist's CFBundleURLTypes, as `plutil -extract … json` prints them. */
+    internal fun urlSchemes(urlTypesJson: String): List<String> =
+        runCatching { kotlinx.serialization.json.Json.parseToJsonElement(urlTypesJson) as kotlinx.serialization.json.JsonArray }.getOrNull().orEmpty()
+            .flatMap { ((it as? JsonObject)?.get("CFBundleURLSchemes") as? kotlinx.serialization.json.JsonArray).orEmpty() }
+            .mapNotNull { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+
     suspend fun install(udid: String, appPath: String) {
         Cli.runOrThrow("xcrun", "simctl", "install", udid, appPath, timeout = 5.minutes)
     }

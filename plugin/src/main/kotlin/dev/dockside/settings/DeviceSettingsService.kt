@@ -440,10 +440,34 @@ class DeviceSettingsService(private val project: Project, private val scope: kot
                 }
                 dev.dockside.device.ios.Devicectl.launch(d, app, url = url, terminateExisting = false)
             } else {
+                warnAboutOtherApps(d, url)
                 dev.dockside.device.ios.Simctl.openUrl(d.id, url)
             }
             DevicePlatform.ANDROID -> adb(d).openUrl(url, AppRunner.getInstance(project).identity?.androidPackage)
         }
+    }
+
+    private val warnedSchemes = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** Tells once per simulator and scheme when another installed app also opens the link's scheme. */
+    private suspend fun warnAboutOtherApps(d: dev.dockside.device.DeviceDescriptor, url: String) {
+        val scheme = url.substringBefore("://", "").lowercase()
+        if (scheme.isEmpty() || scheme == "http" || scheme == "https") return
+        val ours = AppRunner.getInstance(project).identity?.iosBundleId ?: return
+        if (!warnedSchemes.add("${d.id}:$scheme")) return
+        val others = runCatching { dev.dockside.device.ios.Simctl.appsClaiming(d.id, scheme) }.getOrDefault(emptyList()).filter { it != ours }
+        if (others.isEmpty()) return
+        com.intellij.openapi.diagnostic.logger<DeviceSettingsService>().info("Other apps on ${d.id} open $scheme:// links: $others")
+        com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Dockside")
+            .createNotification(
+                "Another app also opens $scheme:// links",
+                "${others.joinToString()} on ${d.name} uses the same scheme, so iOS may open links in it instead of $ours. Uninstall it from the simulator.",
+                com.intellij.notification.NotificationType.WARNING,
+            )
+            .addAction(com.intellij.notification.NotificationAction.createSimpleExpiring("Uninstall ${if (others.size == 1) others.single() else "them"}") {
+                scope.launch { others.forEach { runCatching { dev.dockside.util.Cli.run("xcrun", "simctl", "uninstall", d.id, it) } } }
+            })
+            .notify(project)
     }
 
     companion object {
