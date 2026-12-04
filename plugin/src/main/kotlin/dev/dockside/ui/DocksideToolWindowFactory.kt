@@ -110,6 +110,7 @@ class DocksideToolWindowFactory : ToolWindowFactory, DumbAware {
             "Storage" to { StoragePanel(project, d) },
             "Crashes" to { CrashesPanel(project, d) },
             "Performance" to { PerformancePanel(project, d) },
+            "App" to { AppToolsPanel(project, d) },
         )
         tabs.addLazyGroup("Output",
             "Metro" to { ProcessConsoleTab(project, MetroService.getInstance(project).process, d,
