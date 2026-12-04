@@ -79,7 +79,8 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
         addActionListener {
             if (updatingCombo) return@addActionListener
             val device = selectedItem as? DeviceDescriptor ?: return@addActionListener
-            if (device.id != manager.selected.value?.id) {
+            // Picking the selected device again starts it when it was shut down.
+            if (device.id != manager.selected.value?.id || !manager.isStarted) {
                 orientation = Orientation.PORTRAIT
                 manager.select(device)
             }
@@ -656,11 +657,16 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
             addSeparator()
             add(object : DumbAwareAction("Shut Down Device", "Shut down the selected device", DocksideIcons.Power) {
                 override fun actionPerformed(e: AnActionEvent) {
-                    manager.shutdownSelected()
+                    val device = manager.selected.value ?: return
+                    if (device.running) manager.shutdownSelected() else manager.select(device)
                 }
 
                 override fun update(e: AnActionEvent) {
-                    e.presentation.isEnabled = manager.selected.value?.running == true
+                    val device = manager.selected.value
+                    e.presentation.isEnabled = device != null
+                    val off = device != null && !device.running
+                    e.presentation.text = if (off) "Start Device" else "Shut Down Device"
+                    e.presentation.description = if (off) "Start the selected device" else "Shut down the selected device"
                 }
 
                 override fun getActionUpdateThread() = ActionUpdateThread.BGT

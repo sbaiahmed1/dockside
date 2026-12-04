@@ -91,8 +91,10 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
         flavors.refresh()
         flavors.current()?.let { thisLogger().info("Running flavour ${it.name} (${it.env})") }
         val devices = DeviceManager.getInstance(project)
-        val device = devices.selected.value?.takeIf { it.running }
-            ?: throw IllegalStateException("Select and start a device first.")
+        if (devices.selected.value == null) throw IllegalStateException("Select a device first.")
+        if (!devices.isStarted) _state.value = RunState.Working("Starting ${devices.selected.value?.name}…")
+        val device = devices.startSelected()
+            ?: throw IllegalStateException("Could not start ${devices.selected.value?.name ?: "the device"}. See the device panel.")
 
         val metro = MetroService.getInstance(project)
         _state.value = RunState.Working("Starting the bundler…")

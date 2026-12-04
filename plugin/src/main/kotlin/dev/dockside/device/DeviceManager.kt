@@ -170,6 +170,27 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
         }
     }
 
+    /** Whether the selected device runs and is connected (false after it was shut down). */
+    val isStarted: Boolean
+        get() = _selected.value?.running == true && _session.value.let { it != null && it !is dev.dockside.device.android.UnavailableSession }
+
+    /**
+     * The selected device, started: one that was shut down (here or outside the IDE) is booted and
+     * connected again. Null when no device is selected or it could not be started.
+     */
+    suspend fun startSelected(): DeviceDescriptor? {
+        // The list may be stale: a device shut down in the simulator still reads as running.
+        refresh().join()
+        // A device being started already: wait for it instead of starting it again.
+        selectJob?.join()
+        val device = _selected.value ?: return null
+        if (!isStarted) {
+            select(device)
+            selectJob?.join()
+        }
+        return _selected.value?.takeIf { isStarted }
+    }
+
     private fun refreshQuietly(booted: DeviceDescriptor) {
         _devices.value = _devices.value.map { if (it.id == booted.id) booted else it }
     }
