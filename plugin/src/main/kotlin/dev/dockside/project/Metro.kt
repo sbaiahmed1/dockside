@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.future.await
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.ServerSocket
@@ -67,7 +68,12 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
      * is started on the developer's port, or on a free port (the last automatic one when free), so
      * several projects open in several IDE windows each get their own.
      */
-    suspend fun ensureRunning(app: RnProject): Int {
+    suspend fun ensureRunning(app: RnProject): Int = starting.withLock { ensureRunningLocked(app) }
+
+    /** One start at a time: a restart after the bundler went away and a Run must not start two. */
+    private val starting = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun ensureRunningLocked(app: RnProject): Int {
         // The app config (extra, name…) is served with the bundle: a bundler of ours started for
         // another flavour is restarted. One started outside Dockside is reused as it is.
         val flavor = FlavorService.getInstance(project).current()
@@ -184,8 +190,25 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
             delay(1000)
             if (_state.value !is MetroState.Failed) return@launch
             thisLogger().info("The bundler exited unexpectedly; starting it again")
-            runCatching { ensureRunning(app) }.onFailure { thisLogger().warn("Could not restart the bundler", it) }
+            runCatching { ensureRunning(app) }.onFailure { thisLogger().warn("Could not restart the bundler", it) }.onSuccess { reconnectApp() }
         }
+    }
+
+    /**
+     * After the bundler came back on its own: an app that lost it while starting shows "Could not
+     * connect" and does not try again, so it is launched again if it has not reconnected.
+     */
+    private suspend fun reconnectApp() {
+        val runner = AppRunner.getInstance(project)
+        if (runner.state.value !is RunState.Launched) return
+        val bridge = dev.dockside.runtime.RuntimeBridge.getInstance(project)
+        val back = withTimeoutOrNull(8_000) {
+            while (bridge.state.value !is dev.dockside.runtime.BridgeState.Connected) delay(500)
+            true
+        }
+        if (back == true) return
+        thisLogger().info("The app did not reconnect to the restarted bundler; launching it again")
+        runCatching { runner.relaunch() }.onFailure { thisLogger().info("Could not relaunch the app", it) }
     }
 
     private var externalWatch: kotlinx.coroutines.Job? = null
@@ -208,7 +231,8 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
                 if (misses >= 2) {
                     thisLogger().info("The bundler on port $port stopped; starting one")
                     _state.value = MetroState.Stopped
-                    runCatching { ensureRunning(app) }.onFailure { thisLogger().warn("Could not restart the bundler", it) }
+                    // Not in this job: starting stops the watch (this job), which would cancel the start.
+                    scope.launch { runCatching { ensureRunning(app) }.onFailure { thisLogger().warn("Could not restart the bundler", it) }.onSuccess { reconnectApp() } }
                     break
                 }
             }
