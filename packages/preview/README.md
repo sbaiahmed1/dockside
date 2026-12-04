@@ -42,3 +42,14 @@ Or with the `wrapper` option:
 const Providers = ({ children }) => <Provider store={store}>{children}</Provider>;
 preview(<Header showSignIn />, { wrapper: Providers });
 ```
+
+## Size and layout
+
+By default a preview gets the whole screen, as a screen's content does: the component at the top, full width,
+and a root with `flex: 1` fills the screen. Give a component the size it has in the app, or centre a small one:
+
+```tsx
+preview(<ActionCard title="Scan" />, { height: 160 });              // a card in a row of fixed height
+preview(<ActionCard title="Scan" />, { width: 180, height: 240 });  // a card in a grid
+preview(<PrimaryButton title="Save" />, { layout: "centered" });    // its own height, centred
+```

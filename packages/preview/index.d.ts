@@ -10,6 +10,16 @@ export interface PreviewOptions {
    * shown outside the app. The props form edits the component itself.
    */
   wrapper?: ComponentType<{ children: ReactNode }>;
+  /**
+   * "fill" (default): the whole screen, as a screen's content has it (the component at the top, full
+   * width; flex: 1 fills the screen). "centered": full width at the component's own height, centred
+   * vertically, for a button or a row.
+   */
+  layout?: "fill" | "centered";
+  /** A fixed width, as the component has in the app (a card in a row); flex: 1 fills it. */
+  width?: number;
+  /** A fixed height, as the component has in the app; flex: 1 fills it. */
+  height?: number;
 }
 
 /** Registers an element (or component) that the Dockside IDE plugin can show in isolation. No-op in release builds. */

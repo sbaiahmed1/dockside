@@ -82,10 +82,33 @@ function PreviewSwitch(props) {
   }, []);
   const entry = selected ? previews.get(selected) : null;
   if (!entry) return props.children;
-  const content = frameWidth
-    ? React.createElement(View, { style: { width: frameWidth, flex: 1, alignSelf: "center" }, testID: "dockside-preview-frame" }, entry.render(propOverrides.get(selected)))
-    : entry.render(propOverrides.get(selected));
-  return React.createElement(View, { style: styles.container, testID: "dockside-preview" }, content);
+  return React.createElement(
+    View,
+    { style: styles.container, testID: "dockside-preview" },
+    React.createElement(PreviewFrame, { key: selected, entry, width: frameWidth }, entry.render(propOverrides.get(selected))),
+  );
+}
+
+/**
+ * The preview's frame. By default ("fill") the component gets the whole screen, as a screen's content
+ * does: its root at the top and full width, and flex: 1 fills the screen. "centered": full width at
+ * the component's own height, centred vertically (for a button, a row); a component with no height
+ * of its own there (flex: 1, or only absolutely positioned content) gets the whole screen. `width` /
+ * `height`: a fixed size, as the app gives the component (flex: 1 fills it).
+ */
+function PreviewFrame(props) {
+  const options = props.entry.options || {};
+  const [empty, setEmpty] = React.useState(false);
+  const width = props.width || options.width;
+  const centered = options.layout === "centered" && !empty;
+  const style = [
+    options.height != null ? { height: options.height } : centered ? null : { flex: 1 },
+    width ? { width, alignSelf: "center" } : null,
+  ];
+  const onLayout = centered && options.height == null ? (e) => {
+    if (e.nativeEvent.layout.height < 1) setEmpty(true);
+  } : undefined;
+  return React.createElement(View, { style, onLayout, testID: "dockside-preview-frame" }, props.children);
 }
 
 const PREVIEW_APP_KEY = "dockside-preview";
@@ -223,6 +246,7 @@ function preview(element, options) {
   previews.set(id, {
     title: (options && options.title) || componentName(isComponent ? { type: element } : target(element)) || "Preview",
     callSite: site,
+    options: { layout: options && options.layout, width: options && options.width, height: options && options.height },
     element: isComponent ? null : element,
     component: isComponent ? { type: element } : null,
     render: (overrides) => {
@@ -234,7 +258,7 @@ function preview(element, options) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "white" },
+  container: { flex: 1, justifyContent: "center", backgroundColor: "white" },
 });
 
 module.exports = { preview };
