@@ -150,9 +150,13 @@ class FlameGraph(private val open: (CpuFrame) -> Unit) : JComponent(), Scrollabl
         fun draw(n: CpuNode, x: Double, w: Double, row: Int) {
             bar(n, x, w, row, faded = false)
             if (n.totalMs <= 0 || row > 400) return
+            // Under the root, only the work is drawn: the time the thread waited (most of a profile) would squeeze it into a corner.
+            val children = if (n.frame.isRoot) n.children.filter { it.frame.name != "(idle)" } else n.children
+            val whole = if (n.frame.isRoot) children.sumOf { it.totalMs } else n.totalMs
+            if (whole <= 0) return
             var cx = x
-            for (c in n.children) {
-                val cw = w * c.totalMs / n.totalMs
+            for (c in children) {
+                val cw = w * c.totalMs / whole
                 if (cw >= 1) draw(c, cx, cw, row + 1)
                 cx += cw
             }

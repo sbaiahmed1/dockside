@@ -63,6 +63,8 @@ class TimelinePanel(private val project: Project, parent: Disposable) : SimpleTo
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val frame = FrameView()
     private val lanes = LanesView(::seek, ::openEvent, ::openFrame)
+    /** The replay and events above, the lanes below: the lanes get more room when they show the JS thread's calls. */
+    private val split = JBSplitter(true, 0.72f)
     private val profiler = dev.dockside.perf.CpuProfiler.getInstance(project)
     private val model = DefaultListModel<TimelineEvent>()
     private val details = JBTextArea().apply {
@@ -172,7 +174,7 @@ class TimelinePanel(private val project: Project, parent: Disposable) : SimpleTo
         }
         setContent(JPanel(BorderLayout()).apply {
             add(status, BorderLayout.NORTH)
-            add(JBSplitter(true, 0.72f).apply {
+            add(split.apply {
                 firstComponent = top
                 secondComponent = JBScrollPane(lanes)
             }, BorderLayout.CENTER)
@@ -194,6 +196,7 @@ class TimelinePanel(private val project: Project, parent: Disposable) : SimpleTo
         model.clear()
         c.events.forEach(model::addElement)
         lanes.show(c)
+        split.proportion = if (c.cpu != null) 0.45f else 0.72f
         val warnings = c.events.count { it.warning }
         status.text = "%.0f s captured, %d events%s, %d frames%s. Drag along the lanes to scrub; double-click an event to open its code or request.".format(
             Locale.ROOT, (c.end - c.start) / 1000.0, c.events.size, if (warnings > 0) " ($warnings warnings)" else "", c.frames.size,
@@ -349,6 +352,7 @@ class TimelinePanel(private val project: Project, parent: Disposable) : SimpleTo
         }
 
         fun show(c: TimelineCapture) {
+            shown = Lane.entries.filter { lane -> c.events.any { it.lane == lane } }.ifEmpty { Lane.entries }
             capture = c
             viewStart = c.start
             viewEnd = c.end
@@ -395,7 +399,10 @@ class TimelinePanel(private val project: Project, parent: Disposable) : SimpleTo
 
         private val depths: Int get() = capture?.cpu?.spans?.maxOfOrNull { it.depth + 1 }?.coerceAtMost(MAX_ROWS) ?: 0
 
-        override fun getPreferredSize() = Dimension(JBUI.scale(400), rowHeight * (Lane.entries.size + 1) + depths * callHeight + JBUI.scale(8))
+        /** The lanes with something in this capture (all of them when it has no events): empty ones only push the calls out of sight. */
+        private var shown: List<Lane> = Lane.entries
+
+        override fun getPreferredSize() = Dimension(JBUI.scale(400), rowHeight * (shown.size + 1) + depths * callHeight + JBUI.scale(8))
 
         override fun getToolTipText(event: MouseEvent): String? {
             hits.lastOrNull { it.first.contains(event.point) }?.second?.let { e ->
@@ -439,7 +446,7 @@ class TimelinePanel(private val project: Project, parent: Disposable) : SimpleTo
             val blue = JBColor(Color(0x3574F0), Color(0x548AF7))
             val red = JBColor(Color(0xD9534F), Color(0xF0776C))
             val clip = g2.clip
-            Lane.entries.forEachIndexed { i, lane ->
+            shown.forEachIndexed { i, lane ->
                 val y = h * (i + 1)
                 g2.clip = clip
                 g2.color = JBColor.border()
@@ -460,7 +467,7 @@ class TimelinePanel(private val project: Project, parent: Disposable) : SimpleTo
             val cpu = c.cpu
             val origin = cpu?.wallStart
             if (cpu != null && origin != null) {
-                val top = h * (Lane.entries.size + 1) + JBUI.scale(4)
+                val top = h * (shown.size + 1) + JBUI.scale(4)
                 g2.clip = clip
                 g2.color = JBColor.border()
                 g2.drawLine(0, top - JBUI.scale(2), width, top - JBUI.scale(2))
