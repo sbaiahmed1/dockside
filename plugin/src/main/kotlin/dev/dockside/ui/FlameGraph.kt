@@ -117,15 +117,7 @@ class FlameGraph(private val open: (CpuFrame) -> Unit) : JComponent(), Scrollabl
             (if (n.frame.file.isNotEmpty() && !n.frame.file.startsWith("http")) "<br>Double-click to open" else "") + "</html>"
     }
 
-    private fun color(f: CpuFrame): Color = when {
-        f.name == "(garbage collector)" -> JBColor(Color(0xE6A23C), Color(0x8A6420))
-        f.synthetic -> JBColor(Color(0xC8C8C8), Color(0x5A5A5A))
-        f.ours -> JBColor(Color(0xF08C5A), Color(0xA4502A))
-        f.library == "react-native" || f.library?.startsWith("@react-native") == true -> JBColor(Color(0x7FB3E0), Color(0x2F5F8A))
-        f.library?.startsWith("react") == true || f.library == "scheduler" -> JBColor(Color(0x9FD3E8), Color(0x2E6E80))
-        f.library != null -> JBColor(Color(0xB9A7DA), Color(0x5B4A80))
-        else -> JBColor(Color(0xF2C46D), Color(0x8A6D2A))
-    }
+    private fun color(f: CpuFrame): Color = cpuColor(f)
 
     override fun paintComponent(g: Graphics) {
         val g2 = g as Graphics2D
@@ -181,4 +173,15 @@ class FlameGraph(private val open: (CpuFrame) -> Unit) : JComponent(), Scrollabl
         if (orientation == SwingConstants.VERTICAL) visibleRect.height else visibleRect.width
     override fun getScrollableTracksViewportWidth() = true
     override fun getScrollableTracksViewportHeight() = false
+}
+
+/** A function's colour in the flame graph and the timeline: your code, React, React Native, other libraries, the engine. */
+fun cpuColor(f: CpuFrame): Color = when {
+    f.name == "(garbage collector)" -> JBColor(Color(0xE6A23C), Color(0x8A6420))
+    f.synthetic -> JBColor(Color(0xC8C8C8), Color(0x5A5A5A))
+    f.ours -> JBColor(Color(0xF08C5A), Color(0xA4502A))
+    f.library == "react-native" || f.library?.startsWith("@react-native") == true -> JBColor(Color(0x7FB3E0), Color(0x2F5F8A))
+    f.library?.startsWith("react") == true || f.library == "scheduler" -> JBColor(Color(0x9FD3E8), Color(0x2E6E80))
+    f.library != null -> JBColor(Color(0xB9A7DA), Color(0x5B4A80))
+    else -> JBColor(Color(0xF2C46D), Color(0x8A6D2A))
 }

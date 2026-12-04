@@ -44,7 +44,30 @@ class CpuNode(val frame: CpuFrame, var selfMs: Double = 0.0, var totalMs: Double
 /** A function's time across the profile: [selfMs] in its own code, [totalMs] including what it called. */
 data class CpuFunction(val frame: CpuFrame, val selfMs: Double, val totalMs: Double)
 
-class CpuProfile(val durationMs: Double, val root: CpuNode, val functions: List<CpuFunction>, val file: File?) {
+/** A call on the JS thread from [startMs] to [endMs] (from the profile's start), [depth] calls deep. */
+data class CpuSpan(val depth: Int, val startMs: Double, val endMs: Double, val frame: CpuFrame)
+
+/**
+ * A stretch of time the JS thread worked without a pause. [top] is the function that took most of
+ * it (a native call counts for the JavaScript that made it); [ours] the project's own, when one took a real share.
+ */
+data class BusyStretch(val startMs: Double, val endMs: Double, val top: CpuFrame?, val ours: CpuFrame?) {
+    val ms: Double get() = endMs - startMs
+    val main: CpuFrame? get() = ours ?: top
+}
+
+class CpuProfile(
+    val durationMs: Double,
+    val root: CpuNode,
+    val functions: List<CpuFunction>,
+    val file: File?,
+    /** The calls in time order (the flame chart), and the stretches of uninterrupted work. */
+    val spans: List<CpuSpan> = emptyList(),
+    val busy: List<BusyStretch> = emptyList(),
+) {
+    /** When the profile started (wall clock, ms), to place it on the timeline; null for a file opened later. */
+    @Volatile var wallStart: Long? = null
+
     /** Time the JS thread was busy: not idle (V8's (idle), Hermes' samples on [root] itself). */
     val busyMs: Double get() = root.totalMs - root.selfMs - (root.children.firstOrNull { it.frame.name == "(idle)" }?.totalMs ?: 0.0)
 
@@ -134,8 +157,96 @@ class CpuProfile(val durationMs: Double, val root: CpuNode, val functions: List<
             val list = functions.map { (frame, t) -> CpuFunction(frame, t[0], t[1]) }
                 .filter { !it.frame.isRoot }
                 .sortedByDescending { it.selfMs }
-            return CpuProfile(durationMs, root, list, file)
+            val (spans, busy) = if (samples.isNotEmpty() && gaps.size == samples.size) {
+                val parent = HashMap<Int, Int>()
+                nodes.values.forEach { n -> n.children.forEach { parent[it] = n.id } }
+                val stacks = HashMap<Int, List<CpuFrame>>()
+                fun stack(id: Int): List<CpuFrame> = stacks.getOrPut(id) {
+                    val out = ArrayList<CpuFrame>()
+                    var at: Int? = id
+                    var guard = 0
+                    while (at != null && guard++ < 1000) {
+                        val n = nodes[at] ?: break
+                        if (!n.frame.isRoot) out += n.frame
+                        at = parent[at]
+                    }
+                    out.reversed()
+                }
+                var t = 0.0
+                val timed = samples.indices.map { i ->
+                    val lasting = (if (i + 1 < gaps.size) gaps[i + 1] else typical) / 1000.0
+                    Triple(t, lasting, stack(samples[i])).also { t += lasting }
+                }
+                timeline(timed) to busyStretches(timed)
+            } else emptyList<CpuSpan>() to emptyList()
+            return CpuProfile(durationMs, root, list, file, spans, busy)
         }
+
+        private fun idle(stack: List<CpuFrame>) = stack.isEmpty() || stack.first().let { it.synthetic && (it.name == "(idle)" || it.name == "(program)") }
+
+        /** Samples (start, duration, stack) as spans: a call lasts while its frame stays at its depth. */
+        internal fun timeline(samples: List<Triple<Double, Double, List<CpuFrame>>>): List<CpuSpan> {
+            val out = ArrayList<CpuSpan>()
+            val open = ArrayList<Pair<CpuFrame, Double>>()
+            var end = 0.0
+            fun closeFrom(depth: Int, at: Double) {
+                while (open.size > depth) {
+                    val (frame, start) = open.removeAt(open.size - 1)
+                    if (at > start) out += CpuSpan(open.size, start, at, frame)
+                }
+            }
+            for ((start, lasting, full) in samples) {
+                if (lasting <= 0) continue
+                val stack = if (idle(full)) emptyList() else full.take(MAX_DEPTH)
+                var same = 0
+                while (same < open.size && same < stack.size && open[same].first == stack[same]) same++
+                closeFrom(same, start)
+                for (d in same until stack.size) open += stack[d] to start
+                end = start + lasting
+            }
+            closeFrom(0, end)
+            return out.sortedWith(compareBy({ it.startMs }, { it.depth }))
+        }
+
+        /** The stretches of at least [MIN_BUSY_MS] where the thread worked; pauses shorter than [MAX_PAUSE_MS] do not end one. */
+        internal fun busyStretches(samples: List<Triple<Double, Double, List<CpuFrame>>>): List<BusyStretch> {
+            val out = ArrayList<BusyStretch>()
+            var start = -1.0
+            var end = 0.0
+            var pause = 0.0
+            val all = HashMap<CpuFrame, Double>()
+            val own = HashMap<CpuFrame, Double>()
+            fun close() {
+                if (start >= 0 && end - start >= MIN_BUSY_MS) {
+                    val top = all.maxByOrNull { it.value }
+                    val ours = own.maxByOrNull { it.value }?.takeIf { it.value >= (end - start) * 0.2 }
+                    out += BusyStretch(start, end, top?.key, ours?.key)
+                }
+                start = -1.0
+                all.clear()
+                own.clear()
+            }
+            for ((at, lasting, stack) in samples) {
+                if (lasting <= 0) continue
+                if (idle(stack)) {
+                    pause += lasting
+                    if (pause > MAX_PAUSE_MS) close()
+                    continue
+                }
+                pause = 0.0
+                if (start < 0) start = at
+                end = at + lasting
+                // The engine's own work counts for the JavaScript that asked for it.
+                stack.lastOrNull { !it.synthetic }?.let { all.merge(it, lasting, Double::plus) }
+                stack.lastOrNull { it.ours }?.let { own.merge(it, lasting, Double::plus) }
+            }
+            close()
+            return out
+        }
+
+        private const val MAX_DEPTH = 120
+        private const val MIN_BUSY_MS = 16.0
+        private const val MAX_PAUSE_MS = 4.0
 
         private const val MAX_GAP_MICROS = 10_000_000.0
 
@@ -162,6 +273,8 @@ class CpuProfiler(private val project: Project) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    @Volatile private var startedAt = 0L
+
     /** Starts sampling; false (with [error] set) when the app can't be profiled. */
     suspend fun start(): Boolean {
         val client = RuntimeBridge.getInstance(project).client
@@ -175,6 +288,7 @@ class CpuProfiler(private val project: Project) {
             // Finer than Hermes' default where it is supported; ignored otherwise.
             runCatching { client.send("Profiler.setSamplingInterval", buildJsonObject { put("interval", SAMPLING_MICROS) }) }
             client.send("Profiler.start")
+            startedAt = System.currentTimeMillis()
             _recording.value = true
             _error.value = null
             true
@@ -207,6 +321,7 @@ class CpuProfiler(private val project: Project) {
         }
         val scripts = runCatching { dev.dockside.cdp.Scripts.list(client) }.getOrDefault(emptyMap())
         val profile = withContext(Dispatchers.Default) { analyze(raw, scripts) }
+        profile.wallStart = startedAt
         _profile.value = profile
         return profile
     }

@@ -84,4 +84,32 @@ class CpuProfileTest {
         // dateNow's time counts for the bundle code that called it.
         assertEquals(mapOf("(other)" to 10.0), CpuProfiler.byPackage(p.root))
     }
+
+    @Test
+    fun `samples become calls in time order, and stretches of work name who did it`() {
+        val app = CpuFrame("SlowRow", "/app/src/slow.tsx", 10, 0)
+        val react = CpuFrame("renderWithHooks", "/app/node_modules/react-native/Renderer.js", 5, 0)
+        val native = CpuFrame("[Native] dateNow", "", 1, 0)
+        val samples = listOf(
+            Triple(0.0, 5.0, emptyList<CpuFrame>()),            // idle
+            Triple(5.0, 10.0, listOf(react, app)),
+            Triple(15.0, 10.0, listOf(react, app, native)),
+            Triple(25.0, 2.0, emptyList()),                     // a pause too short to end the stretch
+            Triple(27.0, 5.0, listOf(react)),
+            Triple(32.0, 20.0, emptyList()),
+            Triple(52.0, 4.0, listOf(react)),                   // too short to count
+        )
+        val spans = CpuProfile.timeline(samples)
+        assertEquals(CpuSpan(0, 5.0, 25.0, react), spans[0])
+        assertEquals(CpuSpan(1, 5.0, 25.0, app), spans[1])
+        assertEquals(CpuSpan(2, 15.0, 25.0, native), spans[2])
+        assertEquals(CpuSpan(0, 27.0, 32.0, react), spans[3])
+        val busy = CpuProfile.busyStretches(samples)
+        assertEquals(1, busy.size)
+        assertEquals(5.0, busy[0].startMs, 0.001)
+        assertEquals(32.0, busy[0].endMs, 0.001)
+        // dateNow's time counts for SlowRow, which called it.
+        assertEquals(app, busy[0].top)
+        assertEquals(app, busy[0].ours)
+    }
 }

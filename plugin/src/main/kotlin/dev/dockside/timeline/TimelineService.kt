@@ -35,6 +35,7 @@ enum class Lane(val label: String) {
     LOG("Logs"),
     NETWORK("Network"),
     STATE("State"),
+    JS("JS thread"),
     PERFORMANCE("Slow frames"),
     ERROR("Errors"),
 }
@@ -63,6 +64,8 @@ class TimelineCapture(
     val events: List<TimelineEvent>,
     val app: String,
     val device: String,
+    /** The CPU profile recorded during the capture, if one was: its calls are drawn under the lanes. */
+    val cpu: dev.dockside.perf.CpuProfile? = null,
 )
 
 /**
@@ -192,6 +195,24 @@ class TimelineService(private val project: Project, private val scope: Coroutine
                 warning = true, location = c.frames.firstOrNull { it.ours && it.file != null }?.let { StackFrame(it.text, it.file!!, it.line ?: 1, 0) },
             )
         }
+        // The last CPU profile: where the JS thread worked without a pause, and on what.
+        dev.dockside.perf.CpuProfiler.getInstance(project).profile.value?.let { profile ->
+            val origin = profile.wallStart ?: return@let
+            profile.busy.forEach { b ->
+                val at = origin + b.startMs.toLong()
+                if (at !in from..to) return@forEach
+                val main = b.main
+                out += TimelineEvent(
+                    at, Lane.JS, "Busy %.0f ms".format(Locale.ROOT, b.ms) + (main?.let { ": ${it.label}" }.orEmpty()),
+                    detail = listOfNotNull(
+                        b.ours?.let { "Most of it in your code: ${it.label} (${it.file}:${it.line})" },
+                        b.top?.takeIf { it != b.ours }?.let { "Most time overall: ${it.label}${if (it.file.startsWith("/")) " (${it.file}:${it.line})" else ""}" },
+                    ).joinToString("\n").ifEmpty { null },
+                    end = origin + b.endMs.toLong(), warning = b.ms >= LONG_FRAME_MS,
+                    location = main?.takeIf { it.file.startsWith("/") }?.let { StackFrame(it.label, it.file, it.line, it.column) },
+                )
+            }
+        }
         if (RuntimeBridge.getInstance(project).client != null) {
             val sources = withTimeoutOrNull(STATE_TIMEOUT_MS) { runCatching { StateService.getInstance(project).list() }.getOrNull() }.orEmpty()
             sources.forEach { s ->
@@ -219,6 +240,9 @@ class TimelineService(private val project: Project, private val scope: Coroutine
             capturedAt = now, start = start, end = now, frames = frames, events = events(start, now),
             app = runner.app?.name ?: project.name,
             device = device?.let { "${it.name} (${it.platform}${it.osVersion.let { v -> " $v" }})" } ?: "No device",
+            cpu = dev.dockside.perf.CpuProfiler.getInstance(project).profile.value?.takeIf { p ->
+                p.wallStart?.let { it < now && it + p.durationMs.toLong() > start } == true
+            },
         )
         _capture.value = capture
         return capture
