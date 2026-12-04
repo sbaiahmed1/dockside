@@ -97,7 +97,7 @@ class DocksideMcpToolset : McpToolset {
         run("rn_network_requests", "limit" to limit)
 
     @McpTool(name = "rn_network_request_details")
-    @McpDescription("Headers and bodies of one request from rn_network_requests.")
+    @McpDescription("Headers and bodies of one request from rn_network_requests, and the request as a cURL command. Send it again, changed or not, with rn_network_resend.")
     suspend fun networkRequestDetails(id: String): String = run("rn_network_request_details", "id" to id)
 
     @McpTool(name = "rn_inspect_at")
@@ -306,4 +306,29 @@ class DocksideMcpToolset : McpToolset {
         @McpDescription("Include each event's details") details: Boolean = false,
         @McpDescription("Also save a bug report HTML file") report: Boolean = false,
     ): String = run("rn_timeline", "seconds" to seconds, "lanes" to lanes, "details" to details, "report" to report)
+
+    @McpTool(name = "rn_network_resend")
+    @McpDescription("Sends a captured request again from the app (its own networking: same cookies, certificates and mocks), optionally changed, and lists it in rn_network_requests like any other. Values left empty keep the original's.")
+    suspend fun networkResend(
+        @McpDescription("Request id from rn_network_requests") id: String,
+        @McpDescription("Another method, e.g. POST") method: String = "",
+        @McpDescription("Another URL") url: String = "",
+        @McpDescription("JSON object of headers to set or replace; a null value removes one") headers: String = "",
+        @McpDescription("Another body") body: String = "",
+    ): String = run("rn_network_resend", "id" to id, "method" to method, "url" to url, "headers" to headers, "body" to body)
+
+    @McpTool(name = "rn_app_tools")
+    @McpDescription("The commands and panels the app registered for debugging with command() and panel() from dockside-preview: each command with its description and arguments (run one with rn_app_command), each panel with its description (read one with rn_app_panel).")
+    suspend fun appTools(): String = run("rn_app_tools")
+
+    @McpTool(name = "rn_app_command")
+    @McpDescription("Runs a command the app registered (see rn_app_tools), e.g. log in as a test user or clear the cart, and returns what it returned as JSON.")
+    suspend fun appCommand(
+        @McpDescription("The command's name, as rn_app_tools lists it") name: String,
+        @McpDescription("JSON object of its arguments, e.g. {\"email\": \"a@b.c\"}") args: String = "{}",
+    ): String = run("rn_app_command", "name" to name, "args" to args)
+
+    @McpTool(name = "rn_app_panel")
+    @McpDescription("Reads a panel the app registered (see rn_app_tools): its data now, as JSON.")
+    suspend fun appPanel(@McpDescription("The panel's name, as rn_app_tools lists it") name: String): String = run("rn_app_panel", "name" to name)
 }

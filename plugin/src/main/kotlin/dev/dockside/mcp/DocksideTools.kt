@@ -293,7 +293,7 @@ object DocksideTools {
             }.ifEmpty { "No requests." }
         },
 
-        tool("rn_network_request_details", "Headers and bodies of one request from rn_network_requests.", str("id")) { project, args ->
+        tool("rn_network_request_details", "Headers and bodies of one request from rn_network_requests, and the request as a cURL command. Send it again, changed or not, with rn_network_resend.", str("id")) { project, args ->
             val id = args.string("id")
             val service = NetworkService.getInstance(project)
             val r = service.all().firstOrNull { it.id == id } ?: throw ToolError("Unknown request $id")
@@ -305,6 +305,7 @@ object DocksideTools {
                 r.requestBody?.let { appendLine("Request body: ${it.take(20_000)}") }
                 appendLine("Response headers: ${r.responseHeaders}")
                 appendLine("Response body: ${body?.take(50_000) ?: "(not available)"}")
+                if (!r.isWebSocket) appendLine("cURL:\n${dev.dockside.network.RequestReplay.curl(r)}")
             }
         },
 

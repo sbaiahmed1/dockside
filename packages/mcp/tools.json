@@ -214,7 +214,7 @@
         },
         {
             "name": "rn_network_request_details",
-            "description": "Headers and bodies of one request from rn_network_requests.",
+            "description": "Headers and bodies of one request from rn_network_requests, and the request as a cURL command. Send it again, changed or not, with rn_network_resend.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -694,6 +694,42 @@
             }
         },
         {
+            "name": "rn_network_resend",
+            "description": "Sends a captured request again from the app (its own networking: same cookies, certificates and mocks), optionally changed, and lists it in rn_network_requests like any other. Values left empty keep the original's.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "Request id from rn_network_requests"
+                    },
+                    "method": {
+                        "type": "string",
+                        "description": "Another method, e.g. POST",
+                        "default": ""
+                    },
+                    "url": {
+                        "type": "string",
+                        "description": "Another URL",
+                        "default": ""
+                    },
+                    "headers": {
+                        "type": "string",
+                        "description": "JSON object of headers to set or replace; a null value removes one",
+                        "default": ""
+                    },
+                    "body": {
+                        "type": "string",
+                        "description": "Another body",
+                        "default": ""
+                    }
+                },
+                "required": [
+                    "id"
+                ]
+            }
+        },
+        {
             "name": "rn_network_release",
             "description": "Lets a request paused by a pause rule go on (proceed: true) or fail.",
             "inputSchema": {
@@ -796,6 +832,52 @@
                     }
                 },
                 "required": []
+            }
+        },
+        {
+            "name": "rn_app_tools",
+            "description": "The commands and panels the app registered for debugging with command() and panel() from dockside-preview: each command with its description and arguments (run one with rn_app_command), each panel with its description (read one with rn_app_panel).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        },
+        {
+            "name": "rn_app_command",
+            "description": "Runs a command the app registered (see rn_app_tools), e.g. log in as a test user or clear the cart, and returns what it returned as JSON.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "The command's name, as rn_app_tools lists it"
+                    },
+                    "args": {
+                        "type": "string",
+                        "description": "JSON object of its arguments, e.g. {\"email\": \"a@b.c\"}",
+                        "default": "{}"
+                    }
+                },
+                "required": [
+                    "name"
+                ]
+            }
+        },
+        {
+            "name": "rn_app_panel",
+            "description": "Reads a panel the app registered (see rn_app_tools): its data now, as JSON.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "The panel's name, as rn_app_tools lists it"
+                    }
+                },
+                "required": [
+                    "name"
+                ]
             }
         },
         {

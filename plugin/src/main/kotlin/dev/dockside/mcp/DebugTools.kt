@@ -353,6 +353,29 @@ internal object DebugTools {
             }.trimEnd()
         },
 
+        tool("rn_network_resend", "Sends a captured request again from the app (its own networking: same cookies, certificates and mocks), optionally changed, and lists it in rn_network_requests like any other. Values left empty keep the original's.",
+            str("id", "Request id from rn_network_requests"),
+            str("method", "Another method, e.g. POST", ""),
+            str("url", "Another URL", ""),
+            str("headers", "JSON object of headers to set or replace; a null value removes one", ""),
+            str("body", "Another body", "")) { project, args ->
+            requireApp(project)
+            val request = dev.dockside.network.NetworkService.getInstance(project).all().firstOrNull { it.id == args.string("id") } ?: throw ToolError("Unknown request ${args.string("id")}")
+            if (request.isWebSocket) throw ToolError("A WebSocket can't be sent again.")
+            var draft = dev.dockside.network.RequestReplay.draft(request)
+            args.string("method").takeIf { it.isNotBlank() }?.let { draft = draft.copy(method = it.uppercase()) }
+            args.string("url").takeIf { it.isNotBlank() }?.let { draft = draft.copy(url = it) }
+            args.string("body").takeIf { it.isNotEmpty() }?.let { draft = draft.copy(body = it) }
+            args.string("headers").takeIf { it.isNotBlank() }?.let { text ->
+                val changes = json(text, "headers") as? JsonObject ?: throw ToolError("headers must be a JSON object.")
+                val kept = draft.headers.filter { h -> changes.keys.none { it.equals(h.first, ignoreCase = true) } }
+                val set = changes.entries.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.let { k to it.content } }
+                draft = draft.copy(headers = kept + set)
+            }
+            dev.dockside.network.RequestReplay.send(project, draft)?.let { throw ToolError(it) }
+            "Sent ${draft.method} ${draft.url}. See rn_network_requests for its answer."
+        },
+
         tool("rn_network_release", "Lets a request paused by a pause rule go on (proceed: true) or fail.",
             int("id", "Paused request id from rn_network_mocks"), bool("proceed", "true: send it on; false: fail it", true)) { project, args ->
             val lab = NetworkLabService.getInstance(project)
@@ -468,6 +491,48 @@ internal object DebugTools {
                 }.ifEmpty { "No launches measured yet: run the app with rn_run_app." }
                 else -> throw ToolError("Use mode monitor, renders or startup.")
             }
+        },
+
+        tool("rn_app_tools", "The commands and panels the app registered for debugging with command() and panel() from dockside-preview: each command with its description and arguments (run one with rn_app_command), each panel with its description (read one with rn_app_panel).") { project, _ ->
+            requireApp(project)
+            val tools = dev.dockside.apptools.AppToolsService.getInstance(project).list() ?: throw ToolError("The app is not connected. Run it first.")
+            if (tools.isEmpty) return@tool "The app registers no commands or panels. It can with command(name, handler, { args }) and panel(name, read) from the dockside-preview package."
+            buildString {
+                tools.commands.forEach { c ->
+                    append("command\t${c.name}\t${c.description}\t${where(c.location)}\n")
+                    c.args.forEach { a -> append("    ${a.name}: ${a.type}${if (a.choices.isEmpty()) "" else " (${a.choices.joinToString("|")})"}${a.default?.let { " = $it" }.orEmpty()}${if (a.description.isEmpty()) "" else "  ${a.description}"}\n") }
+                }
+                tools.panels.forEach { p -> append("panel\t${p.name}\t${p.description}\t${where(p.location)}\n") }
+            }.trimEnd()
+        },
+
+        tool("rn_app_command", "Runs a command the app registered (see rn_app_tools), e.g. log in as a test user or clear the cart, and returns what it returned as JSON.",
+            str("name", "The command's name, as rn_app_tools lists it"),
+            str("args", "JSON object of its arguments, e.g. {\"email\": \"a@b.c\"}", "{}")) { project, args ->
+            requireApp(project)
+            val service = dev.dockside.apptools.AppToolsService.getInstance(project)
+            val tools = service.list() ?: throw ToolError("The app is not connected. Run it first.")
+            val command = tools.commands.firstOrNull { it.name.equals(args.string("name"), ignoreCase = true) }
+                ?: throw ToolError("No command ${args.string("name")}. Commands: ${tools.commands.joinToString { it.name }.ifEmpty { "none" }}")
+            val given = json(args.string("args").ifBlank { "{}" }, "args") as? JsonObject ?: throw ToolError("args must be a JSON object.")
+            given.keys.firstOrNull { k -> command.args.none { it.name == k } }?.let { throw ToolError("${command.name} has no argument $it: ${command.args.joinToString { a -> a.name }.ifEmpty { "it takes none" }}") }
+            val values = command.args.mapNotNull { a ->
+                val raw = given[a.name] as? JsonPrimitive ?: return@mapNotNull null
+                a.name to (dev.dockside.apptools.AppToolsService.value(a, raw.content) ?: throw ToolError("${a.name} must be a ${a.type}."))
+            }.toMap()
+            val answer = service.run(command, values)
+            if (answer.ok) answer.value.toString().take(100_000) else throw ToolError("${command.name} failed: ${answer.error}")
+        },
+
+        tool("rn_app_panel", "Reads a panel the app registered (see rn_app_tools): its data now, as JSON.",
+            str("name", "The panel's name, as rn_app_tools lists it")) { project, args ->
+            requireApp(project)
+            val service = dev.dockside.apptools.AppToolsService.getInstance(project)
+            val tools = service.list() ?: throw ToolError("The app is not connected. Run it first.")
+            val panel = tools.panels.firstOrNull { it.name.equals(args.string("name"), ignoreCase = true) }
+                ?: throw ToolError("No panel ${args.string("name")}. Panels: ${tools.panels.joinToString { it.name }.ifEmpty { "none" }}")
+            val answer = service.read(panel)
+            if (answer.ok) answer.value.toString().take(100_000) else throw ToolError("${panel.name} could not be read: ${answer.error}")
         },
 
         tool("rn_timeline", "What happened in the app recently, on one time axis, oldest first: touches, keys and buttons (from the user or an agent), route changes, launches and reloads, console logs, network requests, state actions, slow frames, errors and crashes. Times are seconds before now. details adds each event's details; report also saves a bug report (one HTML file with the last 30 seconds of video and these events) and returns its path.",
