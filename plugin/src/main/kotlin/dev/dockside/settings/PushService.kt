@@ -86,7 +86,13 @@ class PushService(private val project: Project) {
                 val error = result.stderr.ifBlank { result.stdout }.trim()
                 when {
                     result.ok -> Sent(true, "APNs payload sent with simctl push")
-                    "not authorized" in error -> Sent(false, "The app is not allowed to show notifications on this simulator.", notAllowed = true)
+                    // iOS still hands the payload to the app while it is open (its listeners run); it only
+                    // refuses to keep it in Notification Center and to show a banner.
+                    "not authorized" in error -> Sent(
+                        true,
+                        "delivered to the app if it is open, but iOS does not show it: the app is not allowed to show notifications on this simulator.",
+                        notAllowed = true,
+                    )
                     else -> Sent(false, error)
                 }
             }
