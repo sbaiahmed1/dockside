@@ -33,6 +33,23 @@ class NativeLogService(private val project: Project, private val scope: Coroutin
     private val _note = MutableStateFlow<String?>(null)
     val note: StateFlow<String?> = _note.asStateFlow()
 
+    /** The last lines of the native log, for agents (the tab shows the console itself). */
+    private val recent = ArrayDeque<String>()
+    private val partial = StringBuilder()
+
+    fun recentLines(): List<String> = synchronized(recent) { recent.toList() }
+
+    private fun keep(text: String) = synchronized(recent) {
+        partial.append(text)
+        while (true) {
+            val end = partial.indexOf("\n")
+            if (end < 0) break
+            recent.addLast(partial.substring(0, end).trimEnd('\r'))
+            partial.delete(0, end + 1)
+            if (recent.size > MAX_LINES) recent.removeFirst()
+        }
+    }
+
     init {
         scope.launch {
             AppRunner.getInstance(project).state.collect { state ->
@@ -61,6 +78,11 @@ class NativeLogService(private val project: Project, private val scope: Coroutin
                 if (selected != null && selected.id != state.device.id) break
                 val handler = start(state)
                 if (handler != null) {
+                    handler.addProcessListener(object : com.intellij.execution.process.ProcessListener {
+                        override fun onTextAvailable(event: com.intellij.execution.process.ProcessEvent, outputType: com.intellij.openapi.util.Key<*>) {
+                            if (outputType != com.intellij.execution.process.ProcessOutputTypes.SYSTEM) keep(event.text)
+                        }
+                    })
                     _process.value = handler
                     handler.startNotify()
                     while (!handler.isProcessTerminated) delay(1000)
@@ -119,6 +141,8 @@ class NativeLogService(private val project: Project, private val scope: Coroutin
     }
 
     companion object {
+        private const val MAX_LINES = 5000
+
         fun getInstance(project: Project): NativeLogService = project.service()
     }
 }

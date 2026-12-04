@@ -396,6 +396,478 @@
                 },
                 "required": []
             }
+        },
+        {
+            "name": "rn_previews",
+            "description": "Lists the component previews registered in the running app with preview() from dockside-preview: number, title and file:line. Show one with rn_preview_show.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        },
+        {
+            "name": "rn_preview_show",
+            "description": "Shows one preview alone on the device and returns its props (each with its type and value). props sets some of them (a JSON object; null removes one); width gives the frame a width in points (0: the screen's).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "Preview number or title from rn_previews"
+                    },
+                    "props": {
+                        "type": "string",
+                        "description": "JSON object of props to set, e.g. {\"disabled\": true}",
+                        "default": ""
+                    },
+                    "width": {
+                        "type": "integer",
+                        "description": "Frame width in points; 0 for the screen width",
+                        "default": 0
+                    }
+                },
+                "required": [
+                    "id"
+                ]
+            }
+        },
+        {
+            "name": "rn_preview_close",
+            "description": "Leaves the preview and goes back to the app.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            }
+        },
+        {
+            "name": "rn_component_tree",
+            "description": "The app's React component tree: one component per line, indented, with its id (#n) for rn_component_details. host includes native views (View, Text). find lists only the components whose name contains it, each with its owners.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "host": {
+                        "type": "boolean",
+                        "description": "Include host components",
+                        "default": false
+                    },
+                    "depth": {
+                        "type": "integer",
+                        "description": "Maximum depth",
+                        "default": 40
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Maximum number of lines",
+                        "default": 400
+                    },
+                    "find": {
+                        "type": "string",
+                        "description": "Only components whose name contains this text",
+                        "default": ""
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_component_details",
+            "description": "A component's props, hooks (with their state) and class state, its owners, and where it is defined and used. Editable values show their path for rn_component_edit.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "description": "Component id from rn_component_tree"
+                    }
+                },
+                "required": [
+                    "id"
+                ]
+            }
+        },
+        {
+            "name": "rn_component_edit",
+            "description": "Changes a value of a mounted component live: a prop, a hook's state (useState / useReducer) or a class component's state.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "description": "Component id"
+                    },
+                    "target": {
+                        "type": "string",
+                        "description": "prop, hook:<index> or state"
+                    },
+                    "path": {
+                        "type": "string",
+                        "description": "JSON array path of the value, as rn_component_details shows it"
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "The new value as JSON"
+                    }
+                },
+                "required": [
+                    "id",
+                    "target",
+                    "path",
+                    "value"
+                ]
+            }
+        },
+        {
+            "name": "rn_state",
+            "description": "The app's Redux, Zustand, Jotai and React Query stores: current state (JSON) and the latest actions with what each changed. store narrows to one.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "store": {
+                        "type": "string",
+                        "description": "Store name or id; empty for all",
+                        "default": ""
+                    },
+                    "history": {
+                        "type": "integer",
+                        "description": "Latest actions to list per store",
+                        "default": 20
+                    },
+                    "maxChars": {
+                        "type": "integer",
+                        "description": "Maximum characters of state per store",
+                        "default": 20000
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_state_jump",
+            "description": "Time travel: puts a store back to its state after one action (its #seq from rn_state).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "store": {
+                        "type": "string",
+                        "description": "Store name or id"
+                    },
+                    "seq": {
+                        "type": "integer",
+                        "description": "Action number from rn_state"
+                    }
+                },
+                "required": [
+                    "store",
+                    "seq"
+                ]
+            }
+        },
+        {
+            "name": "rn_storage",
+            "description": "The app's storage: Async Storage, MMKV and SecureStore entries, and its SQLite databases. With store and key, writes value instead (delete: true removes the key).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "store": {
+                        "type": "string",
+                        "description": "To write: asyncStorage, secureStore or mmkv:<id>",
+                        "default": ""
+                    },
+                    "key": {
+                        "type": "string",
+                        "description": "To write: the key",
+                        "default": ""
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "To write: the value",
+                        "default": ""
+                    },
+                    "delete": {
+                        "type": "boolean",
+                        "description": "Remove the key",
+                        "default": false
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_sqlite",
+            "description": "Runs SQL on one of the app's SQLite databases (from rn_storage) and returns the rows, tab separated.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "database": {
+                        "type": "string"
+                    },
+                    "sql": {
+                        "type": "string"
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Maximum rows",
+                        "default": 200
+                    }
+                },
+                "required": [
+                    "database",
+                    "sql"
+                ]
+            }
+        },
+        {
+            "name": "rn_crashes",
+            "description": "The app's native crashes on the selected device (iOS crash reports, Android Java and native crashes), newest first, with the crashing thread; frames in the project show file:line.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "limit": {
+                        "type": "integer",
+                        "description": "Maximum number of crashes",
+                        "default": 5
+                    },
+                    "raw": {
+                        "type": "boolean",
+                        "description": "Include the full report of the newest one",
+                        "default": false
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_native_logs",
+            "description": "Recent native log lines of the app launched by Dockside (iOS unified log, Android logcat), newest last. filter keeps lines containing it (case-insensitive).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "filter": {
+                        "type": "string",
+                        "description": "Text the lines must contain",
+                        "default": ""
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Maximum number of lines",
+                        "default": 200
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_network_conditions",
+            "description": "Throttles the app's network or takes it offline (requests from fetch / XMLHttpRequest), and drops a share of requests. Without arguments, tells the current setting.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "profile": {
+                        "type": "string",
+                        "description": "none, fast_4g, g4, g3, slow_3g, edge or offline; empty to keep",
+                        "default": ""
+                    },
+                    "loss": {
+                        "type": "integer",
+                        "description": "Share of requests to drop, 0..100; -1 to keep",
+                        "default": -1
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_network_mocks",
+            "description": "Mocks, delays, fails or pauses the app's requests whose URL contains a text. rules is a JSON array replacing all rules: [{\"url\": \"/api/user\", \"method\": \"GET\", \"action\": \"mock\" | \"fail\" | \"pause\", \"status\": 200, \"body\": \"{...}\", \"contentType\": \"application/json\", \"delayMs\": 0}]; [] removes them. Without rules, lists the rules, the paused requests and what was handled. Paused requests wait for rn_network_release.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "rules": {
+                        "type": "string",
+                        "description": "JSON array of rules; empty to only list",
+                        "default": ""
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_network_release",
+            "description": "Lets a request paused by a pause rule go on (proceed: true) or fail.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "description": "Paused request id from rn_network_mocks"
+                    },
+                    "proceed": {
+                        "type": "boolean",
+                        "description": "true: send it on; false: fail it",
+                        "default": true
+                    }
+                },
+                "required": [
+                    "id"
+                ]
+            }
+        },
+        {
+            "name": "rn_send_push",
+            "description": "Sends a push notification to the app on the simulator or emulator. data is the JSON payload's custom data.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string"
+                    },
+                    "body": {
+                        "type": "string",
+                        "default": ""
+                    },
+                    "data": {
+                        "type": "string",
+                        "description": "JSON object",
+                        "default": "{}"
+                    },
+                    "allow": {
+                        "type": "boolean",
+                        "description": "Allow notifications first when the app may not show them (restarts an iOS simulator)",
+                        "default": false
+                    }
+                },
+                "required": [
+                    "title"
+                ]
+            }
+        },
+        {
+            "name": "rn_record",
+            "description": "Screen video of the device as MP4: start, stop (returns the file), or replay (saves the last 30 seconds, which are always kept).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "description": "start, stop or replay"
+                    }
+                },
+                "required": [
+                    "action"
+                ]
+            }
+        },
+        {
+            "name": "rn_device_settings",
+            "description": "Changes a device setting. setting and value: text_size (xs, s, m, l, xl, xxl, a11y), contrast (on/off), reduce_motion (on/off), locale (e.g. fr-FR; reset for the default), location (\"lat,lng\"), clean_status_bar (on/off), permission (<name>:grant|revoke|reset, names camera, microphone, photos, location, contacts, calendar, notifications, motion, reminders), biometric (match / fail: scan a finger or face), biometric_enrolled (on/off), clipboard (text to put on the device's clipboard), open_url (a URL).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "setting": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "setting",
+                    "value"
+                ]
+            }
+        },
+        {
+            "name": "rn_performance",
+            "description": "Performance of the running app. monitor: samples for the given seconds and returns JS frame rate, JS thread load, heap, longest frame, UI frame rate and jank (Android), CPU and memory, plus commits slower than a frame. renders: records React renders for the given seconds (interact meanwhile) and returns the slowest components with why they rendered. startup: the measured launch times. For where JavaScript time goes, use rn_cpu_profile.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "mode": {
+                        "type": "string",
+                        "description": "monitor, renders or startup",
+                        "default": "monitor"
+                    },
+                    "seconds": {
+                        "type": "integer",
+                        "description": "How long to measure",
+                        "default": 5
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_timeline",
+            "description": "What happened in the app recently, on one time axis, oldest first: touches, keys and buttons (from the user or an agent), route changes, launches and reloads, console logs, network requests, state actions, slow frames, errors and crashes. Times are seconds before now. details adds each event's details; report also saves a bug report (one HTML file with the last 30 seconds of video and these events) and returns its path.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "seconds": {
+                        "type": "integer",
+                        "description": "How far back to look",
+                        "default": 30
+                    },
+                    "lanes": {
+                        "type": "string",
+                        "description": "Only these kinds, comma separated (input, route, app, logs, network, state, slow frames, errors); empty for all",
+                        "default": ""
+                    },
+                    "details": {
+                        "type": "boolean",
+                        "description": "Include each event's details",
+                        "default": false
+                    },
+                    "report": {
+                        "type": "boolean",
+                        "description": "Also save a bug report HTML file",
+                        "default": false
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_cpu_profile",
+            "description": "Profiles where the app's JavaScript thread spends its time (Hermes sampling profiler) for the given seconds; interact with the app meanwhile (or start with action start, interact, then call with action stop). Returns the busiest functions by self and total time with file:line, time by package, and the hottest call paths; the profile is also saved as a .cpuprofile file and shown as a flame graph in the Performance tab.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "seconds": {
+                        "type": "integer",
+                        "description": "How long to profile (with action profile)",
+                        "default": 5
+                    },
+                    "action": {
+                        "type": "string",
+                        "description": "profile (for the given seconds), start or stop",
+                        "default": "profile"
+                    },
+                    "limit": {
+                        "type": "integer",
+                        "description": "Functions to list per section",
+                        "default": 25
+                    }
+                },
+                "required": []
+            }
+        },
+        {
+            "name": "rn_memory",
+            "description": "Finds what grows in the JS heap: baseline takes a heap snapshot; do the action that may leak (e.g. open and close a screen) and call compare, which lists the object groups that grew, with retaining paths.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "description": "baseline or compare"
+                    }
+                },
+                "required": [
+                    "action"
+                ]
+            }
         }
     ]
 }

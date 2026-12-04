@@ -111,23 +111,24 @@ object DocksideTools {
         return tool.run(project, ToolArgs(arguments, tool.params))
     }
 
-    private fun tool(name: String, description: String, vararg params: ToolParam, run: suspend (Project, ToolArgs) -> String) =
+    internal fun tool(name: String, description: String, vararg params: ToolParam, run: suspend (Project, ToolArgs) -> String) =
         DocksideTool(name, description, params.toList()) { project, args -> ToolOutput(run(project, args)) }
 
-    private fun str(name: String, description: String? = null, default: String? = null) = ToolParam(name, ToolParam.Type.STRING, description, default)
-    private fun num(name: String, description: String? = null, default: Double? = null) = ToolParam(name, ToolParam.Type.NUMBER, description, default)
-    private fun int(name: String, description: String? = null, default: Int? = null) = ToolParam(name, ToolParam.Type.INTEGER, description, default)
-    private fun bool(name: String, description: String? = null, default: Boolean? = null) = ToolParam(name, ToolParam.Type.BOOLEAN, description, default)
+    internal fun str(name: String, description: String? = null, default: String? = null) = ToolParam(name, ToolParam.Type.STRING, description, default)
+    internal fun num(name: String, description: String? = null, default: Double? = null) = ToolParam(name, ToolParam.Type.NUMBER, description, default)
+    internal fun int(name: String, description: String? = null, default: Int? = null) = ToolParam(name, ToolParam.Type.INTEGER, description, default)
+    internal fun bool(name: String, description: String? = null, default: Boolean? = null) = ToolParam(name, ToolParam.Type.BOOLEAN, description, default)
 
-    private fun requireSession(project: Project) =
+    internal fun requireSession(project: Project) =
         DeviceManager.getInstance(project).session.value?.takeIf { it.status.value is SessionStatus.Streaming }
             ?: throw ToolError("No device is streaming. Select a device in the Dockside tool window or call rn_select_device.")
 
-    private fun requireApp(project: Project) {
+    internal fun requireApp(project: Project) {
         if (RuntimeBridge.getInstance(project).client == null) throw ToolError("The app is not connected. Run it first.")
     }
 
-    val all: List<DocksideTool> = listOf(
+    /** Lazy: [DebugTools] uses this object's helpers while it is built. */
+    val all: List<DocksideTool> by lazy { listOf(
         tool("rn_list_devices", "Lists iOS simulators, Android emulators and connected physical iPhones, iPads and Android phones, marking running (or connected) ones and the selected one.") { project, _ ->
             val manager = DeviceManager.getInstance(project)
             manager.refresh().join()
@@ -174,9 +175,10 @@ object DocksideTools {
             val y = args.double("y")
             val session = requireSession(project)
             val point = TouchPoint(x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0))
-            session.touch(TouchEvent(TouchPhase.DOWN, listOf(point)))
+            val timeline = dev.dockside.timeline.TimelineService.getInstance(project)
+            TouchEvent(TouchPhase.DOWN, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
             delay(60)
-            session.touch(TouchEvent(TouchPhase.UP, listOf(point)))
+            TouchEvent(TouchPhase.UP, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
             "Tapped ($x, $y)."
         },
 
@@ -186,19 +188,21 @@ object DocksideTools {
             val toX = args.double("toX"); val toY = args.double("toY")
             val session = requireSession(project)
             val steps = (args.int("durationMs") / 16).coerceIn(4, 120)
-            session.touch(TouchEvent(TouchPhase.DOWN, listOf(TouchPoint(fromX, fromY))))
+            val timeline = dev.dockside.timeline.TimelineService.getInstance(project)
+            TouchEvent(TouchPhase.DOWN, listOf(TouchPoint(fromX, fromY))).also { session.touch(it); timeline.onTouch(it, "agent") }
             for (i in 1..steps) {
                 delay(16)
                 val t = i.toDouble() / steps
                 session.touch(TouchEvent(TouchPhase.MOVE, listOf(TouchPoint(fromX + (toX - fromX) * t, fromY + (toY - fromY) * t))))
             }
-            session.touch(TouchEvent(TouchPhase.UP, listOf(TouchPoint(toX, toY))))
+            TouchEvent(TouchPhase.UP, listOf(TouchPoint(toX, toY))).also { session.touch(it); timeline.onTouch(it, "agent") }
             "Swiped."
         },
 
         tool("rn_type_text", "Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows.", str("text")) { project, args ->
             val text = args.string("text")
             requireSession(project).key(KeyInput.Text(text))
+            dev.dockside.timeline.TimelineService.getInstance(project).onKey(KeyInput.Text(text), "agent")
             "Typed ${text.length} characters."
         },
 
@@ -206,6 +210,7 @@ object DocksideTools {
             val key = args.string("key")
             val special = SpecialKey.entries.firstOrNull { it.domKey.equals(key, ignoreCase = true) } ?: throw ToolError("Unknown key $key")
             requireSession(project).key(KeyInput.Special(special))
+            dev.dockside.timeline.TimelineService.getInstance(project).onKey(KeyInput.Special(special), "agent")
             "Pressed $key."
         },
 
@@ -215,6 +220,7 @@ object DocksideTools {
             val session = requireSession(project)
             if (hardware !in session.capabilities.buttons) throw ToolError("$button is not available on this device.")
             session.button(hardware)
+            dev.dockside.timeline.TimelineService.getInstance(project).note(dev.dockside.timeline.Lane.INPUT, "Button $button", "agent")
             "Pressed $button."
         },
 
@@ -437,5 +443,5 @@ object DocksideTools {
             r.notes.forEach { out.append("\nNote: $it") }
             out.toString()
         },
-    )
+    ) + DebugTools.all }
 }

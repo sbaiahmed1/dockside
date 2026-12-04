@@ -148,4 +148,162 @@ class DocksideMcpToolset : McpToolset {
     @McpTool(name = "rn_app_size")
     @McpDescription("Breaks down the size of a built app (APK, AAB, IPA, .app or .xcarchive) by category: code, native libraries, frameworks, JavaScript bundle, assets, resources. Without a path, the project's most recent build. Sizes in bytes, compressed and uncompressed, with the change since the platform's previous report.")
     suspend fun appSize(@McpDescription("Path of the build; empty for the most recent one") path: String = ""): String = run("rn_app_size", "path" to path)
+
+    @McpTool(name = "rn_previews")
+    @McpDescription("Lists the component previews registered in the running app with preview() from dockside-preview: number, title and file:line. Show one with rn_preview_show.")
+    suspend fun previews(): String = run("rn_previews")
+
+    @McpTool(name = "rn_preview_show")
+    @McpDescription("Shows one preview alone on the device and returns its props (each with its type and value). props sets some of them (a JSON object; null removes one); width gives the frame a width in points (0: the screen's).")
+    suspend fun previewShow(
+        @McpDescription("Preview number or title from rn_previews") id: String,
+        @McpDescription("JSON object of props to set, e.g. {\"disabled\": true}") props: String = "",
+        @McpDescription("Frame width in points; 0 for the screen width") width: Int = 0,
+    ): String = run("rn_preview_show", "id" to id, "props" to props, "width" to width)
+
+    @McpTool(name = "rn_preview_close")
+    @McpDescription("Leaves the preview and goes back to the app.")
+    suspend fun previewClose(): String = run("rn_preview_close")
+
+    @McpTool(name = "rn_component_tree")
+    @McpDescription("The app's React component tree: one component per line, indented, with its id (#n) for rn_component_details. host includes native views (View, Text). find lists only the components whose name contains it, each with its owners.")
+    suspend fun componentTree(
+        @McpDescription("Include host components") host: Boolean = false,
+        @McpDescription("Maximum depth") depth: Int = 40,
+        @McpDescription("Maximum number of lines") limit: Int = 400,
+        @McpDescription("Only components whose name contains this text") find: String = "",
+    ): String = run("rn_component_tree", "host" to host, "depth" to depth, "limit" to limit, "find" to find)
+
+    @McpTool(name = "rn_component_details")
+    @McpDescription("A component's props, hooks (with their state) and class state, its owners, and where it is defined and used. Editable values show their path for rn_component_edit.")
+    suspend fun componentDetails(
+        @McpDescription("Component id from rn_component_tree") id: Int,
+    ): String = run("rn_component_details", "id" to id)
+
+    @McpTool(name = "rn_component_edit")
+    @McpDescription("Changes a value of a mounted component live: a prop, a hook's state (useState / useReducer) or a class component's state.")
+    suspend fun componentEdit(
+        @McpDescription("Component id") id: Int,
+        @McpDescription("prop, hook:<index> or state") target: String,
+        @McpDescription("JSON array path of the value, as rn_component_details shows it") path: String,
+        @McpDescription("The new value as JSON") value: String,
+    ): String = run("rn_component_edit", "id" to id, "target" to target, "path" to path, "value" to value)
+
+    @McpTool(name = "rn_state")
+    @McpDescription("The app's Redux, Zustand, Jotai and React Query stores: current state (JSON) and the latest actions with what each changed. store narrows to one.")
+    suspend fun state(
+        @McpDescription("Store name or id; empty for all") store: String = "",
+        @McpDescription("Latest actions to list per store") history: Int = 20,
+        @McpDescription("Maximum characters of state per store") maxChars: Int = 20000,
+    ): String = run("rn_state", "store" to store, "history" to history, "maxChars" to maxChars)
+
+    @McpTool(name = "rn_state_jump")
+    @McpDescription("Time travel: puts a store back to its state after one action (its #seq from rn_state).")
+    suspend fun stateJump(
+        @McpDescription("Store name or id") store: String,
+        @McpDescription("Action number from rn_state") seq: Int,
+    ): String = run("rn_state_jump", "store" to store, "seq" to seq)
+
+    @McpTool(name = "rn_storage")
+    @McpDescription("The app's storage: Async Storage, MMKV and SecureStore entries, and its SQLite databases. With store and key, writes value instead (delete: true removes the key).")
+    suspend fun storage(
+        @McpDescription("To write: asyncStorage, secureStore or mmkv:<id>") store: String = "",
+        @McpDescription("To write: the key") key: String = "",
+        @McpDescription("To write: the value") value: String = "",
+        @McpDescription("Remove the key") delete: Boolean = false,
+    ): String = run("rn_storage", "store" to store, "key" to key, "value" to value, "delete" to delete)
+
+    @McpTool(name = "rn_sqlite")
+    @McpDescription("Runs SQL on one of the app's SQLite databases (from rn_storage) and returns the rows, tab separated.")
+    suspend fun sqlite(
+        database: String,
+        sql: String,
+        @McpDescription("Maximum rows") limit: Int = 200,
+    ): String = run("rn_sqlite", "database" to database, "sql" to sql, "limit" to limit)
+
+    @McpTool(name = "rn_crashes")
+    @McpDescription("The app's native crashes on the selected device (iOS crash reports, Android Java and native crashes), newest first, with the crashing thread; frames in the project show file:line.")
+    suspend fun crashes(
+        @McpDescription("Maximum number of crashes") limit: Int = 5,
+        @McpDescription("Include the full report of the newest one") raw: Boolean = false,
+    ): String = run("rn_crashes", "limit" to limit, "raw" to raw)
+
+    @McpTool(name = "rn_native_logs")
+    @McpDescription("Recent native log lines of the app launched by Dockside (iOS unified log, Android logcat), newest last. filter keeps lines containing it (case-insensitive).")
+    suspend fun nativeLogs(
+        @McpDescription("Text the lines must contain") filter: String = "",
+        @McpDescription("Maximum number of lines") limit: Int = 200,
+    ): String = run("rn_native_logs", "filter" to filter, "limit" to limit)
+
+    @McpTool(name = "rn_network_conditions")
+    @McpDescription("Throttles the app's network or takes it offline (requests from fetch / XMLHttpRequest), and drops a share of requests. Without arguments, tells the current setting.")
+    suspend fun networkConditions(
+        @McpDescription("none, fast_4g, g4, g3, slow_3g, edge or offline; empty to keep") profile: String = "",
+        @McpDescription("Share of requests to drop, 0..100; -1 to keep") loss: Int = -1,
+    ): String = run("rn_network_conditions", "profile" to profile, "loss" to loss)
+
+    @McpTool(name = "rn_network_mocks")
+    @McpDescription("Mocks, delays, fails or pauses the app's requests whose URL contains a text. rules is a JSON array replacing all rules: [{\"url\": \"/api/user\", \"method\": \"GET\", \"action\": \"mock\" | \"fail\" | \"pause\", \"status\": 200, \"body\": \"{...}\", \"contentType\": \"application/json\", \"delayMs\": 0}]; [] removes them. Without rules, lists the rules, the paused requests and what was handled. Paused requests wait for rn_network_release.")
+    suspend fun networkMocks(
+        @McpDescription("JSON array of rules; empty to only list") rules: String = "",
+    ): String = run("rn_network_mocks", "rules" to rules)
+
+    @McpTool(name = "rn_network_release")
+    @McpDescription("Lets a request paused by a pause rule go on (proceed: true) or fail.")
+    suspend fun networkRelease(
+        @McpDescription("Paused request id from rn_network_mocks") id: Int,
+        @McpDescription("true: send it on; false: fail it") proceed: Boolean = true,
+    ): String = run("rn_network_release", "id" to id, "proceed" to proceed)
+
+    @McpTool(name = "rn_send_push")
+    @McpDescription("Sends a push notification to the app on the simulator or emulator. data is the JSON payload's custom data.")
+    suspend fun sendPush(
+        title: String,
+        body: String = "",
+        @McpDescription("JSON object") data: String = "{}",
+        @McpDescription("Allow notifications first when the app may not show them (restarts an iOS simulator)") allow: Boolean = false,
+    ): String = run("rn_send_push", "title" to title, "body" to body, "data" to data, "allow" to allow)
+
+    @McpTool(name = "rn_record")
+    @McpDescription("Screen video of the device as MP4: start, stop (returns the file), or replay (saves the last 30 seconds, which are always kept).")
+    suspend fun record(
+        @McpDescription("start, stop or replay") action: String,
+    ): String = run("rn_record", "action" to action)
+
+    @McpTool(name = "rn_device_settings")
+    @McpDescription("Changes a device setting. setting and value: text_size (xs, s, m, l, xl, xxl, a11y), contrast (on/off), reduce_motion (on/off), locale (e.g. fr-FR; reset for the default), location (\"lat,lng\"), clean_status_bar (on/off), permission (<name>:grant|revoke|reset, names camera, microphone, photos, location, contacts, calendar, notifications, motion, reminders), biometric (match / fail: scan a finger or face), biometric_enrolled (on/off), clipboard (text to put on the device's clipboard), open_url (a URL).")
+    suspend fun deviceSettings(
+        setting: String,
+        value: String,
+    ): String = run("rn_device_settings", "setting" to setting, "value" to value)
+
+    @McpTool(name = "rn_performance")
+    @McpDescription("Performance of the running app. monitor: samples for the given seconds and returns JS frame rate, JS thread load, heap, longest frame, UI frame rate and jank (Android), CPU and memory, plus commits slower than a frame. renders: records React renders for the given seconds (interact meanwhile) and returns the slowest components with why they rendered. startup: the measured launch times. For where JavaScript time goes, use rn_cpu_profile.")
+    suspend fun performance(
+        @McpDescription("monitor, renders or startup") mode: String = "monitor",
+        @McpDescription("How long to measure") seconds: Int = 5,
+    ): String = run("rn_performance", "mode" to mode, "seconds" to seconds)
+
+    @McpTool(name = "rn_cpu_profile")
+    @McpDescription("Profiles where the app's JavaScript thread spends its time (Hermes sampling profiler) for the given seconds; interact with the app meanwhile (or start with action start, interact, then call with action stop). Returns the busiest functions by self and total time with file:line, time by package, and the hottest call paths; the profile is also saved as a .cpuprofile file and shown as a flame graph in the Performance tab.")
+    suspend fun cpuProfile(
+        @McpDescription("How long to profile (with action profile)") seconds: Int = 5,
+        @McpDescription("profile (for the given seconds), start or stop") action: String = "profile",
+        @McpDescription("Functions to list per section") limit: Int = 25,
+    ): String = run("rn_cpu_profile", "seconds" to seconds, "action" to action, "limit" to limit)
+
+    @McpTool(name = "rn_memory")
+    @McpDescription("Finds what grows in the JS heap: baseline takes a heap snapshot; do the action that may leak (e.g. open and close a screen) and call compare, which lists the object groups that grew, with retaining paths.")
+    suspend fun memory(
+        @McpDescription("baseline or compare") action: String,
+    ): String = run("rn_memory", "action" to action)
+
+    @McpTool(name = "rn_timeline")
+    @McpDescription("What happened in the app recently, on one time axis, oldest first: touches, keys and buttons (from the user or an agent), route changes, launches and reloads, console logs, network requests, state actions, slow frames, errors and crashes. Times are seconds before now. details adds each event's details; report also saves a bug report (one HTML file with the last 30 seconds of video and these events) and returns its path.")
+    suspend fun timeline(
+        @McpDescription("How far back to look") seconds: Int = 30,
+        @McpDescription("Only these kinds, comma separated (input, route, app, logs, network, state, slow frames, errors); empty for all") lanes: String = "",
+        @McpDescription("Include each event's details") details: Boolean = false,
+        @McpDescription("Also save a bug report HTML file") report: Boolean = false,
+    ): String = run("rn_timeline", "seconds" to seconds, "lanes" to lanes, "details" to details, "report" to report)
 }
