@@ -43,6 +43,7 @@ import javax.swing.JPanel
 /** The Performance tab: frame rates, load, CPU and memory over time, and the commits that dropped frames. */
 class PerformancePanel(private val project: Project, parent: Disposable) : SimpleToolWindowPanel(true, true), Disposable {
     private val service = PerformanceService.getInstance(project)
+    private val cpu = dev.dockside.perf.CpuProfiler.getInstance(project)
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val charts = listOf(
         Chart("JS frames/s", 60.0, { it.jsFps?.toDouble() }, "UI frames/s", { it.uiFps }),
@@ -89,6 +90,34 @@ class PerformancePanel(private val project: Project, parent: Disposable) : Simpl
                     e.presentation.icon = if (service.profiling.value) AllIcons.Actions.Suspend else AllIcons.Actions.ProfileCPU
                 }
                 override fun getActionUpdateThread() = ActionUpdateThread.BGT
+            })
+            add(object : DumbAwareAction("Profile CPU", "Sample where the JavaScript thread spends its time; stop to see the flame graph", AllIcons.Actions.StartMemoryProfile) {
+                override fun actionPerformed(e: AnActionEvent) {
+                    uiScope.launch {
+                        if (cpu.recording.value) {
+                            cpu.stop()
+                        } else {
+                            cpu.start()
+                        }
+                        tabs.selectedIndex = CPU_TAB
+                    }
+                }
+                override fun update(e: AnActionEvent) {
+                    e.presentation.text = if (cpu.recording.value) "Stop CPU Profile" else "Profile CPU"
+                    e.presentation.icon = if (cpu.recording.value) AllIcons.Actions.Suspend else AllIcons.Actions.StartMemoryProfile
+                }
+                override fun getActionUpdateThread() = ActionUpdateThread.BGT
+            })
+            add(object : DumbAwareAction("Open CPU Profile…", "Open a .cpuprofile file (saved by Dockside or Chrome DevTools)", AllIcons.Actions.MenuOpen) {
+                override fun actionPerformed(e: AnActionEvent) {
+                    val descriptor = com.intellij.openapi.fileChooser.FileChooserDescriptorFactory.createSingleFileDescriptor("cpuprofile")
+                    val start = cpu.profile.value?.file?.parentFile?.let { com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByIoFile(it) }
+                    val chosen = com.intellij.openapi.fileChooser.FileChooser.chooseFile(descriptor, project, start) ?: return
+                    uiScope.launch {
+                        cpu.load(java.io.File(chosen.path))
+                        tabs.selectedIndex = CPU_TAB
+                    }
+                }
             })
             addSeparator()
             add(object : DumbAwareAction("Take Heap Baseline", "Snapshot the JS heap now, to compare with later (after using the app)", AllIcons.Actions.Dump) {
@@ -218,6 +247,7 @@ class PerformancePanel(private val project: Project, parent: Disposable) : Simpl
             }
         }
         tabs.addTab("Startup", JBScrollPane(startupList))
+        tabs.addTab("CPU", cpuPanel())
         uiScope.launch {
             startup.runs.collect { runs ->
                 startupModel.clear()
@@ -311,5 +341,84 @@ class PerformancePanel(private val project: Project, parent: Disposable) : Simpl
                 g2.dispose()
             }
         }
+    }
+
+    /** The CPU tab: the flame graph above, the functions by self time below. */
+    private fun cpuPanel(): JComponent {
+        val inspector = InspectorService.getInstance(project)
+        fun open(frame: dev.dockside.perf.CpuFrame) {
+            if (frame.file.isEmpty() || frame.file.startsWith("http")) return
+            uiScope.launch { inspector.open(InspectedComponent(frame.label, false, dev.dockside.cdp.StackFrame(frame.label, frame.file, frame.line, frame.column))) }
+        }
+        val flame = FlameGraph(::open)
+        val functions = DefaultListModel<dev.dockside.perf.CpuFunction>()
+        var totalMs = 1.0
+        val list = JBList(functions).apply {
+            emptyText.text = "Profile CPU, use the app, then stop: the functions that took the time appear here"
+            cellRenderer = javax.swing.ListCellRenderer<dev.dockside.perf.CpuFunction> { _, f, _, selected, _ ->
+                val where = when {
+                    f.frame.file.isEmpty() -> "Hermes"
+                    f.frame.file.startsWith("http") -> "bundle line ${f.frame.line}"
+                    else -> f.frame.library?.let { "$it · ${f.frame.where}" } ?: f.frame.where
+                }
+                javax.swing.JLabel("<html><b>${"%.1f".format(f.selfMs)} ms</b> self (${"%.0f".format(f.selfMs * 100 / totalMs)}%) · ${"%.1f".format(f.totalMs)} ms total" +
+                    "&nbsp;&nbsp;<b>${StringUtil.escapeXmlEntities(f.frame.label)}</b>&nbsp;&nbsp;<font color='gray'>${StringUtil.escapeXmlEntities(where)}</font></html>").apply {
+                    border = JBUI.Borders.empty(2, 6)
+                    isOpaque = selected
+                    if (selected) {
+                        background = UIUtil.getListSelectionBackground(true)
+                        foreground = UIUtil.getListSelectionForeground(true)
+                    }
+                }
+            }
+            addMouseListener(object : MouseAdapter() {
+                override fun mouseClicked(e: MouseEvent) {
+                    if (e.clickCount == 2) selectedValue?.let { open(it.frame) }
+                }
+            })
+        }
+        val status = javax.swing.JLabel(" ").apply { border = JBUI.Borders.empty(4, 8) }
+        val reset = javax.swing.JButton("Whole Profile").apply { addActionListener { flame.resetZoom() } }
+        val reveal = javax.swing.JButton("Show File").apply {
+            isEnabled = false
+            addActionListener { cpu.profile.value?.file?.let { com.intellij.ide.actions.RevealFileAction.openFile(it) } }
+        }
+        val header = JPanel(java.awt.BorderLayout()).apply {
+            add(status, java.awt.BorderLayout.CENTER)
+            add(JPanel().apply { add(reset); add(reveal) }, java.awt.BorderLayout.EAST)
+        }
+        fun update() {
+            val profile = cpu.profile.value
+            status.text = when {
+                cpu.recording.value -> "Profiling… use the app, then press Stop CPU Profile."
+                cpu.error.value != null -> cpu.error.value
+                profile == null -> "Click a bar to zoom in, double-click to open the code."
+                else -> "%.1f s profiled, JS thread busy %.0f%%. Click a bar to zoom in, double-click to open the code.".format(
+                    profile.durationMs / 1000, if (profile.root.totalMs > 0) profile.busyMs * 100 / profile.root.totalMs else 0.0)
+            }
+            reveal.isEnabled = profile?.file != null
+        }
+        uiScope.launch {
+            cpu.profile.collect { profile ->
+                flame.show(profile?.root)
+                totalMs = profile?.root?.totalMs?.takeIf { it > 0 } ?: 1.0
+                functions.clear()
+                profile?.functions?.filter { it.frame.name != "(idle)" }?.take(300)?.forEach(functions::addElement)
+                update()
+            }
+        }
+        uiScope.launch { cpu.recording.collect { update() } }
+        uiScope.launch { cpu.error.collect { update() } }
+        return JPanel(java.awt.BorderLayout()).apply {
+            add(header, java.awt.BorderLayout.NORTH)
+            add(JBSplitter(true, 0.6f).apply {
+                firstComponent = JBScrollPane(flame)
+                secondComponent = JBScrollPane(list)
+            }, java.awt.BorderLayout.CENTER)
+        }
+    }
+
+    private companion object {
+        const val CPU_TAB = 4
     }
 }
