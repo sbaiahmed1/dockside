@@ -26,7 +26,22 @@
     <p>Needs macOS with Xcode for iOS, the Android SDK for Android, and React Native 0.76+ or Expo SDK 52+.</p>
     ]]></description>
     <change-notes><![CDATA[
-    <p>First release.</p>
+    <p><b>0.3.0</b>: first release on the Marketplace.</p>
+    <ul>
+      <li><b>Timeline</b>: the last 30 seconds on one time axis (touches, routes, logs, requests, state,
+      slow frames, errors) under the screen replay. Record it with a CPU profile to see what kept the JS
+      thread busy and the calls behind it.</li>
+      <li><b>Bug report</b>: export a capture as one HTML file with the replay and every event, to send to
+      someone.</li>
+      <li><b>CPU profiler</b>: a flame graph of the JS thread, with your code, React and libraries in their
+      own colours; double-click a bar to open its source.</li>
+      <li><b>Network</b>: edit a request and send it again from the app, or copy it as cURL.</li>
+      <li><b>App tab</b>: your app's own commands and data panels, registered from its code with
+      <code>command()</code> and <code>panel()</code> from dockside-preview.</li>
+      <li><b>AI agents</b>: 50 MCP tools, now covering components, state, storage, network, performance,
+      the timeline and the app's own commands.</li>
+      <li><b>Devices</b>: Run starts the selected device when it is shut down.</li>
+    </ul>
     ]]></change-notes>
 
     <depends>com.intellij.modules.platform</depends>
