@@ -239,7 +239,7 @@ class TimelineService(private val project: Project, private val scope: Coroutine
         val capture = TimelineCapture(
             capturedAt = now, start = start, end = now, frames = frames, events = events(start, now),
             app = runner.app?.name ?: project.name,
-            device = device?.let { "${it.name} (${it.platform}${it.osVersion.let { v -> " $v" }})" } ?: "No device",
+            device = device?.label ?: "No device",
             cpu = dev.dockside.perf.CpuProfiler.getInstance(project).profile.value?.takeIf { p ->
                 p.wallStart?.let { it < now && it + p.durationMs.toLong() > start } == true
             },

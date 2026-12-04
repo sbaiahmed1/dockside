@@ -72,7 +72,7 @@ object BugReport {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bug report</title>
 <style>
-:root { --bg:#f7f7f8; --panel:#fff; --text:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6; --accent:#3574f0; --warn:#d9534f; --sel:#e8f0fe; }
+:root { color-scheme:light dark; --bg:#f7f7f8; --panel:#fff; --text:#1d1d1f; --muted:#6e6e73; --line:#e3e3e6; --accent:#3574f0; --warn:#d9534f; --sel:#e8f0fe; }
 @media (prefers-color-scheme: dark) { :root { --bg:#1e1f22; --panel:#2b2d30; --text:#dfe1e5; --muted:#9a9ca1; --line:#3c3f41; --accent:#548af7; --warn:#f0776c; --sel:#2e436e; } }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
@@ -91,9 +91,9 @@ main { display:grid; grid-template-columns:minmax(220px, 360px) 1fr; gap:16px; p
 button { font:inherit; border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:6px; padding:4px 10px; cursor:pointer; }
 input[type=range] { flex:1; accent-color:var(--accent); }
 .time { font-variant-numeric:tabular-nums; color:var(--muted); min-width:54px; text-align:right; }
-.lanes { position:relative; margin-top:10px; }
+.lanes { position:relative; margin:10px 0 0 78px; }
 .lane { position:relative; height:16px; border-top:1px solid var(--line); }
-.lane span.name { position:absolute; left:0; top:1px; font-size:10px; color:var(--muted); }
+.lane span.name { position:absolute; left:-78px; width:74px; top:1px; font-size:10px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .lane i { position:absolute; top:4px; height:8px; min-width:3px; border-radius:2px; background:var(--accent); opacity:.75; cursor:pointer; }
 .lane i.warn { background:var(--warn); }
 .cursor { position:absolute; top:0; bottom:0; width:2px; background:var(--text); opacity:.6; pointer-events:none; }
