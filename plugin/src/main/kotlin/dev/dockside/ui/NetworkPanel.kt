@@ -87,6 +87,39 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
                 override fun getActionUpdateThread() = ActionUpdateThread.BGT
             })
         }
+        // On the selected request: the toolbar and the table's context menu.
+        val onRequest = DefaultActionGroup().apply {
+            add(object : DumbAwareAction("Edit and Resend…", "Send this request again from the app, with a changed method, URL, headers or body", AllIcons.Actions.Rerun) {
+                override fun actionPerformed(e: AnActionEvent) {
+                    val request = selected() ?: return
+                    val dialog = ResendDialog(project, dev.dockside.network.RequestReplay.draft(request))
+                    if (!dialog.showAndGet()) return
+                    scope.launch {
+                        dev.dockside.network.RequestReplay.send(project, dialog.draft())?.let { why ->
+                            com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Dockside")
+                                .createNotification("The request was not sent", why, com.intellij.notification.NotificationType.WARNING).notify(project)
+                        }
+                    }
+                }
+                override fun update(e: AnActionEvent) {
+                    e.presentation.isEnabled = selected()?.isWebSocket == false
+                }
+                override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            })
+            add(object : DumbAwareAction("Copy as cURL", "Copy the request as a cURL command", AllIcons.Actions.Copy) {
+                override fun actionPerformed(e: AnActionEvent) {
+                    val request = selected() ?: return
+                    com.intellij.openapi.ide.CopyPasteManager.getInstance().setContents(java.awt.datatransfer.StringSelection(dev.dockside.network.RequestReplay.curl(request)))
+                }
+                override fun update(e: AnActionEvent) {
+                    e.presentation.isEnabled = selected()?.isWebSocket == false
+                }
+                override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            })
+        }
+        actions.addSeparator()
+        actions.addAll(onRequest)
+        com.intellij.ui.PopupHandler.installPopupMenu(table, onRequest, "DocksideNetworkRequest")
         val toolbar = ActionManager.getInstance().createActionToolbar("DocksideNetwork", actions, true)
         toolbar.targetComponent = this
         val lab = dev.dockside.network.NetworkLabService.getInstance(project)
