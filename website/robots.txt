@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sbaiahmed1.github.io/dockside/sitemap.xml
