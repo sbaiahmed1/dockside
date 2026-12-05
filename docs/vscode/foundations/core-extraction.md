@@ -1,6 +1,6 @@
 # Core extraction
 
-**Phase:** P0 · **Status:** not started
+**Phase:** P0 · **Status:** in progress (step 1 done: modules and boundary check)
 
 ## Goal
 

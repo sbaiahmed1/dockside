@@ -5,4 +5,4 @@ plugins {
 
 rootProject.name = "dockside"
 
-include("plugin")
+include("core", "daemon", "plugin")

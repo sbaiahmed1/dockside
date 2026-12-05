@@ -91,7 +91,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Feature | Document | Phase | Core move | Editor API needed | Status |
 |---|---|---|---|---|---|
 | Architecture | [foundations/architecture.md](foundations/architecture.md) | P0 | — | — | not started |
-| Core extraction | [foundations/core-extraction.md](foundations/core-extraction.md) | P0 | all pure packages | — | not started |
+| Core extraction | [foundations/core-extraction.md](foundations/core-extraction.md) | P0 | all pure packages | — | in progress |
 | Daemon protocol | [foundations/daemon-protocol.md](foundations/daemon-protocol.md) | P0 | new `daemon` module | — | not started |
 | Daemon packaging | [foundations/daemon-packaging.md](foundations/daemon-packaging.md) | P0 | — | — | not started |
 | Extension shell | [foundations/extension-shell.md](foundations/extension-shell.md) | P0 | — | activation, views, status bar | not started |

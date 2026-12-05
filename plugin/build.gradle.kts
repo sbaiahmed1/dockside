@@ -1,10 +1,10 @@
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
-    id("org.jetbrains.kotlin.jvm") version "2.4.21"
-    id("org.jetbrains.kotlin.plugin.serialization") version "2.4.21"
-    id("org.jetbrains.intellij.platform") version "2.20.1"
-    id("com.google.protobuf") version "0.9.5"
+    id("org.jetbrains.kotlin.jvm")
+    id("org.jetbrains.kotlin.plugin.serialization")
+    id("org.jetbrains.intellij.platform")
+    id("com.google.protobuf")
 }
 
 // gRPC and protobuf are provided by the IDE at runtime (platform modules `intellij.libraries.grpc*`
@@ -39,6 +39,8 @@ dependencies {
         bundledModule("intellij.libraries.grpc.netty.shaded")
         testFramework(TestFrameworkType.Platform)
     }
+    // The shared core, packaged as its own jar in the plugin's lib/.
+    implementation(project(":core"))
     compileOnly("com.google.protobuf:protobuf-java:$protobufVersion")
     compileOnly("io.grpc:grpc-protobuf:$grpcVersion")
     compileOnly("io.grpc:grpc-stub:$grpcVersion")
@@ -247,3 +249,6 @@ intellijPlatform {
         }
     }
 }
+
+// The IDE layer / core boundary is part of `check` (see the root build.gradle.kts).
+tasks.named("check") { dependsOn(":checkIntellijBoundary") }
