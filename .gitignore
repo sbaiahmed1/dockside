@@ -19,3 +19,6 @@ packages/mcp/dist/
 
 # Bug reports exported from the Timeline tab
 Bug report *.html
+
+# Size reports the plugin writes (they hold local paths)
+.dockside/size/
