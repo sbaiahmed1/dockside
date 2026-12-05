@@ -2,7 +2,7 @@
 # pre-release (Releases, tag plugin-latest; a fixed link), each version gets its own release with its change
 # notes and ZIP (tag dockside-plugin@<version>), and each run keeps its own as an artifact for
 # 30 days (Actions › the run › Artifacts). On macOS: the iOS helper is built with Swift and signed (ad hoc, as local
-# builds are). WebStorm is downloaded by the build (gradle.properties' localIdePath does not exist here).
+# builds are). WebStorm is downloaded by the build (no localIdePath is set here).
 name: Plugin
 
 on:

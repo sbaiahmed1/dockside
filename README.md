@@ -62,7 +62,7 @@ provisioned for compilation); Node.js for the runtime bundle.
 ./gradlew :plugin:verifyPlugin    # JetBrains Plugin Verifier
 ```
 
-`localIdePath` in `gradle.properties` points at an installed IDE; remove it to download WebStorm instead.
+`localIdePath` in your own `~/.gradle/gradle.properties` points at an installed IDE; without it WebStorm is downloaded.
 
 ## Tests
 

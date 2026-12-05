@@ -6,7 +6,7 @@ Everything below runs from the repository root. Secrets come from the environmen
 
     ./gradlew :plugin:test :plugin:verifyPlugin :plugin:buildPlugin
 
-`verifyPlugin` checks against the installed WebStorm (`localIdePath` in gradle.properties); remove that
+`verifyPlugin` checks against the installed WebStorm (`localIdePath` in `~/.gradle/gradle.properties`); remove that
 line to check against JetBrains' recommended set of IDEs, which are downloaded. It currently reports
 "Compatible", with no internal API. The remaining deprecated and experimental usages are warnings.
 
