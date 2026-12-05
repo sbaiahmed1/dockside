@@ -21,4 +21,4 @@ packages/mcp/dist/
 Bug report *.html
 
 # Size reports the plugin writes (they hold local paths)
-.dockside/size/
+**/.dockside/size/
