@@ -1,0 +1,150 @@
+# CPU profiler
+
+**Phase:** P3 · **Status:** not started
+
+## Goal
+
+In VS Code, the Performance view's CPU tab samples where the app's JavaScript thread (Hermes) spends its time:
+**Profile CPU**, use the app, stop, and a flame graph shows each function's time with what it called, coloured by
+origin (your code, React Native, React, other libraries, the engine, the garbage collector). Below it, functions
+by self time. Click a bar to zoom into it, double-click a bar or a function to open its source mapped through
+Metro's source maps. **Open CPU Profile…** opens a `.cpuprofile` saved by Dockside or Chrome DevTools, and
+**Show File** reveals the saved profile. Same as the JetBrains CPU tab; the flame graph moves to a canvas in a
+webview. The same profile feeds the Timeline's JS lane ([timeline.md](timeline.md)).
+
+## JetBrains reference
+
+- Kotlin: `plugin/src/main/kotlin/dev/dockside/perf/CpuProfiler.kt`:
+  - pure model and analysis: `CpuFrame` (`synthetic`, `isRoot`, `ours`, `library`, `label`, `where`), `CpuNode`,
+    `CpuFunction`, `CpuSpan`, `BusyStretch`, `CpuProfile` (`durationMs`, `root`, `functions`, `file`, `spans`,
+    `busy`, `wallStart`, `busyMs`), `CpuProfile.parse`, `timeline(samples)`, `busyStretches(samples)`;
+    companion `describe(profile, limit)`, `byPackage(root)`, `hottest(root, count)`.
+  - service (`@Service`): `CpuProfiler.start()` (CDP `Profiler.enable`, `Profiler.setSamplingInterval` 1000 µs,
+    `Profiler.start`), `stop()` (`Profiler.stop`, 120 s timeout), `profileFor(millis)`, `load(file)`,
+    `analyze` (script URLs from `Scripts.list`, symbolication through `RuntimeBridge.symbolicator` in chunks of 400,
+    up to 8000 frames, retried one column right for Hermes), `save(raw)` (keeps 20 under
+    `PathManager.getSystemPath()/dockside/cpu-profiles/<project hash>`); StateFlows `recording`, `profile`, `error`.
+- CDP helpers: `plugin/src/main/kotlin/dev/dockside/cdp/Scripts.kt`, `plugin/src/main/kotlin/dev/dockside/cdp/Symbolicator.kt`.
+- UI: `plugin/src/main/kotlin/dev/dockside/ui/FlameGraph.kt` (`FlameGraph`: click zooms, click above zooms out,
+  double-click opens, hover brightens, faded ancestors, tooltip with self / total ms; `cpuColor(frame)`),
+  `plugin/src/main/kotlin/dev/dockside/ui/PerformancePanel.kt` (actions **Profile CPU** / **Stop CPU Profile**,
+  **Open CPU Profile…**; `cpuPanel()`: status line, **Whole Profile** and **Show File** buttons, the flame graph over
+  the functions list, top 300 without `(idle)`, "Hermes" / "bundle line N" / "library · file:line").
+- MCP: `rn_cpu_profile` in `plugin/src/main/kotlin/dev/dockside/mcp/DocksideTools.kt` (`profileFor`, `describe`).
+- Tests: `plugin/src/test/kotlin/dev/dockside/perf/CpuProfileTest.kt`.
+
+## Core work
+
+- Move `perf/CpuProfiler.kt` into `core`. The model and analysis half is already pure. The service half needs:
+  `@Service` + `Project` → `DocksideContext`; `logger<…>()` → core logger; `PathManager.getSystemPath()` +
+  `project.locationHash` → the context's data directory (the extension passes `ExtensionContext.storageUri` or
+  `globalStorageUri` to the daemon at start, see `foundations/core-extraction.md`).
+- Split colour from category: core computes `kind` per frame (`gc`, `engine`, `ours`, `react-native`, `react`,
+  `library`, `other`, the branches of `cpuColor`), the JetBrains `FlameGraph` and the webview map `kind` to colours.
+- Profiles can have tens of thousands of nodes. Send a flattened tree with a frame table, not nested JSON:
+
+| Daemon method or event | Kind | Params → result / payload |
+|---|---|---|
+| `cpu.start` | request | `{}` → `{ ok: boolean, error?: string }` ("The app is not connected. Run it first." / "… Profiling needs Hermes.") |
+| `cpu.stop` | request | `{}` → `CpuProfileView \| null` (null with `cpu/state.error` set) |
+| `cpu.profileFor` | request | `{ millis: number }` → `CpuProfileView \| null` |
+| `cpu.load` | request | `{ path: string }` → `CpuProfileView \| null` ("x is not a CPU profile.") |
+| `cpu.current` | request | `{}` → `CpuProfileView \| null` |
+| `cpu/state` | event | `{ recording: boolean, error: string \| null }` |
+| `cpu/profile` | event | `{ hasProfile: boolean }` (a profile made by another client, e.g. `rn_cpu_profile`; the view then calls `cpu.current`) |
+
+`CpuProfileView` = `{ durationMs: number, busyMs: number, file?: string, wallStart?: number,
+frames: CpuFrameInfo[], nodes: { frame: number, parent: number, selfMs: number, totalMs: number }[],
+functions: { frame: number, selfMs: number, totalMs: number }[], spans: …, busy: { startMs, endMs, top?: number,
+ours?: number }[] }`, where `CpuFrameInfo` = `{ name: string, label: string, file: string, line: number,
+column: number, kind: string, library?: string, where: string }` and `nodes[0]` is the root (`parent: -1`).
+
+## VS Code surface
+
+- The **CPU** tab of the Performance webview view ([performance.md](performance.md)): status line, **Whole
+  Profile**, **Show File**, the flame graph (canvas) over the functions list (virtualized).
+- Flame graph on a `<canvas>`: rows top-down from the root as in `FlameGraph.paintComponent` (bar width ∝
+  `totalMs`, label clipped to the bar, faded path above the zoomed node, hovered bar brighter), redrawn with
+  `devicePixelRatio`. Colours: light and dark pairs from `cpuColor`, picked by the webview body class
+  (`vscode-light`, `vscode-dark`, `vscode-high-contrast`).
+- Commands: `dockside.startCpuProfile` / `dockside.stopCpuProfile` (one toggle in the view title through a
+  `dockside.cpuRecording` context key), `dockside.openCpuProfile` (`vscode.window.showOpenDialog` with filter
+  `{ "CPU profile": ["cpuprofile", "json"] }`), `dockside.revealCpuProfile`.
+- Webview → extension: `openLocation { file, line, column }` →
+  `vscode.window.showTextDocument(vscode.Uri.file(file), { selection: new vscode.Range(line - 1, column, line - 1, column) })`,
+  only for frames whose file is a local path (not empty, not `http…`).
+
+## Sub-features
+
+- [ ] **Start and stop sampling on Hermes**: 1 ms sampling where supported; clear errors when the app is not
+      connected or the engine refuses.
+  - core: `CpuProfiler.start()` / `stop()` on the core `RuntimeBridge` CDP client.
+  - protocol: `cpu.start`, `cpu.stop`, `cpu/state`.
+  - extension: the toggle command; status "Profiling… use the app, then press Stop CPU Profile."
+  - test: core test with a fake CDP client that returns a recorded profile.
+- [ ] **Map frames to the source**: script URLs filled from `Debugger.scriptParsed`, frames symbolicated through
+      Metro (one column right when the first try fails), Hermes' empty arrow-function names replaced by the
+      mapped name.
+  - core: `CpuProfiler.analyze` unchanged.
+  - test: `CpuProfileTest.kt` in `core`.
+- [ ] **Flame graph**: width is time in the function and its callees; click zooms into a bar, clicking one above
+      zooms out; **Whole Profile** resets; tooltip shows self and total ms and "Double-click to open".
+  - core: flattened `nodes` with totals.
+  - protocol: `CpuProfileView.nodes`, `frames`.
+  - extension: canvas renderer and hit-testing ported from `FlameGraph` (`at(x, y)`, `pathFrom`, `depth` capped at
+    400 levels).
+  - test: webview unit tests (layout of a three-level tree, zoom path); screenshot test in light and dark.
+- [ ] **Colours by origin**: your code, React Native, React and scheduler, other libraries, engine, GC.
+  - core: `kind` per frame.
+  - extension: colour table from `cpuColor`.
+  - test: core unit test of `kind` for sample paths (`/app/src/x.tsx`, `/…/node_modules/react-native/…`,
+    `/…/node_modules/react/…`, `(garbage collector)`, `(program)`).
+- [ ] **Functions by self time**: top 300 without `(idle)`, "self ms (share) · total ms", name, where.
+  - extension: virtualized list; double-click opens the source.
+  - test: webview unit test on a recorded payload.
+- [ ] **Double-click opens the source**: from a bar, a function, the Timeline's CPU spans.
+  - extension: `openLocation` → `showTextDocument`.
+  - test: `@vscode/test-electron` test that the editor opens the file at the line.
+- [ ] **Save and open `.cpuprofile` files**: each profile saved (latest 20 kept); **Open CPU Profile…** loads one
+      from Dockside or Chrome DevTools; **Show File** reveals the saved one.
+  - core: `save` / `load` with the injected data directory.
+  - protocol: `cpu.load`, `CpuProfileView.file`.
+  - extension: open dialog; reveal via the `revealFileInOS` command.
+  - test: core test that only 20 files are kept; load a Chrome DevTools fixture.
+- [ ] **Busy stretches for the Timeline**: where the JS thread worked without a pause, with its main function.
+  - core: `busyStretches` unchanged; read by `TimelineService`.
+  - protocol: `CpuProfileView.busy`, and `CpuLaneData` in [timeline.md](timeline.md).
+  - test: existing core tests.
+- [ ] **MCP tool `rn_cpu_profile`** keeps working when VS Code hosts the daemon.
+
+## Depends on
+
+- [../foundations/core-extraction.md](../foundations/core-extraction.md) (`cdp`, `runtime` and the data directory
+  first), [../foundations/daemon-protocol.md](../foundations/daemon-protocol.md), [../foundations/webview-ui.md](../foundations/webview-ui.md)
+  (canvas, theme classes, virtualized list), [../foundations/editor-integration.md](../foundations/editor-integration.md)
+  (opening a location), [../foundations/testing.md](../foundations/testing.md).
+- [../run-debug/run.md](../run-debug/run.md) (a running, connected app), [performance.md](performance.md) (the view
+  that hosts the CPU tab), [timeline.md](timeline.md) (reuses the profile).
+
+## Acceptance
+
+On `examples/expo-app`, on the iOS simulator and then the Android emulator:
+
+1. Show the PerfLab preview (`src/app/dev-lab.tsx`; also the `/dev-lab` route). Press **Profile CPU**, scroll the
+   SlowList for a few seconds, stop.
+2. The status reads "N s profiled, JS thread busy X%". The flame graph has SlowList's render in the app colour
+   under React's; the functions list has it near the top by self time.
+3. Click its bar: the graph zooms to it; **Whole Profile** resets. Double-click it: `dev-lab.tsx` opens at the function.
+4. **Show File** reveals a `.cpuprofile`; **Open CPU Profile…** on that file shows the same graph.
+5. With the app stopped, **Profile CPU** shows "The app is not connected. Run it first."
+
+## Gaps, risks, open questions
+
+- VS Code's built-in JavaScript debugger ships a `.cpuprofile` viewer (a custom editor). Registering our own
+  custom editor for `*.cpuprofile` would compete with it; the plan keeps **Open CPU Profile…** as a command with
+  an open dialog. Whether to also offer a `CustomReadonlyEditorProvider` with `priority: "option"` is open
+  (not verified against the current API).
+- Payload size: a long profile can exceed several MB as JSON. Measure on a 30 s profile; if too large, the daemon
+  prunes nodes under 0.1 ms or sends the tree lazily by subtree.
+- `revealFileInOS` is not in the documented API reference (unverified, see [bug-report.md](bug-report.md)).
+- Opening a location must not trigger the element inspector's cursor-follow (same guard as [timeline.md](timeline.md)).
