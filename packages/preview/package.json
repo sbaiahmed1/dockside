@@ -1,6 +1,6 @@
 {
   "name": "dockside-preview",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Render React Native components in isolation, and give the Dockside IDE plugin commands and panels from your app.",
   "license": "MIT",
   "main": "index.js",
