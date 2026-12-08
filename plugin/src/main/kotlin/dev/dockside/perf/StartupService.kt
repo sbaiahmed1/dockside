@@ -3,7 +3,6 @@ package dev.dockside.perf
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.DeviceManager
-import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope

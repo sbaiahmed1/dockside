@@ -4,7 +4,6 @@ import dev.dockside.cdp.CdpProxy
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
-import dev.dockside.host.dockside
 import dev.dockside.runtime.BridgeState
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope

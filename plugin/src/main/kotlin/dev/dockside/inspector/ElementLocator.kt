@@ -4,7 +4,6 @@ import dev.dockside.cdp.StackFrame
 import dev.dockside.components.ComponentTreeService
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
-import dev.dockside.host.dockside
 import dev.dockside.runtime.BridgeState
 import dev.dockside.runtime.RuntimeBridge
 import dev.dockside.style.StyleService

@@ -3,7 +3,6 @@ package dev.dockside.preview
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLogger
-import dev.dockside.host.dockside
 import dev.dockside.cdp.StackFrame
 import dev.dockside.cdp.str
 import dev.dockside.inspector.StackParsing

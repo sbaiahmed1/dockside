@@ -4,7 +4,6 @@ import dev.dockside.core.host.DocksideContext
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
 import dev.dockside.device.SessionStatus
-import dev.dockside.host.getInstance
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RunState
 import dev.dockside.runtime.RuntimeBridge

@@ -1,7 +1,6 @@
 package dev.dockside.network
 
 import dev.dockside.core.host.DocksideContext
-import dev.dockside.host.getInstance
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

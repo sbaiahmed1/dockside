@@ -5,7 +5,6 @@ import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
-import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProjectDetector
 import dev.dockside.project.RunState

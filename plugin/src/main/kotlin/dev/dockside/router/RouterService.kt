@@ -4,7 +4,6 @@ import dev.dockside.cdp.str
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
-import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProject
 import dev.dockside.project.RnProjectDetector

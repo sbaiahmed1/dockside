@@ -6,7 +6,6 @@ import dev.dockside.core.host.Dockside
 import dev.dockside.cdp.CdpClient
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
-import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.project.NodeCommands
 import dev.dockside.project.RnProjectDetector

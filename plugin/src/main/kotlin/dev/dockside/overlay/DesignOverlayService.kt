@@ -2,7 +2,6 @@ package dev.dockside.overlay
 
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
-import dev.dockside.host.dockside
 import dev.dockside.preview.PreviewService
 import dev.dockside.router.RouterService
 import kotlinx.coroutines.CoroutineScope

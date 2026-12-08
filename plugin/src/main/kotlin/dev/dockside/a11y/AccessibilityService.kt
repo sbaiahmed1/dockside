@@ -7,7 +7,6 @@ import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLogger
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
-import dev.dockside.host.dockside
 import dev.dockside.inspector.InspectedComponent
 import dev.dockside.inspector.InspectorService
 import dev.dockside.inspector.NormalizedRect

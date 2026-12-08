@@ -5,7 +5,6 @@ import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.android.AndroidDeviceProvider
 import dev.dockside.device.ios.IosDeviceProvider
-import dev.dockside.host.dockside
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

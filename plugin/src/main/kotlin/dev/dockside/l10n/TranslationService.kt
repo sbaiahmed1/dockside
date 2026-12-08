@@ -3,7 +3,6 @@ package dev.dockside.l10n
 import dev.dockside.core.code.TextEdit
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
-import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProjectDetector
 import kotlinx.coroutines.Dispatchers

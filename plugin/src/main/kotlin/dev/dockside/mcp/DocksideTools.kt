@@ -14,7 +14,6 @@ import dev.dockside.device.SpecialKey
 import dev.dockside.device.TouchEvent
 import dev.dockside.device.TouchPhase
 import dev.dockside.device.TouchPoint
-import dev.dockside.ide.mcp.DocksideMcpToolset
 import dev.dockside.inspector.InspectorService
 import dev.dockside.logs.LogLevel
 import dev.dockside.logs.LogService
@@ -48,9 +47,9 @@ typealias DocksideTool = McpTool<DocksideContext>
  * Dockside's tools for AI agents: see and drive the device, read the app's logs and network traffic,
  * inspect components and run the app. Coordinates are fractions (0..1) of the screen as displayed.
  *
- * One list for every way they are offered: Dockside's own MCP server ([dev.dockside.ide.DocksideMcpServer], which
+ * One list for every way they are offered: Dockside's own MCP server (`DocksideMcpServer`, which
  * the `dockside-mcp` package connects Claude and other agents to) and the IDE's MCP server
- * ([DocksideMcpToolset]).
+ * (`DocksideMcpToolset`).
  */
 object DocksideTools {
     /** Version of what the plugin and `dockside-mcp` say to each other; raised when that changes incompatibly. */

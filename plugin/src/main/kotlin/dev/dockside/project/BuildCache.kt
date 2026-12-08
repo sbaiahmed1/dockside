@@ -4,7 +4,6 @@ import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.Dockside
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DevicePlatform
-import dev.dockside.host.getInstance
 import dev.dockside.util.Cli
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
