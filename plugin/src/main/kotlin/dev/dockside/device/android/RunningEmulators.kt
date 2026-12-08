@@ -1,6 +1,6 @@
 package dev.dockside.device.android
 
-import com.intellij.openapi.util.SystemInfo
+import dev.dockside.core.host.Os
 import java.io.File
 
 /** A running emulator as advertised in its `pid_<pid>.ini` discovery file. */
@@ -20,7 +20,7 @@ object RunningEmulators {
     fun discoveryDir(env: Map<String, String> = System.getenv()): File {
         val home = System.getProperty("user.home")
         return when {
-            SystemInfo.isMac -> File(home, "Library/Caches/TemporaryItems/avd/running")
+            Os.isMac -> File(home, "Library/Caches/TemporaryItems/avd/running")
             env["XDG_RUNTIME_DIR"] != null -> File(env["XDG_RUNTIME_DIR"], "avd/running")
             else -> File(System.getProperty("java.io.tmpdir"), "avd/running")
         }

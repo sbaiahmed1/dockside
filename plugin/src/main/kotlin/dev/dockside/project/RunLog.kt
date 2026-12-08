@@ -1,8 +1,8 @@
 package dev.dockside.project
 
-import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
+import dev.dockside.core.host.Dockside
 import java.io.File
 import java.io.Writer
 import java.time.LocalDateTime
@@ -25,7 +25,7 @@ class RunLog private constructor(val file: File, private val writer: Writer?) {
     }
 
     companion object {
-        fun folder(): File = File(PathManager.getLogPath(), "dockside")
+        fun folder(): File = File(Dockside.host.logDir, "dockside")
 
         fun fileFor(project: Project, kind: String): File =
             File(folder(), "$kind-${project.name.replace(Regex("[^A-Za-z0-9._-]"), "_")}.log")

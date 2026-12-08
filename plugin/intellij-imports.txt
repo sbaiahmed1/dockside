@@ -18,14 +18,10 @@ dev/dockside/debugger/webstorm/WebStormJsDebuggerSupport.kt
 dev/dockside/device/android/AdbSession.kt
 dev/dockside/device/android/AdbShell.kt
 dev/dockside/device/android/AndroidDeviceProvider.kt
-dev/dockside/device/android/AndroidSdk.kt
 dev/dockside/device/android/EmulatorGrpcSession.kt
 dev/dockside/device/android/PhoneScreens.kt
-dev/dockside/device/android/RunningEmulators.kt
 dev/dockside/device/DeviceManager.kt
-dev/dockside/device/ios/IosDeviceProvider.kt
 dev/dockside/device/ios/SimctlScreenshotSession.kt
-dev/dockside/device/ios/SimHelper.kt
 dev/dockside/device/ios/SimHelperSession.kt
 dev/dockside/device/StreamDemand.kt
 dev/dockside/eas/EasService.kt
@@ -34,6 +30,7 @@ dev/dockside/health/HealthService.kt
 dev/dockside/health/LegacyArchitectureInspection.kt
 dev/dockside/health/ProjectHealthInspection.kt
 dev/dockside/health/UpgradeAction.kt
+dev/dockside/host/IntellijHost.kt
 dev/dockside/inspector/ElementLocator.kt
 dev/dockside/inspector/InspectorService.kt
 dev/dockside/l10n/HardcodedTextInspection.kt

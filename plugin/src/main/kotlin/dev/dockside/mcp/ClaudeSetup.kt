@@ -3,7 +3,7 @@ package dev.dockside.mcp
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.openapi.project.Project
-import com.intellij.util.EnvironmentUtil
+import dev.dockside.core.host.Dockside
 import dev.dockside.project.NodeCommands
 import dev.dockside.project.RnProjectDetector
 import kotlinx.serialization.json.Json
@@ -30,7 +30,7 @@ object ClaudeSetup {
         fun display(): String = (listOf(command) + args).joinToString(" ") { if (it.any { c -> c.isWhitespace() || c in "'\"$&;|<>()" }) "'$it'" else it }
     }
 
-    private fun shellPath(): String = EnvironmentUtil.getValue("PATH") ?: System.getenv("PATH").orEmpty()
+    private fun shellPath(): String = Dockside.host.shellEnv("PATH") ?: System.getenv("PATH").orEmpty()
 
     private fun onPath(name: String, path: String = shellPath()): File? =
         path.split(File.pathSeparatorChar).filter { it.isNotBlank() }.map { File(it, name) }.firstOrNull { it.canExecute() }

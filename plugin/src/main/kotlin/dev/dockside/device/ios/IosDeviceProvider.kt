@@ -1,6 +1,6 @@
 package dev.dockside.device.ios
 
-import com.intellij.openapi.util.SystemInfo
+import dev.dockside.core.host.Os
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DevicePlatform
 import dev.dockside.device.DeviceProvider
@@ -11,7 +11,7 @@ class IosDeviceProvider : DeviceProvider {
     override val platform = DevicePlatform.IOS
 
     override suspend fun unavailableReason(): String? {
-        if (!SystemInfo.isMac) return "iOS Simulator requires macOS."
+        if (!Os.isMac) return "iOS Simulator requires macOS."
         if (!Simctl.isAvailable()) return "Xcode command-line tools not found (xcrun simctl)."
         return null
     }

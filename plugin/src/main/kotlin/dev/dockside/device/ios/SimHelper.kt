@@ -1,6 +1,6 @@
 package dev.dockside.device.ios
 
-import com.intellij.openapi.application.PathManager
+import dev.dockside.core.host.Dockside
 import java.io.File
 
 /** Locates the bundled `dockside-sim-helper` executable. */
@@ -11,10 +11,7 @@ object SimHelper {
     fun locate(): File? {
         val override = System.getProperty("dockside.simHelper") ?: System.getenv("DOCKSIDE_SIM_HELPER")
         if (override != null) return File(override).takeIf { it.isFile }
-        // <plugin>/lib/<jar> -> <plugin>
-        val jar = PathManager.getJarPathForClass(SimHelper::class.java)?.let(::File) ?: return null
-        val pluginDir = jar.parentFile?.parentFile ?: return null
-        val binary = File(pluginDir, "bin/$EXECUTABLE")
+        val binary = File(Dockside.host.helperDir ?: return null, EXECUTABLE)
         if (!binary.isFile) return null
         // ZIP extraction may drop the executable bit.
         if (!binary.canExecute()) binary.setExecutable(true)

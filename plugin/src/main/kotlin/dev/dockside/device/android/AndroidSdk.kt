@@ -1,6 +1,6 @@
 package dev.dockside.device.android
 
-import com.intellij.openapi.util.SystemInfo
+import dev.dockside.core.host.Os
 import java.io.File
 
 /** Locates the Android SDK and the AVD home. */
@@ -14,8 +14,8 @@ class AndroidSdk(val root: File) {
             val candidates = listOfNotNull(
                 env["ANDROID_HOME"],
                 env["ANDROID_SDK_ROOT"],
-                if (SystemInfo.isMac) "$home/Library/Android/sdk" else null,
-                if (SystemInfo.isLinux) "$home/Android/Sdk" else null,
+                if (Os.isMac) "$home/Library/Android/sdk" else null,
+                if (Os.isLinux) "$home/Android/Sdk" else null,
             )
             return candidates.map(::File).firstOrNull { File(it, "platform-tools").isDirectory }?.let(::AndroidSdk)
         }

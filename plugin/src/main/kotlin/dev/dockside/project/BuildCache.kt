@@ -1,8 +1,8 @@
 package dev.dockside.project
 
-import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
+import dev.dockside.core.host.Dockside
 import dev.dockside.device.DevicePlatform
 import dev.dockside.util.Cli
 import kotlinx.serialization.json.Json
@@ -23,7 +23,7 @@ class BuildCache(private val project: Project, private val app: RnProject) {
     private val file: File by lazy {
         val key = MessageDigest.getInstance("SHA-256").digest(app.root.canonicalPath.toByteArray())
             .joinToString("") { "%02x".format(it) }.take(16)
-        File(PathManager.getSystemPath(), "dockside/builds/$key.json")
+        File(Dockside.host.systemDir, "dockside/builds/$key.json")
     }
 
     /** The current native fingerprint, or null when it cannot be computed (always rebuild then). */

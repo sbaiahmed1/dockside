@@ -7,6 +7,7 @@ import dev.dockside.components.ComponentNode
 import dev.dockside.components.ComponentTreeService
 import dev.dockside.components.EditTarget
 import dev.dockside.components.ValueItem
+import dev.dockside.core.host.Dockside
 import dev.dockside.crash.CrashService
 import dev.dockside.inspector.InspectorService
 import dev.dockside.logs.NativeLogService
@@ -548,7 +549,7 @@ internal object DebugTools {
             val text = dev.dockside.timeline.TimelineService.describe(events, now, args.boolean("details"))
             if (!args.boolean("report")) return@tool text
             val capture = timeline.capture(maxOf(seconds, 30))
-            val dir = java.io.File(com.intellij.openapi.application.PathManager.getSystemPath(), "dockside/bug-reports/${project.locationHash}")
+            val dir = java.io.File(Dockside.host.systemDir, "dockside/bug-reports/${project.locationHash}")
             val file = java.io.File(dir, dev.dockside.timeline.BugReport.defaultName(capture))
             val network = dev.dockside.network.NetworkService.getInstance(project)
             val requests = network.all().associateBy { it.id }

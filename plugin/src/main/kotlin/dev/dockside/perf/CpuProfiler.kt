@@ -5,6 +5,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
 import dev.dockside.cdp.StackFrame
+import dev.dockside.core.host.Dockside
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -394,7 +395,7 @@ class CpuProfiler(private val project: Project) {
     }
 
     private fun save(raw: JsonObject): File? = runCatching {
-        val dir = File(com.intellij.openapi.application.PathManager.getSystemPath(), "dockside/cpu-profiles/${project.locationHash}").apply { mkdirs() }
+        val dir = File(Dockside.host.systemDir, "dockside/cpu-profiles/${project.locationHash}").apply { mkdirs() }
         // Only the latest few are kept.
         dir.listFiles { f -> f.extension == "cpuprofile" }?.sortedByDescending { it.lastModified() }?.drop(KEPT - 1)?.forEach { it.delete() }
         File(dir, "Profile ${SimpleDateFormat("yyyy-MM-dd HH.mm.ss").format(Date())}.cpuprofile").apply { writeText(raw.toString()) }

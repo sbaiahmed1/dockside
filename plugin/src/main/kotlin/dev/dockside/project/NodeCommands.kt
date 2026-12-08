@@ -2,7 +2,7 @@ package dev.dockside.project
 
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.openapi.project.Project
-import com.intellij.util.EnvironmentUtil
+import dev.dockside.core.host.Dockside
 import java.io.File
 
 /** Builds command lines that run the project's own CLIs with the project's Node interpreter. */
@@ -14,7 +14,7 @@ class NodeCommands(private val project: Project, private val app: RnProject) {
     }
 
     private fun findOnPath(name: String): String? =
-        (EnvironmentUtil.getValue("PATH") ?: System.getenv("PATH")).orEmpty()
+        (Dockside.host.shellEnv("PATH") ?: System.getenv("PATH")).orEmpty()
             .split(File.pathSeparatorChar)
             .map { File(it, name) }
             .firstOrNull { it.canExecute() }?.path
@@ -46,7 +46,7 @@ class NodeCommands(private val project: Project, private val app: RnProject) {
             .withParentEnvironmentType(GeneralCommandLine.ParentEnvironmentType.CONSOLE)
             .withCharset(Charsets.UTF_8)
         val nodeDir = File(node).parentFile?.path
-        val currentPath = EnvironmentUtil.getValue("PATH") ?: System.getenv("PATH") ?: ""
+        val currentPath = Dockside.host.shellEnv("PATH") ?: System.getenv("PATH") ?: ""
         if (nodeDir != null) line.withEnvironment("PATH", "$nodeDir${File.pathSeparator}$currentPath")
         line.withEnvironment(env)
         return line
