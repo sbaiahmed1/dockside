@@ -24,9 +24,11 @@ class RegistryTest {
 
     @Test
     fun `names follow domain dot verb and domain slash event, once each`() {
-        Registry.methods.forEach { assertTrue(it.name, methodName.matches(it.name)) }
+        (Registry.methods + Registry.reverse).forEach { assertTrue(it.name, methodName.matches(it.name)) }
+        Registry.reverse.forEach { assertTrue(it.name, it.name.startsWith("editor.")) }
         Registry.events.forEach { assertTrue(it.name, eventName.matches(it.name)) }
-        assertEquals(Registry.methods.size, Registry.methods.map { it.name }.toSet().size)
+        val all = Registry.methods + Registry.reverse
+        assertEquals(all.size, all.map { it.name }.toSet().size)
         assertEquals(Registry.events.size, Registry.events.map { it.name }.toSet().size)
     }
 

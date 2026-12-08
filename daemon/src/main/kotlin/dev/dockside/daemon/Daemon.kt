@@ -6,6 +6,12 @@ import dev.dockside.core.host.docksideLogger
 import dev.dockside.core.settings.InMemorySettingsStore
 import dev.dockside.core.settings.ProjectSettings
 import dev.dockside.daemon.domains.DeviceDomain
+import dev.dockside.daemon.editor.ClientCodeModel
+import dev.dockside.daemon.editor.ClientEditorCalls
+import dev.dockside.daemon.editor.ClientEditors
+import dev.dockside.daemon.editor.ClientNotifier
+import dev.dockside.daemon.editor.ClientSecrets
+import dev.dockside.daemon.editor.ClientUi
 import dev.dockside.daemon.domains.Domain
 import dev.dockside.daemon.domains.LogDomain
 import dev.dockside.daemon.events.EventHub
@@ -57,6 +63,7 @@ class Daemon(
         private set
 
     private val events = EventHub(connection)
+    private val editorCalls = ClientEditorCalls(connection)
 
     /** The webview's device screens; open from the start so daemon.hello can give its port. */
     private val frames = FrameServer(
@@ -122,7 +129,11 @@ class Daemon(
             name = root.name,
             root = root,
             kv = FileKeyValueStore(File(options.dataDir, "projects/$key/state.json")),
-            secrets = dev.dockside.core.host.InMemorySecretStore(),
+            secrets = ClientSecrets(editorCalls, scope),
+            code = ClientCodeModel(editorCalls),
+            editors = ClientEditors(editorCalls),
+            notifier = ClientNotifier(editorCalls, scope),
+            ui = ClientUi(editorCalls, scope),
             key = key,
             settings = InMemorySettingsStore(params.settings.applyTo(ProjectSettings()).migrated()),
             // Its own child of the daemon's scope: closing the project leaves the connection running.

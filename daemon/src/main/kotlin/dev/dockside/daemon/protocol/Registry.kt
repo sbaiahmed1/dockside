@@ -16,6 +16,13 @@ object Registry {
         LogProtocol.get, LogProtocol.clear,
     )
 
+    /** Requests the daemon sends and the extension answers. */
+    val reverse: List<Method<*, *>> = listOf(
+        EditorProtocol.unsavedDocuments, EditorProtocol.applyEdits, EditorProtocol.previewCallCount, EditorProtocol.declaredProps,
+        EditorProtocol.spreadsProps, EditorProtocol.openLocation, EditorProtocol.showTab, EditorProtocol.notify,
+        EditorProtocol.secret, EditorProtocol.storeSecret,
+    )
+
     val events: List<Event<*>> = listOf(
         DeviceProtocol.listChanged, DeviceProtocol.selected, DeviceProtocol.session, DeviceProtocol.activity,
         LogProtocol.entries, LogProtocol.cleared,
