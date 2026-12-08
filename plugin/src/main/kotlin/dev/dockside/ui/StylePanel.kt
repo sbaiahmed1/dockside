@@ -169,7 +169,7 @@ class StylePanel(private val project: Project, parent: Disposable) : SimpleToolW
         addHierarchyListener {
             if (it.changeFlags and java.awt.event.HierarchyEvent.SHOWING_CHANGED.toLong() != 0L) components.setWatching(this, isShowing)
         }
-        locator.install()
+        dev.dockside.ide.EditorCursorFollower.getInstance(project).install()
         uiScope.launch {
             locator.status.collect { text ->
                 followStatus.text = text.orEmpty()

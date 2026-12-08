@@ -696,7 +696,7 @@ class PluginFeaturesIntegrationTest : BasePlatformTestCase() {
                 // The editor's cursor in the card's tag selects it in Styles.
                 styleService.select(null)
                 locator.following = true
-                locator.install()
+                dev.dockside.ide.EditorCursorFollower.getInstance(project).install()
                 val vfile = com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByIoFile(labFile)!!
                 com.intellij.openapi.application.ApplicationManager.getApplication().invokeAndWait {
                     val editor = com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project)

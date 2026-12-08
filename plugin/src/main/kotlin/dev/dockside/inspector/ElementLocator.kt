@@ -2,14 +2,7 @@ package dev.dockside.inspector
 
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.editor.EditorFactory
-import com.intellij.openapi.editor.event.CaretEvent
-import com.intellij.openapi.editor.event.CaretListener
-import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
-import com.intellij.psi.PsiDocumentManager
-import com.intellij.psi.util.PsiTreeUtil
-import com.intellij.psi.xml.XmlTag
 import dev.dockside.cdp.StackFrame
 import dev.dockside.components.ComponentTreeService
 import dev.dockside.host.dockside
@@ -33,7 +26,8 @@ import java.io.File
 
 /**
  * Finds the elements on the device created by a line of JSX, and (when "Follow Editor Cursor" is
- * on) selects the one under the editor's cursor in Styles, outlined on the device.
+ * on) selects the one under the editor's cursor in Styles, outlined on the device. Watching the cursor is the
+ * IDE's part ([tagAtCursor]).
  */
 @Service(Service.Level.PROJECT)
 class ElementLocator(private val project: Project, private val scope: CoroutineScope) {
@@ -58,7 +52,6 @@ class ElementLocator(private val project: Project, private val scope: CoroutineS
         ignoreUntil = System.currentTimeMillis() + 1500
     }
 
-    private var installed = false
     private var job: Job? = null
     private var lastKey: String? = null
 
@@ -94,32 +87,15 @@ class ElementLocator(private val project: Project, private val scope: CoroutineS
 
     private fun canonical(path: String) = runCatching { File(path).canonicalPath }.getOrDefault(path)
 
-    /** Starts listening to the editors' cursors (once per project). */
-    fun install() {
-        if (installed) return
-        installed = true
-        EditorFactory.getInstance().eventMulticaster.addCaretListener(object : CaretListener {
-            override fun caretPositionChanged(event: CaretEvent) = onCaret(event)
-        }, project)
-    }
-
-    private fun onCaret(event: CaretEvent) {
+    /**
+     * The editor's cursor is in the JSX tag [tagName] that starts at [line] (0-based) and [column] of [path]:
+     * selects the element it created on the device, when following is on. The IDE finds the tag
+     * (EditorCursorFollower in the JetBrains plugin).
+     */
+    fun tagAtCursor(path: String, tagName: String, line: Int, column: Int) {
         if (!following) return
-        val editor = event.editor
-        if (editor.project != project) return
         if (RuntimeBridge.getInstance(project).state.value !is BridgeState.Connected) return
-        val file = FileDocumentManager.getInstance().getFile(editor.document) ?: return
-        if (file.extension?.lowercase() !in setOf("js", "jsx", "ts", "tsx")) return
-        val offset = editor.caretModel.offset
-        // The JSX tag under the cursor; reading the file's structure needs IntelliJ's read lock.
-        val (tagName, start) = com.intellij.openapi.application.runReadAction {
-            val psi = PsiDocumentManager.getInstance(project).getPsiFile(editor.document) ?: return@runReadAction null
-            val tag = PsiTreeUtil.getParentOfType(psi.findElementAt(offset), XmlTag::class.java, false) ?: return@runReadAction null
-            tag.name to tag.textRange.startOffset
-        } ?: return
-        val line = editor.document.getLineNumber(start)
-        val column = start - editor.document.getLineStartOffset(line)
-        val key = "${file.path}:$line:$column"
+        val key = "$path:$line:$column"
         if (key == lastKey) return
         lastKey = key
         // The plugin opened this code for a selection made on the device: that selection stays.
@@ -127,12 +103,12 @@ class ElementLocator(private val project: Project, private val scope: CoroutineS
         job?.cancel()
         job = scope.launch {
             delay(250)
-            val found = runCatching { elementsAt(file.path, line + 1, column) }.getOrDefault(emptyList())
+            val found = runCatching { elementsAt(path, line + 1, column) }.getOrDefault(emptyList())
             val styles = StyleService.getInstance(project)
             if (found.isEmpty()) {
                 // Nothing on the device comes from this tag: don't leave another screen's element selected.
                 val shown = dev.dockside.router.RouterService.getInstance(project).current.value?.display
-                _status.value = "<$tagName> (${file.name}:${line + 1}) is not on the device's screen" + (shown?.let { ", which shows $it" } ?: "")
+                _status.value = "<$tagName> (${File(path).name}:${line + 1}) is not on the device's screen" + (shown?.let { ", which shows $it" } ?: "")
                 if (styles.target.value != null) styles.select(null)
                 ComponentTreeService.getInstance(project).clearHighlight()
                 return@launch

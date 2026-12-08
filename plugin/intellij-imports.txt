@@ -32,6 +32,7 @@ dev/dockside/health/ProjectHealthInspection.kt
 dev/dockside/health/UpgradeAction.kt
 dev/dockside/host/DocksideCoreHost.kt
 dev/dockside/host/IntellijHost.kt
+dev/dockside/ide/EditorCursorFollower.kt
 dev/dockside/inspector/ElementLocator.kt
 dev/dockside/inspector/InspectorService.kt
 dev/dockside/l10n/HardcodedTextInspection.kt
