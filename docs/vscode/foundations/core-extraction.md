@@ -175,13 +175,13 @@ None directly. This work is what lets the daemon exist.
 
 ## Sub-features
 
-- [ ] **Module split**: `core` and `daemon` exist and the plugin builds against `core`.
+- [x] **Module split**: `core` and `daemon` exist and the plugin builds against `core`.
   - core: Gradle files, dependency constraints, proto generation moved.
   - protocol: none.
   - extension: none.
   - test: `./gradlew :plugin:buildPlugin` and the ZIP check of `.github/workflows/plugin.yml` (sim-helper in
     `bin/`, `runtime/dockside-runtime.js` in a jar of `lib/`) still pass; the jar is now `core`'s.
-- [ ] **Context and bindings**: every abstraction in the table above, with its IntelliJ binding.
+- [x] **Context and bindings**: every abstraction in the table above, with its IntelliJ binding.
   - core: the interfaces and the service registry.
   - protocol: none.
   - extension: none.
@@ -192,6 +192,13 @@ None directly. This work is what lets the daemon exist.
   - protocol: none.
   - extension: none.
   - test: `plugin/src/test` green after each step.
+  - progress: step 3 done. The IDE halves are in `plugin/.../dev/dockside/ide/`: `EditorCursorFollower`,
+    `StyleCodeWriter`, `PsiCodeModel`, `IntellijEditors`, `IntellijJsDebugger`, `DocksideAuditStarter`,
+    `DocksideMcpServer`. `UnsavedTexts`, `SourceEdits` and opening a location became one core interface,
+    `Editors` (`core/code/Editors.kt`), with `DiskEditors` for hosts without editors. The debugger is
+    `JsDebugger` (`core/debug`), and the MCP endpoint, its tool types and the instance file are in `core/mcp`.
+    `DocksideHost.shellEnvironment()` lets `ManagedProcess` start commands from the login shell's
+    environment. Step 4 (replace the remaining APIs in place) is next.
 - [ ] **Stage B: packages moved** in the order of steps 5 to 12.
   - core: one commit per step, moves only (no code change in the same commit, so review is easy).
   - protocol: none.
