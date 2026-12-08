@@ -1,10 +1,10 @@
 package dev.dockside.perf
 
-import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import dev.dockside.device.DeviceManager
+import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope
@@ -74,10 +74,10 @@ class StartupService(private val project: Project, private val scope: CoroutineS
     }
 
     private fun load(): List<Run> = runCatching {
-        PropertiesComponent.getInstance(project).getValue(KEY)?.let { json.decodeFromString<List<Run>>(it) }
+        project.dockside.kv.get(KEY)?.let { json.decodeFromString<List<Run>>(it) }
     }.getOrNull().orEmpty()
 
-    private fun save(runs: List<Run>) = PropertiesComponent.getInstance(project).setValue(KEY, json.encodeToString(runs))
+    private fun save(runs: List<Run>) = project.dockside.kv.set(KEY, json.encodeToString(runs))
 
     companion object {
         private const val KEY = "dockside.startup.history"

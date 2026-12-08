@@ -1,6 +1,5 @@
 package dev.dockside.inspector
 
-import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.EditorFactory
@@ -13,6 +12,7 @@ import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlTag
 import dev.dockside.cdp.StackFrame
 import dev.dockside.components.ComponentTreeService
+import dev.dockside.host.dockside
 import dev.dockside.runtime.BridgeState
 import dev.dockside.runtime.RuntimeBridge
 import dev.dockside.style.StyleService
@@ -44,9 +44,9 @@ class ElementLocator(private val project: Project, private val scope: CoroutineS
     val status: StateFlow<String?> = _status.asStateFlow()
 
     var following: Boolean
-        get() = PropertiesComponent.getInstance(project).getBoolean(FOLLOW, true)
+        get() = project.dockside.kv.getBoolean(FOLLOW, true)
         set(value) {
-            PropertiesComponent.getInstance(project).setValue(FOLLOW, value, true)
+            project.dockside.kv.setBoolean(FOLLOW, value, true)
             if (!value) _status.value = null
         }
 

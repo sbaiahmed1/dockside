@@ -1,11 +1,9 @@
 package dev.dockside.overlay
 
-import com.intellij.credentialStore.CredentialAttributes
-import com.intellij.credentialStore.generateServiceName
-import com.intellij.ide.passwordSafe.PasswordSafe
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
+import dev.dockside.host.dockside
 import dev.dockside.preview.PreviewService
 import dev.dockside.router.RouterService
 import kotlinx.coroutines.CoroutineScope
@@ -133,16 +131,16 @@ class DesignOverlayService(private val project: Project, private val scope: Coro
 
     /* Figma ---------------------------------------------------------------------------------- */
 
-    private val tokenKey = CredentialAttributes(generateServiceName("Dockside", "Figma personal access token"))
-
     var figmaToken: String?
-        get() = PasswordSafe.instance.getPassword(tokenKey)
-        set(value) = PasswordSafe.instance.setPassword(tokenKey, value?.ifBlank { null })
+        get() = project.dockside.secrets.get(FIGMA_TOKEN)
+        set(value) = project.dockside.secrets.set(FIGMA_TOKEN, value?.ifBlank { null })
 
     /** Renders a Figma frame (its link, from "Copy link to selection") as a PNG through Figma's API. */
     suspend fun importFigma(link: String, token: String): BufferedImage = renderFigma(link, token)
 
     companion object {
+        private const val FIGMA_TOKEN = "Figma personal access token"
+
         const val EVERY_SCREEN = "*"
         private const val INDEX = "designs.json"
         private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }

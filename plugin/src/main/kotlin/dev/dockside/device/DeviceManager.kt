@@ -1,6 +1,5 @@
 package dev.dockside.device
 
-import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
@@ -8,6 +7,7 @@ import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import dev.dockside.device.android.AndroidDeviceProvider
 import dev.dockside.device.ios.IosDeviceProvider
+import dev.dockside.host.dockside
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -131,7 +131,7 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
         _problems.value = problems
         val current = _selected.value
         if (current == null) {
-            val remembered = PropertiesComponent.getInstance(project).getValue(LAST_DEVICE_KEY)
+            val remembered = project.dockside.kv.get(LAST_DEVICE_KEY)
             all.firstOrNull { it.id == remembered && it.running }?.let { select(it) }
         } else {
             all.firstOrNull { it.id == current.id }?.let { _selected.value = it }
@@ -145,7 +145,7 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
             selectionMutex.withLock {
                 closeSession()
                 _selected.value = device
-                PropertiesComponent.getInstance(project).setValue(LAST_DEVICE_KEY, device.id)
+                project.dockside.kv.set(LAST_DEVICE_KEY, device.id)
                 val provider = providerFor(device.platform)
                 try {
                     // boot() is a no-op for a running device; the cached `running` flag may be stale.

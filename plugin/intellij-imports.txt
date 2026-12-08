@@ -30,6 +30,7 @@ dev/dockside/health/HealthService.kt
 dev/dockside/health/LegacyArchitectureInspection.kt
 dev/dockside/health/ProjectHealthInspection.kt
 dev/dockside/health/UpgradeAction.kt
+dev/dockside/host/DocksideCoreHost.kt
 dev/dockside/host/IntellijHost.kt
 dev/dockside/inspector/ElementLocator.kt
 dev/dockside/inspector/InspectorService.kt

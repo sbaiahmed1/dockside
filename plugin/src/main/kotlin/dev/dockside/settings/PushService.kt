@@ -1,12 +1,12 @@
 package dev.dockside.settings
 
-import com.intellij.ide.util.PropertiesComponent
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import dev.dockside.cdp.CdpClient
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
+import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProjectDetector
 import dev.dockside.project.RunState
@@ -40,10 +40,10 @@ class PushService(private val project: Project) {
     data class Sent(val ok: Boolean, val how: String, val notAllowed: Boolean = false)
 
     fun presets(): List<Preset> = runCatching {
-        PropertiesComponent.getInstance(project).getValue(KEY)?.let { json.decodeFromString<List<Preset>>(it) }
+        project.dockside.kv.get(KEY)?.let { json.decodeFromString<List<Preset>>(it) }
     }.getOrNull() ?: defaults()
 
-    fun savePresets(presets: List<Preset>) = PropertiesComponent.getInstance(project).setValue(KEY, json.encodeToString(presets))
+    fun savePresets(presets: List<Preset>) = project.dockside.kv.set(KEY, json.encodeToString(presets))
 
     /** A link and a notification to start with: the app's scheme and its routes. */
     private fun defaults(): List<Preset> {
