@@ -1,4 +1,4 @@
-package dev.dockside.health
+package dev.dockside.ide.health
 
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 

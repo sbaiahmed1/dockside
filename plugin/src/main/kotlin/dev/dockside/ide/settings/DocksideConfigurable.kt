@@ -1,4 +1,4 @@
-package dev.dockside.settings
+package dev.dockside.ide.settings
 
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState

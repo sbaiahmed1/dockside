@@ -2,6 +2,6 @@
     <!-- Loaded only when the JavaScript Debugger plugin is present. -->
     <extensions defaultExtensionNs="com.intellij">
         <applicationService serviceInterface="dev.dockside.ide.JsDebuggerSupport"
-                            serviceImplementation="dev.dockside.debugger.webstorm.WebStormJsDebuggerSupport"/>
+                            serviceImplementation="dev.dockside.ide.debugger.WebStormJsDebuggerSupport"/>
     </extensions>
 </idea-plugin>

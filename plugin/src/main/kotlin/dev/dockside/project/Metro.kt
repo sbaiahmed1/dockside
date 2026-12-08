@@ -6,7 +6,6 @@ import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.settings.BuildMode
 import dev.dockside.host.dockside
 import dev.dockside.host.getInstance
-import com.intellij.openapi.project.Project
 import dev.dockside.core.host.docksideLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

@@ -157,7 +157,7 @@ class AccessibilityMoreIntegrationTest : BasePlatformTestCase() {
                     val vf = com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByIoFile(labFile)!!
                     // Inside the project, as in the developer's IDE (the daemon skips files outside it).
                     com.intellij.testFramework.PsiTestUtil.addContentRoot(myFixture.module, vf.parent)
-                    myFixture.enableInspections(dev.dockside.a11y.editor.AccessibilityJsxInspection())
+                    myFixture.enableInspections(dev.dockside.ide.a11y.AccessibilityJsxInspection())
                     myFixture.openFileInEditor(vf)
                     val highlights = myFixture.doHighlighting().mapNotNull { it.description }.filter { "WCAG" in it }
                     highlights.forEach { println("  editor: ${it.take(140)}") }

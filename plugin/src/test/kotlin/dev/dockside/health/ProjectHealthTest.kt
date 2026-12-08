@@ -4,6 +4,7 @@ import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess
 import com.intellij.testFramework.PsiTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import dev.dockside.ide.health.ProjectHealthInspection
 import java.io.File
 import java.nio.file.Files
 

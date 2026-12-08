@@ -5,6 +5,7 @@ import dev.dockside.core.mcp.ToolError
 import dev.dockside.core.mcp.ToolParam
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
+import dev.dockside.ide.mcp.DocksideMcpToolset
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

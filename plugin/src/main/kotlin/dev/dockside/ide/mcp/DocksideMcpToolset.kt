@@ -1,4 +1,4 @@
-package dev.dockside.mcp
+package dev.dockside.ide.mcp
 
 import dev.dockside.core.mcp.ToolError
 import com.intellij.mcpserver.McpExpectedError
@@ -6,6 +6,7 @@ import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
 import com.intellij.mcpserver.project
+import dev.dockside.mcp.DocksideTools
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject

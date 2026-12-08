@@ -1,4 +1,4 @@
-package dev.dockside.l10n
+package dev.dockside.ide.l10n
 
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import java.io.File

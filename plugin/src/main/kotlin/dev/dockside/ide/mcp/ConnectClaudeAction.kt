@@ -1,10 +1,10 @@
-package dev.dockside.mcp
+package dev.dockside.ide.mcp
 
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.DumbAwareAction
-import dev.dockside.settings.DocksideConfigurable
+import dev.dockside.ide.settings.DocksideConfigurable
 
 /** Tools | Connect Claude to Dockside: opens the settings with the buttons that do it. */
 class ConnectClaudeAction : DumbAwareAction() {

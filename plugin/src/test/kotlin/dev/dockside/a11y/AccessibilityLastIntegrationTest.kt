@@ -209,7 +209,7 @@ class AccessibilityLastIntegrationTest : BasePlatformTestCase() {
                     com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess.allowRootAccess(testRootDisposable, labFile.parent)
                     val vf = com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByIoFile(labFile)!!
                     com.intellij.testFramework.PsiTestUtil.addContentRoot(myFixture.module, vf.parent)
-                    myFixture.enableInspections(dev.dockside.a11y.editor.AccessibilityJsxInspection())
+                    myFixture.enableInspections(dev.dockside.ide.a11y.AccessibilityJsxInspection())
                     myFixture.openFileInEditor(vf)
                     myFixture.doHighlighting()
                     val at = myFixture.editor.document.text.let { it.indexOf("<Pressable", it.indexOf("export function IconsLab")) }

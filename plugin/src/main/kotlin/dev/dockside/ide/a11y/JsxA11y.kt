@@ -1,4 +1,4 @@
-package dev.dockside.a11y.editor
+package dev.dockside.ide.a11y
 
 import com.intellij.codeInspection.LocalQuickFixAndIntentionActionOnPsiElement
 import com.intellij.openapi.editor.Editor

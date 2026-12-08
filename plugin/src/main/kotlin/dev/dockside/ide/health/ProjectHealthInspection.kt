@@ -1,4 +1,4 @@
-package dev.dockside.health
+package dev.dockside.ide.health
 
 import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.LocalQuickFix
@@ -15,6 +15,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElementVisitor
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
+import dev.dockside.health.ProjectHealth
 import java.io.File
 
 /** Shows [ProjectHealth]'s findings in package.json and app.json, with fixes. */

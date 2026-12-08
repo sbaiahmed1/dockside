@@ -36,7 +36,7 @@ class StyleCodeWriter(private val project: Project) {
                 val psi = PsiManager.getInstance(project).findFile(vf) ?: return@runWriteCommandAction
                 val documents = PsiDocumentManager.getInstance(project)
                 val document = documents.getDocument(psi) ?: return@runWriteCommandAction
-                val tag = dev.dockside.a11y.editor.AuditIssueAnnotator.tagAt(psi, location.line) ?: return@runWriteCommandAction
+                val tag = dev.dockside.ide.a11y.AuditIssueAnnotator.tagAt(psi, location.line) ?: return@runWriteCommandAction
                 result = edit(tag, changes)
                 documents.commitDocument(document)
                 FileDocumentManager.getInstance().saveDocument(document)

@@ -1,4 +1,4 @@
-package dev.dockside.debugger.webstorm
+package dev.dockside.ide.debugger
 
 import com.google.common.collect.HashBiMap
 import com.intellij.execution.executors.DefaultDebugExecutor

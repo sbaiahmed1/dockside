@@ -66,28 +66,28 @@
                     icon="/icons/toolWindow.svg"/>
         <notificationGroup id="Dockside" displayType="BALLOON"/>
         <projectConfigurable parentId="tools" id="dev.dockside.settings" displayName="Dockside"
-                             instance="dev.dockside.settings.DocksideConfigurable" nonDefaultProject="true"/>
+                             instance="dev.dockside.ide.settings.DocksideConfigurable" nonDefaultProject="true"/>
         <codeInsight.lineMarkerProvider language="JavaScript"
-                                        implementationClass="dev.dockside.preview.PreviewLineMarkerProvider"/>
+                                        implementationClass="dev.dockside.ide.preview.PreviewLineMarkerProvider"/>
         <!-- Accessibility in the editor: as you type, and the last audit's issues on their elements. -->
         <localInspection language="JavaScript" shortName="DocksideAccessibility" displayName="React Native accessibility"
                          groupName="Dockside" enabledByDefault="true" level="WARNING"
-                         implementationClass="dev.dockside.a11y.editor.AccessibilityJsxInspection"/>
-        <externalAnnotator language="JavaScript" implementationClass="dev.dockside.a11y.editor.AuditIssueAnnotator"/>
+                         implementationClass="dev.dockside.ide.a11y.AccessibilityJsxInspection"/>
+        <externalAnnotator language="JavaScript" implementationClass="dev.dockside.ide.a11y.AuditIssueAnnotator"/>
         <!-- dockside-a11y: the accessibility audit from the command line (CI). -->
         <localInspection language="JSON" shortName="DocksideProjectHealth" displayName="Expo project health"
                          groupName="Dockside" enabledByDefault="true" level="WARNING"
-                         implementationClass="dev.dockside.health.ProjectHealthInspection"/>
+                         implementationClass="dev.dockside.ide.health.ProjectHealthInspection"/>
         <localInspection language="JavaScript" shortName="DocksideHardcodedText" displayName="Text not translated"
                          groupName="Dockside" enabledByDefault="true" level="WEAK WARNING"
-                         implementationClass="dev.dockside.l10n.HardcodedTextInspection"/>
+                         implementationClass="dev.dockside.ide.l10n.HardcodedTextInspection"/>
         <localInspection language="JavaScript" shortName="DocksideLegacyArchitecture" displayName="Old React Native architecture API"
                          groupName="Dockside" enabledByDefault="true" level="WEAK WARNING"
-                         implementationClass="dev.dockside.health.LegacyArchitectureInspection"/>
+                         implementationClass="dev.dockside.ide.health.LegacyArchitectureInspection"/>
         <appStarter id="dockside-a11y" implementation="dev.dockside.ide.DocksideAuditStarter"/>
     </extensions>
     <actions>
-        <action id="Dockside.ConnectClaude" class="dev.dockside.mcp.ConnectClaudeAction" text="Connect Claude to Dockside…"
+        <action id="Dockside.ConnectClaude" class="dev.dockside.ide.mcp.ConnectClaudeAction" text="Connect Claude to Dockside…"
                 description="Let Claude Code or Claude Desktop use Dockside's tools: the device, the app, its logs and network traffic">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>

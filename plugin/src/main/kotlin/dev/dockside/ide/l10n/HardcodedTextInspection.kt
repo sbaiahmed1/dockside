@@ -1,4 +1,4 @@
-package dev.dockside.l10n
+package dev.dockside.ide.l10n
 
 import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.ProblemHighlightType
@@ -7,7 +7,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
 import com.intellij.psi.xml.XmlTag
 import com.intellij.psi.xml.XmlText
-import dev.dockside.a11y.editor.JsxA11y
+import dev.dockside.ide.a11y.JsxA11y
 import java.io.File
 
 /**

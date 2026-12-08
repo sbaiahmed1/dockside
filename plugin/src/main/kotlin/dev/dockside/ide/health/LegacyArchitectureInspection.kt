@@ -1,10 +1,11 @@
-package dev.dockside.health
+package dev.dockside.ide.health
 
 import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.ProblemHighlightType
 import com.intellij.codeInspection.ProblemsHolder
 import com.intellij.psi.PsiElementVisitor
 import com.intellij.psi.PsiFile
+import dev.dockside.health.NewArchitecture
 import java.io.File
 
 /** Old-architecture React Native APIs in the app's code (not in node_modules), as you type. */
