@@ -1,6 +1,8 @@
 # Daemon protocol
 
-**Phase:** P0 · **Status:** not started
+**Phase:** P0 · **Status:** in progress (transport, handshake, device and log domains, events, reverse requests,
+frame socket, type generation and the `a11y` command are on `feature/vscode-daemon`; the other domains come
+with their feature documents)
 
 ## Goal
 
@@ -173,49 +175,56 @@ lines (`StackFrame.line`) converts at the daemon adapter.
 
 ## Sub-features
 
-- [ ] **Control transport**: JSON-RPC 2.0 with `Content-Length` framing on stdio.
+- [x] **Control transport**: JSON-RPC 2.0 with `Content-Length` framing on stdio.
   - core: none.
   - protocol: a small JSON-RPC server in `daemon` on kotlinx.serialization (no reflection, see
     [daemon-packaging.md](daemon-packaging.md)); stdout taken for the protocol, `System.out` redirected.
   - extension: `vscode-jsonrpc` `StreamMessageReader` / `StreamMessageWriter` on the child process.
   - test: a contract test sends malformed input, an unknown method and a cancelled request.
-- [ ] **Handshake**: `daemon.hello`, capabilities, `daemon.shutdown`, exit on stdin close.
+- [x] **Handshake**: `daemon.hello`, capabilities, `daemon.shutdown`, exit on stdin close.
   - core: `DocksideContext` built from the hello parameters.
   - protocol: the methods above and error `-32010`.
   - extension: refuses to continue on mismatch, with a message naming the versions.
   - test: a fake client with `protocol: 2` gets `-32010`; killing the client makes the daemon exit.
 - [ ] **Method and event registry**: every method the features need, listed in one place.
+  Done: `daemon`, `events`, `device` and `log` (`daemon/.../protocol/Registry.kt`); each feature adds its domain.
   - core: one adapter per service, mapping flows to events.
   - protocol: the registry; each feature document adds its methods to it.
   - extension: none beyond the generated types.
   - test: a test asserts every registry name matches `<domain>.<verb>` or `<domain>/<event>`.
-- [ ] **Subscriptions and batching** for high-rate events.
+- [x] **Subscriptions and batching** for high-rate events.
   - core: none.
   - protocol: `events.subscribe` / `events.unsubscribe`; 100 ms batches.
   - extension: webviews subscribe on show, unsubscribe on hide.
   - test: 10 000 log lines in a second arrive as at most about 10 messages.
-- [ ] **Reverse requests** (`editor.*`).
+- [x] **Reverse requests** (`editor.*`). Also `editor.spreadsProps` and `editor.storeSecret`, which core's
+  `CodeModel` and `SecretStore` need; a client that does not answer one gets core's default (`ClientBindings.kt`).
   - core: `UiRequests`, `Notifier`, `SecretStore` and the unsaved-text reader bound to them in the daemon.
   - protocol: every request in the "Reverse requests" table.
   - extension: handlers using `showTextDocument`, `TextDocument.getText`, `SecretStorage`,
     `showInformationMessage`.
   - test: contract tests for each.
-- [ ] **Frame socket**: binary WebSocket with key and Origin checks, header as above, latest frame wins.
+- [x] **Frame socket**: binary WebSocket with key and Origin checks, header as above, latest frame wins.
+  Instead of an `EncodedFrame` type, core's `Frame` keeps the simulator's JPEG when `JpegFrames.keepEncoded` is
+  set (the daemon sets it, the plugin does not). The viewport is applied again to each new session.
   - core: `EncodedFrame` ([core-extraction.md](core-extraction.md)); binary send in `MiniWebSocketServer`.
   - protocol: the socket and the input messages.
   - extension: the frame client in the webview kit.
   - test: a test client gets frames with growing sequence numbers; a wrong key or Origin is refused.
-- [ ] **Android emulator encoding**: RGB888 to JPEG in the daemon.
+- [x] **Android emulator encoding**: RGB888 to JPEG in the daemon. 6 ms for a 600x1300 frame on an Apple
+  silicon Mac (`FrameServerTest`); one `FrameEncoder` per socket.
   - core: the encoder, reused per session.
   - protocol: none (same frame format).
   - extension: none.
   - test: measure encode time per frame on the emulator at the panel's usual size; target under 8 ms.
-- [ ] **Type generation** and its CI check.
+- [ ] **Type generation** and its CI check. The task and a stale-file test (`ProtocolTypesTest`) are done;
+  CI runs no tests yet ([build-ci-release.md](build-ci-release.md)). Enums go over the wire in camelCase.
   - core: none.
   - protocol: `:daemon:generateProtocolTypes`.
   - extension: the client typed by `Requests` and `Events`.
   - test: CI fails on a stale `generated.ts`.
-- [ ] **Command-line modes**: `dockside-daemon a11y <root> --platform ios --out <dir>` with the same
+- [x] **Command-line modes** (`AuditCommand.kt`; still to do: compare its report with the plugin's on the
+  example app): `dockside-daemon a11y <root> --platform ios --out <dir>` with the same
   arguments as the plugin's `dockside-a11y` starter (`plugin/build.gradle.kts`, `runA11yAudit`).
   - core: the headless audit entry point.
   - protocol: none (exit code and files).

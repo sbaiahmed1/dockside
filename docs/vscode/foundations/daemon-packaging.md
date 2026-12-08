@@ -1,6 +1,6 @@
 # Daemon packaging
 
-**Phase:** P0 · **Status:** not started
+**Phase:** P0 · **Status:** in progress (distribution and the `a11y` subcommand done)
 
 ## Goal
 
@@ -120,7 +120,8 @@ Reuse the existing tasks and secrets (`DOCKSIDE_SIGN_IDENTITY`, `DOCKSIDE_NOTARY
 
 ## Sub-features
 
-- [ ] **Daemon distribution**: `:daemon:installDist`-style layout with `lib/*.jar` and a `main`.
+- [x] **Daemon distribution**: `:daemon:installDist`-style layout with `lib/*.jar` and a `main`. The launcher
+  passes `--sun-misc-unsafe-memory-access=allow` for Netty, so JDK 25 writes no warnings to stderr.
   - core: none.
   - protocol: `--stdio`, `--root`, `--sim-helper`, `--data-dir`, `--log-dir` arguments.
   - extension: starts `runtime/bin/java` with those arguments.
@@ -146,7 +147,7 @@ Reuse the existing tasks and secrets (`DOCKSIDE_SIGN_IDENTITY`, `DOCKSIDE_NOTARY
   - protocol: none.
   - extension: `vsce package --target …` in CI ([build-ci-release.md](build-ci-release.md)).
   - test: the CI checks each VSIX contains the runtime, the jars and, on darwin targets, the helper.
-- [ ] **Command-line subcommands**: the same distribution runs `dockside-daemon a11y <app root> --platform
+- [x] **Command-line subcommands**: the same distribution runs `dockside-daemon a11y <app root> --platform
   ios|android --out <dir>`, the headless accessibility audit for CI that replaces the plugin's
   `dockside-a11y` app starter (`a11y/HeadlessAudit.kt`, run today through `runA11yAudit` in
   `plugin/build.gradle.kts`, which needs a licensed IDE sandbox).
