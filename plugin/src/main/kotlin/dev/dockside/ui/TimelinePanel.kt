@@ -229,8 +229,9 @@ class TimelinePanel(private val project: Project, parent: Disposable) : SimpleTo
 
     private fun openEvent(e: TimelineEvent) {
         // A busy stretch is read in the calls under the lanes: zoom to it.
-        if (e.lane == Lane.JS && e.end != null) {
-            lanes.zoomTo(e.time, e.end)
+        val end = e.end
+        if (e.lane == Lane.JS && end != null) {
+            lanes.zoomTo(e.time, end)
             return
         }
         e.location?.let { location ->
