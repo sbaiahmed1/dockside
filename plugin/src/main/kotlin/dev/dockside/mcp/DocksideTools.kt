@@ -1,6 +1,11 @@
 package dev.dockside.mcp
 
 import com.intellij.openapi.project.Project
+import dev.dockside.core.mcp.McpTool
+import dev.dockside.core.mcp.ToolArgs
+import dev.dockside.core.mcp.ToolError
+import dev.dockside.core.mcp.ToolOutput
+import dev.dockside.core.mcp.ToolParam
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.HardwareButton
 import dev.dockside.device.KeyInput
@@ -35,66 +40,14 @@ import kotlinx.serialization.json.putJsonObject
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
 
-/** A tool's answer that the agent should see as a mistake to correct, not a failure of the tool. */
-class ToolError(message: String) : Exception(message)
-
-class ToolParam(val name: String, val type: Type, val description: String?, val default: Any?) {
-    enum class Type(val json: String) { STRING("string"), NUMBER("number"), INTEGER("integer"), BOOLEAN("boolean") }
-
-    val required: Boolean get() = default == null
-}
-
-/** What a tool returns: text, and for a screenshot the picture itself. */
-class ToolOutput(val text: String, val image: File? = null)
-
-class DocksideTool(
-    val name: String,
-    val description: String,
-    val params: List<ToolParam>,
-    val run: suspend (Project, ToolArgs) -> ToolOutput,
-) {
-    /** The tool's arguments as a JSON schema, as MCP lists them. */
-    fun inputSchema(): JsonObject = buildJsonObject {
-        put("type", "object")
-        putJsonObject("properties") {
-            for (p in params) putJsonObject(p.name) {
-                put("type", p.type.json)
-                p.description?.let { put("description", it) }
-                when (val d = p.default) {
-                    is String -> put("default", d)
-                    is Number -> put("default", d)
-                    is Boolean -> put("default", d)
-                }
-            }
-        }
-        put("required", buildJsonArray { params.filter { it.required }.forEach { add(JsonPrimitive(it.name)) } })
-    }
-}
-
-/** A call's arguments, read by the tool's own parameters (their types and defaults). */
-class ToolArgs(private val values: JsonObject, private val params: List<ToolParam>) {
-    private fun raw(name: String): JsonPrimitive? = (values[name] as? JsonPrimitive)?.takeUnless { it is JsonNull }
-
-    private fun default(name: String): Any =
-        params.firstOrNull { it.name == name }?.default ?: throw ToolError("Missing argument $name.")
-
-    fun string(name: String): String = raw(name)?.content ?: default(name) as String
-
-    fun double(name: String): Double = raw(name)?.let { it.doubleOrNull ?: it.content.toDoubleOrNull() ?: throw ToolError("$name must be a number.") }
-        ?: (default(name) as Number).toDouble()
-
-    fun int(name: String): Int = raw(name)?.let { (it.longOrNull ?: it.content.toDoubleOrNull()?.toLong())?.toInt() ?: throw ToolError("$name must be a whole number.") }
-        ?: (default(name) as Number).toInt()
-
-    fun boolean(name: String): Boolean = raw(name)?.let { it.booleanOrNull ?: it.content.toBooleanStrictOrNull() ?: throw ToolError("$name must be true or false.") }
-        ?: default(name) as Boolean
-}
+/** A Dockside tool, run in an IDE project. */
+typealias DocksideTool = McpTool<Project>
 
 /**
  * Dockside's tools for AI agents: see and drive the device, read the app's logs and network traffic,
  * inspect components and run the app. Coordinates are fractions (0..1) of the screen as displayed.
  *
- * One list for every way they are offered: Dockside's own MCP server ([DocksideMcpServer], which
+ * One list for every way they are offered: Dockside's own MCP server ([dev.dockside.ide.DocksideMcpServer], which
  * the `dockside-mcp` package connects Claude and other agents to) and the IDE's MCP server
  * ([DocksideMcpToolset]).
  */

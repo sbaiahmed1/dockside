@@ -1,5 +1,6 @@
 package dev.dockside.mcp
 
+import dev.dockside.core.mcp.ToolError
 import com.intellij.openapi.project.Project
 import dev.dockside.cdp.StackFrame
 import dev.dockside.components.ComponentDetails

@@ -1,18 +1,8 @@
-package dev.dockside.mcp
+package dev.dockside.core.mcp
 
-import com.intellij.ide.plugins.cl.PluginAwareClassLoader
-import com.intellij.openapi.Disposable
-import com.intellij.openapi.application.ApplicationInfo
-import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
-import com.intellij.openapi.project.Project
-import com.intellij.openapi.project.ProjectCloseListener
-import com.intellij.openapi.project.ProjectManager
-import com.intellij.openapi.startup.ProjectActivity
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import dev.dockside.core.host.docksideLog
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -32,25 +22,26 @@ import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.URI
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
-import java.nio.file.attribute.PosixFilePermissions
-import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.Executors
 import javax.imageio.ImageIO
+
+/** An open project, as an MCP call can ask for it by folder: [handle] is what the tools run in. */
+class McpProject<P>(val name: String, val path: String, val handle: P)
 
 /**
  * The MCP endpoint, without the HTTP: what a JSON-RPC request is answered with. MCP's "Streamable
  * HTTP" transport, answering each request with plain JSON (no event stream, no sessions): enough for
  * `dockside-mcp`, and for any MCP client given the address and key.
  */
-class McpEndpoint(
+class McpEndpoint<P>(
     private val token: String,
     private val version: String,
-    private val tools: () -> List<DocksideTool>,
-    private val projects: () -> List<Project>,
+    private val tools: () -> List<McpTool<P>>,
+    private val projects: () -> List<McpProject<P>>,
 ) {
+    private val log = docksideLog()
+
     class Reply(val status: Int, val body: String?)
 
     fun handle(method: String, headers: (String) -> String?, body: String): Reply {
@@ -100,8 +91,8 @@ class McpEndpoint(
         val name = (params["name"] as? JsonPrimitive)?.contentOrNull ?: return failure("No tool named.")
         val arguments = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())
         val project = when (val chosen = chooseProject(projectPath)) {
-            is Chosen.One -> chosen.project
-            is Chosen.None -> return failure(chosen.why)
+            is Chosen.One<P> -> chosen.project.handle
+            is Chosen.None<P> -> return failure(chosen.why)
         }
         val tool = tools().firstOrNull { it.name == name } ?: return failure("Unknown tool $name.")
         return try {
@@ -120,27 +111,27 @@ class McpEndpoint(
         } catch (e: ToolError) {
             failure(e.message ?: "$name failed.")
         } catch (e: Exception) {
-            thisLogger().info("Dockside tool $name failed", e)
+            log.info("Dockside tool $name failed", e)
             failure("$name failed: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
-    private sealed interface Chosen {
-        class One(val project: Project) : Chosen
-        class None(val why: String) : Chosen
+    private sealed interface Chosen<P> {
+        class One<P>(val project: McpProject<P>) : Chosen<P>
+        class None<P>(val why: String) : Chosen<P>
     }
 
     /** The project asked for (by its folder, or a folder inside it), or the only one open. */
-    private fun chooseProject(path: String?): Chosen {
-        val open = projects().filter { !it.isDisposed && it.basePath != null }
+    private fun chooseProject(path: String?): Chosen<P> {
+        val open = projects()
         if (open.isEmpty()) return Chosen.None("No project is open in the IDE.")
         if (!path.isNullOrBlank()) {
             val asked = File(path).absoluteFile.normalize()
-            open.filter { asked.startsWith(File(it.basePath!!).absoluteFile.normalize()) }
-                .maxByOrNull { it.basePath!!.length }?.let { return Chosen.One(it) }
+            open.filter { asked.startsWith(File(it.path).absoluteFile.normalize()) }
+                .maxByOrNull { it.path.length }?.let { return Chosen.One(it) }
         }
         open.singleOrNull()?.let { return Chosen.One(it) }
-        return Chosen.None("Several projects are open (${open.joinToString { it.basePath!! }}): set DOCKSIDE_PROJECT to the one to use.")
+        return Chosen.None("Several projects are open (${open.joinToString { it.path }}): set DOCKSIDE_PROJECT to the one to use.")
     }
 
     private fun failure(message: String) = buildJsonObject {
@@ -183,7 +174,7 @@ class McpEndpoint(
 }
 
 /** Serves an [McpEndpoint] over HTTP on the loopback interface, at `/mcp`. */
-class McpHttp(endpoint: McpEndpoint, port: Int) {
+class McpHttp(endpoint: McpEndpoint<*>, port: Int) {
     private val server: HttpServer = runCatching { HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), port), 16) }
         .getOrElse { HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 16) }
     private val executor = Executors.newCachedThreadPool { r -> Thread(r, "Dockside MCP").apply { isDaemon = true } }
@@ -196,7 +187,7 @@ class McpHttp(endpoint: McpEndpoint, port: Int) {
         server.start()
     }
 
-    private fun serve(exchange: HttpExchange, endpoint: McpEndpoint) {
+    private fun serve(exchange: HttpExchange, endpoint: McpEndpoint<*>) {
         exchange.use {
             val body = if (exchange.requestMethod == "POST") exchange.requestBody.readNBytes(MAX_REQUEST).toString(Charsets.UTF_8) else ""
             val reply = endpoint.handle(exchange.requestMethod, { exchange.requestHeaders.getFirst(it) }, body)
@@ -219,82 +210,5 @@ class McpHttp(endpoint: McpEndpoint, port: Int) {
 
     private companion object {
         const val MAX_REQUEST = 4 * 1024 * 1024
-    }
-}
-
-/**
- * Dockside's own MCP server, for agents outside the IDE (Claude Code, Claude Desktop): the same
- * tools as in the IDE's MCP server, without needing it. It listens on the loopback interface with a
- * key, and says where in `~/.dockside/instances/<pid>.json` (only the user can read it), with the
- * open projects; `dockside-mcp` reads that file, so its setup never names a port or key. The file
- * goes when the IDE closes.
- */
-@Service(Service.Level.APP)
-class DocksideMcpServer : Disposable {
-    private val token = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-    private val version = (DocksideMcpServer::class.java.classLoader as? PluginAwareClassLoader)?.pluginDescriptor?.version ?: "dev"
-    private val http = McpHttp(McpEndpoint(token, version, { DocksideTools.all }, { ProjectManager.getInstance().openProjects.toList() }), PREFERRED_PORT)
-    private val file = File(instancesDir(), "${ProcessHandle.current().pid()}.json")
-    private val shutdownHook = Thread { file.delete() }
-
-    val port: Int get() = http.port
-
-    init {
-        ApplicationManager.getApplication().messageBus.connect(this).subscribe(ProjectCloseListener.TOPIC, object : ProjectCloseListener {
-            override fun projectClosed(project: Project) = update()
-        })
-        runCatching { Runtime.getRuntime().addShutdownHook(shutdownHook) }
-        update()
-    }
-
-    /** Writes the instance file again, with the projects open now. */
-    fun update() {
-        val projects = ProjectManager.getInstance().openProjects.filter { !it.isDisposed && it.basePath != null }
-        val json = buildJsonObject {
-            put("pid", ProcessHandle.current().pid())
-            put("port", http.port)
-            put("token", token)
-            put("protocol", DocksideTools.PROTOCOL)
-            put("version", version)
-            put("ide", ApplicationInfo.getInstance().fullApplicationName)
-            putJsonArray("projects") {
-                for (p in projects) addJsonObject { put("name", p.name); put("path", p.basePath!!) }
-            }
-        }
-        runCatching { writePrivately(file, json.toString()) }.onFailure { thisLogger().warn("Could not write ${file.path}", it) }
-    }
-
-    override fun dispose() {
-        http.stop()
-        file.delete()
-        runCatching { Runtime.getRuntime().removeShutdownHook(shutdownHook) }
-    }
-
-    /** Starts the server, and lists the project, when a project opens. */
-    class Startup : ProjectActivity {
-        override suspend fun execute(project: Project) {
-            getInstance().update()
-        }
-    }
-
-    companion object {
-        const val PREFERRED_PORT = 47822
-
-        fun getInstance(): DocksideMcpServer = service()
-
-        fun instancesDir(): File = File(System.getProperty("user.home"), ".dockside/instances")
-
-        /** Written whole (a reader never sees half a file) and readable by the user only: it holds the key. */
-        internal fun writePrivately(file: File, text: String) {
-            val dir = file.parentFile
-            dir.mkdirs()
-            runCatching { Files.setPosixFilePermissions(dir.toPath(), PosixFilePermissions.fromString("rwx------")) }
-            val temp = File(dir, ".${file.name}.tmp")
-            temp.delete()
-            runCatching { Files.createFile(temp.toPath(), PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))) }
-                .onFailure { temp.createNewFile() }
-            temp.writeText(text)
-            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        }
     }
 }

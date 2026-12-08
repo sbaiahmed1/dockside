@@ -1,5 +1,8 @@
 package dev.dockside.mcp
 
+import dev.dockside.core.mcp.ToolArgs
+import dev.dockside.core.mcp.ToolError
+import dev.dockside.core.mcp.ToolParam
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
 import kotlinx.serialization.json.Json

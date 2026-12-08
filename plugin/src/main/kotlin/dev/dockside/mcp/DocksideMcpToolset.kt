@@ -1,5 +1,6 @@
 package dev.dockside.mcp
 
+import dev.dockside.core.mcp.ToolError
 import com.intellij.mcpserver.McpExpectedError
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription

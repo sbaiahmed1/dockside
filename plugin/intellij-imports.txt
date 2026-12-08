@@ -33,6 +33,7 @@ dev/dockside/health/UpgradeAction.kt
 dev/dockside/host/DocksideCoreHost.kt
 dev/dockside/host/IntellijHost.kt
 dev/dockside/ide/DocksideAuditStarter.kt
+dev/dockside/ide/DocksideMcpServer.kt
 dev/dockside/ide/EditorCursorFollower.kt
 dev/dockside/ide/IntellijEditors.kt
 dev/dockside/ide/IntellijJsDebugger.kt
@@ -48,7 +49,6 @@ dev/dockside/logs/NativeLogService.kt
 dev/dockside/mcp/ClaudeSetup.kt
 dev/dockside/mcp/ConnectClaudeAction.kt
 dev/dockside/mcp/DebugTools.kt
-dev/dockside/mcp/DocksideMcpServer.kt
 dev/dockside/mcp/DocksideMcpToolset.kt
 dev/dockside/mcp/DocksideTools.kt
 dev/dockside/memory/MemoryRelief.kt

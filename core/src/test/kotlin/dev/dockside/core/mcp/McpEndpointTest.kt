@@ -1,6 +1,5 @@
-package dev.dockside.mcp
+package dev.dockside.core.mcp
 
-import com.intellij.openapi.project.Project
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -8,7 +7,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
-import java.lang.reflect.Proxy
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -22,24 +20,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class McpEndpointTest {
-    private fun project(name: String, path: String): Project =
-        Proxy.newProxyInstance(Project::class.java.classLoader, arrayOf(Project::class.java)) { _, method, _ ->
-            when (method.name) {
-                "getName" -> name
-                "getBasePath" -> path
-                "isDisposed" -> false
-                "toString" -> name
-                "hashCode" -> name.hashCode()
-                else -> null
-            }
-        } as Project
+    private fun project(name: String, path: String) = McpProject(name, path, name)
 
     private val tools = listOf(
-        DocksideTool("echo", "Says which project and what text.", listOf(ToolParam("text", ToolParam.Type.STRING, "Text", null), ToolParam("times", ToolParam.Type.INTEGER, null, 1))) { p, args ->
-            ToolOutput("${p.name}: ${args.string("text").repeat(args.int("times"))}")
+        McpTool<String>("echo", "Says which project and what text.", listOf(ToolParam("text", ToolParam.Type.STRING, "Text", null), ToolParam("times", ToolParam.Type.INTEGER, null, 1))) { p, args ->
+            ToolOutput("$p: ${args.string("text").repeat(args.int("times"))}")
         },
-        DocksideTool("oops", "Fails as a mistake.", emptyList()) { _, _ -> throw ToolError("Select a device first.") },
-        DocksideTool("crash", "Fails.", emptyList()) { _, _ -> error("boom") },
+        McpTool<String>("oops", "Fails as a mistake.", emptyList()) { _, _ -> throw ToolError("Select a device first.") },
+        McpTool<String>("crash", "Fails.", emptyList()) { _, _ -> error("boom") },
     )
     private var open = listOf(project("app", "/work/app"))
     private val http = McpHttp(McpEndpoint("secret", "1.2.3", { tools }, { open }), 0)
@@ -122,12 +110,29 @@ class McpEndpointTest {
         val dir = Files.createTempDirectory("dockside-instances").toFile()
         try {
             val file = File(dir, "instances/123.json")
-            DocksideMcpServer.writePrivately(file, """{"port":1}""")
-            DocksideMcpServer.writePrivately(file, """{"port":2}""")
+            McpInstanceFile.writePrivately(file, """{"port":1}""")
+            McpInstanceFile.writePrivately(file, """{"port":2}""")
             assertEquals("""{"port":2}""", file.readText())
             assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file.toPath())))
             assertEquals("rwx------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file.parentFile.toPath())))
             assertEquals(listOf("123.json"), file.parentFile.list()!!.toList())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `the instance file lists the port, key and projects`() {
+        val dir = Files.createTempDirectory("dockside-instances").toFile()
+        try {
+            val instance = McpInstanceFile(File(dir, "123.json"))
+            instance.write(47822, "secret", 1, "1.2.3", "WebStorm 2026.3", open)
+            val json = Json.parseToJsonElement(instance.file.readText()).jsonObject
+            assertEquals("47822", json["port"]!!.jsonPrimitive.content)
+            assertEquals("WebStorm 2026.3", json["ide"]!!.jsonPrimitive.content)
+            assertEquals("""[{"name":"app","path":"/work/app"}]""", json["projects"].toString())
+            instance.delete()
+            assertFalse(instance.file.exists())
         } finally {
             dir.deleteRecursively()
         }
