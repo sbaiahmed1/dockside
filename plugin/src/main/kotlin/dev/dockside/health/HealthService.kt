@@ -64,7 +64,7 @@ class HealthService(private val project: Project, private val scope: CoroutineSc
     private val _output = MutableStateFlow("")
     val output: StateFlow<String> = _output.asStateFlow()
 
-    private fun app(): RnProject? = AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project)
+    private fun app(): RnProject? = AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside)
 
     fun versions(): Versions? {
         val app = app() ?: return null
@@ -145,7 +145,7 @@ class HealthService(private val project: Project, private val scope: CoroutineSc
             val command = if (File(app.root, "node_modules/expo").isDirectory || app.expoVersion != null) "npm install && npx --yes expo install --fix" else "npm install"
             _output.value = "$ $command\n"
             val ok = runCatching {
-                val line = NodeCommands(project, app).shell(command, mapOf("EXPO_NO_TELEMETRY" to "1", "CI" to "1"))
+                val line = NodeCommands(project.dockside, app).shell(command, mapOf("EXPO_NO_TELEMETRY" to "1", "CI" to "1"))
                 // From the login shell's environment, as IntelliJ's process handlers start commands.
                 val process = ManagedProcess(line.getCommandLineList(null), line.workDirectory, Dockside.host.shellEnvironment() + line.environment)
                 process.addListener(object : ManagedProcess.Listener {

@@ -8,6 +8,7 @@ import dev.dockside.cdp.str
 import dev.dockside.core.host.docksideLogger
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
+import dev.dockside.host.dockside
 import dev.dockside.inspector.InspectedComponent
 import dev.dockside.inspector.InspectorService
 import dev.dockside.inspector.NormalizedRect
@@ -348,7 +349,7 @@ class AccessibilityService(private val project: Project, private val scope: Coro
             .getOrNull() as? JsonObject ?: return null
         val measured = frame?.let { pixelContrastIssues(raw, Screenshots.upright(it.image, it.rotation, maxWidth = Int.MAX_VALUE)) }.orEmpty()
         val parsed = parse(raw, platform).let { it.copy(issues = it.issues + measured) }
-        val root = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project))?.root
+        val root = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside))?.root
         val config = root?.let { ConfigChecks.orientationLocks(it, platform) + ConfigChecks.motionActuation(it) }.orEmpty()
         val native = nativeComparison(parsed.focus, platform)
         // The same control found unreachable in both models is reported once (the React one, which

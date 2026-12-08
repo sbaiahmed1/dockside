@@ -1,8 +1,6 @@
 package dev.dockside.project
 
-import dev.dockside.ide.DocksideSettings
-import com.intellij.openapi.project.Project
-import com.intellij.openapi.project.guessProjectDir
+import dev.dockside.core.host.DocksideContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -29,9 +27,9 @@ object RnProjectDetector {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Finds the app: the configured root, the project directory, or a direct/second-level child. */
-    fun detect(project: Project): RnProject? {
-        val base = project.guessProjectDir()?.path?.let(::File) ?: project.basePath?.let(::File) ?: return null
-        val configured = DocksideSettings.getInstance(project).state.appRoot
+    fun detect(ctx: DocksideContext): RnProject? {
+        val base = ctx.root ?: return null
+        val configured = ctx.settings.state.appRoot
         if (configured.isNotBlank()) {
             val dir = File(configured).let { if (it.isAbsolute) it else File(base, configured) }
             return inspect(dir)

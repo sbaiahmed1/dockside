@@ -4,6 +4,7 @@ import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.CapturingProcessHandler
 import com.intellij.openapi.project.Project
 import dev.dockside.core.host.Dockside
+import dev.dockside.host.dockside
 import dev.dockside.project.NodeCommands
 import dev.dockside.project.RnProjectDetector
 import kotlinx.serialization.json.Json
@@ -36,7 +37,7 @@ object ClaudeSetup {
         path.split(File.pathSeparatorChar).filter { it.isNotBlank() }.map { File(it, name) }.firstOrNull { it.canExecute() }
 
     fun node(project: Project?): String =
-        project?.let { p -> RnProjectDetector.detect(p)?.let { NodeCommands(p, it).node } }?.takeIf { File(it).isAbsolute }
+        project?.let { p -> RnProjectDetector.detect(p.dockside)?.let { NodeCommands(p.dockside, it).node } }?.takeIf { File(it).isAbsolute }
             ?: onPath("node")?.path
             ?: "node"
 

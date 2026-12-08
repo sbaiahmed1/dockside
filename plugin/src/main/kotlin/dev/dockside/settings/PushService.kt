@@ -56,7 +56,7 @@ class PushService(private val project: Project) {
 
     /** The app's URL scheme (app.json expo.scheme). */
     fun scheme(): String? {
-        val root = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project))?.root ?: return null
+        val root = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside))?.root ?: return null
         return runCatching {
             val app = CdpClient.json.parseToJsonElement(File(root, "app.json").readText()).jsonObject
             ((app["expo"] as? JsonObject ?: app)["scheme"] as? JsonPrimitive)?.contentOrNull

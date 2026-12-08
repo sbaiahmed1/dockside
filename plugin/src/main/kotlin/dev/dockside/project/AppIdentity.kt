@@ -1,6 +1,6 @@
 package dev.dockside.project
 
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
 import dev.dockside.device.DevicePlatform
 import dev.dockside.util.Cli
 import kotlinx.serialization.json.Json
@@ -18,14 +18,14 @@ data class AppIdentity(val iosBundleId: String?, val androidPackage: String?, va
 object AppIdentityResolver {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
-    suspend fun resolve(project: Project, app: RnProject): AppIdentity {
+    suspend fun resolve(ctx: DocksideContext, app: RnProject): AppIdentity {
         val fromNative = AppIdentity(
             iosBundleId = iosBundleIdFromProject(app.root),
             androidPackage = androidPackageFromGradle(app.root),
             scheme = null,
         )
         if (app.kind != ProjectKind.EXPO) return fromNative
-        val expo = expoConfig(project, app) ?: return fromNative
+        val expo = expoConfig(ctx, app) ?: return fromNative
         return AppIdentity(
             iosBundleId = expo.iosBundleId ?: fromNative.iosBundleId,
             androidPackage = expo.androidPackage?.let { withGradleSuffix(it, app.root) } ?: fromNative.androidPackage,
@@ -46,9 +46,9 @@ object AppIdentityResolver {
 
     private fun gradleFile(root: File) = listOf("android/app/build.gradle", "android/app/build.gradle.kts").map { File(root, it) }.firstOrNull { it.isFile }
 
-    private suspend fun expoConfig(project: Project, app: RnProject): AppIdentity? {
-        val commands = NodeCommands(project, app)
-        val line = runCatching { commands.script(commands.expoCli, "config", "--json", "--type", "public", env = mapOf("CI" to "1") + FlavorService.getInstance(project).env()) }.getOrNull() ?: return null
+    private suspend fun expoConfig(ctx: DocksideContext, app: RnProject): AppIdentity? {
+        val commands = NodeCommands(ctx, app)
+        val line = runCatching { commands.script(commands.expoCli, "config", "--json", "--type", "public", env = mapOf("CI" to "1") + FlavorService.getInstance(ctx).env()) }.getOrNull() ?: return null
         val result = Cli.run(line.getCommandLineList(null), timeout = 2.minutes, workDir = app.root, env = line.environment)
         if (!result.ok) return null
         return parseExpoConfig(result.stdout)

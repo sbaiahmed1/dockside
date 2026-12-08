@@ -14,6 +14,7 @@ import dev.dockside.device.SpecialKey
 import dev.dockside.device.TouchEvent
 import dev.dockside.device.TouchPhase
 import dev.dockside.device.TouchPoint
+import dev.dockside.host.getInstance
 import dev.dockside.inspector.InspectorService
 import dev.dockside.logs.LogLevel
 import dev.dockside.logs.LogService

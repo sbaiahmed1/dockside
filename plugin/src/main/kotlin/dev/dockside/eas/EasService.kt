@@ -5,6 +5,7 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import dev.dockside.cdp.CdpClient
+import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.project.NodeCommands
 import dev.dockside.project.RnProjectDetector
@@ -41,12 +42,12 @@ class EasService(private val project: Project) {
     /** The Expo account the CLI is logged in with (null: not logged in, or not checked yet). */
     val account: StateFlow<String?> = _account.asStateFlow()
 
-    private fun root(): File? = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project))?.root
+    private fun root(): File? = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside))?.root
 
     /** Runs the EAS CLI (the project's, or eas-cli from npm) in the app's folder. */
     private suspend fun eas(vararg args: String, timeoutMs: Int = 120_000): Pair<Int, String> = withContext(Dispatchers.IO) {
-        val app = AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project) ?: return@withContext -1 to "No React Native app in this project."
-        val commands = NodeCommands(project, app)
+        val app = AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside) ?: return@withContext -1 to "No React Native app in this project."
+        val commands = NodeCommands(project.dockside, app)
         val local = commands.resolve("node_modules/eas-cli/bin/run")
         val line = if (local != null) commands.script("node_modules/eas-cli/bin/run", *args, env = ENV)
         else commands.command(listOf("npx", "--yes", "eas-cli@latest") + args, ENV)

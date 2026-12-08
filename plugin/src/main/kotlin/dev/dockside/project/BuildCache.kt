@@ -1,10 +1,10 @@
 package dev.dockside.project
 
-import dev.dockside.ide.DocksideSettings
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.Dockside
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DevicePlatform
+import dev.dockside.host.getInstance
 import dev.dockside.util.Cli
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -20,7 +20,7 @@ import kotlin.time.Duration.Companion.minutes
  * native code is not rebuilt. Fingerprints come from `@expo/fingerprint` (works for bare projects
  * too) or a custom command.
  */
-class BuildCache(private val project: Project, private val app: RnProject) {
+class BuildCache(private val ctx: DocksideContext, private val app: RnProject) {
     private val file: File by lazy {
         val key = MessageDigest.getInstance("SHA-256").digest(app.root.canonicalPath.toByteArray())
             .joinToString("") { "%02x".format(it) }.take(16)
@@ -29,9 +29,9 @@ class BuildCache(private val project: Project, private val app: RnProject) {
 
     /** The current native fingerprint, or null when it cannot be computed (always rebuild then). */
     suspend fun fingerprint(platform: DevicePlatform): String? {
-        val settings = DocksideSettings.getInstance(project).state
+        val settings = ctx.settings.state
         if (!settings.useFingerprintCache) return null
-        val commands = NodeCommands(project, app)
+        val commands = NodeCommands(ctx, app)
         val platformName = platform.name.lowercase()
         val line = if (settings.customFingerprint.isNotBlank()) {
             commands.shell(settings.customFingerprint, env = mapOf("DOCKSIDE_PLATFORM" to platformName) + flavorEnv())
@@ -75,11 +75,11 @@ class BuildCache(private val project: Project, private val app: RnProject) {
         if (entries.remove(key(platform, deviceId)) != null) file.writeText(JsonObject(entries).toString())
     }
 
-    private fun flavorEnv() = FlavorService.getInstance(project).env()
+    private fun flavorEnv() = FlavorService.getInstance(ctx).env()
 
     /** One entry per device and flavour: each flavour is a separate app with its own build. */
     private fun key(platform: DevicePlatform, deviceId: String) =
-        "${platform.name}:$deviceId" + (FlavorService.getInstance(project).current()?.let { ":${it.name}" } ?: "")
+        "${platform.name}:$deviceId" + (FlavorService.getInstance(ctx).current()?.let { ":${it.name}" } ?: "")
 
     /** The flavour the native folder of [platform] was last generated for ("" = none), null when unknown. */
     fun prebuiltFlavor(platform: DevicePlatform): String? = read()["prebuild:${platform.name}"]?.jsonPrimitive?.content

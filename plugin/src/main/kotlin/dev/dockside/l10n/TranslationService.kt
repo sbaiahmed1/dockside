@@ -22,7 +22,7 @@ class TranslationService(private val project: Project) {
     private val _state = MutableStateFlow<State?>(null)
     val state: StateFlow<State?> = _state.asStateFlow()
 
-    fun root(): File? = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project))?.root
+    fun root(): File? = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside))?.root
 
     /** The text of [file] as the IDE has it: an editor's unsaved changes, else the disk's. */
     private suspend fun reader(): (File) -> String = readerOf(project.dockside.editors.unsavedTexts())

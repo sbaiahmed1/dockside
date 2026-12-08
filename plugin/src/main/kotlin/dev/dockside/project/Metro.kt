@@ -1,6 +1,8 @@
 package dev.dockside.project
 
 import dev.dockside.core.settings.BuildMode
+import dev.dockside.host.dockside
+import dev.dockside.host.getInstance
 import dev.dockside.ide.DocksideSettings
 import com.intellij.execution.process.KillableColoredProcessHandler
 import com.intellij.execution.process.ProcessEvent
@@ -110,7 +112,7 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
         }
         _note.value = null
         _state.value = MetroState.Starting(port)
-        val commands = NodeCommands(project, app)
+        val commands = NodeCommands(project.dockside, app)
         // No CI=1 here: it puts Metro in CI mode, which disables file watching and Fast Refresh.
         // Without a TTY, the CLIs are non-interactive anyway.
         // `--localhost` binds to whatever "localhost" resolves to first; with recent Node that can be
@@ -132,7 +134,7 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
         val handler = withContext(Dispatchers.IO) { KillableColoredProcessHandler(line) }
         handler.setShouldKillProcessSoftly(true)
         outputTail.clear()
-        val log = RunLog.start(project, "metro", line.commandLineString)
+        val log = RunLog.start(project.dockside, "metro", line.commandLineString)
         handler.addProcessListener(object : ProcessListener {
             override fun onTextAvailable(event: ProcessEvent, outputType: com.intellij.openapi.util.Key<*>) {
                 if (outputType != com.intellij.execution.process.ProcessOutputType.SYSTEM) log.append(event.text)

@@ -24,6 +24,7 @@ import dev.dockside.device.HardwareButton
 import dev.dockside.device.Orientation
 import dev.dockside.device.SessionStatus
 import dev.dockside.device.TouchPoint
+import dev.dockside.host.getInstance
 import dev.dockside.inspector.InspectedComponent
 import dev.dockside.inspector.Inspection
 import dev.dockside.inspector.InspectorService

@@ -37,6 +37,14 @@ class DocksideContext(
     val editors: Editors = DiskEditors,
     /** The IDE's JavaScript debugger, attached to the app through the DevTools proxy. */
     val debugger: JsDebugger = NoJsDebugger,
+    /** Tells the user something outside Dockside's views. */
+    val notifier: Notifier = LogNotifier,
+    /** Asks the host's UI to show something. */
+    val ui: UiRequests = NoUi,
+    /** The Node interpreter the user configured, if any. */
+    val node: NodeLocator = PathNode,
+    /** A stable id of the project for folder names (CPU profiles, bug reports); IntelliJ's locationHash in the IDE. */
+    val key: String = name,
     /** Per-project settings (build mode, ports, flavour, debugger). */
     val settings: SettingsStore = InMemorySettingsStore(),
     /** Where the project's services run their work; cancelled when the project closes. */

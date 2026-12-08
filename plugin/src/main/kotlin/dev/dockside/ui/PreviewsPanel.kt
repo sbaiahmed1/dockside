@@ -21,6 +21,7 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.FormBuilder
 import com.intellij.util.ui.JBUI
+import dev.dockside.host.dockside
 import dev.dockside.preview.PreviewCapture
 import dev.dockside.preview.PreviewService
 import dev.dockside.preview.RegisteredPreview
@@ -271,7 +272,7 @@ class PreviewsPanel(private val project: Project, parent: Disposable) : SimpleTo
     private fun emptyReason(): String {
         val running = dev.dockside.runtime.RuntimeBridge.getInstance(project).state.value is dev.dockside.runtime.BridgeState.Connected
         if (!running) return "The app is not running: press Run App, then Refresh."
-        val root = (dev.dockside.project.AppRunner.getInstance(project).app ?: dev.dockside.project.RnProjectDetector.detect(project))?.root
+        val root = (dev.dockside.project.AppRunner.getInstance(project).app ?: dev.dockside.project.RnProjectDetector.detect(project.dockside))?.root
         val installed = root != null && java.io.File(root, "node_modules/dockside-preview").exists()
         return if (installed) "The app registers no previews: call preview(<MyComponent />) in a component's file, then Refresh."
         else "This app has no previews yet: add the dockside-preview package and call preview(<MyComponent />) in a component's file, then Refresh."

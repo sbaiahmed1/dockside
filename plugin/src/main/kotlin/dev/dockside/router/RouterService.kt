@@ -5,6 +5,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import dev.dockside.cdp.str
 import dev.dockside.core.host.docksideLog
+import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProject
 import dev.dockside.project.RnProjectDetector
@@ -73,7 +74,7 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
         _routes.value = routes
     }
 
-    private fun app(): RnProject? = AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project)
+    private fun app(): RnProject? = AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside)
 
     private fun isExpoRouter(app: RnProject?): Boolean = app != null && ExpoRoutes.appDirectory(app.root) != null
 

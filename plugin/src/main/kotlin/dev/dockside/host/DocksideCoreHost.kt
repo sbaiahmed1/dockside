@@ -25,7 +25,7 @@ import java.io.File
 class DocksideCoreHost(project: Project, scope: CoroutineScope) : Disposable {
     val context = DocksideContext(
         name = project.name,
-        root = project.guessProjectDir()?.path?.let(::File),
+        root = (project.guessProjectDir()?.path ?: project.basePath)?.let(::File),
         kv = PropertiesKeyValueStore(project),
         secrets = PasswordSafeSecretStore,
         code = dev.dockside.ide.PsiCodeModel(project),
@@ -34,6 +34,10 @@ class DocksideCoreHost(project: Project, scope: CoroutineScope) : Disposable {
         settings = object : SettingsStore {
             override val state get() = dev.dockside.ide.DocksideSettings.getInstance(project).state
         },
+        notifier = dev.dockside.ide.IntellijNotifier(project),
+        ui = dev.dockside.ide.IntellijUiRequests(project),
+        node = dev.dockside.ide.IntellijNodeLocator(project),
+        key = project.locationHash,
         scope = scope,
     )
 

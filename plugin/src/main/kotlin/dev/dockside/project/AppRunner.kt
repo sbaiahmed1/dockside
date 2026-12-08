@@ -1,6 +1,8 @@
 package dev.dockside.project
 
 import dev.dockside.core.settings.BuildMode
+import dev.dockside.host.dockside
+import dev.dockside.host.getInstance
 import dev.dockside.ide.DocksideSettings
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.KillableColoredProcessHandler
@@ -86,7 +88,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
 
     private suspend fun runPipeline(forceRebuild: Boolean) {
         _state.value = RunState.Working("Looking for the React Native app…")
-        val app = RnProjectDetector.detect(project)
+        val app = RnProjectDetector.detect(project.dockside)
             ?: throw IllegalStateException("No React Native app found in this project. Set its folder in Settings | Tools | Dockside.")
         this.app = app
         val flavors = FlavorService.getInstance(project)
@@ -103,11 +105,11 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
         val port = metro.ensureRunning(app)
 
         _state.value = RunState.Working("Reading app configuration…")
-        val identity = AppIdentityResolver.resolve(project, app)
+        val identity = AppIdentityResolver.resolve(project.dockside, app)
         this.identity = identity
         var appId = identity.idFor(device.platform)
 
-        val cache = BuildCache(project, app)
+        val cache = BuildCache(project.dockside, app)
         _state.value = RunState.Working("Checking native fingerprint…")
         val fingerprint = cache.fingerprint(device.platform)
         val installed = appId != null && isInstalled(device, appId)
@@ -129,7 +131,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
             fingerprint?.let { cache.record(device.platform, device.id, it) }
             // The native project was just generated for this flavour: its ID (an Android suffix) may differ.
             if (flavors.current() != null) {
-                appId = AppIdentityResolver.resolve(project, app).also { this.identity = it }.idFor(device.platform) ?: appId
+                appId = AppIdentityResolver.resolve(project.dockside, app).also { this.identity = it }.idFor(device.platform) ?: appId
             }
             // Relaunch even when the CLI already did, so the app is pointed at our bundler's port.
             if (appId != null) {
@@ -180,7 +182,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
 
     /** Runs the build; returns the built artifact path for custom builds, null when the CLI installed it. */
     private suspend fun build(app: RnProject, mode: BuildMode, device: DeviceDescriptor, port: Int, cache: BuildCache): String? {
-        val commands = NodeCommands(project, app)
+        val commands = NodeCommands(project.dockside, app)
         val settings = DocksideSettings.getInstance(project).state
         val flavor = FlavorService.getInstance(project).current()
         val env = mapOf("CI" to "1", "RCT_METRO_PORT" to port.toString(), "EXPO_NO_TELEMETRY" to "1") +
@@ -198,9 +200,9 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
             val clean = flavor != null && cache.prebuiltFlavor(device.platform) != flavor.name
             val prebuild = commands.script(commands.expoCli, *listOfNotNull("prebuild", "--platform", if (ios) "ios" else "android", "--no-install", "--clean".takeIf { clean }).toTypedArray(), env = env)
             val prebuildOutput = StringBuilder()
-            if (runProcess(prebuild, prebuildOutput, RunLog.start(project, "build", prebuild.commandLineString)) != 0) {
+            if (runProcess(prebuild, prebuildOutput, RunLog.start(project.dockside, "build", prebuild.commandLineString)) != 0) {
                 lastBuildOutput = synchronized(prebuildOutput) { prebuildOutput.takeLast(4000).toString() }
-                throw IllegalStateException("expo prebuild failed for ${device.platform.displayName}. See the Build tab or ${RunLog.fileFor(project, "build").path}.")
+                throw IllegalStateException("expo prebuild failed for ${device.platform.displayName}. See the Build tab or ${RunLog.fileFor(project.dockside, "build").path}.")
             }
         }
         val line: GeneralCommandLine = when (mode) {
@@ -227,7 +229,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
             }
         }
         val output = StringBuilder()
-        val log = if (prebuilt) RunLog.next(project, "build", line.commandLineString) else RunLog.start(project, "build", line.commandLineString)
+        val log = if (prebuilt) RunLog.next(project.dockside, "build", line.commandLineString) else RunLog.start(project.dockside, "build", line.commandLineString)
         val exit = runProcess(line, output, log)
         if (exit != 0) {
             val tail = synchronized(output) { output.takeLast(4000).toString() }

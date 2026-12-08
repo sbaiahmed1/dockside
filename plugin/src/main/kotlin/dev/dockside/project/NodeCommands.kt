@@ -1,12 +1,12 @@
 package dev.dockside.project
 
 import com.intellij.execution.configurations.GeneralCommandLine
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.Dockside
 import java.io.File
 
 /** Builds command lines that run the project's own CLIs with the project's Node interpreter. */
-class NodeCommands(private val project: Project, private val app: RnProject) {
+class NodeCommands(private val ctx: DocksideContext, private val app: RnProject) {
     val node: String by lazy {
         configuredInterpreter()?.takeIf { File(it).canExecute() }
             ?: findOnPath("node")
@@ -19,16 +19,8 @@ class NodeCommands(private val project: Project, private val app: RnProject) {
             .map { File(it, name) }
             .firstOrNull { it.canExecute() }?.path
 
-    /**
-     * The Node interpreter configured in Settings | Languages & Frameworks | Node.js. Read
-     * reflectively: the accessor is not part of the published API surface.
-     */
-    private fun configuredInterpreter(): String? = runCatching {
-        val manager = Class.forName(
-            "com.intellij.javascript.nodejs.interpreter.NodeJsInterpreterManager", true, javaClass.classLoader,
-        ).getMethod("getInstance", Project::class.java).invoke(null, project)
-        manager.javaClass.getMethod("getInterpreterSystemDependentPath").invoke(manager) as String?
-    }.getOrNull()
+    /** The Node interpreter configured in the IDE (Settings | Languages & Frameworks | Node.js). */
+    private fun configuredInterpreter(): String? = ctx.node.configuredNode()
 
     /** `node <script> args...` in the app root, with the interpreter's directory first on PATH. */
     fun script(script: String, vararg args: String, env: Map<String, String> = emptyMap()): GeneralCommandLine {

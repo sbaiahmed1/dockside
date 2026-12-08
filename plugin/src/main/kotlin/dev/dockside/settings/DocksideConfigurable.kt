@@ -15,6 +15,7 @@ import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.dsl.builder.toNullableProperty
 import com.intellij.ui.layout.selectedValueIs
+import dev.dockside.host.dockside
 import dev.dockside.mcp.ClaudeSetup
 import dev.dockside.core.settings.BuildMode
 import dev.dockside.project.RnProjectDetector
@@ -26,7 +27,7 @@ import javax.swing.DefaultComboBoxModel
 class DocksideConfigurable(private val project: Project) : BoundConfigurable("Dockside") {
     override fun createPanel(): DialogPanel {
         val state = DocksideSettings.getInstance(project).state
-        val detected = RnProjectDetector.detect(project)
+        val detected = RnProjectDetector.detect(project.dockside)
         return panel {
             group("App") {
                 row("App folder:") {

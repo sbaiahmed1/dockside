@@ -1,9 +1,7 @@
 package dev.dockside.project
 
-import dev.dockside.ide.DocksideSettings
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -14,8 +12,7 @@ import kotlinx.coroutines.withContext
  * The app's flavours and the one Run App uses: its variables go to every step that evaluates the
  * app config (reading the app's ID, prebuild, the build, the fingerprint and Metro).
  */
-@Service(Service.Level.PROJECT)
-class FlavorService(private val project: Project) {
+class FlavorService(private val ctx: DocksideContext) {
     private val _flavors = MutableStateFlow<Flavors?>(null)
     /** Null when the app has no flavours (or they were not read yet). */
     val flavors: StateFlow<Flavors?> = _flavors.asStateFlow()
@@ -25,7 +22,7 @@ class FlavorService(private val project: Project) {
 
     /** Reads the flavours again (the config or scripts may have changed). */
     suspend fun refresh(): Flavors? = withContext(Dispatchers.IO) {
-        val app = RnProjectDetector.detect(project)
+        val app = RnProjectDetector.detect(ctx)
         val found = app?.let { runCatching { FlavorDetector.detect(it.root) }.getOrNull() }
         _flavors.value = found
         _selected.value = current(found)?.name
@@ -35,14 +32,14 @@ class FlavorService(private val project: Project) {
     /** The chosen flavour: the saved choice when the app still has it, else the config's default, else the first. */
     private fun current(flavors: Flavors?): Flavor? {
         flavors ?: return null
-        val saved = DocksideSettings.getInstance(project).state.flavor
+        val saved = ctx.settings.state.flavor
         return flavors.named(saved) ?: flavors.named(flavors.default) ?: flavors.flavors.firstOrNull()
     }
 
     fun current(): Flavor? = current(_flavors.value)
 
     fun select(name: String) {
-        DocksideSettings.getInstance(project).state.flavor = name
+        ctx.settings.state.flavor = name
         _selected.value = current()?.name
     }
 
@@ -61,8 +58,7 @@ class FlavorService(private val project: Project) {
     /** The variables of the chosen flavour (empty without flavours). */
     fun env(): Map<String, String> = current()?.env.orEmpty()
 
-    companion object {
-        fun getInstance(project: Project): FlavorService = project.service()
+    companion object : ServiceKey<FlavorService>(::FlavorService) {
 
         /** One line per flavour (name, its variables, default / selected), after a line on where they were found. */
         fun describe(flavors: Flavors?, selected: String?): String {

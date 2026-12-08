@@ -22,6 +22,7 @@ import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import dev.dockside.health.NewArchitecture
+import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProjectDetector
 import dev.dockside.runtime.RuntimeBridge
@@ -100,7 +101,7 @@ class ArchitecturePanel(private val project: Project, parent: Disposable) : Simp
 
     private fun refresh() {
         uiScope.launch {
-            val root = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project))?.root ?: run {
+            val root = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside))?.root ?: run {
                 summary.text = "No React Native app in this project."
                 return@launch
             }

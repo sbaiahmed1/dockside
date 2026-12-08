@@ -6,6 +6,7 @@ import com.intellij.openapi.project.Project
 import dev.dockside.bundle.BundleAnalyzer
 import dev.dockside.cdp.Scripts
 import dev.dockside.core.host.docksideLog
+import dev.dockside.host.dockside
 import dev.dockside.network.NetworkService
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProjectDetector
@@ -35,7 +36,7 @@ class ReleaseService(private val project: Project) {
     private val _status = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> = _status.asStateFlow()
 
-    fun root(): File? = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project))?.root
+    fun root(): File? = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside))?.root
 
     suspend fun storeChecks(): Checks? {
         val root = root() ?: return null

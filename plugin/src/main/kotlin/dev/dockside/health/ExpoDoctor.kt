@@ -5,6 +5,7 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
+import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.project.NodeCommands
 import dev.dockside.project.RnProjectDetector
@@ -19,9 +20,9 @@ object ExpoDoctor {
 
     /** Runs expo-doctor in the app's folder (it downloads expo-doctor the first time). */
     fun run(project: Project): Report? {
-        val app = AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project) ?: return null
+        val app = AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside) ?: return null
         if (app.expoVersion == null) return null
-        val line = NodeCommands(project, app).shell("npx --yes expo-doctor", mapOf("EXPO_NO_TELEMETRY" to "1", "CI" to "1"))
+        val line = NodeCommands(project.dockside, app).shell("npx --yes expo-doctor", mapOf("EXPO_NO_TELEMETRY" to "1", "CI" to "1"))
         val output = CapturingProcessHandler(line).runProcess(5 * 60_000)
         return Report(output.exitCode, (output.stdout + output.stderr).replace(Regex("\u001B\\[[0-9;]*m"), "").trim())
     }
