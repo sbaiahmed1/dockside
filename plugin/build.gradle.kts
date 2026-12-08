@@ -4,13 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.jvm")
     id("org.jetbrains.kotlin.plugin.serialization")
     id("org.jetbrains.intellij.platform")
-    id("com.google.protobuf")
 }
 
-// gRPC and protobuf are provided by the IDE at runtime (platform modules `intellij.libraries.grpc*`
-// and the boot-classpath protobuf). Code is generated against the same versions so nothing is bundled.
-val protobufVersion = "3.25.5"
-val grpcVersion = "1.73.0"
+// gRPC and protobuf (used by core's emulator session) come from the IDE at run time: the platform
+// modules `intellij.libraries.grpc*` and the boot-classpath protobuf. core compiles against the same versions.
 
 group = "dev.dockside"
 version = providers.gradleProperty("pluginVersion").get()
@@ -41,23 +38,7 @@ dependencies {
     }
     // The shared core, packaged as its own jar in the plugin's lib/.
     implementation(project(":core"))
-    compileOnly("com.google.protobuf:protobuf-java:$protobufVersion")
-    compileOnly("io.grpc:grpc-protobuf:$grpcVersion")
-    compileOnly("io.grpc:grpc-stub:$grpcVersion")
-    compileOnly("javax.annotation:javax.annotation-api:1.3.2")
     testImplementation("junit:junit:4.13.2")
-}
-
-protobuf {
-    protoc { artifact = "com.google.protobuf:protoc:$protobufVersion" }
-    plugins {
-        create("grpc") { artifact = "io.grpc:protoc-gen-grpc-java:$grpcVersion" }
-    }
-    generateProtoTasks {
-        all().configureEach {
-            plugins { create("grpc") }
-        }
-    }
 }
 
 kotlin {
