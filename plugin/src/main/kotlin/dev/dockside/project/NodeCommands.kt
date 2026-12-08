@@ -1,6 +1,6 @@
 package dev.dockside.project
 
-import com.intellij.execution.configurations.GeneralCommandLine
+import dev.dockside.core.process.CommandLine
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.Dockside
 import java.io.File
@@ -23,7 +23,7 @@ class NodeCommands(private val ctx: DocksideContext, private val app: RnProject)
     private fun configuredInterpreter(): String? = ctx.node.configuredNode()
 
     /** `node <script> args...` in the app root, with the interpreter's directory first on PATH. */
-    fun script(script: String, vararg args: String, env: Map<String, String> = emptyMap()): GeneralCommandLine {
+    fun script(script: String, vararg args: String, env: Map<String, String> = emptyMap()): CommandLine {
         val path = resolve(script)?.path ?: throw IllegalStateException("$script not found. Run your package manager's install first.")
         return command(listOf(node, path) + args, env)
     }
@@ -32,20 +32,15 @@ class NodeCommands(private val ctx: DocksideContext, private val app: RnProject)
     fun resolve(relative: String): File? =
         generateSequence(app.root) { it.parentFile }.map { File(it, relative) }.firstOrNull { it.exists() }
 
-    fun command(command: List<String>, env: Map<String, String> = emptyMap()): GeneralCommandLine {
-        val line = GeneralCommandLine(command)
-            .withWorkDirectory(app.root)
-            .withParentEnvironmentType(GeneralCommandLine.ParentEnvironmentType.CONSOLE)
-            .withCharset(Charsets.UTF_8)
+    fun command(command: List<String>, env: Map<String, String> = emptyMap()): CommandLine {
         val nodeDir = File(node).parentFile?.path
         val currentPath = Dockside.host.shellEnv("PATH") ?: System.getenv("PATH") ?: ""
-        if (nodeDir != null) line.withEnvironment("PATH", "$nodeDir${File.pathSeparator}$currentPath")
-        line.withEnvironment(env)
-        return line
+        val path = if (nodeDir != null) mapOf("PATH" to "$nodeDir${File.pathSeparator}$currentPath") else emptyMap()
+        return CommandLine(command, app.root, path + env)
     }
 
     /** `sh -c <command>` for user-supplied commands. */
-    fun shell(command: String, env: Map<String, String> = emptyMap()): GeneralCommandLine =
+    fun shell(command: String, env: Map<String, String> = emptyMap()): CommandLine =
         command(listOf("/bin/sh", "-c", command), env)
 
     val expoCli: String get() = "node_modules/expo/bin/cli"

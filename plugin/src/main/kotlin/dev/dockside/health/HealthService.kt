@@ -1,7 +1,6 @@
 package dev.dockside.health
 
 import dev.dockside.core.code.TextEdit
-import dev.dockside.core.host.Dockside
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.process.ManagedProcess
@@ -146,8 +145,7 @@ class HealthService(private val ctx: DocksideContext) {
             _output.value = "$ $command\n"
             val ok = runCatching {
                 val line = NodeCommands(ctx, app).shell(command, mapOf("EXPO_NO_TELEMETRY" to "1", "CI" to "1"))
-                // From the login shell's environment, as IntelliJ's process handlers start commands.
-                val process = ManagedProcess(line.getCommandLineList(null), line.workDirectory, Dockside.host.shellEnvironment() + line.environment)
+                val process = line.process()
                 process.addListener(object : ManagedProcess.Listener {
                     override fun onOutput(stream: ManagedProcess.Stream, text: String) {
                         if (stream == ManagedProcess.Stream.SYSTEM) return

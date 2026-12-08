@@ -1,6 +1,8 @@
 package dev.dockside.eas
 
-import com.intellij.execution.process.CapturingProcessHandler
+import kotlin.time.Duration.Companion.milliseconds
+import dev.dockside.util.Cli
+import dev.dockside.core.host.Dockside
 import dev.dockside.cdp.CdpClient
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
@@ -49,7 +51,7 @@ class EasService(private val ctx: DocksideContext) {
         val local = commands.resolve("node_modules/eas-cli/bin/run")
         val line = if (local != null) commands.script("node_modules/eas-cli/bin/run", *args, env = ENV)
         else commands.command(listOf("npx", "--yes", "eas-cli@latest") + args, ENV)
-        val output = CapturingProcessHandler(line).runProcess(timeoutMs)
+        val output = Cli.run(line.command, timeoutMs.milliseconds, line.workDir, Dockside.host.shellEnvironment() + line.env)
         output.exitCode to output.stdout.ifBlank { output.stderr }
     }
 

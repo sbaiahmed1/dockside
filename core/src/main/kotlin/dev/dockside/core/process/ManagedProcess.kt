@@ -44,6 +44,8 @@ class ManagedProcess(
     val commandLine: String get() = command.joinToString(" ") { if (it.any(Char::isWhitespace)) "\"$it\"" else it }
     val pid: Long? get() = process?.pid()
     val isRunning: Boolean get() = process != null && !exitCode.isDone
+    /** The process has ended and all of its output was delivered. */
+    val isTerminated: Boolean get() = exitCode.isDone
 
     fun addListener(listener: Listener) {
         listeners += listener

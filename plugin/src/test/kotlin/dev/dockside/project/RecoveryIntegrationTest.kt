@@ -65,9 +65,9 @@ class RecoveryIntegrationTest : BasePlatformTestCase() {
             waitUntil(20_000) { native.process.value != null }
             val first = native.process.value
             assertNotNull("native log stream", first)
-            first!!.destroyProcess()
-            waitUntil(20_000) { native.process.value.let { it != null && it !== first && !it.isProcessTerminated } }
-            assertTrue("native log stream started again", native.process.value.let { it != null && it !== first && !it.isProcessTerminated })
+            first!!.stop()
+            waitUntil(20_000) { native.process.value.let { it != null && it !== first && !it.isTerminated } }
+            assertTrue("native log stream started again", native.process.value.let { it != null && it !== first && !it.isTerminated })
             println("Native log stream restarted")
         } finally {
             metro.stop()

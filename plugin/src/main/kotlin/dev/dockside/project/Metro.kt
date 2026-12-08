@@ -1,14 +1,11 @@
 package dev.dockside.project
 
+import dev.dockside.core.process.ManagedProcess
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.settings.BuildMode
 import dev.dockside.host.dockside
 import dev.dockside.host.getInstance
-import com.intellij.execution.process.KillableColoredProcessHandler
-import com.intellij.execution.process.ProcessEvent
-import com.intellij.execution.process.ProcessHandler
-import com.intellij.execution.process.ProcessListener
 import com.intellij.openapi.project.Project
 import dev.dockside.core.host.docksideLog
 import kotlinx.coroutines.CoroutineScope
@@ -49,8 +46,8 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
     val state: StateFlow<MetroState> = _state.asStateFlow()
 
     /** The running bundler process; the UI attaches a console to it. */
-    private val _process = MutableStateFlow<ProcessHandler?>(null)
-    val process: StateFlow<ProcessHandler?> = _process.asStateFlow()
+    private val _process = MutableStateFlow<ManagedProcess?>(null)
+    val process: StateFlow<ManagedProcess?> = _process.asStateFlow()
 
     private val http: HttpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build()
 
@@ -130,35 +127,41 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
             }
             else -> commands.script(commands.reactNativeCli, "start", "--port", port.toString(), env = env)
         }
-        val handler = withContext(Dispatchers.IO) { KillableColoredProcessHandler(line) }
-        handler.setShouldKillProcessSoftly(true)
+        // Stopped softly: SIGINT lets Metro shut its watchers down.
+        val handler = line.process(stopSoftly = true)
         outputTail.clear()
         val log = RunLog.start(ctx, "metro", line.commandLineString)
-        handler.addProcessListener(object : ProcessListener {
-            override fun onTextAvailable(event: ProcessEvent, outputType: com.intellij.openapi.util.Key<*>) {
-                if (outputType != com.intellij.execution.process.ProcessOutputType.SYSTEM) log.append(event.text)
+        handler.addListener(object : ManagedProcess.Listener {
+            override fun onOutput(stream: ManagedProcess.Stream, text: String) {
+                if (stream != ManagedProcess.Stream.SYSTEM) log.append(text)
                 synchronized(outputTail) {
-                    outputTail.addLast(event.text)
+                    outputTail.addLast(text)
                     while (outputTail.size > 60) outputTail.removeFirst()
                 }
             }
 
-            override fun processTerminated(event: ProcessEvent) {
-                log.close(event.exitCode)
+            override fun onExit(exitCode: Int) {
+                log.close(exitCode)
                 if (_process.value === handler) {
                     _process.value = null
                     if (_state.value !is MetroState.Stopped) {
-                        _state.value = MetroState.Failed("The bundler exited with code ${event.exitCode}. See the Metro tab.")
+                        _state.value = MetroState.Failed("The bundler exited with code $exitCode. See the Metro tab.")
                         restartAfterExit(app)
                     }
                 }
             }
         })
         _process.value = handler
-        handler.startNotify()
+        try {
+            withContext(Dispatchers.IO) { handler.start() }
+        } catch (e: Exception) {
+            _process.value = null
+            log.close(null)
+            throw e
+        }
         val ready = withTimeoutOrNull(3.minutes) {
             while (!isAlive(port)) {
-                if (handler.isProcessTerminated) return@withTimeoutOrNull false
+                if (handler.isTerminated) return@withTimeoutOrNull false
                 delay(500)
             }
             true
@@ -317,7 +320,7 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
         val handler = _process.value
         _process.value = null
         _state.value = MetroState.Stopped
-        handler?.destroyProcess()
+        handler?.stop()
     }
 
     override fun close() = stop()

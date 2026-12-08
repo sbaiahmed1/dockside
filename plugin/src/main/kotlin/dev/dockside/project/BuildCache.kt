@@ -52,7 +52,7 @@ class BuildCache(private val ctx: DocksideContext, private val app: RnProject) {
                 env = flavorEnv(),
             )
         }
-        val result = Cli.run(line.getCommandLineList(null), timeout = 3.minutes, workDir = app.root, env = line.environment)
+        val result = Cli.run(line.command, timeout = 3.minutes, workDir = app.root, env = line.env)
         if (!result.ok) {
             docksideLog().info("Fingerprint failed: ${result.stderr.take(500)}")
             return null

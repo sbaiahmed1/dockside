@@ -1,10 +1,10 @@
 package dev.dockside.mcp
 
-import com.intellij.execution.configurations.GeneralCommandLine
-import com.intellij.execution.process.CapturingProcessHandler
-import com.intellij.openapi.project.Project
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.runBlocking
+import dev.dockside.util.Cli
+import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.Dockside
-import dev.dockside.host.dockside
 import dev.dockside.project.NodeCommands
 import dev.dockside.project.RnProjectDetector
 import kotlinx.serialization.json.Json
@@ -36,8 +36,8 @@ object ClaudeSetup {
     private fun onPath(name: String, path: String = shellPath()): File? =
         path.split(File.pathSeparatorChar).filter { it.isNotBlank() }.map { File(it, name) }.firstOrNull { it.canExecute() }
 
-    fun node(project: Project?): String =
-        project?.let { p -> RnProjectDetector.detect(p.dockside)?.let { NodeCommands(p.dockside, it).node } }?.takeIf { File(it).isAbsolute }
+    fun node(ctx: DocksideContext?): String =
+        ctx?.let { c -> RnProjectDetector.detect(c)?.let { NodeCommands(c, it).node } }?.takeIf { File(it).isAbsolute }
             ?: onPath("node")?.path
             ?: "node"
 
@@ -71,12 +71,9 @@ object ClaudeSetup {
     /** Adds Dockside to Claude Code, replacing an earlier entry. Returns what to tell the user. */
     fun addToClaudeCode(launch: Launch, cli: File? = claudeCli()): Result<String> = runCatching {
         val claude = cli ?: error("Claude Code isn't installed (no claude command found). Run this in a terminal once it is:\n${claudeCodeCommand(launch).joinToString(" ")}")
-        fun run(args: List<String>) = CapturingProcessHandler(
-            GeneralCommandLine(listOf(claude.path) + args)
-                .withParentEnvironmentType(GeneralCommandLine.ParentEnvironmentType.CONSOLE)
-                .withEnvironment("PATH", launch.path + File.pathSeparator + shellPath())
-                .withCharset(Charsets.UTF_8),
-        ).runProcess(60_000)
+        fun run(args: List<String>) = runBlocking {
+            Cli.run(listOf(claude.path) + args, 60.seconds, env = Dockside.host.shellEnvironment() + ("PATH" to launch.path + File.pathSeparator + shellPath()))
+        }
         run(listOf("mcp", "remove", "--scope", "user", SERVER_NAME))
         val added = run(claudeCodeCommand(launch).drop(1))
         if (added.exitCode != 0) error((added.stderr.ifBlank { added.stdout }).trim().ifEmpty { "claude mcp add failed (exit ${added.exitCode})." })

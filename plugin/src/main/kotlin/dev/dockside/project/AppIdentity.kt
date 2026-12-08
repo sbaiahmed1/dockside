@@ -49,7 +49,7 @@ object AppIdentityResolver {
     private suspend fun expoConfig(ctx: DocksideContext, app: RnProject): AppIdentity? {
         val commands = NodeCommands(ctx, app)
         val line = runCatching { commands.script(commands.expoCli, "config", "--json", "--type", "public", env = mapOf("CI" to "1") + FlavorService.getInstance(ctx).env()) }.getOrNull() ?: return null
-        val result = Cli.run(line.getCommandLineList(null), timeout = 2.minutes, workDir = app.root, env = line.environment)
+        val result = Cli.run(line.command, timeout = 2.minutes, workDir = app.root, env = line.env)
         if (!result.ok) return null
         return parseExpoConfig(result.stdout)
     }

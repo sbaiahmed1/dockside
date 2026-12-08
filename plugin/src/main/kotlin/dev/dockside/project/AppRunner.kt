@@ -1,17 +1,12 @@
 package dev.dockside.project
 
+import dev.dockside.core.process.ManagedProcess
+import dev.dockside.core.process.CommandLine
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.settings.BuildMode
 import dev.dockside.host.dockside
 import dev.dockside.host.getInstance
-import com.intellij.execution.configurations.GeneralCommandLine
-import com.intellij.execution.process.KillableColoredProcessHandler
-import com.intellij.execution.process.ProcessEvent
-import com.intellij.execution.process.ProcessHandler
-import com.intellij.execution.process.ProcessListener
-import com.intellij.execution.process.ProcessOutputType
-import com.intellij.openapi.util.Key
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DeviceManager
@@ -43,8 +38,8 @@ class AppRunner(private val ctx: DocksideContext) {
     val state: StateFlow<RunState> = _state.asStateFlow()
 
     /** The current (or last) native build process; the Build console attaches to it. */
-    private val _buildProcess = MutableStateFlow<ProcessHandler?>(null)
-    val buildProcess: StateFlow<ProcessHandler?> = _buildProcess.asStateFlow()
+    private val _buildProcess = MutableStateFlow<ManagedProcess?>(null)
+    val buildProcess: StateFlow<ManagedProcess?> = _buildProcess.asStateFlow()
 
     private val _buildNote = MutableStateFlow<String?>(null)
     /** Why no build ran (native code unchanged since the installed build). */
@@ -65,7 +60,7 @@ class AppRunner(private val ctx: DocksideContext) {
 
     fun run(forceRebuild: Boolean = false): Job {
         job?.cancel()
-        _buildProcess.value?.destroyProcess()
+        _buildProcess.value?.stop()
         return scope.launch(Dispatchers.IO) {
             try {
                 runPipeline(forceRebuild)
@@ -81,7 +76,7 @@ class AppRunner(private val ctx: DocksideContext) {
 
     fun cancel() {
         job?.cancel()
-        _buildProcess.value?.destroyProcess()
+        _buildProcess.value?.stop()
         _state.value = RunState.Idle
     }
 
@@ -204,7 +199,7 @@ class AppRunner(private val ctx: DocksideContext) {
                 throw IllegalStateException("expo prebuild failed for ${device.platform.displayName}. See the Build tab or ${RunLog.fileFor(ctx, "build").path}.")
             }
         }
-        val line: GeneralCommandLine = when (mode) {
+        val line: CommandLine = when (mode) {
             // Expo rejects --port with --no-bundler; RCT_METRO_PORT carries the port into the build, and
             // the launch step points the app at the bundler anyway.
             BuildMode.EXPO, BuildMode.AUTO -> if (ios) {
@@ -257,32 +252,33 @@ class AppRunner(private val ctx: DocksideContext) {
     }
 
     /** Runs [line] in the Build tab; its whole output (stdout and stderr) also goes to [log]. */
-    private suspend fun runProcess(line: GeneralCommandLine, stdout: StringBuilder, log: RunLog): Int {
-        val handler = try {
-            withContext(Dispatchers.IO) { KillableColoredProcessHandler(line) }
+    private suspend fun runProcess(line: CommandLine, stdout: StringBuilder, log: RunLog): Int {
+        // Stopped softly (SIGINT to the tree), as IntelliJ's killable handlers stop a build.
+        val handler = line.process(stopSoftly = true)
+        val done = CompletableDeferred<Int>()
+        handler.addListener(object : ManagedProcess.Listener {
+            override fun onOutput(stream: ManagedProcess.Stream, text: String) {
+                if (stream != ManagedProcess.Stream.SYSTEM) log.append(text)
+                if (stream == ManagedProcess.Stream.STDOUT) synchronized(stdout) { stdout.append(text) }
+            }
+
+            override fun onExit(exitCode: Int) {
+                log.close(exitCode)
+                done.complete(exitCode)
+            }
+        })
+        try {
+            withContext(Dispatchers.IO) { handler.start() }
         } catch (e: Exception) {
             log.append("Could not start: ${e.message}\n")
             log.close(null)
             throw e
         }
-        val done = CompletableDeferred<Int>()
-        handler.addProcessListener(object : ProcessListener {
-            override fun onTextAvailable(event: ProcessEvent, outputType: Key<*>) {
-                if (outputType != ProcessOutputType.SYSTEM) log.append(event.text)
-                if (outputType == ProcessOutputType.STDOUT) synchronized(stdout) { stdout.append(event.text) }
-            }
-
-            override fun processTerminated(event: ProcessEvent) {
-                log.close(event.exitCode)
-                done.complete(event.exitCode)
-            }
-        })
         _buildProcess.value = handler
-        handler.startNotify()
         try {
             return done.await()
         } catch (e: CancellationException) {
-            handler.destroyProcess()
+            handler.stop()
             throw e
         }
     }

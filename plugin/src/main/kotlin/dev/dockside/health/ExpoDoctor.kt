@@ -22,7 +22,7 @@ object ExpoDoctor {
         if (app.expoVersion == null) return null
         val line = NodeCommands(ctx, app).shell("npx --yes expo-doctor", mapOf("EXPO_NO_TELEMETRY" to "1", "CI" to "1"))
         // From the login shell's environment, as IntelliJ's process handlers start commands.
-        val output = Cli.run(line.getCommandLineList(null), 5.minutes, line.workDirectory, Dockside.host.shellEnvironment() + line.environment)
+        val output = Cli.run(line.command, 5.minutes, line.workDir, Dockside.host.shellEnvironment() + line.env)
         return Report(output.exitCode, (output.stdout + output.stderr).replace(Regex("\u001B\\[[0-9;]*m"), "").trim())
     }
 }

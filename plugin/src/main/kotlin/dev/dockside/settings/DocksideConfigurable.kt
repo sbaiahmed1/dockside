@@ -76,7 +76,7 @@ class DocksideConfigurable(private val project: Project) : BoundConfigurable("Do
                 }
             }
             group("AI Agents") {
-                val launch = ClaudeSetup.launch(ClaudeSetup.node(project))
+                val launch = ClaudeSetup.launch(ClaudeSetup.node(project.dockside))
                 val command = ClaudeSetup.claudeCodeCommand(launch).joinToString(" ") { if (it.contains(' ')) "'$it'" else it }
                 lateinit var result: javax.swing.JLabel
                 fun add(what: () -> Result<String>) {

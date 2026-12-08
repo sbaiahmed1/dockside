@@ -31,8 +31,9 @@ class IntellijEditors(private val project: Project) : Editors {
                 val edit = change(document.text) ?: return@writeIntentReadAction false
                 WriteCommandAction.runWriteCommandAction(project, label, null, {
                     document.replaceString(edit.offset, edit.offset + edit.length, edit.text)
-                    FileDocumentManager.getInstance().saveDocument(document)
                 })
+                // Saved once the command is done (so Fast Refresh shows it), as a save inside a command may wait.
+                FileDocumentManager.getInstance().saveDocument(document)
                 true
             }
         }

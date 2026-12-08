@@ -1,7 +1,8 @@
 package dev.dockside.ui
 
 import com.intellij.execution.filters.TextConsoleBuilderFactory
-import com.intellij.execution.process.ProcessHandler
+import dev.dockside.core.process.ManagedProcess
+import dev.dockside.ide.ManagedProcessHandler
 import com.intellij.execution.ui.ConsoleView
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.EDT
@@ -23,7 +24,7 @@ import javax.swing.JPanel
  */
 class ProcessConsoleTab(
     project: Project,
-    process: StateFlow<ProcessHandler?>,
+    process: StateFlow<ManagedProcess?>,
     parent: Disposable,
     placeholder: String? = null,
     note: StateFlow<String?>? = null,
@@ -45,12 +46,14 @@ class ProcessConsoleTab(
             }
         }
         scope.launch {
-            var attached: ProcessHandler? = null
-            process.filterNotNull().collect { handler ->
-                if (handler !== attached) {
-                    attached = handler
+            var attached: ManagedProcess? = null
+            process.filterNotNull().collect { running ->
+                if (running !== attached) {
+                    attached = running
                     console.clear()
+                    val handler = ManagedProcessHandler(running)
                     console.attachToProcess(handler)
+                    handler.follow()
                 }
             }
         }

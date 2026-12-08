@@ -1,8 +1,7 @@
 package dev.dockside.logs
 
-import com.intellij.execution.configurations.GeneralCommandLine
-import com.intellij.execution.process.KillableColoredProcessHandler
-import com.intellij.execution.process.ProcessHandler
+import dev.dockside.core.process.ManagedProcess
+import dev.dockside.core.process.CommandLine
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
@@ -23,8 +22,8 @@ import kotlinx.coroutines.launch
 class NativeLogService(private val ctx: DocksideContext) : AutoCloseable {
     private val scope: CoroutineScope get() = ctx.scope
 
-    private val _process = MutableStateFlow<ProcessHandler?>(null)
-    val process: StateFlow<ProcessHandler?> = _process.asStateFlow()
+    private val _process = MutableStateFlow<ManagedProcess?>(null)
+    val process: StateFlow<ManagedProcess?> = _process.asStateFlow()
 
     private var streamJob: kotlinx.coroutines.Job? = null
 
@@ -77,21 +76,15 @@ class NativeLogService(private val ctx: DocksideContext) : AutoCloseable {
                 if (selected != null && selected.id != state.device.id) break
                 val handler = start(state)
                 if (handler != null) {
-                    handler.addProcessListener(object : com.intellij.execution.process.ProcessListener {
-                        override fun onTextAvailable(event: com.intellij.execution.process.ProcessEvent, outputType: com.intellij.openapi.util.Key<*>) {
-                            if (outputType != com.intellij.execution.process.ProcessOutputTypes.SYSTEM) keep(event.text)
-                        }
-                    })
                     _process.value = handler
-                    handler.startNotify()
-                    while (!handler.isProcessTerminated) delay(1000)
+                    while (!handler.isTerminated) delay(1000)
                 }
                 delay(3000)
             }
         }
     }
 
-    private suspend fun start(state: RunState.Launched): ProcessHandler? {
+    private suspend fun start(state: RunState.Launched): ManagedProcess? {
         val appId = state.appId ?: return null
         val device = state.device
         val line = when (device.platform) {
@@ -99,7 +92,7 @@ class NativeLogService(private val ctx: DocksideContext) : AutoCloseable {
                 // Waits for the simulator to be booted again after a restart.
                 if (device.id !in Cli.run("xcrun", "simctl", "list", "devices", "booted").stdout) return null
                 val executable = iosExecutable(device.id, appId) ?: return null
-                GeneralCommandLine(
+                CommandLine(
                     "xcrun", "simctl", "spawn", device.id, "log", "stream", "--style", "compact", "--level", "info",
                     "--predicate", "process == \"$executable\"",
                 )
@@ -113,11 +106,17 @@ class NativeLogService(private val ctx: DocksideContext) : AutoCloseable {
                     val pid = adb.pidOf(appId) ?: return null
                     listOf("--pid", pid.toString())
                 }
-                GeneralCommandLine(listOf(sdk.adb.path, "-s", adb.serial, "logcat", "-v", "time", "-T", "1") + filter)
-                    .withEnvironment(dev.dockside.device.android.Adb.ENV)
+                CommandLine(listOf(sdk.adb.path, "-s", adb.serial, "logcat", "-v", "time", "-T", "1") + filter)
+                    .withEnv(dev.dockside.device.android.Adb.ENV)
             }
         }
-        return runCatching { KillableColoredProcessHandler(line) }
+        val process = line.process()
+        process.addListener(object : ManagedProcess.Listener {
+            override fun onOutput(stream: ManagedProcess.Stream, text: String) {
+                if (stream != ManagedProcess.Stream.SYSTEM) keep(text)
+            }
+        })
+        return runCatching { process.start() }
             .onFailure { docksideLog().info("Could not stream native logs", it) }.getOrNull()
     }
 
@@ -131,7 +130,7 @@ class NativeLogService(private val ctx: DocksideContext) : AutoCloseable {
     private fun isPhysical(id: String) = id.startsWith(dev.dockside.device.ios.Devicectl.PREFIX)
 
     fun stop() {
-        _process.value?.destroyProcess()
+        _process.value?.stop()
     }
 
     override fun close() {
