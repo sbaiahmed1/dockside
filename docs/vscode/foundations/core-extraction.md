@@ -186,7 +186,7 @@ None directly. This work is what lets the daemon exist.
   - protocol: none.
   - extension: none.
   - test: unit tests for `ManagedProcess` (output order, soft stop, kill of a child tree, exit code).
-- [ ] **Stage A: IDE halves split off** and IntelliJ APIs replaced in place.
+- [x] **Stage A: IDE halves split off** and IntelliJ APIs replaced in place.
   - core: the allow list of files that may import `com.intellij` ends up as the "Stays in the IDE layer"
     column.
   - protocol: none.
@@ -198,7 +198,16 @@ None directly. This work is what lets the daemon exist.
     `Editors` (`core/code/Editors.kt`), with `DiskEditors` for hosts without editors. The debugger is
     `JsDebugger` (`core/debug`), and the MCP endpoint, its tool types and the instance file are in `core/mcp`.
     `DocksideHost.shellEnvironment()` lets `ManagedProcess` start commands from the login shell's
-    environment. Step 4 (replace the remaining APIs in place) is next.
+    environment.
+  - progress: step 4 done. The project services take a `DocksideContext` and declare a `ServiceKey`
+    companion; the plugin's `DocksideCoreHost` builds the context with the IntelliJ bindings
+    (`ide/IntellijBindings.kt`, `IntellijEditors`, `PsiCodeModel`, `IntellijJsDebugger`, `DocksideSettings`).
+    Application services became `DocksideProcess` singletons. `ProjectSettings` is in `core/settings`.
+    Metro, builds, native logs, EAS, expo-doctor and `claude mcp add` run on `CommandLine` and
+    `ManagedProcess`; the consoles show them through `ide/ManagedProcessHandler`. The MCP tools take a
+    `DocksideContext`. Inspections, the annotator, the line marker, the WebStorm debugger, the IDE's MCP
+    toolset, `ConnectClaudeAction` and the settings page moved under `dev.dockside.ide`. Every file in the
+    allow list is now in `dev.dockside.{ui,ide,host}`. Stage B (moving packages to `core`) is next.
 - [ ] **Stage B: packages moved** in the order of steps 5 to 12.
   - core: one commit per step, moves only (no code change in the same commit, so review is easy).
   - protocol: none.
