@@ -17,6 +17,7 @@ class IntellijHost : DocksideHost {
         get() = PathManager.getJarPathForClass(IntellijHost::class.java)?.let(::File)?.parentFile?.parentFile?.let { File(it, "bin") }
 
     override fun shellEnv(name: String): String? = EnvironmentUtil.getValue(name)
+    override fun shellEnvironment(): Map<String, String> = EnvironmentUtil.getEnvironmentMap()
 
     // Same category as thisLogger() ("#" + class name), so existing debug log settings still apply.
     override fun logger(category: String): DocksideLog = IntellijLog(Logger.getInstance("#$category"))

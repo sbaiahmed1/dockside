@@ -21,6 +21,12 @@ interface DocksideHost {
     /** A variable of the user's login shell (PATH as a terminal sees it), which may differ from this process's. */
     fun shellEnv(name: String): String?
 
+    /**
+     * All variables of the user's login shell: the environment child processes start from, as a terminal would
+     * start them (an IDE opened from the Dock has almost none of them itself).
+     */
+    fun shellEnvironment(): Map<String, String>
+
     /** A logger for [category], usually a class name. */
     fun logger(category: String): DocksideLog
 }
@@ -39,5 +45,6 @@ class StandaloneHost : DocksideHost {
     override val logDir: File = File(base, "logs")
     override val helperDir: File? = null
     override fun shellEnv(name: String): String? = System.getenv(name)
+    override fun shellEnvironment(): Map<String, String> = System.getenv()
     override fun logger(category: String): DocksideLog = JulLog(java.util.logging.Logger.getLogger(category))
 }

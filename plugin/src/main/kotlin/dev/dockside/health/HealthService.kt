@@ -1,15 +1,12 @@
 package dev.dockside.health
 
-import com.intellij.execution.process.OSProcessHandler
-import com.intellij.execution.process.ProcessAdapter
-import com.intellij.execution.process.ProcessEvent
-import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.util.Key
-import com.intellij.openapi.vfs.LocalFileSystem
+import dev.dockside.core.code.TextEdit
+import dev.dockside.core.host.Dockside
+import dev.dockside.core.process.ManagedProcess
+import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.project.NodeCommands
 import dev.dockside.project.RnProject
@@ -129,16 +126,16 @@ class HealthService(private val project: Project, private val scope: CoroutineSc
         return before to UpgradeAssistant.applied(before, plan)
     }
 
-    /** Writes the plan into package.json (one undoable edit), then installs. Call on the UI thread. */
+    /** Writes the plan into package.json (one undoable edit), then installs. */
     fun apply(plan: UpgradeAssistant.Plan) {
         val app = app() ?: return
         val file = File(app.root, "package.json")
-        val vf = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file) ?: return
-        val document = FileDocumentManager.getInstance().getDocument(vf) ?: return
-        val after = UpgradeAssistant.applied(document.text, plan)
-        WriteCommandAction.runWriteCommandAction(project, "Upgrade to ${plan.target}", null, { document.setText(after) })
-        FileDocumentManager.getInstance().saveDocument(document)
-        install(app, plan)
+        scope.launch {
+            val written = project.dockside.editors.edit("Upgrade to ${plan.target}", file.path) { text ->
+                TextEdit(0, text.length, UpgradeAssistant.applied(text, plan))
+            }
+            if (written) install(app, plan)
+        }
     }
 
     private fun install(app: RnProject, plan: UpgradeAssistant.Plan) {
@@ -148,15 +145,16 @@ class HealthService(private val project: Project, private val scope: CoroutineSc
             val command = if (File(app.root, "node_modules/expo").isDirectory || app.expoVersion != null) "npm install && npx --yes expo install --fix" else "npm install"
             _output.value = "$ $command\n"
             val ok = runCatching {
-                val handler = OSProcessHandler(NodeCommands(project, app).shell(command, mapOf("EXPO_NO_TELEMETRY" to "1", "CI" to "1")))
-                handler.addProcessListener(object : ProcessAdapter() {
-                    override fun onTextAvailable(event: ProcessEvent, outputType: Key<*>) {
-                        val text = event.text.replace(Regex("\u001B\\[[0-9;]*[A-Za-z]"), "")
-                        _output.value = (_output.value + text).takeLast(MAX_OUTPUT)
+                val line = NodeCommands(project, app).shell(command, mapOf("EXPO_NO_TELEMETRY" to "1", "CI" to "1"))
+                // From the login shell's environment, as IntelliJ's process handlers start commands.
+                val process = ManagedProcess(line.getCommandLineList(null), line.workDirectory, Dockside.host.shellEnvironment() + line.environment)
+                process.addListener(object : ManagedProcess.Listener {
+                    override fun onOutput(stream: ManagedProcess.Stream, text: String) {
+                        if (stream == ManagedProcess.Stream.SYSTEM) return
+                        _output.value = (_output.value + text.replace(Regex("\u001B\\[[0-9;]*[A-Za-z]"), "")).takeLast(MAX_OUTPUT)
                     }
                 })
-                handler.startNotify()
-                handler.waitFor(INSTALL_TIMEOUT_MS) && handler.exitCode == 0
+                process.start().waitFor(INSTALL_TIMEOUT_MS) == 0
             }.getOrElse {
                 _output.value += "\n${it.message}"
                 false
