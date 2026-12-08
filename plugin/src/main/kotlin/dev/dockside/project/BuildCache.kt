@@ -1,5 +1,6 @@
 package dev.dockside.project
 
+import dev.dockside.ide.DocksideSettings
 import com.intellij.openapi.project.Project
 import dev.dockside.core.host.Dockside
 import dev.dockside.core.host.docksideLog

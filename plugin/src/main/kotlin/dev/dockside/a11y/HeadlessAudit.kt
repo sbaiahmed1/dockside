@@ -6,7 +6,7 @@ import dev.dockside.device.DevicePlatform
 import dev.dockside.device.SessionStatus
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RunState
-import dev.dockside.project.DocksideSettings
+import dev.dockside.ide.DocksideSettings
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull

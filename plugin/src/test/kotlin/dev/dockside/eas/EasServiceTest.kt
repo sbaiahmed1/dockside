@@ -1,7 +1,7 @@
 package dev.dockside.eas
 
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
-import dev.dockside.project.DocksideSettings
+import dev.dockside.ide.DocksideSettings
 import kotlinx.coroutines.runBlocking
 import java.io.File
 

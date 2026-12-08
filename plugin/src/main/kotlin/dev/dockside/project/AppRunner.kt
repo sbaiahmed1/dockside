@@ -1,5 +1,7 @@
 package dev.dockside.project
 
+import dev.dockside.core.settings.BuildMode
+import dev.dockside.ide.DocksideSettings
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.KillableColoredProcessHandler
 import com.intellij.execution.process.ProcessEvent

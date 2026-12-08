@@ -23,6 +23,7 @@ dev/dockside/host/DocksideCoreHost.kt
 dev/dockside/host/IntellijHost.kt
 dev/dockside/ide/DocksideAuditStarter.kt
 dev/dockside/ide/DocksideMcpServer.kt
+dev/dockside/ide/DocksideSettings.kt
 dev/dockside/ide/EditorCursorFollower.kt
 dev/dockside/ide/IntellijEditors.kt
 dev/dockside/ide/IntellijJsDebugger.kt
@@ -57,7 +58,6 @@ dev/dockside/preview/ScreenTour.kt
 dev/dockside/project/AppIdentity.kt
 dev/dockside/project/AppRunner.kt
 dev/dockside/project/BuildCache.kt
-dev/dockside/project/DocksideSettings.kt
 dev/dockside/project/FlavorService.kt
 dev/dockside/project/Metro.kt
 dev/dockside/project/NodeCommands.kt

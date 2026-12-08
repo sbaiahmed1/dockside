@@ -12,7 +12,7 @@ import dev.dockside.device.SessionStatus
 import dev.dockside.project.AppRunner
 import dev.dockside.project.MetroService
 import dev.dockside.project.RunState
-import dev.dockside.project.DocksideSettings
+import dev.dockside.ide.DocksideSettings
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File

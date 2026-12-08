@@ -1,5 +1,6 @@
 package dev.dockside.project
 
+import dev.dockside.ide.DocksideSettings
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import dev.dockside.debugger.DebugService

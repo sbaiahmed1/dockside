@@ -16,9 +16,9 @@ import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.dsl.builder.toNullableProperty
 import com.intellij.ui.layout.selectedValueIs
 import dev.dockside.mcp.ClaudeSetup
-import dev.dockside.project.BuildMode
+import dev.dockside.core.settings.BuildMode
 import dev.dockside.project.RnProjectDetector
-import dev.dockside.project.DocksideSettings
+import dev.dockside.ide.DocksideSettings
 import java.awt.datatransfer.StringSelection
 import javax.swing.DefaultComboBoxModel
 

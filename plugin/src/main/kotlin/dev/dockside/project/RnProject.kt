@@ -1,5 +1,6 @@
 package dev.dockside.project
 
+import dev.dockside.ide.DocksideSettings
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.guessProjectDir
 import kotlinx.serialization.json.Json

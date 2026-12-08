@@ -38,9 +38,9 @@ class DebugService(private val project: Project, private val scope: CoroutineSco
 
     /** Attach automatically whenever the app connects (Settings | Tools | Dockside). */
     var autoAttach: Boolean
-        get() = dev.dockside.project.DocksideSettings.getInstance(project).state.autoAttachDebugger
+        get() = dev.dockside.ide.DocksideSettings.getInstance(project).state.autoAttachDebugger
         set(value) {
-            dev.dockside.project.DocksideSettings.getInstance(project).state.autoAttachDebugger = value
+            dev.dockside.ide.DocksideSettings.getInstance(project).state.autoAttachDebugger = value
         }
 
     var proxy: CdpProxy? = null

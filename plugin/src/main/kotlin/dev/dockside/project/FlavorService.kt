@@ -1,5 +1,6 @@
 package dev.dockside.project
 
+import dev.dockside.ide.DocksideSettings
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
