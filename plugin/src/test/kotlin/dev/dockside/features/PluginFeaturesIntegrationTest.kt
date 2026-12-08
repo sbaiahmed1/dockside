@@ -771,7 +771,7 @@ class PluginFeaturesIntegrationTest : BasePlatformTestCase() {
                     println("Style: resolved ${runBlocking { changed.site?.let { dev.dockside.inspector.InspectorService.getInstance(project).location(it) } }}")
                     val location = runBlocking { styleService.location(changed) }!!
                     println("Style: card created at ${location.file}:${location.line}")
-                    val what = runBlocking { styleService.writeToCode(location, mapOf("height" to "220")) }
+                    val what = runBlocking { dev.dockside.ide.StyleCodeWriter.getInstance(project).writeToCode(location, mapOf("height" to "220")) }
                     println("Style: wrote $what")
                     assertTrue("StyleSheet edited: ${labFile.readText().substringAfter("StyleSheet.create").take(120)}", "card: { padding: 12, height: 220, backgroundColor: '#eeeeee' }" in labFile.readText())
                     // The title's inline style.
@@ -782,7 +782,7 @@ class PluginFeaturesIntegrationTest : BasePlatformTestCase() {
                     val titleId = (titleHit.components.firstOrNull { it.host } ?: titleHit.components.first { it.id != null }).id!!
                     assertTrue(runBlocking { styleService.set(titleId, "fontSize", "20") })
                     val titleStyles = runBlocking { styleService.get(titleId) }!!
-                    val titleWhat = runBlocking { styleService.writeToCode(runBlocking { styleService.location(titleStyles) }!!, mapOf("fontSize" to "20", "fontWeight" to "'bold'")) }
+                    val titleWhat = runBlocking { dev.dockside.ide.StyleCodeWriter.getInstance(project).writeToCode(runBlocking { styleService.location(titleStyles) }!!, mapOf("fontSize" to "20", "fontWeight" to "'bold'")) }
                     println("Style: wrote $titleWhat")
                     assertTrue("inline style edited", "<Text style={{ fontSize: 20, color: '#000000', fontWeight: 'bold' }}>Card title</Text>" in labFile.readText())
                 } finally {

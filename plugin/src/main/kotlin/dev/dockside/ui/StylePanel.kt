@@ -263,7 +263,7 @@ class StylePanel(private val project: Project, parent: Disposable) : SimpleToolW
                 return@launch
             }
             val changes = styles.overrides.mapValues { (_, v) -> StyleService.jsValue((v as? JsonPrimitive)?.content ?: v.toString()) }
-            val what = service.writeToCode(location, changes)
+            val what = dev.dockside.ide.StyleCodeWriter.getInstance(project).writeToCode(location, changes)
             if (what == null) {
                 Messages.showInfoMessage(project, "The style of the element at ${java.io.File(location.file).name}:${location.line} could not be edited.", "Write Style")
                 return@launch
