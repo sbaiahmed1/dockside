@@ -2,6 +2,7 @@ package dev.dockside.daemon.protocol
 
 import dev.dockside.daemon.rpc.EMPTY
 import dev.dockside.daemon.rpc.Method
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
@@ -67,7 +68,7 @@ data class Location(val path: String, val line: Int, val column: Int = 0)
 data class Tab(val tab: String)
 
 @Serializable
-enum class NoticeLevel { INFO, WARNING, ERROR }
+enum class NoticeLevel { @SerialName("info") INFO, @SerialName("warning") WARNING, @SerialName("error") ERROR }
 
 @Serializable
 data class NoticeAction(val id: String, val label: String)

@@ -5,11 +5,12 @@ import dev.dockside.daemon.rpc.EMPTY
 import dev.dockside.daemon.rpc.Event
 import dev.dockside.daemon.rpc.Method
 import dev.dockside.logs.LogEntry
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 
 @Serializable
-enum class LogLevel { DEBUG, LOG, INFO, WARN, ERROR }
+enum class LogLevel { @SerialName("debug") DEBUG, @SerialName("log") LOG, @SerialName("info") INFO, @SerialName("warn") WARN, @SerialName("error") ERROR }
 
 /** A stack frame; [line] is 1-based as Metro reports it, [column] 0-based. */
 @Serializable

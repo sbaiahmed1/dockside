@@ -16,16 +16,16 @@ import kotlinx.serialization.Serializable
 enum class Platform { @SerialName("ios") IOS, @SerialName("android") ANDROID }
 
 @Serializable
-enum class Button { HOME, BACK, APP_SWITCH, LOCK, VOLUME_UP, VOLUME_DOWN }
+enum class Button { @SerialName("home") HOME, @SerialName("back") BACK, @SerialName("appSwitch") APP_SWITCH, @SerialName("lock") LOCK, @SerialName("volumeUp") VOLUME_UP, @SerialName("volumeDown") VOLUME_DOWN }
 
 @Serializable
-enum class Rotation { PORTRAIT, LANDSCAPE_LEFT, PORTRAIT_UPSIDE_DOWN, LANDSCAPE_RIGHT }
+enum class Rotation { @SerialName("portrait") PORTRAIT, @SerialName("landscapeLeft") LANDSCAPE_LEFT, @SerialName("portraitUpsideDown") PORTRAIT_UPSIDE_DOWN, @SerialName("landscapeRight") LANDSCAPE_RIGHT }
 
 @Serializable
-enum class Key { ENTER, ESCAPE, BACKSPACE, TAB, DELETE, ARROW_RIGHT, ARROW_LEFT, ARROW_DOWN, ARROW_UP }
+enum class Key { @SerialName("enter") ENTER, @SerialName("escape") ESCAPE, @SerialName("backspace") BACKSPACE, @SerialName("tab") TAB, @SerialName("delete") DELETE, @SerialName("arrowRight") ARROW_RIGHT, @SerialName("arrowLeft") ARROW_LEFT, @SerialName("arrowDown") ARROW_DOWN, @SerialName("arrowUp") ARROW_UP }
 
 @Serializable
-enum class Phase { DOWN, MOVE, UP }
+enum class Phase { @SerialName("down") DOWN, @SerialName("move") MOVE, @SerialName("up") UP }
 
 @Serializable
 enum class SessionState { @SerialName("starting") STARTING, @SerialName("streaming") STREAMING, @SerialName("failed") FAILED, @SerialName("closed") CLOSED }

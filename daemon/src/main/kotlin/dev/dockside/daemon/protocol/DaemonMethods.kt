@@ -1,9 +1,9 @@
 package dev.dockside.daemon.protocol
 
-import dev.dockside.core.settings.BuildMode
 import dev.dockside.core.settings.ProjectSettings
 import dev.dockside.daemon.rpc.EMPTY
 import dev.dockside.daemon.rpc.Method
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** The protocol's version: renaming or removing a method, an event or a field changes it; adding does not. */
@@ -16,6 +16,10 @@ data class ClientInfo(val name: String, val version: String = "")
  * The project settings the extension sends (VS Code's `dockside.*` settings, docs/vscode/foundations/settings.md).
  * A missing field keeps the default.
  */
+/** How the app is built (core's BuildMode). */
+@Serializable
+enum class BuildMode { @SerialName("auto") AUTO, @SerialName("expo") EXPO, @SerialName("reactNativeCli") REACT_NATIVE_CLI, @SerialName("custom") CUSTOM }
+
 @Serializable
 data class SettingsParams(
     val appRoot: String? = null,
@@ -31,7 +35,7 @@ data class SettingsParams(
 ) {
     fun applyTo(settings: ProjectSettings): ProjectSettings = settings.apply {
         this@SettingsParams.appRoot?.let { appRoot = it }
-        this@SettingsParams.buildMode?.let { buildMode = it }
+        this@SettingsParams.buildMode?.let { buildMode = dev.dockside.core.settings.BuildMode.valueOf(it.name) }
         this@SettingsParams.metroPort?.let { metroPort = it }
         this@SettingsParams.useFingerprintCache?.let { useFingerprintCache = it }
         this@SettingsParams.customIosBuild?.let { customIosBuild = it }

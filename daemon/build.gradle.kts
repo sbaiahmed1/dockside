@@ -37,6 +37,22 @@ kotlin {
     jvmToolchain(25)
 }
 
+// The extension's copy of the protocol types (docs/vscode/foundations/daemon-protocol.md).
+val protocolTypes = rootProject.layout.projectDirectory.file("vscode/src/protocol/generated.ts")
+
+tasks.register<JavaExec>("generateProtocolTypes") {
+    description = "Writes the protocol's TypeScript types for the VS Code extension."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass = "dev.dockside.daemon.protocol.TypeScriptTypesKt"
+    args(protocolTypes.asFile.path)
+}
+
+tasks.test {
+    // ProtocolTypesTest fails when the generated file is stale.
+    systemProperty("dockside.protocolTypes", protocolTypes.asFile.path)
+    inputs.file(protocolTypes).withPropertyName("protocolTypes").optional()
+}
+
 tasks.jar {
     // Read back as Daemon.VERSION and answered in daemon.hello.
     manifest { attributes("Implementation-Version" to project.version) }
