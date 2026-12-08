@@ -57,7 +57,7 @@
     </dependencies>
 
     <extensions defaultExtensionNs="com.intellij">
-        <postStartupActivity implementation="dev.dockside.DataFolderMigration"/>
+        <postStartupActivity implementation="dev.dockside.ide.DataFolderMigrationActivity"/>
         <!-- Dockside's own MCP server, which dockside-mcp connects agents such as Claude to. -->
         <postStartupActivity implementation="dev.dockside.ide.DocksideMcpServer$Startup"/>
         <toolWindow id="Dockside"

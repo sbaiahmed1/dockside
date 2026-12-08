@@ -16,6 +16,9 @@ interface Editors {
      */
     suspend fun edit(label: String, path: String, change: (text: String) -> TextEdit?): Boolean
 
+    /** The core wrote the file at [path] itself (a baseline, a flow): the IDE should see the new file now. */
+    fun written(path: String)
+
     /** Shows the file at [path] with the cursor at character [offset]. */
     suspend fun openAtOffset(path: String, offset: Int)
 
@@ -38,6 +41,7 @@ object DiskEditors : Editors {
         return true
     }
 
+    override fun written(path: String) {}
     override suspend fun openAtOffset(path: String, offset: Int) {}
     override suspend fun openAtLine(path: String, line: Int, column: Int) {}
 }

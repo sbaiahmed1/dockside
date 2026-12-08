@@ -58,7 +58,7 @@ class RuntimeSocketsTest {
             }
             assertTrue(refused.isFailure)
         } finally {
-            sockets.dispose()
+            sockets.close()
         }
     }
 }

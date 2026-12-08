@@ -10,6 +10,7 @@ import dev.dockside.components.EditTarget
 import dev.dockside.components.ValueItem
 import dev.dockside.core.host.Dockside
 import dev.dockside.crash.CrashService
+import dev.dockside.host.dockside
 import dev.dockside.host.getInstance
 import dev.dockside.inspector.InspectorService
 import dev.dockside.logs.NativeLogService
@@ -375,7 +376,7 @@ internal object DebugTools {
                 val set = changes.entries.mapNotNull { (k, v) -> (v as? JsonPrimitive)?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.let { k to it.content } }
                 draft = draft.copy(headers = kept + set)
             }
-            dev.dockside.network.RequestReplay.send(project, draft)?.let { throw ToolError(it) }
+            dev.dockside.network.RequestReplay.send(project.dockside, draft)?.let { throw ToolError(it) }
             "Sent ${draft.method} ${draft.url}. See rn_network_requests for its answer."
         },
 

@@ -371,7 +371,7 @@ class AccessibilityService(private val ctx: DocksideContext) {
         val file = baselineFile() ?: return null
         val saved = Baseline.of(result, DeviceManager.getInstance(ctx).selected.value?.name)
         Baseline.write(saved, file)
-        com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file)
+        ctx.editors.written(file.path)
         _baseline.value = saved
         _comparison.value = Baseline.compare(saved, result)
         return file

@@ -219,7 +219,7 @@ class FlowRecorder(private val ctx: DocksideContext) {
         val appId = (AppRunner.getInstance(ctx).state.value as? RunState.Launched)?.appId
         val file = File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "-").removeSuffix(".yaml") + ".yaml")
         file.writeText(yaml(appId))
-        com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file)
+        ctx.editors.written(file.path)
         return file
     }
 

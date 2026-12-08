@@ -9,6 +9,8 @@ import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.project.ex.ProjectManagerEx
 import dev.dockside.a11y.HeadlessAudit
 import dev.dockside.debugger.DebugService
+import dev.dockside.host.dockside
+import dev.dockside.host.getInstance
 import dev.dockside.host.getInstance
 import java.io.File
 import java.nio.file.Path
@@ -63,6 +65,6 @@ class DocksideAuditStarter : ApplicationStarter {
     /** The IDE's debugger stays detached: nobody is there to use it, and it must not stop the app. */
     private suspend fun audit(project: Project, options: HeadlessAudit.Options, log: (String) -> Unit): Int {
         DebugService.getInstance(project).autoAttach = false
-        return HeadlessAudit.run(project, options, log)
+        return HeadlessAudit.run(project.dockside, options, log)
     }
 }

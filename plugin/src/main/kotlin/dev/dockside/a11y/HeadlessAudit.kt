@@ -1,13 +1,12 @@
 package dev.dockside.a11y
 
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
 import dev.dockside.device.SessionStatus
 import dev.dockside.host.getInstance
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RunState
-import dev.dockside.ide.DocksideSettings
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
@@ -91,10 +90,10 @@ object HeadlessAudit {
     }
 
     /** Runs the app in [project], audits it and writes the reports; returns the exit code. */
-    suspend fun run(project: Project, o: Options, log: (String) -> Unit): Int {
-        val settings = DocksideSettings.getInstance(project).state
+    suspend fun run(ctx: DocksideContext, o: Options, log: (String) -> Unit): Int {
+        val settings = ctx.settings.state
         o.metroPort?.let { settings.metroPort = it }
-        val devices = DeviceManager.getInstance(project)
+        val devices = DeviceManager.getInstance(ctx)
         devices.refresh().join()
         val candidates = devices.devices.value.filter { o.platform == null || it.platform == o.platform }
         val device = o.device?.let { wanted -> candidates.firstOrNull { it.id == wanted || it.name.equals(wanted, ignoreCase = true) } }
@@ -107,7 +106,7 @@ object HeadlessAudit {
         devices.select(device)
         withTimeoutOrNull(300_000) { while (devices.session.value?.status?.value !is SessionStatus.Streaming) delay(250) }
             ?: log("The device screen is not streamed: screenshots and motion checks are left out.")
-        val runner = AppRunner.getInstance(project)
+        val runner = AppRunner.getInstance(ctx)
         log("Running the app…")
         runner.run()
         withTimeoutOrNull(45 * 60_000L) { while (runner.state.value !is RunState.Launched && runner.state.value !is RunState.Failed) delay(500) }
@@ -115,7 +114,7 @@ object HeadlessAudit {
             log("The app could not be run: $it")
             return 3
         }
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         val connected = withTimeoutOrNull(180_000) {
             while (runCatching { bridge.call("ping") }.getOrNull() != JsonPrimitive("pong")) delay(500)
             true
@@ -126,7 +125,7 @@ object HeadlessAudit {
         }
         delay(3000)
         if (o.preview != null) {
-            val previews = dev.dockside.preview.PreviewService.getInstance(project)
+            val previews = dev.dockside.preview.PreviewService.getInstance(ctx)
             val preview = withTimeoutOrNull(60_000) {
                 var found: dev.dockside.preview.RegisteredPreview? = null
                 while (found == null) {
@@ -142,10 +141,10 @@ object HeadlessAudit {
             previews.show(preview)
             delay(3000)
         } else if (o.route != null) {
-            dev.dockside.router.RouterService.getInstance(project).open(o.route)
+            dev.dockside.router.RouterService.getInstance(ctx).open(o.route)
             delay(3000)
         }
-        val a11y = AccessibilityService.getInstance(project)
+        val a11y = AccessibilityService.getInstance(ctx)
         log("Auditing (${o.scope})…")
         val result = when (o.scope) {
             "full" -> a11y.fullAudit { log(it) }
@@ -157,7 +156,7 @@ object HeadlessAudit {
             return 3
         }
         val comparison = a11y.baseline.value?.let { Baseline.compare(it, result) }
-        val app = runner.app?.name ?: project.name
+        val app = runner.app?.name ?: ctx.name
         val out = File(o.out).apply { mkdirs() }
         val now = ZonedDateTime.now()
         File(out, "accessibility.json").writeText(Exports.json(result, comparison, app, device.name, now))

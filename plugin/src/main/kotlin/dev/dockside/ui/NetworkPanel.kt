@@ -21,6 +21,7 @@ import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.ColumnInfo
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.ListTableModel
+import dev.dockside.host.dockside
 import dev.dockside.host.getInstance
 import dev.dockside.network.NetworkRequest
 import dev.dockside.network.NetworkService
@@ -96,7 +97,7 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
                     val dialog = ResendDialog(project, dev.dockside.network.RequestReplay.draft(request))
                     if (!dialog.showAndGet()) return
                     scope.launch {
-                        dev.dockside.network.RequestReplay.send(project, dialog.draft())?.let { why ->
+                        dev.dockside.network.RequestReplay.send(project.dockside, dialog.draft())?.let { why ->
                             com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Dockside")
                                 .createNotification("The request was not sent", why, com.intellij.notification.NotificationType.WARNING).notify(project)
                         }

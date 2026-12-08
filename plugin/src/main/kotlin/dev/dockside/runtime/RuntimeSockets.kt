@@ -1,8 +1,6 @@
 package dev.dockside.runtime
 
-import com.intellij.openapi.Disposable
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
+import dev.dockside.core.host.DocksideProcess
 import dev.dockside.core.host.docksideLog
 import java.io.BufferedInputStream
 import java.io.EOFException
@@ -24,8 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * Only what React Native's WebSocket client sends is handled: text frames, ping and close.
  */
-@Service(Service.Level.APP)
-class RuntimeSockets : Disposable {
+class RuntimeSockets : AutoCloseable {
     /** One open connection; [send] may be called from any thread. */
     class Connection internal constructor(private val socket: Socket) {
         private val out: OutputStream = socket.getOutputStream()
@@ -189,7 +186,7 @@ class RuntimeSockets : Disposable {
         }
     }
 
-    override fun dispose() {
+    override fun close() {
         runCatching { server.close() }
     }
 
@@ -220,6 +217,7 @@ class RuntimeSockets : Disposable {
             out.flush()
         }
 
-        fun getInstance(): RuntimeSockets = service()
+        /** The one of this process: the app finds it at a fixed port, whichever project runs it. */
+        fun getInstance(): RuntimeSockets = DocksideProcess.single { RuntimeSockets() }
     }
 }

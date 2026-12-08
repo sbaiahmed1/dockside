@@ -1,6 +1,6 @@
 package dev.dockside.network
 
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
 import dev.dockside.host.getInstance
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.serialization.json.JsonObject
@@ -58,9 +58,9 @@ object RequestReplay {
     }
 
     /** Sends [d] from the running app. Null when sent; otherwise why not. */
-    suspend fun send(project: Project, d: Draft): String? {
+    suspend fun send(ctx: DocksideContext, d: Draft): String? {
         if (!d.url.startsWith("http://") && !d.url.startsWith("https://")) return "The URL must start with http:// or https://."
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         if (bridge.client == null) return "The app is not connected. Run it first."
         val result = runCatching { bridge.evaluate(script(d)) }.getOrElse { return it.message ?: "The app did not send it." }
         return (result as? JsonPrimitive)?.takeIf { it.isString }?.content

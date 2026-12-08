@@ -1,11 +1,8 @@
 # Files of plugin/src/main/kotlin that may reference com.intellij (checked by ./gradlew checkIntellijBoundary).
 # The core extraction shrinks this list until it holds only the IDE layer: ui/, inspections, actions, bindings.
-dev/dockside/a11y/AccessibilityService.kt
 dev/dockside/a11y/editor/AccessibilityJsxInspection.kt
 dev/dockside/a11y/editor/AuditIssueAnnotator.kt
 dev/dockside/a11y/editor/JsxA11y.kt
-dev/dockside/a11y/HeadlessAudit.kt
-dev/dockside/DataFolderMigration.kt
 dev/dockside/debugger/webstorm/WebStormJsDebuggerSupport.kt
 dev/dockside/eas/EasService.kt
 dev/dockside/health/LegacyArchitectureInspection.kt
@@ -13,6 +10,7 @@ dev/dockside/health/ProjectHealthInspection.kt
 dev/dockside/host/DocksideCoreHost.kt
 dev/dockside/host/IntellijHost.kt
 dev/dockside/ide/AuditHighlighting.kt
+dev/dockside/ide/DataFolderMigrationActivity.kt
 dev/dockside/ide/DocksideAuditStarter.kt
 dev/dockside/ide/DocksideMcpServer.kt
 dev/dockside/ide/DocksideSettings.kt
@@ -31,14 +29,11 @@ dev/dockside/mcp/ConnectClaudeAction.kt
 dev/dockside/mcp/DebugTools.kt
 dev/dockside/mcp/DocksideMcpToolset.kt
 dev/dockside/mcp/DocksideTools.kt
-dev/dockside/network/RequestReplay.kt
 dev/dockside/preview/PreviewLineMarkerProvider.kt
 dev/dockside/project/AppRunner.kt
 dev/dockside/project/Metro.kt
 dev/dockside/project/NodeCommands.kt
-dev/dockside/runtime/RuntimeSockets.kt
 dev/dockside/settings/DocksideConfigurable.kt
-dev/dockside/testing/FlowRecorder.kt
 dev/dockside/ui/AccessibilityPanel.kt
 dev/dockside/ui/AnimationsPanel.kt
 dev/dockside/ui/AppToolsPanel.kt

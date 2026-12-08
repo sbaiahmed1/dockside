@@ -40,6 +40,10 @@ class IntellijEditors(private val project: Project) : Editors {
         return if (ApplicationManager.getApplication().isDispatchThread) write() else withContext(Dispatchers.EDT) { write() }
     }
 
+    override fun written(path: String) {
+        LocalFileSystem.getInstance().refreshAndFindFileByIoFile(File(path))
+    }
+
     override suspend fun openAtOffset(path: String, offset: Int) {
         val vf = virtualFile(File(path)) ?: return
         withContext(Dispatchers.EDT) { OpenFileDescriptor(project, vf, offset).navigate(true) }
