@@ -33,6 +33,7 @@ dev/dockside/health/UpgradeAction.kt
 dev/dockside/host/DocksideCoreHost.kt
 dev/dockside/host/IntellijHost.kt
 dev/dockside/ide/EditorCursorFollower.kt
+dev/dockside/ide/IntellijEditors.kt
 dev/dockside/ide/PsiCodeModel.kt
 dev/dockside/ide/StyleCodeWriter.kt
 dev/dockside/inspector/ElementLocator.kt

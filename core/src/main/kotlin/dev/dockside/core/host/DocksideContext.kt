@@ -1,6 +1,8 @@
 package dev.dockside.core.host
 
 import dev.dockside.core.code.CodeModel
+import dev.dockside.core.code.DiskEditors
+import dev.dockside.core.code.Editors
 import dev.dockside.core.code.NoCodeModel
 import java.io.File
 
@@ -19,6 +21,8 @@ class DocksideContext(
     val secrets: SecretStore,
     /** What the IDE knows about the code (preview calls, props types). */
     val code: CodeModel = NoCodeModel,
+    /** The IDE's editors: unsaved text, edits as the user would make them, showing a place in a file. */
+    val editors: Editors = DiskEditors,
 )
 
 /** String values by key. A null value removes the key. */
