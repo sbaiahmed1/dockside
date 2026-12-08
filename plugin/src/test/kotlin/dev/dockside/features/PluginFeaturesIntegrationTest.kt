@@ -143,7 +143,7 @@ class PluginFeaturesIntegrationTest : BasePlatformTestCase() {
                 println("Heap: kept by ${leaked.site}")
                 assertTrue("held through an array of functions: ${leaked.path}", leaked.path!!.count { it.startsWith("JSArray") } >= 2)
                 val pushLine = File(appRoot, "src/app/dev-lab.tsx").readLines().indexOfFirst { "leakedListeners.push" in it } + 1
-                assertTrue("points at the listener in dev-lab.tsx:$pushLine: ${leaked.site}", leaked.site?.file?.endsWith("dev-lab.tsx") == true && leaked.site.line == pushLine)
+                assertTrue("points at the listener in dev-lab.tsx:$pushLine: ${leaked.site}", leaked.site.let { it != null && it.file?.endsWith("dev-lab.tsx") == true && it.line == pushLine })
             }
             if (part("bundle")) {
                 val bundle = dev.dockside.bundle.BundleService.getInstance(project)

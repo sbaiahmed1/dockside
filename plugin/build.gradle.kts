@@ -132,6 +132,9 @@ tasks.test {
 // too: any change to them compiles the tests again, in full, never from the build cache. The plugin's
 // own code is unchanged (one module: incremental compilation sees such moves).
 tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileTestKotlin") {
+    // The plugin's tests also test core's code through the IDE, and reach its internals as tests in
+    // core do.
+    friendPaths.from(project(":core").tasks.named("jar"))
     inputs.files(sourceSets.main.map { it.output.classesDirs })
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("pluginClassesExactly")
