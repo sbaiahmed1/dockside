@@ -18,6 +18,7 @@ import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import dev.dockside.bundle.BundleAnalyzer
 import dev.dockside.bundle.BundleService
+import dev.dockside.host.getInstance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

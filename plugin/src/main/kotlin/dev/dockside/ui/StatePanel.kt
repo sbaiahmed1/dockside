@@ -30,6 +30,7 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTabbedPane
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
+import dev.dockside.host.getInstance
 import dev.dockside.state.StateService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

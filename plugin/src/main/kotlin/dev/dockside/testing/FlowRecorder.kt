@@ -1,8 +1,7 @@
 package dev.dockside.testing
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.HardwareButton
 import dev.dockside.device.KeyInput
@@ -36,8 +35,9 @@ import java.util.Locale
  * CLI when it is installed). Taps are named by the element's test id or text when the app can tell
  * what is under the finger, by screen position otherwise.
  */
-@Service(Service.Level.PROJECT)
-class FlowRecorder(private val project: Project, private val scope: CoroutineScope) {
+class FlowRecorder(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     /** One step of a flow, as Maestro writes it. */
     sealed interface Step {
         data class TapOn(val text: String? = null, val id: String? = null, val point: TouchPoint? = null, val long: Boolean = false) : Step
@@ -132,7 +132,7 @@ class FlowRecorder(private val project: Project, private val scope: CoroutineSco
     /** The test id (first) or text (second) of what is at [point], or null. */
     private suspend fun describe(point: TouchPoint): Pair<String?, String?>? {
         val raw = runCatching {
-            RuntimeBridge.getInstance(project).callAsync("describeAt", buildJsonObject { put("x", point.x); put("y", point.y) })
+            RuntimeBridge.getInstance(ctx).callAsync("describeAt", buildJsonObject { put("x", point.x); put("y", point.y) })
         }.getOrNull() as? JsonObject ?: return null
         val id = (raw["id"] as? JsonPrimitive)?.contentOrNull
         val text = (raw["label"] as? JsonPrimitive)?.contentOrNull ?: (raw["text"] as? JsonPrimitive)?.contentOrNull
@@ -211,12 +211,12 @@ class FlowRecorder(private val project: Project, private val scope: CoroutineSco
         return steps
     }
 
-    fun flowsDir(): File? = project.basePath?.let { File(AppRunner.getInstance(project).app?.root ?: File(it), ".maestro") }
+    fun flowsDir(): File? = ctx.root?.path?.let { File(AppRunner.getInstance(ctx).app?.root ?: File(it), ".maestro") }
 
     fun save(name: String): File? {
         val dir = flowsDir() ?: return null
         dir.mkdirs()
-        val appId = (AppRunner.getInstance(project).state.value as? RunState.Launched)?.appId
+        val appId = (AppRunner.getInstance(ctx).state.value as? RunState.Launched)?.appId
         val file = File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "-").removeSuffix(".yaml") + ".yaml")
         file.writeText(yaml(appId))
         com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file)
@@ -230,8 +230,8 @@ class FlowRecorder(private val project: Project, private val scope: CoroutineSco
 
     /** Plays [steps] on the selected device through Dockside's input. */
     suspend fun run(steps: List<Step>, progress: (String) -> Unit = {}): Result {
-        val devices = DeviceManager.getInstance(project)
-        val bridge = RuntimeBridge.getInstance(project)
+        val devices = DeviceManager.getInstance(ctx)
+        val bridge = RuntimeBridge.getInstance(ctx)
         val log = mutableListOf<String>()
         suspend fun find(step: Step.TapOn): TouchPoint? {
             step.point?.let { return it }
@@ -290,7 +290,6 @@ class FlowRecorder(private val project: Project, private val scope: CoroutineSco
         System.getenv("PATH")?.split(File.pathSeparator)?.map { File(it, "maestro") }?.firstOrNull { it.canExecute() },
     ).firstOrNull { it.canExecute() }
 
-    companion object {
-        fun getInstance(project: Project): FlowRecorder = project.service()
+    companion object : ServiceKey<FlowRecorder>(::FlowRecorder) {
     }
 }

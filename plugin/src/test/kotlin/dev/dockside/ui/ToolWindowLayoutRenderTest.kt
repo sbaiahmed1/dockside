@@ -3,6 +3,7 @@ package dev.dockside.ui
 import com.intellij.openapi.actionSystem.impl.ActionToolbarImpl
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import dev.dockside.host.getInstance
 import java.awt.Component
 import java.awt.Container
 import java.io.File

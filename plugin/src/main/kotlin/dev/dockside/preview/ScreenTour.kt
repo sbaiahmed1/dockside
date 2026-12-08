@@ -1,8 +1,7 @@
 package dev.dockside.preview
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.DeviceManager
 import dev.dockside.router.RouterService
 import dev.dockside.settings.Appearance
@@ -18,22 +17,21 @@ import javax.imageio.ImageIO
  * pictures are kept as a baseline (.dockside/tour/<device>) and later tours are compared with it, so the
  * screens that changed stand out. Routes with parameters ([id]) are left out: they need values.
  */
-@Service(Service.Level.PROJECT)
-class ScreenTour(private val project: Project) {
+class ScreenTour(private val ctx: DocksideContext) {
     /** [moving]: pixels that changed between two pictures a second apart (animations), left out of comparisons. */
     data class Stop(val route: String, val appearance: Appearance, val image: BufferedImage?, val problem: String? = null, val moving: java.util.BitSet? = null) {
         val label get() = "$route · ${appearance.name.lowercase()}"
     }
 
-    private val router get() = RouterService.getInstance(project)
-    private val capture get() = PreviewCapture.getInstance(project)
+    private val router get() = RouterService.getInstance(ctx)
+    private val capture get() = PreviewCapture.getInstance(ctx)
 
     /** The routes a tour visits, and those it leaves out (they take parameters). */
     fun plan(): Pair<List<String>, List<String>> = router.routes.value.partition { '[' !in it }
 
     fun baselineDir(): File? {
-        val base = project.basePath ?: return null
-        val device = DeviceManager.getInstance(project).selected.value?.name?.replace(Regex("[^A-Za-z0-9._-]"), "_") ?: "device"
+        val base = ctx.root?.path ?: return null
+        val device = DeviceManager.getInstance(ctx).selected.value?.name?.replace(Regex("[^A-Za-z0-9._-]"), "_") ?: "device"
         return File(base, ".dockside/tour/$device")
     }
 
@@ -76,8 +74,8 @@ class ScreenTour(private val project: Project) {
         each: (Stop) -> Stop = { it.copy(image = it.image?.let(PreviewCapture::thumbnail)) },
     ): List<Stop> {
         val (routes, _) = plan()
-        val settings = DeviceSettingsService.getInstance(project)
-        val previews = PreviewService.getInstance(project)
+        val settings = DeviceSettingsService.getInstance(ctx)
+        val previews = PreviewService.getInstance(ctx)
         if (previews.open.value != null) previews.close()
         val original = settings.displaySnapshot()
         val startedOn = router.current.value?.display
@@ -102,7 +100,7 @@ class ScreenTour(private val project: Project) {
                     }
                     stops += each(Stop(route, appearance, image, problem ?: if (image == null) "no picture of the device" else null, moving))
                     // A screen that throws leaves React Native's red overlay over every screen after it.
-                    runCatching { dev.dockside.runtime.RuntimeBridge.getInstance(project).call("dismissErrorOverlays") }
+                    runCatching { dev.dockside.runtime.RuntimeBridge.getInstance(ctx).call("dismissErrorOverlays") }
                 }
             }
         } finally {
@@ -117,8 +115,8 @@ class ScreenTour(private val project: Project) {
 
     /** Reloads the app's JavaScript and waits until it answers again and shows a route. */
     private suspend fun reloadApp() {
-        val bridge = dev.dockside.runtime.RuntimeBridge.getInstance(project)
-        dev.dockside.project.AppRunner.getInstance(project).reload().join()
+        val bridge = dev.dockside.runtime.RuntimeBridge.getInstance(ctx)
+        dev.dockside.project.AppRunner.getInstance(ctx).reload().join()
         delay(2000)
         withTimeoutOrNull(60_000) {
             while (runCatching { bridge.call("ping") }.getOrNull() != kotlinx.serialization.json.JsonPrimitive("pong")) delay(500)
@@ -179,8 +177,7 @@ class ScreenTour(private val project: Project) {
         for (y in 0 until img.height) for (x in 0 until img.width) if (img.getRGB(x, y) and 0xFFFFFF != 0) bits.set(y * img.width + x)
     }
 
-    companion object {
-        fun getInstance(project: Project): ScreenTour = project.service()
+    companion object : ServiceKey<ScreenTour>(::ScreenTour) {
 
         /**
          * When most routes could not be opened because the app kept showing the same screen (onboarding,

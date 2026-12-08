@@ -1,9 +1,8 @@
 package dev.dockside.renders
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.str
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.inspector.NormalizedRect
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope
@@ -23,8 +22,9 @@ import kotlinx.serialization.json.jsonPrimitive
 data class RenderOutline(val rect: NormalizedRect, val name: String, val count: Int, val timeMillis: Long)
 
 /** Shows which components re-render ("render outlines"), with per-component render counts. */
-@Service(Service.Level.PROJECT)
-class RenderOutlineService(private val project: Project, private val scope: CoroutineScope) {
+class RenderOutlineService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     private val _enabled = MutableStateFlow(false)
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
@@ -34,7 +34,7 @@ class RenderOutlineService(private val project: Project, private val scope: Coro
     val version: StateFlow<Long> = _version.asStateFlow()
 
     init {
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         // Re-enable after reloads and reconnects.
         bridge.onConnect { if (_enabled.value) runCatching { bridge.call("setRenderOutlines", JsonPrimitive(true)) } }
         scope.launch {
@@ -48,7 +48,7 @@ class RenderOutlineService(private val project: Project, private val scope: Coro
         _enabled.value = on
         synchronized(outlines) { outlines.clear() }
         _version.value++
-        scope.launch { runCatching { RuntimeBridge.getInstance(project).call("setRenderOutlines", JsonPrimitive(on)) } }
+        scope.launch { runCatching { RuntimeBridge.getInstance(ctx).call("setRenderOutlines", JsonPrimitive(on)) } }
     }
 
     private fun add(payload: JsonObject) {
@@ -83,8 +83,7 @@ class RenderOutlineService(private val project: Project, private val scope: Coro
 
     private fun JsonArray?.orEmpty() = this?.toList() ?: emptyList()
 
-    companion object {
+    companion object : ServiceKey<RenderOutlineService>(::RenderOutlineService) {
         const val FADE_MILLIS = 900L
-        fun getInstance(project: Project): RenderOutlineService = project.service()
     }
 }

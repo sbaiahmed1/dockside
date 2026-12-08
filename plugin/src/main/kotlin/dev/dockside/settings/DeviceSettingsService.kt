@@ -1,8 +1,9 @@
 package dev.dockside.settings
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.NoticeAction
+import dev.dockside.core.host.NoticeLevel
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLogger
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DeviceManager
@@ -43,19 +44,20 @@ enum class AppPermission(val label: String, val iosService: String?, val android
 enum class PermissionAction { GRANT, REVOKE, RESET }
 
 /** Changes simulator and emulator settings through `simctl` and `adb`. */
-@Service(Service.Level.PROJECT)
-class DeviceSettingsService(private val project: Project, private val scope: kotlinx.coroutines.CoroutineScope) {
+class DeviceSettingsService(private val ctx: DocksideContext) {
+    private val scope: kotlinx.coroutines.CoroutineScope get() = ctx.scope
+
     /** Keeps re-sending the emulated position to an Android device (see setLocation). */
     private var androidLocationJob: kotlinx.coroutines.Job? = null
 
     private fun device(): DeviceDescriptor =
-        DeviceManager.getInstance(project).selected.value?.takeIf { it.running } ?: error("No running device is selected.")
+        DeviceManager.getInstance(ctx).selected.value?.takeIf { it.running } ?: error("No running device is selected.")
 
     private fun adb(device: DeviceDescriptor): Adb =
-        DeviceManager.getInstance(project).android.adbFor(device) ?: error("${device.name} is not reachable over adb.")
+        DeviceManager.getInstance(ctx).android.adbFor(device) ?: error("${device.name} is not reachable over adb.")
 
     private fun appId(device: DeviceDescriptor): String =
-        AppRunner.getInstance(project).identity?.idFor(device.platform) ?: error("Run the app first so its identifier is known.")
+        AppRunner.getInstance(ctx).identity?.idFor(device.platform) ?: error("Run the app first so its identifier is known.")
 
     private suspend fun simctl(vararg args: String) {
         Cli.runOrThrow("xcrun", "simctl", *args)
@@ -232,11 +234,11 @@ class DeviceSettingsService(private val project: Project, private val scope: kot
                 dev.dockside.device.ios.Simctl.deleteAppDefault(d.id, app, "AppleLanguages")
                 dev.dockside.device.ios.Simctl.deleteAppDefault(d.id, app, "AppleLocale")
                 // The app reads its language when it starts: quit it and start it again.
-                if (!AppRunner.getInstance(project).relaunch()) AppRunner.getInstance(project).run()
+                if (!AppRunner.getInstance(ctx).relaunch()) AppRunner.getInstance(ctx).run()
             }
             DevicePlatform.ANDROID -> {
                 adb(d).shell("cmd", "locale", "set-app-locales", app, "--locales", "\"\"")
-                if (!AppRunner.getInstance(project).relaunch()) AppRunner.getInstance(project).run()
+                if (!AppRunner.getInstance(ctx).relaunch()) AppRunner.getInstance(ctx).run()
             }
         }
     }
@@ -250,12 +252,12 @@ class DeviceSettingsService(private val project: Project, private val scope: kot
                 dev.dockside.device.ios.Simctl.writeAppDefault(d.id, app, "AppleLanguages", "-array", locale, language)
                 dev.dockside.device.ios.Simctl.writeAppDefault(d.id, app, "AppleLocale", "-string", locale.replace('-', '_'))
                 // The app reads its language when it starts: quit it and start it again.
-                if (!AppRunner.getInstance(project).relaunch()) AppRunner.getInstance(project).run()
+                if (!AppRunner.getInstance(ctx).relaunch()) AppRunner.getInstance(ctx).run()
             }
             DevicePlatform.ANDROID -> {
                 shell(d, "cmd", "locale", "set-app-locales", app, "--locales", locale)
                 // The JS side reads the language when it starts.
-                if (!AppRunner.getInstance(project).relaunch()) AppRunner.getInstance(project).run()
+                if (!AppRunner.getInstance(ctx).relaunch()) AppRunner.getInstance(ctx).run()
             }
         }
     }
@@ -279,13 +281,13 @@ class DeviceSettingsService(private val project: Project, private val scope: kot
                 // (getCurrentPosition, watchPosition) only get positions sent after they asked.
                 androidLocationJob?.cancel()
                 androidLocationJob = scope.launch {
-                    while (DeviceManager.getInstance(project).selected.value?.id == d.id) {
+                    while (DeviceManager.getInstance(ctx).selected.value?.id == d.id) {
                         kotlinx.coroutines.delay(2000)
                         runCatching { push() }
                     }
                 }
                 // Also move the emulator's own GPS, for tools that read it.
-                val session = DeviceManager.getInstance(project).session.value as? dev.dockside.device.android.EmulatorGrpcSession
+                val session = DeviceManager.getInstance(ctx).session.value as? dev.dockside.device.android.EmulatorGrpcSession
                 if (session != null && session.device.id == d.id) runCatching { session.setGps(latitude, longitude) }
             }
         }
@@ -368,11 +370,11 @@ class DeviceSettingsService(private val project: Project, private val scope: kot
             PermissionAction.RESET -> "reset"
         }
         val wasRunning = Cli.run("xcrun", "simctl", "spawn", d.id, "launchctl", "list").stdout.lines().any { "UIKitApplication:$app[" in it }
-        DeviceManager.getInstance(project).restartSelected("to apply the notification permission") {
+        DeviceManager.getInstance(ctx).restartSelected("to apply the notification permission") {
             Cli.runOrThrow(helper.path, "--notification-permission", verb, "--data-dir", home, "--bundle-id", app)
         }
         Cli.run(listOf("xcrun", "simctl", "bootstatus", d.id, "-b"), timeout = kotlin.time.Duration.parse("3m"))
-        if (wasRunning) AppRunner.getInstance(project).run()
+        if (wasRunning) AppRunner.getInstance(ctx).run()
     }
 
     /** Simulates a matching (or failing) Face ID / fingerprint scan. */
@@ -403,7 +405,7 @@ class DeviceSettingsService(private val project: Project, private val scope: kot
                 if (enrolled) {
                     AndroidFingerprint.enroll(adb)
                     // Enrollment opened Settings: bring the app back.
-                    AppRunner.getInstance(project).identity?.idFor(d.platform)?.let { app ->
+                    AppRunner.getInstance(ctx).identity?.idFor(d.platform)?.let { app ->
                         if (adb.isInstalled(app)) adb.shell("monkey", "-p", app, "-c", "android.intent.category.LAUNCHER", "1")
                     }
                 } else {
@@ -422,7 +424,7 @@ class DeviceSettingsService(private val project: Project, private val scope: kot
                 // `cmd clipboard` is not available on every image; typing is the portable fallback.
                 val result = adb(d).shell("cmd", "clipboard", "set-text", text)
                 if (!result.ok || result.stdout.contains("Unknown") || result.stderr.isNotBlank()) {
-                    DeviceManager.getInstance(project).input { it.key(dev.dockside.device.KeyInput.Text(text)) }
+                    DeviceManager.getInstance(ctx).input { it.key(dev.dockside.device.KeyInput.Text(text)) }
                 }
             }
         }
@@ -433,7 +435,7 @@ class DeviceSettingsService(private val project: Project, private val scope: kot
         when (d.platform) {
             DevicePlatform.IOS -> if (dev.dockside.device.ios.Devicectl.isPhysical(d)) {
                 // devicectl has no "open URL": the URL goes to the app that opens it, which keeps running.
-                val identity = AppRunner.getInstance(project).identity
+                val identity = AppRunner.getInstance(ctx).identity
                 val scheme = url.substringBefore("://", "").lowercase()
                 val app = when {
                     scheme == "http" || scheme == "https" -> "com.apple.mobilesafari"
@@ -444,7 +446,7 @@ class DeviceSettingsService(private val project: Project, private val scope: kot
                 warnAboutOtherApps(d, url)
                 dev.dockside.device.ios.Simctl.openUrl(d.id, url)
             }
-            DevicePlatform.ANDROID -> adb(d).openUrl(url, AppRunner.getInstance(project).identity?.androidPackage)
+            DevicePlatform.ANDROID -> adb(d).openUrl(url, AppRunner.getInstance(ctx).identity?.androidPackage)
         }
     }
 
@@ -454,25 +456,22 @@ class DeviceSettingsService(private val project: Project, private val scope: kot
     private suspend fun warnAboutOtherApps(d: dev.dockside.device.DeviceDescriptor, url: String) {
         val scheme = url.substringBefore("://", "").lowercase()
         if (scheme.isEmpty() || scheme == "http" || scheme == "https") return
-        val ours = AppRunner.getInstance(project).identity?.iosBundleId ?: return
+        val ours = AppRunner.getInstance(ctx).identity?.iosBundleId ?: return
         if (!warnedSchemes.add("${d.id}:$scheme")) return
         val others = runCatching { dev.dockside.device.ios.Simctl.appsClaiming(d.id, scheme) }.getOrDefault(emptyList()).filter { it != ours }
         if (others.isEmpty()) return
         docksideLogger<DeviceSettingsService>().info("Other apps on ${d.id} open $scheme:// links: $others")
-        com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Dockside")
-            .createNotification(
-                "Another app also opens $scheme:// links",
-                "${others.joinToString()} on ${d.name} uses the same scheme, so iOS may open links in it instead of $ours. Uninstall it from the simulator.",
-                com.intellij.notification.NotificationType.WARNING,
-            )
-            .addAction(com.intellij.notification.NotificationAction.createSimpleExpiring("Uninstall ${if (others.size == 1) others.single() else "them"}") {
+        ctx.notifier.notify(
+            "Another app also opens $scheme:// links",
+            "${others.joinToString()} on ${d.name} uses the same scheme, so iOS may open links in it instead of $ours. Uninstall it from the simulator.",
+            NoticeLevel.WARNING,
+            listOf(NoticeAction("Uninstall ${if (others.size == 1) others.single() else "them"}") {
                 scope.launch { others.forEach { runCatching { dev.dockside.util.Cli.run("xcrun", "simctl", "uninstall", d.id, it) } } }
-            })
-            .notify(project)
+            }),
+        )
     }
 
-    companion object {
-        fun getInstance(project: Project): DeviceSettingsService = project.service()
+    companion object : ServiceKey<DeviceSettingsService>(::DeviceSettingsService) {
 
         private val ANIMATION_SCALES = listOf("animator_duration_scale", "transition_animation_scale", "window_animation_scale")
     }

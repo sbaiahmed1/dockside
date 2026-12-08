@@ -1,12 +1,11 @@
 package dev.dockside.logs
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.CdpEvent
 import dev.dockside.cdp.StackFrame
 import dev.dockside.cdp.Symbolicator
 import dev.dockside.cdp.str
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
@@ -33,8 +32,9 @@ data class LogEntry(
 )
 
 /** Collects JavaScript console output and uncaught exceptions from the running app. */
-@Service(Service.Level.PROJECT)
-class LogService(private val project: Project, private val scope: CoroutineScope) {
+class LogService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     private val history = ArrayDeque<LogEntry>()
     private val _entries = MutableSharedFlow<LogEntry>(extraBufferCapacity = 2048, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val entries: SharedFlow<LogEntry> = _entries.asSharedFlow()
@@ -48,7 +48,7 @@ class LogService(private val project: Project, private val scope: CoroutineScope
     private val toSymbolicate = kotlinx.coroutines.channels.Channel<suspend () -> LogEntry?>(capacity = 4096, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     init {
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         scope.launch {
             bridge.events.collect { event -> read(event, bridge.symbolicator)?.let { toSymbolicate.trySend(it) } }
         }
@@ -119,7 +119,7 @@ class LogService(private val project: Project, private val scope: CoroutineScope
     private suspend fun resolve(frames: List<StackFrame>, symbolicator: Symbolicator?): List<StackFrame> =
         if (frames.isEmpty() || symbolicator == null) frames else symbolicator.symbolicate(frames)
 
-    companion object {
+    companion object : ServiceKey<LogService>(::LogService) {
         const val MAX_ENTRIES = 5000
         /** Characters kept of one log line (a logged response or a huge object). */
         const val MAX_TEXT = 16 * 1024
@@ -128,8 +128,6 @@ class LogService(private val project: Project, private val scope: CoroutineScope
 
         fun capped(text: String): String =
             if (text.length <= MAX_TEXT) text else text.take(MAX_TEXT) + "… (${text.length - MAX_TEXT} more characters)"
-
-        fun getInstance(project: Project): LogService = project.service()
 
         // Terminal color codes; some arrive without their escape character, so `[30m`-style
         // color sequences are removed with or without it.

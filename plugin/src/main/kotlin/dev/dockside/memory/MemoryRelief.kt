@@ -1,10 +1,7 @@
 package dev.dockside.memory
 
-import com.intellij.openapi.Disposable
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
-import com.intellij.openapi.util.LowMemoryWatcher
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 
 /**
@@ -12,25 +9,18 @@ import dev.dockside.core.host.docksideLog
  * instant replay, the network inspector's kept bodies, mapped stack frames and loaded design images.
  * What the user is looking at (the device, the logs, the request list) stays.
  */
-@Service(Service.Level.PROJECT)
-class MemoryRelief(private val project: Project) : Disposable {
-    init {
-        LowMemoryWatcher.register({ relieve() }, this)
-    }
+class MemoryRelief(private val ctx: DocksideContext) {
 
     /** Lets go of what can be rebuilt (also used by tests). */
     fun relieve() {
         docksideLog().info("Memory is low: Dockside lets go of its replay, network bodies and caches")
-        runCatching { dev.dockside.recording.RecordingService.getInstance(project).clearReplay() }
-        runCatching { dev.dockside.network.NetworkService.getInstance(project).dropBodies() }
-        runCatching { dev.dockside.runtime.RuntimeBridge.getInstance(project).symbolicator?.clear() }
-        runCatching { dev.dockside.runtime.MirrorBridge.getInstance(project).symbolicator?.clear() }
-        runCatching { dev.dockside.overlay.DesignOverlayService.getInstance(project).dropCache() }
+        runCatching { dev.dockside.recording.RecordingService.getInstance(ctx).clearReplay() }
+        runCatching { dev.dockside.network.NetworkService.getInstance(ctx).dropBodies() }
+        runCatching { dev.dockside.runtime.RuntimeBridge.getInstance(ctx).symbolicator?.clear() }
+        runCatching { dev.dockside.runtime.MirrorBridge.getInstance(ctx).symbolicator?.clear() }
+        runCatching { dev.dockside.overlay.DesignOverlayService.getInstance(ctx).dropCache() }
     }
 
-    override fun dispose() {}
-
-    companion object {
-        fun getInstance(project: Project): MemoryRelief = project.service()
+    companion object : ServiceKey<MemoryRelief>(::MemoryRelief) {
     }
 }

@@ -1,8 +1,7 @@
 package dev.dockside.perf
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.DeviceManager
 import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
@@ -24,8 +23,9 @@ import kotlinx.serialization.json.doubleOrNull
  * app start), to the bundle starting (runtime set up, bundle loaded), to React Native's "startup
  * finished" mark (the app's code run up to its first screen). Kept per project, to spot regressions.
  */
-@Service(Service.Level.PROJECT)
-class StartupService(private val project: Project, private val scope: CoroutineScope) {
+class StartupService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     @Serializable
     data class Run(
         val time: Long,
@@ -50,14 +50,14 @@ class StartupService(private val project: Project, private val scope: CoroutineS
     private var measuredLaunch = 0L
 
     init {
-        RuntimeBridge.getInstance(project).onConnect { measureAfterLaunch() }
+        RuntimeBridge.getInstance(ctx).onConnect { measureAfterLaunch() }
     }
 
     /** After Dockside launched the app and it connected: reads its startup marks. */
     suspend fun measureAfterLaunch(): Run? {
-        val launchedAt = AppRunner.getInstance(project).launchedAt
+        val launchedAt = AppRunner.getInstance(ctx).launchedAt
         if (launchedAt == 0L || launchedAt == measuredLaunch) return null
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         val raw = withTimeoutOrNull(60_000) {
             var timing: JsonObject? = null
             while (timing == null) {
@@ -66,7 +66,7 @@ class StartupService(private val project: Project, private val scope: CoroutineS
             }
             timing
         } ?: return null
-        val run = fromTiming(raw, launchedAt, DeviceManager.getInstance(project).selected.value?.name ?: "Device") ?: return null
+        val run = fromTiming(raw, launchedAt, DeviceManager.getInstance(ctx).selected.value?.name ?: "Device") ?: return null
         measuredLaunch = launchedAt
         _runs.value = (_runs.value + run).takeLast(MAX)
         save(_runs.value)
@@ -74,17 +74,15 @@ class StartupService(private val project: Project, private val scope: CoroutineS
     }
 
     private fun load(): List<Run> = runCatching {
-        project.dockside.kv.get(KEY)?.let { json.decodeFromString<List<Run>>(it) }
+        ctx.kv.get(KEY)?.let { json.decodeFromString<List<Run>>(it) }
     }.getOrNull().orEmpty()
 
-    private fun save(runs: List<Run>) = project.dockside.kv.set(KEY, json.encodeToString(runs))
+    private fun save(runs: List<Run>) = ctx.kv.set(KEY, json.encodeToString(runs))
 
-    companion object {
+    companion object : ServiceKey<StartupService>(::StartupService) {
         private const val KEY = "dockside.startup.history"
         private const val MAX = 50
         private val json = Json { ignoreUnknownKeys = true }
-
-        fun getInstance(project: Project): StartupService = project.service()
 
         /** A run from the app's startup marks ([raw]: performance.now() clock, with "now" and "date" taken together). */
         fun fromTiming(raw: JsonObject, launchedAt: Long, device: String): Run? {

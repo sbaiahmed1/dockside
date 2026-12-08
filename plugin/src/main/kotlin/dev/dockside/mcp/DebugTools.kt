@@ -10,6 +10,7 @@ import dev.dockside.components.EditTarget
 import dev.dockside.components.ValueItem
 import dev.dockside.core.host.Dockside
 import dev.dockside.crash.CrashService
+import dev.dockside.host.getInstance
 import dev.dockside.inspector.InspectorService
 import dev.dockside.logs.NativeLogService
 import dev.dockside.mcp.DocksideTools.bool

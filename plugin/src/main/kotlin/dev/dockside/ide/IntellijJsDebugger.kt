@@ -5,7 +5,6 @@ import com.intellij.openapi.application.EDT
 import com.intellij.openapi.project.Project
 import dev.dockside.core.debug.AttachedDebugger
 import dev.dockside.core.debug.JsDebugger
-import dev.dockside.debugger.JsDebuggerSupport
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

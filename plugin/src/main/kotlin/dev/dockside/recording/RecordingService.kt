@@ -1,9 +1,7 @@
 package dev.dockside.recording
 
-import com.intellij.openapi.Disposable
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.Frame
@@ -39,8 +37,9 @@ import javax.imageio.ImageWriteParam
  * draw into a reused image and encoded by a reused writer. An explicit recording gets full-size
  * frames at 15 a second. The replay is dropped when the device changes and when the project closes.
  */
-@Service(Service.Level.PROJECT)
-class RecordingService(private val project: Project, private val scope: CoroutineScope) : Disposable {
+class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
+    private val scope: CoroutineScope get() = ctx.scope
+
     private class Encoded(val timestampMicros: Long, val jpeg: ByteArray, val wallMillis: Long = System.currentTimeMillis())
 
     /** A frame of the instant replay: when it was shown (wall clock, ms) and the picture as JPEG. */
@@ -65,12 +64,12 @@ class RecordingService(private val project: Project, private val scope: Coroutin
     private val recordingEncoder = JpegEncoder(RECORDING_QUALITY)
 
     /** The replay keeps frames up to [REPLAY_LONG_SIDE], whatever the panel's size. */
-    private val replayFrameSize = DeviceManager.getInstance(project).requestLongSide(REPLAY_LONG_SIDE)
+    private val replayFrameSize = DeviceManager.getInstance(ctx).requestLongSide(REPLAY_LONG_SIDE)
 
     init {
         @OptIn(ExperimentalCoroutinesApi::class)
         scope.launch(Dispatchers.Default) {
-            DeviceManager.getInstance(project).session
+            DeviceManager.getInstance(ctx).session
                 .flatMapLatest { session ->
                     // Another device: its replay starts afresh.
                     clearReplay()
@@ -187,14 +186,14 @@ class RecordingService(private val project: Project, private val scope: Coroutin
     /** Saves the current frame as PNG and returns the file. */
     /** Saves the screen as PNG: captured at the device's resolution when it can be, else the latest streamed frame. */
     suspend fun screenshot(): File = withContext(Dispatchers.IO) {
-        val session = DeviceManager.getInstance(project).session.value
+        val session = DeviceManager.getInstance(ctx).session.value
         val frame = session?.captureFull() ?: session?.frames?.value ?: error("No device frame to capture.")
         val file = outputFile("Pictures", "png")
         ImageIO.write(upright(frame), "png", file)
         file
     }
 
-    fun currentImage(): BufferedImage? = DeviceManager.getInstance(project).session.value?.frames?.value?.let(::upright)
+    fun currentImage(): BufferedImage? = DeviceManager.getInstance(ctx).session.value?.frames?.value?.let(::upright)
 
     /** Writes the last ~30 seconds to an MP4. */
     suspend fun saveReplay(): File = withContext(Dispatchers.IO) {
@@ -216,7 +215,7 @@ class RecordingService(private val project: Project, private val scope: Coroutin
             recorderOut = DataOutputStream(process.outputStream.buffered(1 shl 16))
             recordingDemand = dev.dockside.device.StreamDemand.fullRate()
             // The device's own size: the stream is otherwise only as large as the panel.
-            recordingSize = DeviceManager.getInstance(project).requestLongSide(FULL_SIZE)
+            recordingSize = DeviceManager.getInstance(ctx).requestLongSide(FULL_SIZE)
         }
         _recording.value = true
     }
@@ -279,12 +278,12 @@ class RecordingService(private val project: Project, private val scope: Coroutin
 
     private fun outputFile(folder: String, extension: String, prefix: String = "Screenshot"): File {
         val dir = File(System.getProperty("user.home"), "$folder/Dockside").apply { mkdirs() }
-        val device = DeviceManager.getInstance(project).selected.value?.name?.replace(Regex("[^A-Za-z0-9 ]"), "") ?: "Device"
+        val device = DeviceManager.getInstance(ctx).selected.value?.name?.replace(Regex("[^A-Za-z0-9 ]"), "") ?: "Device"
         val stamp = SimpleDateFormat("yyyy-MM-dd 'at' HH.mm.ss").format(Date())
         return File(dir, "$prefix $device $stamp.$extension")
     }
 
-    override fun dispose() {
+    override fun close() {
         synchronized(this) {
             runCatching { recorderOut?.close() }
             recorder?.destroy()
@@ -295,7 +294,7 @@ class RecordingService(private val project: Project, private val scope: Coroutin
         clearReplay()
     }
 
-    companion object {
+    companion object : ServiceKey<RecordingService>(::RecordingService) {
         const val REPLAY_INTERVAL_MICROS = 1_000_000L / 10
         const val RECORDING_INTERVAL_MICROS = 1_000_000L / 15
         const val REPLAY_MICROS = 30_000_000L
@@ -305,7 +304,5 @@ class RecordingService(private val project: Project, private val scope: Coroutin
         const val FULL_SIZE = 100_000
         const val REPLAY_QUALITY = 0.7f
         const val RECORDING_QUALITY = 0.8f
-
-        fun getInstance(project: Project): RecordingService = project.service()
     }
 }

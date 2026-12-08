@@ -17,6 +17,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.SimpleToolWindowPanel
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
+import dev.dockside.host.getInstance
 import dev.dockside.logs.LogEntry
 import dev.dockside.logs.LogLevel
 import dev.dockside.logs.LogService

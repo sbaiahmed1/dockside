@@ -1,10 +1,9 @@
 package dev.dockside.a11y
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.StackFrame
 import dev.dockside.cdp.str
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLogger
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
@@ -262,8 +261,9 @@ data class AuditResult(
  * plus what is seen (contrast, text scaling, target sizes), through the injected runtime; and the
  * app's configuration (orientation locks).
  */
-@Service(Service.Level.PROJECT)
-class AccessibilityService(private val project: Project, private val scope: CoroutineScope) {
+class AccessibilityService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     private val _result = MutableStateFlow<AuditResult?>(null)
     val result: StateFlow<AuditResult?> = _result.asStateFlow()
 
@@ -289,7 +289,6 @@ class AccessibilityService(private val project: Project, private val scope: Coro
             result.collectLatest { r ->
                 _comparison.value = r?.let { res -> _baseline.value?.let { Baseline.compare(it, res) } }
                 _locations.value = if (r == null) emptyList() else runCatching { locate(r.issues) }.getOrDefault(emptyList())
-                com.intellij.codeInsight.daemon.DaemonCodeAnalyzer.getInstance(project).restart()
             }
         }
     }
@@ -300,8 +299,8 @@ class AccessibilityService(private val project: Project, private val scope: Coro
      * fix belongs: the closest owner's usage.
      */
     suspend fun locate(issues: List<A11yIssue>): List<Pair<A11yIssue, StackFrame>> {
-        val inspector = InspectorService.getInstance(project)
-        val tree = dev.dockside.components.ComponentTreeService.getInstance(project)
+        val inspector = InspectorService.getInstance(ctx)
+        val tree = dev.dockside.components.ComponentTreeService.getInstance(ctx)
         val cache = mutableMapOf<String, StackFrame?>()
         val out = mutableListOf<Pair<A11yIssue, StackFrame>>()
         for (issue in issues.filter { it.file == null }.take(150)) {
@@ -317,12 +316,7 @@ class AccessibilityService(private val project: Project, private val scope: Coro
         return out
     }
 
-    private suspend fun spreadsProps(location: StackFrame): Boolean = com.intellij.openapi.application.readAction {
-        val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByPath(location.file) ?: return@readAction false
-        val psi = com.intellij.psi.PsiManager.getInstance(project).findFile(file) ?: return@readAction false
-        val tag = dev.dockside.a11y.editor.AuditIssueAnnotator.tagAt(psi, location.line) ?: return@readAction false
-        tag.attributes.any { it.text.trim().startsWith("{...") } || Regex("\\{\\s*\\.\\.\\.").containsMatchIn(tag.text.substringBefore('>'))
-    }
+    private suspend fun spreadsProps(location: StackFrame): Boolean = ctx.code.spreadsProps(location.file, location.line)
 
     private val _outlined = MutableStateFlow(false)
     /** Whether every issue is outlined on the device. */
@@ -334,7 +328,7 @@ class AccessibilityService(private val project: Project, private val scope: Coro
 
     /** Runs the audit; null when the app is not connected. */
     suspend fun audit(): AuditResult? {
-        val platform = DeviceManager.getInstance(project).selected.value?.platform ?: DevicePlatform.IOS
+        val platform = DeviceManager.getInstance(ctx).selected.value?.platform ?: DevicePlatform.IOS
         // Apple's guidelines ask for 44×44 pt, Android's for 48×48 dp.
         val minTarget = if (platform == DevicePlatform.ANDROID) 48 else 44
         val args = buildJsonObject {
@@ -343,13 +337,13 @@ class AccessibilityService(private val project: Project, private val scope: Coro
         }
         // The screen as the runtime measures it: taken right before, not after the (slow) native
         // tree read, so what moves meanwhile (scrolling, animations) does not shift the outlines.
-        val frame = DeviceManager.getInstance(project).session.value?.frames?.value
+        val frame = DeviceManager.getInstance(ctx).session.value?.frames?.value
         val shot = screenshot()
-        val raw = runCatching { RuntimeBridge.getInstance(project).callAsync("a11yAudit", args, timeoutMillis = 60_000) }
+        val raw = runCatching { RuntimeBridge.getInstance(ctx).callAsync("a11yAudit", args, timeoutMillis = 60_000) }
             .getOrNull() as? JsonObject ?: return null
         val measured = frame?.let { pixelContrastIssues(raw, Screenshots.upright(it.image, it.rotation, maxWidth = Int.MAX_VALUE)) }.orEmpty()
         val parsed = parse(raw, platform).let { it.copy(issues = it.issues + measured) }
-        val root = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside))?.root
+        val root = (AppRunner.getInstance(ctx).app ?: RnProjectDetector.detect(ctx))?.root
         val config = root?.let { ConfigChecks.orientationLocks(it, platform) + ConfigChecks.motionActuation(it) }.orEmpty()
         val native = nativeComparison(parsed.focus, platform)
         // The same control found unreachable in both models is reported once (the React one, which
@@ -363,19 +357,19 @@ class AccessibilityService(private val project: Project, private val scope: Coro
 
     /** The route shown, or the preview (with where it is declared, as several can share a title). */
     private fun currentScreen(): String? {
-        dev.dockside.preview.PreviewService.getInstance(project).open.value?.let { p ->
+        dev.dockside.preview.PreviewService.getInstance(ctx).open.value?.let { p ->
             return "Preview ${p.title}" + (p.location?.let { " (${java.io.File(it.file).name}:${it.line})" } ?: "")
         }
-        return dev.dockside.router.RouterService.getInstance(project).current.value?.display
+        return dev.dockside.router.RouterService.getInstance(ctx).current.value?.display
     }
 
-    private fun baselineFile() = project.basePath?.let { Baseline.file(it) }
+    private fun baselineFile() = ctx.root?.path?.let { Baseline.file(it) }
 
     /** Saves the last result as the baseline. */
     fun saveBaseline(): java.io.File? {
         val result = _result.value ?: return null
         val file = baselineFile() ?: return null
-        val saved = Baseline.of(result, DeviceManager.getInstance(project).selected.value?.name)
+        val saved = Baseline.of(result, DeviceManager.getInstance(ctx).selected.value?.name)
         Baseline.write(saved, file)
         com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file)
         _baseline.value = saved
@@ -385,7 +379,7 @@ class AccessibilityService(private val project: Project, private val scope: Coro
 
     /** A copy of the device screen, upright and at most 480 px wide. */
     private fun screenshot(): java.awt.image.BufferedImage? =
-        DeviceManager.getInstance(project).session.value?.frames?.value?.let { Screenshots.upright(it.image, it.rotation) }
+        DeviceManager.getInstance(ctx).session.value?.frames?.value?.let { Screenshots.upright(it.image, it.rotation) }
 
     object Screenshots {
         /** [source] turned [quarterTurns] clockwise and scaled to at most [maxWidth] px wide. */
@@ -410,7 +404,7 @@ class AccessibilityService(private val project: Project, private val scope: Coro
 
     /** What VoiceOver / TalkBack actually see (native views included), compared with the React model. */
     private suspend fun nativeComparison(focus: List<FocusStop>, platform: DevicePlatform): NativeComparison? {
-        val devices = DeviceManager.getInstance(project)
+        val devices = DeviceManager.getInstance(ctx)
         val device = devices.selected.value ?: return null
         val adb = if (device.platform == DevicePlatform.ANDROID) devices.android.adbFor(device) else null
         val native = runCatching { NativeAccessibility.read(device, adb) }
@@ -433,8 +427,8 @@ class AccessibilityService(private val project: Project, private val scope: Coro
      * the app's navigator does not show, are listed with the reason they were skipped.
      */
     suspend fun auditAllScreens(progress: (String) -> Unit = {}): AuditResult? {
-        if (RuntimeBridge.getInstance(project).client == null) return null
-        val router = dev.dockside.router.RouterService.getInstance(project)
+        if (RuntimeBridge.getInstance(ctx).client == null) return null
+        val router = dev.dockside.router.RouterService.getInstance(ctx)
         router.refresh()
         kotlinx.coroutines.delay(1000)
         val routes = router.routes.value
@@ -506,7 +500,7 @@ class AccessibilityService(private val project: Project, private val scope: Coro
      * it to components. Returns the issues and the moving regions; null without a device stream.
      */
     suspend fun watchScreen(platform: DevicePlatform): Pair<List<A11yIssue>, List<MotionDetector.Region>>? {
-        val session = DeviceManager.getInstance(project).session.value ?: return null
+        val session = DeviceManager.getInstance(ctx).session.value ?: return null
         val watched = MotionDetector.watch(session)
         return (regionIssues(watched.moving, "moving", platform) + regionIssues(watched.flashing.orEmpty(), "flashing", platform)) to watched.moving
     }
@@ -519,8 +513,8 @@ class AccessibilityService(private val project: Project, private val scope: Coro
         platform: DevicePlatform,
         original: dev.dockside.settings.DeviceSettingsService.DisplaySnapshot? = null,
     ): List<A11yIssue> {
-        val session = DeviceManager.getInstance(project).session.value ?: return emptyList()
-        val settings = dev.dockside.settings.DeviceSettingsService.getInstance(project)
+        val session = DeviceManager.getInstance(ctx).session.value ?: return emptyList()
+        val settings = dev.dockside.settings.DeviceSettingsService.getInstance(ctx)
         val before = original ?: settings.displaySnapshot()
         return try {
             settings.setReduceMotion(true)
@@ -545,7 +539,7 @@ class AccessibilityService(private val project: Project, private val scope: Coro
             }))
         }
         val shot = screenshot()
-        val raw = runCatching { RuntimeBridge.getInstance(project).callAsync("motionIssues", args, timeoutMillis = 30_000) }.getOrNull() as? JsonObject
+        val raw = runCatching { RuntimeBridge.getInstance(ctx).callAsync("motionIssues", args, timeoutMillis = 30_000) }.getOrNull() as? JsonObject
             ?: return emptyList()
         return parse(raw, platform).issues.map { it.copy(capture = shot) }
     }
@@ -559,9 +553,9 @@ class AccessibilityService(private val project: Project, private val scope: Coro
     suspend fun fullAudit(steps: Set<String>? = null, progress: (String) -> Unit = {}): AuditResult? {
         /** [steps]: only these (motion, text, display, spacing, dark, contrast, landscape, rtl, talkback); all by default. */
         fun step(name: String) = steps == null || name in steps
-        val bridge = RuntimeBridge.getInstance(project)
-        val settings = dev.dockside.settings.DeviceSettingsService.getInstance(project)
-        val devices = DeviceManager.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
+        val settings = dev.dockside.settings.DeviceSettingsService.getInstance(ctx)
+        val devices = DeviceManager.getInstance(ctx)
         progress("Checking the screen…")
         val base = audit() ?: return null
         val added = mutableListOf<A11yIssue>()
@@ -576,8 +570,8 @@ class AccessibilityService(private val project: Project, private val scope: Coro
         var walk: TalkBackWalk.Walk? = null
         // Android recreates the activity, and the app's root, when the font scale changes: the app
         // starts over on its first screen. Put back what was on screen: the open preview, or the route.
-        val previews = dev.dockside.preview.PreviewService.getInstance(project)
-        val router = dev.dockside.router.RouterService.getInstance(project)
+        val previews = dev.dockside.preview.PreviewService.getInstance(ctx)
+        val router = dev.dockside.router.RouterService.getInstance(ctx)
         val previewing = previews.open.value
         val route = router.current.value?.display
         suspend fun restoreScreen() {
@@ -667,7 +661,7 @@ class AccessibilityService(private val project: Project, private val scope: Coro
                     { devices.input { it.rotate(dev.dockside.device.Orientation.PORTRAIT) } },
                 )
             }
-            if (AppRunner.getInstance(project).state.value is dev.dockside.project.RunState.Launched && step("rtl")) {
+            if (AppRunner.getInstance(ctx).state.value is dev.dockside.project.RunState.Launched && step("rtl")) {
                 progress("Checking in right-to-left layout…")
                 layoutChange(A11yIssue.RIGHT_TO_LEFT, false, { direction(rtl = true) }, { direction(rtl = false) }, mirrored = true)
             }
@@ -678,7 +672,7 @@ class AccessibilityService(private val project: Project, private val scope: Coro
                 progress("Swiping through the screen with TalkBack…")
                 // The screen as the model sees it now, to compare with what TalkBack reads.
                 val model = audit()?.focus ?: base.focus
-                val appId = (AppRunner.getInstance(project).state.value as? dev.dockside.project.RunState.Launched)?.appId
+                val appId = (AppRunner.getInstance(ctx).state.value as? dev.dockside.project.RunState.Launched)?.appId
                 walk = runCatching { TalkBackWalk.walk(adb, session, appId) }
                     .onFailure { docksideLogger<AccessibilityService>().warn("TalkBack run failed", it) }
                     .getOrNull()
@@ -697,7 +691,7 @@ class AccessibilityService(private val project: Project, private val scope: Coro
 
     /** Turns the WCAG 1.4.12 text spacing on or off in the app (re-rendering it). */
     private suspend fun textSpacing(on: Boolean): Boolean {
-        val raw = runCatching { RuntimeBridge.getInstance(project).callAsync("setTextSpacing", buildJsonObject { put("on", on) }, timeoutMillis = 30_000) }.getOrNull() as? JsonObject
+        val raw = runCatching { RuntimeBridge.getInstance(ctx).callAsync("setTextSpacing", buildJsonObject { put("on", on) }, timeoutMillis = 30_000) }.getOrNull() as? JsonObject
         val patched = (raw?.get("patched") as? JsonPrimitive)?.intOrNull ?: 0
         if (patched == 0) docksideLogger<AccessibilityService>().info("Text spacing could not be applied: $raw")
         return patched > 0
@@ -708,12 +702,12 @@ class AccessibilityService(private val project: Project, private val scope: Coro
      * restarted and Dockside waits for it to connect again.
      */
     private suspend fun direction(rtl: Boolean): Boolean {
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         val raw = runCatching { bridge.callAsync("setDirection", buildJsonObject { put("rtl", rtl) }, timeoutMillis = 15_000) }.getOrNull() as? JsonObject
         if ((raw?.get("ok") as? JsonPrimitive)?.booleanOrNull != true) return false
         // isRTL is the direction the app started with: already as wanted, nothing to restart.
         if ((raw["isRTL"] as? JsonPrimitive)?.booleanOrNull == rtl) return true
-        if (!AppRunner.getInstance(project).relaunch()) return false
+        if (!AppRunner.getInstance(ctx).relaunch()) return false
         // The old connection goes away first; then the restarted app answers.
         kotlinx.coroutines.delay(3000)
         val connected = kotlinx.coroutines.withTimeoutOrNull(90_000) {
@@ -727,7 +721,7 @@ class AccessibilityService(private val project: Project, private val scope: Coro
 
     /** Opens the code that creates the element: its creation site, or the owning component. */
     suspend fun open(issue: A11yIssue): Boolean {
-        val inspector = InspectorService.getInstance(project)
+        val inspector = InspectorService.getInstance(ctx)
         if (issue.file != null) return inspector.open(InspectedComponent(issue.element, false, StackFrame(issue.element, issue.file.path, issue.line, 0)))
         return openSite(issue.site, issue.owners, issue.component)
     }
@@ -735,17 +729,15 @@ class AccessibilityService(private val project: Project, private val scope: Coro
     suspend fun open(stop: FocusStop): Boolean = openSite(stop.site, stop.owners, stop.component)
 
     private suspend fun openSite(site: JsonObject?, owners: List<Pair<Int, String>>, name: String): Boolean {
-        val inspector = InspectorService.getInstance(project)
+        val inspector = InspectorService.getInstance(ctx)
         val location: StackFrame? = site?.let { inspector.location(it) }
-            ?: owners.firstNotNullOfOrNull { (id, _) -> dev.dockside.components.ComponentTreeService.getInstance(project).details(id)?.let { it.usage ?: it.location } }
+            ?: owners.firstNotNullOfOrNull { (id, _) -> dev.dockside.components.ComponentTreeService.getInstance(ctx).details(id)?.let { it.usage ?: it.location } }
         return location != null && inspector.open(InspectedComponent(name, false, location))
     }
 
-    companion object {
+    companion object : ServiceKey<AccessibilityService>(::AccessibilityService) {
         private val CONTRAST_RULES = setOf("low-contrast", "non-text-contrast")
         private val LAYOUT_RULES = setOf("text-clipped", "text-overlap", "content-offscreen", "text-truncated")
-
-        fun getInstance(project: Project): AccessibilityService = project.service()
 
         fun parse(raw: JsonObject, platform: DevicePlatform = DevicePlatform.IOS): AuditResult {
             val root = raw["root"] as? JsonObject

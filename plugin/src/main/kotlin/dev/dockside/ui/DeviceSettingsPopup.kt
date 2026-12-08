@@ -16,6 +16,7 @@ import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 import com.intellij.util.ui.JBUI
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
+import dev.dockside.host.getInstance
 import dev.dockside.settings.AppPermission
 import dev.dockside.settings.Appearance
 import dev.dockside.settings.DeviceSettingsService

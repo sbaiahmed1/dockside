@@ -1,6 +1,7 @@
 package dev.dockside.network
 
 import com.intellij.openapi.project.Project
+import dev.dockside.host.getInstance
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive

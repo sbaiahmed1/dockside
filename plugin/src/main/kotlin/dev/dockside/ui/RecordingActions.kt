@@ -11,6 +11,7 @@ import com.intellij.openapi.actionSystem.ToggleAction
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import dev.dockside.device.DeviceManager
+import dev.dockside.host.getInstance
 import dev.dockside.recording.RecordingService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch

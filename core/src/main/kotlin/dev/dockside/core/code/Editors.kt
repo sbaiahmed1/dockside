@@ -19,8 +19,8 @@ interface Editors {
     /** Shows the file at [path] with the cursor at character [offset]. */
     suspend fun openAtOffset(path: String, offset: Int)
 
-    /** Shows the file at [path] at [line] (0-based). */
-    suspend fun openAtLine(path: String, line: Int)
+    /** Shows the file at [path] at [line] and [column] (0-based). */
+    suspend fun openAtLine(path: String, line: Int, column: Int = 0)
 }
 
 /** Replaces [length] characters at [offset] with [text]. */
@@ -39,5 +39,5 @@ object DiskEditors : Editors {
     }
 
     override suspend fun openAtOffset(path: String, offset: Int) {}
-    override suspend fun openAtLine(path: String, line: Int) {}
+    override suspend fun openAtLine(path: String, line: Int, column: Int) {}
 }

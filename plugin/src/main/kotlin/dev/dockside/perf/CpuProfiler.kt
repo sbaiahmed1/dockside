@@ -1,10 +1,9 @@
 package dev.dockside.perf
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.StackFrame
 import dev.dockside.core.host.Dockside
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLogger
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.Dispatchers
@@ -263,8 +262,7 @@ class CpuProfile(
  * spends its time, as a call tree (flame graph) and per function, mapped to the source through Metro.
  * Each profile is also saved as a `.cpuprofile` file, which Chrome DevTools and speedscope open.
  */
-@Service(Service.Level.PROJECT)
-class CpuProfiler(private val project: Project) {
+class CpuProfiler(private val ctx: DocksideContext) {
     private val _recording = MutableStateFlow(false)
     val recording: StateFlow<Boolean> = _recording.asStateFlow()
 
@@ -278,7 +276,7 @@ class CpuProfiler(private val project: Project) {
 
     /** Starts sampling; false (with [error] set) when the app can't be profiled. */
     suspend fun start(): Boolean {
-        val client = RuntimeBridge.getInstance(project).client
+        val client = RuntimeBridge.getInstance(ctx).client
         if (client == null) {
             _error.value = "The app is not connected. Run it first."
             return false
@@ -303,7 +301,7 @@ class CpuProfiler(private val project: Project) {
 
     /** Stops sampling and reads the profile. */
     suspend fun stop(): CpuProfile? {
-        val client = RuntimeBridge.getInstance(project).client
+        val client = RuntimeBridge.getInstance(ctx).client
         _recording.value = false
         if (client == null) {
             _error.value = "The app disconnected while profiling."
@@ -357,7 +355,7 @@ class CpuProfiler(private val project: Project) {
             )
         }
         val mapped = HashMap<StackFrame, StackFrame>()
-        val symbolicator = RuntimeBridge.getInstance(project).symbolicator
+        val symbolicator = RuntimeBridge.getInstance(ctx).symbolicator
         if (symbolicator != null) {
             // Metro answers a position it can't map with the bundle itself and no line.
             fun valid(f: StackFrame) = f.line > 0 && !f.file.startsWith("http")
@@ -395,19 +393,17 @@ class CpuProfiler(private val project: Project) {
     }
 
     private fun save(raw: JsonObject): File? = runCatching {
-        val dir = File(Dockside.host.systemDir, "dockside/cpu-profiles/${project.locationHash}").apply { mkdirs() }
+        val dir = File(Dockside.host.systemDir, "dockside/cpu-profiles/${ctx.key}").apply { mkdirs() }
         // Only the latest few are kept.
         dir.listFiles { f -> f.extension == "cpuprofile" }?.sortedByDescending { it.lastModified() }?.drop(KEPT - 1)?.forEach { it.delete() }
         File(dir, "Profile ${SimpleDateFormat("yyyy-MM-dd HH.mm.ss").format(Date())}.cpuprofile").apply { writeText(raw.toString()) }
     }.onFailure { LOG.info("Could not save the CPU profile", it) }.getOrNull()
 
-    companion object {
+    companion object : ServiceKey<CpuProfiler>(::CpuProfiler) {
         private val LOG = docksideLogger<CpuProfiler>()
         private const val SAMPLING_MICROS = 1000
         private const val MAX_MAPPED = 8000
         private const val KEPT = 20
-
-        fun getInstance(project: Project): CpuProfiler = project.service()
 
         /** The profile as text for an agent: the busiest functions, by self and by total time, and the hottest paths. */
         fun describe(profile: CpuProfile, limit: Int = 25): String = buildString {

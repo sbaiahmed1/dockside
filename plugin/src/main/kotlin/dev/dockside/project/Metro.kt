@@ -1,16 +1,14 @@
 package dev.dockside.project
 
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.settings.BuildMode
 import dev.dockside.host.dockside
 import dev.dockside.host.getInstance
-import dev.dockside.ide.DocksideSettings
 import com.intellij.execution.process.KillableColoredProcessHandler
 import com.intellij.execution.process.ProcessEvent
 import com.intellij.execution.process.ProcessHandler
 import com.intellij.execution.process.ProcessListener
-import com.intellij.openapi.Disposable
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import dev.dockside.core.host.docksideLog
 import kotlinx.coroutines.CoroutineScope
@@ -44,8 +42,9 @@ sealed interface MetroState {
 }
 
 /** Runs the project's bundler (Metro, through Expo CLI or the React Native CLI). */
-@Service(Service.Level.PROJECT)
-class MetroService(private val project: Project, private val scope: CoroutineScope) : Disposable {
+class MetroService(private val ctx: DocksideContext) : AutoCloseable {
+    private val scope: CoroutineScope get() = ctx.scope
+
     private val _state = MutableStateFlow<MetroState>(MetroState.Stopped)
     val state: StateFlow<MetroState> = _state.asStateFlow()
 
@@ -80,7 +79,7 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
     private suspend fun ensureRunningLocked(app: RnProject): Int {
         // The app config (extra, name…) is served with the bundle: a bundler of ours started for
         // another flavour is restarted. One started outside Dockside is reused as it is.
-        val flavor = FlavorService.getInstance(project).current()
+        val flavor = FlavorService.getInstance(ctx).current()
         val previous = (_state.value as? MetroState.Running)?.let {
             if (isAlive(it.port) && (_process.value == null || startedFlavor == flavor?.name)) return it.port
             it.port
@@ -89,7 +88,7 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
         stop()
         // Restarting ours (another flavour): give its port back first, so the new one takes the same.
         if (ours && previous != null) withTimeoutOrNull(10_000) { while (isAlive(previous)) delay(250) }
-        val settings = DocksideSettings.getInstance(project).state
+        val settings = ctx.settings.state
         val explicit = settings.metroPort.takeIf { it > 0 }
         val existing = if (explicit != null) explicit.takeIf { servesApp(probe(it), app) } else discover(app, settings.autoMetroPort)
         if (existing != null) {
@@ -112,7 +111,7 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
         }
         _note.value = null
         _state.value = MetroState.Starting(port)
-        val commands = NodeCommands(project.dockside, app)
+        val commands = NodeCommands(ctx, app)
         // No CI=1 here: it puts Metro in CI mode, which disables file watching and Fast Refresh.
         // Without a TTY, the CLIs are non-interactive anyway.
         // `--localhost` binds to whatever "localhost" resolves to first; with recent Node that can be
@@ -124,7 +123,7 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
         startedFlavor = flavor?.name
         val line = when (effectiveMode(app)) {
             // A physical iPhone reaches the bundler over the network; simulators and adb (reverse) use localhost.
-            BuildMode.EXPO -> if (dev.dockside.device.DeviceManager.getInstance(project).selected.value?.let { dev.dockside.device.ios.Devicectl.isPhysical(it) } == true) {
+            BuildMode.EXPO -> if (dev.dockside.device.DeviceManager.getInstance(ctx).selected.value?.let { dev.dockside.device.ios.Devicectl.isPhysical(it) } == true) {
                 commands.script(commands.expoCli, "start", "--port", port.toString(), "--lan", env = env)
             } else {
                 commands.script(commands.expoCli, "start", "--port", port.toString(), "--localhost", env = env)
@@ -134,7 +133,7 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
         val handler = withContext(Dispatchers.IO) { KillableColoredProcessHandler(line) }
         handler.setShouldKillProcessSoftly(true)
         outputTail.clear()
-        val log = RunLog.start(project.dockside, "metro", line.commandLineString)
+        val log = RunLog.start(ctx, "metro", line.commandLineString)
         handler.addProcessListener(object : ProcessListener {
             override fun onTextAvailable(event: ProcessEvent, outputType: com.intellij.openapi.util.Key<*>) {
                 if (outputType != com.intellij.execution.process.ProcessOutputType.SYSTEM) log.append(event.text)
@@ -203,9 +202,9 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
      * connect" and does not try again, so it is launched again if it has not reconnected.
      */
     private suspend fun reconnectApp() {
-        val runner = AppRunner.getInstance(project)
+        val runner = AppRunner.getInstance(ctx)
         if (runner.state.value !is RunState.Launched) return
-        val bridge = dev.dockside.runtime.RuntimeBridge.getInstance(project)
+        val bridge = dev.dockside.runtime.RuntimeBridge.getInstance(ctx)
         val back = withTimeoutOrNull(8_000) {
             while (bridge.state.value !is dev.dockside.runtime.BridgeState.Connected) delay(500)
             true
@@ -244,7 +243,7 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
     }
 
     fun effectiveMode(app: RnProject): BuildMode {
-        val mode = DocksideSettings.getInstance(project).state.buildMode
+        val mode = ctx.settings.state.buildMode
         return when {
             mode != BuildMode.AUTO -> mode
             app.kind == ProjectKind.EXPO -> BuildMode.EXPO
@@ -321,9 +320,8 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
         handler?.destroyProcess()
     }
 
-    override fun dispose() = stop()
+    override fun close() = stop()
 
-    companion object {
-        fun getInstance(project: Project): MetroService = project.service()
+    companion object : ServiceKey<MetroService>(::MetroService) {
     }
 }

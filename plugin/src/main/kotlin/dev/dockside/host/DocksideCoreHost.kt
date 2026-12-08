@@ -36,12 +36,26 @@ class DocksideCoreHost(project: Project, scope: CoroutineScope) : Disposable {
         },
         notifier = dev.dockside.ide.IntellijNotifier(project),
         ui = dev.dockside.ide.IntellijUiRequests(project),
+        files = dev.dockside.ide.IntellijFileWatcher(project),
         node = dev.dockside.ide.IntellijNodeLocator(project),
         key = project.locationHash,
         scope = scope,
     )
 
+    private val relieving = java.util.concurrent.atomic.AtomicBoolean()
+
+    /** Lets go of caches and the replay when the IDE runs low on memory (once the device window is open). */
+    fun relieveOnLowMemory() {
+        if (relieving.compareAndSet(false, true)) {
+            com.intellij.openapi.util.LowMemoryWatcher.register({ dev.dockside.memory.MemoryRelief.getInstance(context).relieve() }, this)
+        }
+    }
+
     override fun dispose() = context.close()
+
+    companion object {
+        fun getInstance(project: Project): DocksideCoreHost = project.service()
+    }
 }
 
 /** The core's view of this project. */

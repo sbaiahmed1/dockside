@@ -1,9 +1,8 @@
 package dev.dockside.settings
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.CdpClient
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
 import dev.dockside.host.dockside
@@ -30,8 +29,7 @@ import kotlin.time.Duration.Companion.seconds
  * notification is delivered inside the app through expo-notifications (its received handlers run);
  * apps without it get a system notification only.
  */
-@Service(Service.Level.PROJECT)
-class PushService(private val project: Project) {
+class PushService(private val ctx: DocksideContext) {
     @Serializable
     data class Preset(val name: String, val kind: String, val title: String = "", val body: String = "", val data: String = "{}", val url: String = "")
 
@@ -40,10 +38,10 @@ class PushService(private val project: Project) {
     data class Sent(val ok: Boolean, val how: String, val notAllowed: Boolean = false)
 
     fun presets(): List<Preset> = runCatching {
-        project.dockside.kv.get(KEY)?.let { json.decodeFromString<List<Preset>>(it) }
+        ctx.kv.get(KEY)?.let { json.decodeFromString<List<Preset>>(it) }
     }.getOrNull() ?: defaults()
 
-    fun savePresets(presets: List<Preset>) = project.dockside.kv.set(KEY, json.encodeToString(presets))
+    fun savePresets(presets: List<Preset>) = ctx.kv.set(KEY, json.encodeToString(presets))
 
     /** A link and a notification to start with: the app's scheme and its routes. */
     private fun defaults(): List<Preset> {
@@ -56,18 +54,18 @@ class PushService(private val project: Project) {
 
     /** The app's URL scheme (app.json expo.scheme). */
     fun scheme(): String? {
-        val root = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside))?.root ?: return null
+        val root = (AppRunner.getInstance(ctx).app ?: RnProjectDetector.detect(ctx))?.root ?: return null
         return runCatching {
             val app = CdpClient.json.parseToJsonElement(File(root, "app.json").readText()).jsonObject
             ((app["expo"] as? JsonObject ?: app)["scheme"] as? JsonPrimitive)?.contentOrNull
         }.getOrNull()
     }
 
-    suspend fun openLink(url: String) = DeviceSettingsService.getInstance(project).openUrl(url)
+    suspend fun openLink(url: String) = DeviceSettingsService.getInstance(ctx).openUrl(url)
 
     suspend fun sendNotification(title: String, body: String, data: String = "{}"): Sent {
-        val device = DeviceManager.getInstance(project).selected.value ?: return Sent(false, "No device selected")
-        val appId = (AppRunner.getInstance(project).state.value as? RunState.Launched)?.appId ?: AppRunner.getInstance(project).identity?.idFor(device.platform)
+        val device = DeviceManager.getInstance(ctx).selected.value ?: return Sent(false, "No device selected")
+        val appId = (AppRunner.getInstance(ctx).state.value as? RunState.Launched)?.appId ?: AppRunner.getInstance(ctx).identity?.idFor(device.platform)
             ?: return Sent(false, "The app's id is not known: run it first")
         val extra = runCatching { CdpClient.json.parseToJsonElement(data.ifBlank { "{}" }).jsonObject }.getOrElse { return Sent(false, "The data is not a JSON object") }
         return when (device.platform) {
@@ -98,20 +96,18 @@ class PushService(private val project: Project) {
             }
             DevicePlatform.ANDROID -> {
                 val raw = runCatching {
-                    RuntimeBridge.getInstance(project).callAsync("localNotification", buildJsonObject { put("title", title); put("body", body); put("data", extra) }, timeoutMillis = 15_000)
+                    RuntimeBridge.getInstance(ctx).callAsync("localNotification", buildJsonObject { put("title", title); put("body", body); put("data", extra) }, timeoutMillis = 15_000)
                 }.getOrNull() as? JsonObject
                 if ((raw?.get("ok") as? JsonPrimitive)?.contentOrNull == "true") return Sent(true, "Delivered in the app through expo-notifications (emulators cannot receive real pushes)")
-                val adb = DeviceManager.getInstance(project).android.adbFor(device) ?: return Sent(false, "No adb")
+                val adb = DeviceManager.getInstance(ctx).android.adbFor(device) ?: return Sent(false, "No adb")
                 val posted = adb.shell("cmd", "notification", "post", "-S", "bigtext", "-t", title, "dockside", body)
                 Sent(posted.ok, "Shown as a system notification (the app has no expo-notifications: its handlers do not run)")
             }
         }
     }
 
-    companion object {
+    companion object : ServiceKey<PushService>(::PushService) {
         private const val KEY = "dockside.push.presets"
         private val json = Json { ignoreUnknownKeys = true }
-
-        fun getInstance(project: Project): PushService = project.service()
     }
 }

@@ -11,6 +11,7 @@ import com.intellij.psi.xml.XmlTag
 import dev.dockside.a11y.A11yIssue
 import dev.dockside.a11y.AccessibilityService
 import dev.dockside.a11y.IssueSeverity
+import dev.dockside.host.getInstance
 
 /**
  * The last audit's issues, shown on the JSX elements that created them, with fixes (Alt+Enter).

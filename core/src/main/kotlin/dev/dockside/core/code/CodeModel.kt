@@ -12,6 +12,9 @@ interface CodeModel {
 
     /** The props the component of the `preview(…)` call at [line] (1-based) of [path] declares. */
     suspend fun declaredProps(path: String, line: Int): List<DeclaredProp>
+
+    /** Whether the JSX element that starts on [line] (1-based) of [path] spreads props (`{...rest}`). */
+    suspend fun spreadsProps(path: String, line: Int): Boolean
 }
 
 /** [type]: boolean, number, string or the kind of the rest (function, object). [choices]: a union of strings. */
@@ -21,4 +24,5 @@ data class DeclaredProp(val name: String, val type: String, val optional: Boolea
 object NoCodeModel : CodeModel {
     override suspend fun previewCallCount(path: String): Int? = null
     override suspend fun declaredProps(path: String, line: Int): List<DeclaredProp> = emptyList()
+    override suspend fun spreadsProps(path: String, line: Int): Boolean = false
 }

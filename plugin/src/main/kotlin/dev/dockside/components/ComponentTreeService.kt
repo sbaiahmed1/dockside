@@ -1,10 +1,9 @@
 package dev.dockside.components
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.StackFrame
 import dev.dockside.cdp.str
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.inspector.InspectorService
 import dev.dockside.inspector.NormalizedRect
@@ -79,9 +78,10 @@ sealed interface EditTarget {
  * component's props, hooks and state, editing them, and highlighting a component on the device.
  * While watched (the Components tab is visible) the tree follows the app's renders.
  */
-@Service(Service.Level.PROJECT)
-class ComponentTreeService(private val project: Project, private val scope: CoroutineScope) {
-    private val bridge get() = RuntimeBridge.getInstance(project)
+class ComponentTreeService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
+    private val bridge get() = RuntimeBridge.getInstance(ctx)
 
     private val _tree = MutableStateFlow<ComponentTree?>(null)
     val tree: StateFlow<ComponentTree?> = _tree.asStateFlow()
@@ -166,8 +166,8 @@ class ComponentTreeService(private val project: Project, private val scope: Coro
                 val o = element as? JsonObject ?: return@mapNotNull null
                 Owner(o["id"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null, o["name"].str() ?: "Anonymous")
             },
-            location = (raw["definition"] as? JsonObject)?.let { InspectorService.getInstance(project).location(it) },
-            usage = InspectorService.getInstance(project).location(raw),
+            location = (raw["definition"] as? JsonObject)?.let { InspectorService.getInstance(ctx).location(it) },
+            usage = InspectorService.getInstance(ctx).location(raw),
         )
     }
 
@@ -223,15 +223,14 @@ class ComponentTreeService(private val project: Project, private val scope: Coro
 
     suspend fun open(details: ComponentDetails, usage: Boolean = false): Boolean {
         val location = (if (usage) details.usage else details.location) ?: details.usage ?: return false
-        return InspectorService.getInstance(project).open(dev.dockside.inspector.InspectedComponent(details.name, details.host, location, details.id))
+        return InspectorService.getInstance(ctx).open(dev.dockside.inspector.InspectedComponent(details.name, details.host, location, details.id))
     }
 
     fun reveal(id: Int) {
         _reveal.tryEmit(id)
     }
 
-    companion object {
-        fun getInstance(project: Project): ComponentTreeService = project.service()
+    companion object : ServiceKey<ComponentTreeService>(::ComponentTreeService) {
 
         fun parseTree(raw: JsonObject): ComponentTree = ComponentTree(
             roots = (raw["roots"] as? JsonArray).orEmpty().mapNotNull(::parseNode),

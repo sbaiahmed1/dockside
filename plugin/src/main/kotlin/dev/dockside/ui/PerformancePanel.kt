@@ -17,6 +17,7 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import com.intellij.openapi.util.text.StringUtil
+import dev.dockside.host.getInstance
 import dev.dockside.inspector.InspectedComponent
 import dev.dockside.inspector.InspectorService
 import dev.dockside.perf.PerfPoint

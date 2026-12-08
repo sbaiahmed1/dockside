@@ -1,10 +1,9 @@
 package dev.dockside.eas
 
 import com.intellij.execution.process.CapturingProcessHandler
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.CdpClient
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.project.NodeCommands
@@ -26,8 +25,7 @@ import java.io.File
  * Expo Application Services from the IDE, through the EAS CLI's JSON output: builds and updates of
  * the project, starting a build, publishing an update. Needs an Expo account (`eas login`).
  */
-@Service(Service.Level.PROJECT)
-class EasService(private val project: Project) {
+class EasService(private val ctx: DocksideContext) {
     data class Build(val id: String, val platform: String, val status: String, val profile: String?, val appVersion: String?, val createdAt: String?, val artifact: String?, val error: String?)
 
     data class Update(val id: String, val group: String?, val branch: String?, val message: String?, val platform: String?, val createdAt: String?, val runtimeVersion: String?)
@@ -42,12 +40,12 @@ class EasService(private val project: Project) {
     /** The Expo account the CLI is logged in with (null: not logged in, or not checked yet). */
     val account: StateFlow<String?> = _account.asStateFlow()
 
-    private fun root(): File? = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside))?.root
+    private fun root(): File? = (AppRunner.getInstance(ctx).app ?: RnProjectDetector.detect(ctx))?.root
 
     /** Runs the EAS CLI (the project's, or eas-cli from npm) in the app's folder. */
     private suspend fun eas(vararg args: String, timeoutMs: Int = 120_000): Pair<Int, String> = withContext(Dispatchers.IO) {
-        val app = AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside) ?: return@withContext -1 to "No React Native app in this project."
-        val commands = NodeCommands(project.dockside, app)
+        val app = AppRunner.getInstance(ctx).app ?: RnProjectDetector.detect(ctx) ?: return@withContext -1 to "No React Native app in this project."
+        val commands = NodeCommands(ctx, app)
         val local = commands.resolve("node_modules/eas-cli/bin/run")
         val line = if (local != null) commands.script("node_modules/eas-cli/bin/run", *args, env = ENV)
         else commands.command(listOf("npx", "--yes", "eas-cli@latest") + args, ENV)
@@ -90,10 +88,8 @@ class EasService(private val project: Project) {
         else Result.Failed(problem(out))
     }
 
-    companion object {
+    companion object : ServiceKey<EasService>(::EasService) {
         private val ENV = mapOf("EXPO_NO_TELEMETRY" to "1", "EAS_NO_VCS" to "1", "CI" to "1")
-
-        fun getInstance(project: Project): EasService = project.service()
 
         fun profilesOf(easJson: File): List<String> = runCatching {
             (CdpClient.json.parseToJsonElement(easJson.readText()).jsonObject["build"] as? JsonObject)?.keys?.toList()

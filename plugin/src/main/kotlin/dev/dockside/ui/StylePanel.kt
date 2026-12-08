@@ -17,6 +17,7 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
+import dev.dockside.host.getInstance
 import dev.dockside.style.StyleService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

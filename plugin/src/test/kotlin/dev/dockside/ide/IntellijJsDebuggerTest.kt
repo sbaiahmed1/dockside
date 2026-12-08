@@ -3,8 +3,9 @@ package dev.dockside.ide
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import dev.dockside.debugger.DebugService
-import dev.dockside.debugger.JsDebuggerSupport
+
 import dev.dockside.host.dockside
+import dev.dockside.host.getInstance
 
 class IntellijJsDebuggerTest : BasePlatformTestCase() {
     fun testTheDebuggerIsTheOptionalJavaScriptDebuggerIntegration() {

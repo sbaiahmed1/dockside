@@ -1,10 +1,9 @@
 package dev.dockside.apptools
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.StackFrame
 import dev.dockside.cdp.str
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.inspector.StackParsing
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.serialization.json.Json
@@ -36,9 +35,8 @@ data class AppResult(val value: JsonElement?, val error: String?) {
  * The commands and panels the running app registered with dockside-preview's `command()` and
  * `panel()`: the app's own debugging tools, run and read from the IDE and by AI agents.
  */
-@Service(Service.Level.PROJECT)
-class AppToolsService(private val project: Project) {
-    private val bridge get() = RuntimeBridge.getInstance(project)
+class AppToolsService(private val ctx: DocksideContext) {
+    private val bridge get() = RuntimeBridge.getInstance(ctx)
 
     /** What the app registered (empty when it uses neither); null when the app is not connected. */
     suspend fun list(): AppTools? {
@@ -62,7 +60,7 @@ class AppToolsService(private val project: Project) {
     /** Runs a command with [args] (by name; missing ones take their default). */
     suspend fun run(command: AppCommand, args: Map<String, JsonPrimitive>): AppResult {
         val values = JsonObject(command.args.mapNotNull { a -> (args[a.name] ?: a.default)?.let { a.name to it } }.toMap())
-        dev.dockside.timeline.TimelineService.getInstance(project).note(dev.dockside.timeline.Lane.APP, "Command: ${command.name}", values.takeIf { it.isNotEmpty() }?.toString())
+        dev.dockside.timeline.TimelineService.getInstance(ctx).note(dev.dockside.timeline.Lane.APP, "Command: ${command.name}", values.takeIf { it.isNotEmpty() }?.toString())
         return call("\"run\", ${JsonPrimitive(command.name)}, $values", "result")
     }
 
@@ -95,10 +93,8 @@ class AppToolsService(private val project: Project) {
         }
     }
 
-    companion object {
+    companion object : ServiceKey<AppToolsService>(::AppToolsService) {
         private const val TIMEOUT_MS = 60_000L
-
-        fun getInstance(project: Project): AppToolsService = project.service()
 
         /** The app's list, without locations. */
         fun parse(raw: JsonObject): Pair<List<AppCommand>, List<AppPanel>> {

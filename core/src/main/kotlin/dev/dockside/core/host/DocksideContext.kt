@@ -41,6 +41,8 @@ class DocksideContext(
     val notifier: Notifier = LogNotifier,
     /** Asks the host's UI to show something. */
     val ui: UiRequests = NoUi,
+    /** Files added, removed or renamed in the project. */
+    val files: FileWatcher = NoFileWatcher,
     /** The Node interpreter the user configured, if any. */
     val node: NodeLocator = PathNode,
     /** A stable id of the project for folder names (CPU profiles, bug reports); IntelliJ's locationHash in the IDE. */

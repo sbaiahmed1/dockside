@@ -1,18 +1,16 @@
 package dev.dockside.project
 
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.settings.BuildMode
 import dev.dockside.host.dockside
 import dev.dockside.host.getInstance
-import dev.dockside.ide.DocksideSettings
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.KillableColoredProcessHandler
 import com.intellij.execution.process.ProcessEvent
 import com.intellij.execution.process.ProcessHandler
 import com.intellij.execution.process.ProcessListener
 import com.intellij.execution.process.ProcessOutputType
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DeviceDescriptor
@@ -38,8 +36,9 @@ sealed interface RunState {
 }
 
 /** Builds (when native code changed), installs and launches the app on the selected device. */
-@Service(Service.Level.PROJECT)
-class AppRunner(private val project: Project, private val scope: CoroutineScope) {
+class AppRunner(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     private val _state = MutableStateFlow<RunState>(RunState.Idle)
     val state: StateFlow<RunState> = _state.asStateFlow()
 
@@ -88,28 +87,28 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
 
     private suspend fun runPipeline(forceRebuild: Boolean) {
         _state.value = RunState.Working("Looking for the React Native app…")
-        val app = RnProjectDetector.detect(project.dockside)
+        val app = RnProjectDetector.detect(ctx)
             ?: throw IllegalStateException("No React Native app found in this project. Set its folder in Settings | Tools | Dockside.")
         this.app = app
-        val flavors = FlavorService.getInstance(project)
+        val flavors = FlavorService.getInstance(ctx)
         flavors.refresh()
         flavors.current()?.let { docksideLog().info("Running flavour ${it.name} (${it.env})") }
-        val devices = DeviceManager.getInstance(project)
+        val devices = DeviceManager.getInstance(ctx)
         if (devices.selected.value == null) throw IllegalStateException("Select a device first.")
         if (!devices.isStarted) _state.value = RunState.Working("Starting ${devices.selected.value?.name}…")
         val device = devices.startSelected()
             ?: throw IllegalStateException("Could not start ${devices.selected.value?.name ?: "the device"}. See the device panel.")
 
-        val metro = MetroService.getInstance(project)
+        val metro = MetroService.getInstance(ctx)
         _state.value = RunState.Working("Starting the bundler…")
         val port = metro.ensureRunning(app)
 
         _state.value = RunState.Working("Reading app configuration…")
-        val identity = AppIdentityResolver.resolve(project.dockside, app)
+        val identity = AppIdentityResolver.resolve(ctx, app)
         this.identity = identity
         var appId = identity.idFor(device.platform)
 
-        val cache = BuildCache(project.dockside, app)
+        val cache = BuildCache(ctx, app)
         _state.value = RunState.Working("Checking native fingerprint…")
         val fingerprint = cache.fingerprint(device.platform)
         val installed = appId != null && isInstalled(device, appId)
@@ -131,7 +130,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
             fingerprint?.let { cache.record(device.platform, device.id, it) }
             // The native project was just generated for this flavour: its ID (an Android suffix) may differ.
             if (flavors.current() != null) {
-                appId = AppIdentityResolver.resolve(project.dockside, app).also { this.identity = it }.idFor(device.platform) ?: appId
+                appId = AppIdentityResolver.resolve(ctx, app).also { this.identity = it }.idFor(device.platform) ?: appId
             }
             // Relaunch even when the CLI already did, so the app is pointed at our bundler's port.
             if (appId != null) {
@@ -158,7 +157,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
     private fun keepReverseTunnel(device: DeviceDescriptor, port: Int) {
         tunnelJob?.cancel()
         tunnelJob = scope.launch(Dispatchers.IO) {
-            val devices = DeviceManager.getInstance(project)
+            val devices = DeviceManager.getInstance(ctx)
             while (true) {
                 kotlinx.coroutines.delay(3000)
                 if (devices.selected.value?.id != device.id) break
@@ -177,18 +176,18 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
 
     private suspend fun isInstalled(device: DeviceDescriptor, appId: String): Boolean = when (device.platform) {
         DevicePlatform.IOS -> if (dev.dockside.device.ios.Devicectl.isPhysical(device)) dev.dockside.device.ios.Devicectl.isInstalled(device, appId) else Simctl.isInstalled(device.id, appId)
-        DevicePlatform.ANDROID -> DeviceManager.getInstance(project).android.adbFor(device)?.isInstalled(appId) == true
+        DevicePlatform.ANDROID -> DeviceManager.getInstance(ctx).android.adbFor(device)?.isInstalled(appId) == true
     }
 
     /** Runs the build; returns the built artifact path for custom builds, null when the CLI installed it. */
     private suspend fun build(app: RnProject, mode: BuildMode, device: DeviceDescriptor, port: Int, cache: BuildCache): String? {
-        val commands = NodeCommands(project.dockside, app)
-        val settings = DocksideSettings.getInstance(project).state
-        val flavor = FlavorService.getInstance(project).current()
+        val commands = NodeCommands(ctx, app)
+        val settings = ctx.settings.state
+        val flavor = FlavorService.getInstance(ctx).current()
         val env = mapOf("CI" to "1", "RCT_METRO_PORT" to port.toString(), "EXPO_NO_TELEMETRY" to "1") +
             dev.dockside.device.android.Adb.ENV + flavor?.env.orEmpty()
         val ios = device.platform == DevicePlatform.IOS
-        val serial = if (ios) null else DeviceManager.getInstance(project).android.adbFor(device)?.serial
+        val serial = if (ios) null else DeviceManager.getInstance(ctx).android.adbFor(device)?.serial
         val expo = app.expoVersion != null && mode != BuildMode.REACT_NATIVE_CLI && mode != BuildMode.CUSTOM
         val prebuilt = expo && isGeneratedNativeDir(app, if (ios) "ios" else "android")
         if (prebuilt) {
@@ -200,9 +199,9 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
             val clean = flavor != null && cache.prebuiltFlavor(device.platform) != flavor.name
             val prebuild = commands.script(commands.expoCli, *listOfNotNull("prebuild", "--platform", if (ios) "ios" else "android", "--no-install", "--clean".takeIf { clean }).toTypedArray(), env = env)
             val prebuildOutput = StringBuilder()
-            if (runProcess(prebuild, prebuildOutput, RunLog.start(project.dockside, "build", prebuild.commandLineString)) != 0) {
+            if (runProcess(prebuild, prebuildOutput, RunLog.start(ctx, "build", prebuild.commandLineString)) != 0) {
                 lastBuildOutput = synchronized(prebuildOutput) { prebuildOutput.takeLast(4000).toString() }
-                throw IllegalStateException("expo prebuild failed for ${device.platform.displayName}. See the Build tab or ${RunLog.fileFor(project.dockside, "build").path}.")
+                throw IllegalStateException("expo prebuild failed for ${device.platform.displayName}. See the Build tab or ${RunLog.fileFor(ctx, "build").path}.")
             }
         }
         val line: GeneralCommandLine = when (mode) {
@@ -211,7 +210,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
             BuildMode.EXPO, BuildMode.AUTO -> if (ios) {
                 commands.script(commands.expoCli, "run:ios", "--device", nativeId(device), "--no-bundler", env = env)
             } else {
-                val adb = DeviceManager.getInstance(project).android.adbFor(device)
+                val adb = DeviceManager.getInstance(ctx).android.adbFor(device)
                 // A suffix added in build.gradle (by a flavour's config plugin) is unknown to Expo CLI, which
                 // would look for the app without it after installing: tell it the installed ID.
                 val appIdArgs = AppIdentityResolver.androidSuffixedId(app.root)?.let { listOf("--app-id", it) }.orEmpty()
@@ -229,7 +228,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
             }
         }
         val output = StringBuilder()
-        val log = if (prebuilt) RunLog.next(project.dockside, "build", line.commandLineString) else RunLog.start(project.dockside, "build", line.commandLineString)
+        val log = if (prebuilt) RunLog.next(ctx, "build", line.commandLineString) else RunLog.start(ctx, "build", line.commandLineString)
         val exit = runProcess(line, output, log)
         if (exit != 0) {
             val tail = synchronized(output) { output.takeLast(4000).toString() }
@@ -292,7 +291,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
         _state.value = RunState.Working("Installing…")
         when (device.platform) {
             DevicePlatform.IOS -> if (dev.dockside.device.ios.Devicectl.isPhysical(device)) dev.dockside.device.ios.Devicectl.install(device, path) else Simctl.install(device.id, path)
-            DevicePlatform.ANDROID -> DeviceManager.getInstance(project).android.adbFor(device)?.install(path)
+            DevicePlatform.ANDROID -> DeviceManager.getInstance(ctx).android.adbFor(device)?.install(path)
         }
     }
 
@@ -319,7 +318,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
                 devClientUrl("127.0.0.1:$port")?.let { url -> runCatching { Simctl.openUrl(device.id, url) }.onFailure { docksideLog().info("Could not open $url", it) } }
             }
             DevicePlatform.ANDROID -> {
-                val adb = DeviceManager.getInstance(project).android.adbFor(device) ?: return
+                val adb = DeviceManager.getInstance(ctx).android.adbFor(device) ?: return
                 adb.reverse(port)
                 // Builds made for the default port still reach our bundler.
                 if (port != 8081) adb.reverse(8081, port)
@@ -359,7 +358,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
     suspend fun relaunch(): Boolean {
         val launched = _state.value as? RunState.Launched ?: return false
         val appId = launched.appId ?: return false
-        val port = MetroService.getInstance(project).port ?: return false
+        val port = MetroService.getInstance(ctx).port ?: return false
         withContext(Dispatchers.IO) {
             if (launched.device.platform == DevicePlatform.IOS && !dev.dockside.device.ios.Devicectl.isPhysical(launched.device)) runCatching { Simctl.terminate(launched.device.id, appId) }
             launch(launched.device, appId, port)
@@ -371,11 +370,10 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
     private fun nativeId(device: DeviceDescriptor): String = device.id.removePrefix(dev.dockside.device.ios.Devicectl.PREFIX).removePrefix(dev.dockside.device.android.AndroidDeviceProvider.PHONE)
 
     /** Reloads JavaScript in the running app. */
-    fun reload(): Job = scope.launch(Dispatchers.IO) { MetroService.getInstance(project).broadcast("reload") }
+    fun reload(): Job = scope.launch(Dispatchers.IO) { MetroService.getInstance(ctx).broadcast("reload") }
 
-    fun openDevMenu(): Job = scope.launch(Dispatchers.IO) { MetroService.getInstance(project).broadcast("devMenu") }
+    fun openDevMenu(): Job = scope.launch(Dispatchers.IO) { MetroService.getInstance(ctx).broadcast("devMenu") }
 
-    companion object {
-        fun getInstance(project: Project): AppRunner = project.service()
+    companion object : ServiceKey<AppRunner>(::AppRunner) {
     }
 }

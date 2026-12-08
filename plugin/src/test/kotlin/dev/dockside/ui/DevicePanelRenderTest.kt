@@ -5,6 +5,7 @@ import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
 import dev.dockside.device.SessionStatus
+import dev.dockside.host.getInstance
 import kotlinx.coroutines.runBlocking
 import java.awt.Component
 import java.awt.Container

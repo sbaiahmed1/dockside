@@ -1,9 +1,8 @@
 package dev.dockside.bundle
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.Scripts
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLogger
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.Dispatchers
@@ -13,8 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 /** The bundle analysis of the running app (Bundle tab, MCP). */
-@Service(Service.Level.PROJECT)
-class BundleService(private val project: Project) {
+class BundleService(private val ctx: DocksideContext) {
     private val _analysis = MutableStateFlow<BundleAnalyzer.Analysis?>(null)
     val analysis: StateFlow<BundleAnalyzer.Analysis?> = _analysis.asStateFlow()
 
@@ -23,7 +21,7 @@ class BundleService(private val project: Project) {
 
     /** Builds the production bundle of the app that runs (same platform and entry) and analyzes it. */
     suspend fun analyze(): BundleAnalyzer.Analysis? {
-        val client = RuntimeBridge.getInstance(project).client
+        val client = RuntimeBridge.getInstance(ctx).client
         if (client == null) {
             _status.value = "Run the app first: the analysis builds the bundle it loads, for production."
             return null
@@ -40,7 +38,6 @@ class BundleService(private val project: Project) {
             .getOrNull()
     }
 
-    companion object {
-        fun getInstance(project: Project): BundleService = project.service()
+    companion object : ServiceKey<BundleService>(::BundleService) {
     }
 }

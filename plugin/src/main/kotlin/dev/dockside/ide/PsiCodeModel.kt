@@ -60,6 +60,13 @@ class PsiCodeModel(private val project: Project) : CodeModel {
         return props(function)
     }
 
+    override suspend fun spreadsProps(path: String, line: Int): Boolean = readAction {
+        val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByPath(path) ?: return@readAction false
+        val psi = com.intellij.psi.PsiManager.getInstance(project).findFile(file) ?: return@readAction false
+        val tag = dev.dockside.a11y.editor.AuditIssueAnnotator.tagAt(psi, line) ?: return@readAction false
+        tag.attributes.any { it.text.trim().startsWith("{...") } || Regex("\\{\\s*\\.\\.\\.").containsMatchIn(tag.text.substringBefore('>'))
+    }
+
     override suspend fun previewCallCount(path: String): Int? = readAction {
         val vf = LocalFileSystem.getInstance().findFileByPath(path) ?: return@readAction null
         val psi = PsiManager.getInstance(project).findFile(vf) ?: return@readAction null

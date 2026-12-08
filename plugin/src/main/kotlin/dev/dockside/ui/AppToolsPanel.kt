@@ -26,6 +26,7 @@ import dev.dockside.apptools.AppCommand
 import dev.dockside.apptools.AppPanel
 import dev.dockside.apptools.AppResult
 import dev.dockside.apptools.AppToolsService
+import dev.dockside.host.getInstance
 import dev.dockside.inspector.InspectedComponent
 import dev.dockside.inspector.InspectorService
 import dev.dockside.runtime.BridgeState

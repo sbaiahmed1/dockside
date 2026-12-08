@@ -91,11 +91,11 @@
                 description="Let Claude Code or Claude Desktop use Dockside's tools: the device, the app, its logs and network traffic">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
-        <action id="Dockside.RunExpoDoctor" class="dev.dockside.health.RunExpoDoctorAction" text="Run Expo Doctor"
+        <action id="Dockside.RunExpoDoctor" class="dev.dockside.ide.RunExpoDoctorAction" text="Run Expo Doctor"
                 description="Run Expo's project checks (npx expo-doctor) on the React Native app">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
-        <action id="Dockside.Upgrade" class="dev.dockside.health.UpgradeAction" text="Upgrade Expo / React Native…"
+        <action id="Dockside.Upgrade" class="dev.dockside.ide.UpgradeAction" text="Upgrade Expo / React Native…"
                 description="Upgrade the app to a newer Expo SDK or React Native, reviewing the changes first">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>

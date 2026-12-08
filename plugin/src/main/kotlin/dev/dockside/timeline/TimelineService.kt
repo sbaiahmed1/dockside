@@ -1,9 +1,8 @@
 package dev.dockside.timeline
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.StackFrame
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.crash.CrashService
 import dev.dockside.device.KeyInput
 import dev.dockside.device.TouchEvent
@@ -74,8 +73,9 @@ class TimelineCapture(
  * Logs, requests, state and slow commits are kept by their own services; input, routes and the app's
  * lifecycle are recorded here as they happen.
  */
-@Service(Service.Level.PROJECT)
-class TimelineService(private val project: Project, private val scope: CoroutineScope) {
+class TimelineService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     private val recorded = ArrayDeque<TimelineEvent>()
     private var down: Pair<TouchEvent, Long>? = null
 
@@ -85,13 +85,13 @@ class TimelineService(private val project: Project, private val scope: Coroutine
 
     init {
         scope.launch {
-            RouterService.getInstance(project).current.collect { route ->
+            RouterService.getInstance(ctx).current.collect { route ->
                 if (route != null) record(TimelineEvent(System.currentTimeMillis(), Lane.ROUTE, route.display))
             }
         }
         scope.launch {
             var previous: BridgeState? = null
-            RuntimeBridge.getInstance(project).state.collect { state ->
+            RuntimeBridge.getInstance(ctx).state.collect { state ->
                 val now = System.currentTimeMillis()
                 when {
                     state is BridgeState.Connected && previous !is BridgeState.Connected -> record(TimelineEvent(now, Lane.APP, "JavaScript started", state.target.title))
@@ -101,7 +101,7 @@ class TimelineService(private val project: Project, private val scope: Coroutine
             }
         }
         scope.launch {
-            AppRunner.getInstance(project).state.collect { state ->
+            AppRunner.getInstance(ctx).state.collect { state ->
                 val now = System.currentTimeMillis()
                 when (state) {
                     is RunState.Working -> record(TimelineEvent(now, Lane.APP, state.step))
@@ -158,7 +158,7 @@ class TimelineService(private val project: Project, private val scope: Coroutine
     suspend fun events(from: Long, to: Long = System.currentTimeMillis()): List<TimelineEvent> {
         val out = ArrayList<TimelineEvent>()
         synchronized(recorded) { recorded.filterTo(out) { it.time in from..to } }
-        LogService.getInstance(project).snapshot().filter { it.timestamp in from..to }.forEach { e ->
+        LogService.getInstance(ctx).snapshot().filter { it.timestamp in from..to }.forEach { e ->
             val error = e.level >= LogLevel.ERROR
             out += TimelineEvent(
                 e.timestamp, if (error) Lane.ERROR else Lane.LOG,
@@ -167,7 +167,7 @@ class TimelineService(private val project: Project, private val scope: Coroutine
                 warning = error || e.level == LogLevel.WARN, location = e.location,
             )
         }
-        NetworkService.getInstance(project).all().forEach { r ->
+        NetworkService.getInstance(ctx).all().forEach { r ->
             val start = r.wallTimeMillis
             val end = r.durationMillis?.let { start + it }
             if (start > to || (end ?: start) < from) return@forEach
@@ -178,17 +178,17 @@ class TimelineService(private val project: Project, private val scope: Coroutine
                 end = end, warning = r.error != null || (r.status ?: 0) >= 400, requestId = r.id,
             )
         }
-        PerformanceService.getInstance(project).slow.value.filter { it.time in from..to }.forEach { c ->
+        PerformanceService.getInstance(ctx).slow.value.filter { it.time in from..to }.forEach { c ->
             out += TimelineEvent(
                 c.time, Lane.PERFORMANCE, "Slow commit %.0f ms".format(Locale.ROOT, c.ms),
                 detail = c.components.take(8).joinToString("\n") { "%s %.1f ms".format(Locale.ROOT, it.name, it.ms) },
                 end = c.time + c.ms.toLong(), warning = c.ms > 50,
             )
         }
-        PerformanceService.getInstance(project).points.value.filter { it.time in from..to && (it.longestFrameMs ?: 0.0) > LONG_FRAME_MS }.forEach { p ->
+        PerformanceService.getInstance(ctx).points.value.filter { it.time in from..to && (it.longestFrameMs ?: 0.0) > LONG_FRAME_MS }.forEach { p ->
             out += TimelineEvent(p.time, Lane.PERFORMANCE, "JS thread blocked %.0f ms".format(Locale.ROOT, p.longestFrameMs), warning = true)
         }
-        CrashService.getInstance(project).crashes.value.forEach { c ->
+        CrashService.getInstance(ctx).crashes.value.forEach { c ->
             val t = c.time.toInstant().toEpochMilli()
             if (t in from..to) out += TimelineEvent(
                 t, Lane.ERROR, "Crash: ${c.title}", detail = listOfNotNull(c.reason, c.frames.take(12).joinToString("\n") { it.text }).joinToString("\n"),
@@ -196,7 +196,7 @@ class TimelineService(private val project: Project, private val scope: Coroutine
             )
         }
         // The last CPU profile: where the JS thread worked without a pause, and on what.
-        dev.dockside.perf.CpuProfiler.getInstance(project).profile.value?.let { profile ->
+        dev.dockside.perf.CpuProfiler.getInstance(ctx).profile.value?.let { profile ->
             val origin = profile.wallStart ?: return@let
             profile.busy.forEach { b ->
                 val at = origin + b.startMs.toLong()
@@ -213,8 +213,8 @@ class TimelineService(private val project: Project, private val scope: Coroutine
                 )
             }
         }
-        if (RuntimeBridge.getInstance(project).client != null) {
-            val sources = withTimeoutOrNull(STATE_TIMEOUT_MS) { runCatching { StateService.getInstance(project).list() }.getOrNull() }.orEmpty()
+        if (RuntimeBridge.getInstance(ctx).client != null) {
+            val sources = withTimeoutOrNull(STATE_TIMEOUT_MS) { runCatching { StateService.getInstance(ctx).list() }.getOrNull() }.orEmpty()
             sources.forEach { s ->
                 // "(found)" marks when Dockside first saw the store, not something the app did.
                 s.history.filter { it.time in from..to && it.label != "(found)" }.forEach { e ->
@@ -232,15 +232,15 @@ class TimelineService(private val project: Project, private val scope: Coroutine
     /** Freezes the instant replay and the events of the same time (the last [seconds] without a replay). */
     suspend fun capture(seconds: Int = 30): TimelineCapture {
         val now = System.currentTimeMillis()
-        val frames = RecordingService.getInstance(project).replayFrames()
+        val frames = RecordingService.getInstance(ctx).replayFrames()
         val start = minOf(frames.firstOrNull()?.wallMillis ?: Long.MAX_VALUE, now - seconds * 1000L)
-        val runner = AppRunner.getInstance(project)
-        val device = dev.dockside.device.DeviceManager.getInstance(project).selected.value
+        val runner = AppRunner.getInstance(ctx)
+        val device = dev.dockside.device.DeviceManager.getInstance(ctx).selected.value
         val capture = TimelineCapture(
             capturedAt = now, start = start, end = now, frames = frames, events = events(start, now),
-            app = runner.app?.name ?: project.name,
+            app = runner.app?.name ?: ctx.name,
             device = device?.label ?: "No device",
-            cpu = dev.dockside.perf.CpuProfiler.getInstance(project).profile.value?.takeIf { p ->
+            cpu = dev.dockside.perf.CpuProfiler.getInstance(ctx).profile.value?.takeIf { p ->
                 p.wallStart?.let { it < now && it + p.durationMs.toLong() > start } == true
             },
         )
@@ -248,12 +248,10 @@ class TimelineService(private val project: Project, private val scope: Coroutine
         return capture
     }
 
-    companion object {
+    companion object : ServiceKey<TimelineService>(::TimelineService) {
         private const val MAX_RECORDED = 2000
         private const val LONG_FRAME_MS = 100.0
         private const val STATE_TIMEOUT_MS = 5000L
-
-        fun getInstance(project: Project): TimelineService = project.service()
 
         /** The events as text, one per line, timed from [end] (−12.3 s). */
         fun describe(events: List<TimelineEvent>, end: Long, details: Boolean = false): String =

@@ -1,9 +1,7 @@
 package dev.dockside.device
 
-import com.intellij.openapi.Disposable
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.android.AndroidDeviceProvider
 import dev.dockside.device.ios.IosDeviceProvider
@@ -21,8 +19,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /** Owns the device list, the selected device and its live session for one project. */
-@Service(Service.Level.PROJECT)
-class DeviceManager(private val project: Project, val scope: CoroutineScope) : Disposable {
+class DeviceManager(private val ctx: DocksideContext) : AutoCloseable {
+    val scope: CoroutineScope get() = ctx.scope
+
     val ios = IosDeviceProvider()
     val android = AndroidDeviceProvider()
     private val providers: List<DeviceProvider> = listOf(ios, android)
@@ -131,7 +130,7 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
         _problems.value = problems
         val current = _selected.value
         if (current == null) {
-            val remembered = project.dockside.kv.get(LAST_DEVICE_KEY)
+            val remembered = ctx.kv.get(LAST_DEVICE_KEY)
             all.firstOrNull { it.id == remembered && it.running }?.let { select(it) }
         } else {
             all.firstOrNull { it.id == current.id }?.let { _selected.value = it }
@@ -145,7 +144,7 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
             selectionMutex.withLock {
                 closeSession()
                 _selected.value = device
-                project.dockside.kv.set(LAST_DEVICE_KEY, device.id)
+                ctx.kv.set(LAST_DEVICE_KEY, device.id)
                 val provider = providerFor(device.platform)
                 try {
                     // boot() is a no-op for a running device; the cached `running` flag may be stale.
@@ -269,14 +268,13 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
         _session.value = null
     }
 
-    override fun dispose() {
+    override fun close() {
         closeSession()
         input.close()
     }
 
-    companion object {
+    companion object : ServiceKey<DeviceManager>(::DeviceManager) {
         private const val LAST_DEVICE_KEY = "dockside.lastDevice"
-        fun getInstance(project: Project): DeviceManager = project.service()
     }
 }
 

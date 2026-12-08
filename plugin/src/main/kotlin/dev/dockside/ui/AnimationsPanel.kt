@@ -17,6 +17,7 @@ import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
+import dev.dockside.host.getInstance
 import dev.dockside.overlay.AnimationService
 import dev.dockside.overlay.TouchArea
 import dev.dockside.overlay.points

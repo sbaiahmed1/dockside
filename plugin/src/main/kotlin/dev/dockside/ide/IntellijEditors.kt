@@ -45,9 +45,9 @@ class IntellijEditors(private val project: Project) : Editors {
         withContext(Dispatchers.EDT) { OpenFileDescriptor(project, vf, offset).navigate(true) }
     }
 
-    override suspend fun openAtLine(path: String, line: Int) {
+    override suspend fun openAtLine(path: String, line: Int, column: Int) {
         val vf = virtualFile(File(path)) ?: return
-        withContext(Dispatchers.EDT) { OpenFileDescriptor(project, vf, line, 0).navigate(true) }
+        withContext(Dispatchers.EDT) { OpenFileDescriptor(project, vf, line, column).navigate(true) }
     }
 
     private suspend fun virtualFile(file: File): VirtualFile? = LocalFileSystem.getInstance().findFileByIoFile(file)

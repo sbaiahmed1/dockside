@@ -1,10 +1,9 @@
 package dev.dockside.overlay
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.StackFrame
 import dev.dockside.cdp.str
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
 import dev.dockside.inspector.NormalizedRect
@@ -57,8 +56,9 @@ data class ClockState(val speed: Double, val paused: Boolean, val frames: Long, 
  * (on Reanimated's UI runtime: every worklet animation, layout animation and keyframe), Android's
  * native animations slowed with them, and the touch areas of Gesture Handler and React Native.
  */
-@Service(Service.Level.PROJECT)
-class AnimationService(private val project: Project, private val scope: CoroutineScope) {
+class AnimationService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     private val _clock = MutableStateFlow(ClockState(1.0, false, 0))
     val clock: StateFlow<ClockState> = _clock.asStateFlow()
 
@@ -76,7 +76,7 @@ class AnimationService(private val project: Project, private val scope: Coroutin
 
     init {
         // A reload starts a new UI runtime at normal speed: put the chosen speed back.
-        RuntimeBridge.getInstance(project).onConnect {
+        RuntimeBridge.getInstance(ctx).onConnect {
             val c = _clock.value
             if (c.speed != 1.0 || c.paused) {
                 delay(1500)
@@ -91,7 +91,7 @@ class AnimationService(private val project: Project, private val scope: Coroutin
             put("paused", paused)
             put("stepMs", stepMillis)
         }
-        val raw = runCatching { RuntimeBridge.getInstance(project).call("animationClock", args) }
+        val raw = runCatching { RuntimeBridge.getInstance(ctx).call("animationClock", args) }
             .getOrElse { return _clock.value.copy(error = it.message ?: "The app is not connected.") } as? JsonObject
         val state = parseClock(raw, speed ?: _clock.value.speed, paused, _clock.value)
         _clock.value = state
@@ -121,11 +121,11 @@ class AnimationService(private val project: Project, private val scope: Coroutin
     }
 
     private suspend fun nativeScale(scale: Double) {
-        val android = DeviceManager.getInstance(project).selected.value?.platform == DevicePlatform.ANDROID
+        val android = DeviceManager.getInstance(ctx).selected.value?.platform == DevicePlatform.ANDROID
         if (!android) return
         if (!slowNative && !nativeScaleSet) return
         val value = if (slowNative) scale.coerceIn(0.1, 10.0) else 1.0
-        runCatching { dev.dockside.settings.DeviceSettingsService.getInstance(project).setAnimationScale(value) }
+        runCatching { dev.dockside.settings.DeviceSettingsService.getInstance(ctx).setAnimationScale(value) }
         nativeScaleSet = value != 1.0
     }
 
@@ -145,7 +145,7 @@ class AnimationService(private val project: Project, private val scope: Coroutin
     }
 
     suspend fun refreshTouchAreas(): List<TouchArea> {
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         val raw = runCatching { bridge.call("touchAreas") }.getOrNull() as? JsonObject ?: return _areas.value
         val size = raw["root"] as? JsonObject
         val w = size?.get("width")?.jsonPrimitive?.doubleOrNull ?: return _areas.value
@@ -155,7 +155,7 @@ class AnimationService(private val project: Project, private val scope: Coroutin
         return areas
     }
 
-    suspend fun location(area: TouchArea): StackFrame? = dev.dockside.inspector.InspectorService.getInstance(project).location(
+    suspend fun location(area: TouchArea): StackFrame? = dev.dockside.inspector.InspectorService.getInstance(ctx).location(
         buildJsonObject {
             put("name", area.name)
             area.site["stack"]?.let { put("stack", it) }
@@ -163,10 +163,8 @@ class AnimationService(private val project: Project, private val scope: Coroutin
         },
     )
 
-    companion object {
+    companion object : ServiceKey<AnimationService>(::AnimationService) {
         const val FRAME_MILLIS = 1000.0 / 60
-
-        fun getInstance(project: Project): AnimationService = project.service()
 
         /** The device reports speed 0 while paused: the state keeps the speed to resume at. */
         fun parseClock(raw: JsonObject?, speed: Double, paused: Boolean, previous: ClockState): ClockState {

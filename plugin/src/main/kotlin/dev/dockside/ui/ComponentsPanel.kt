@@ -30,6 +30,7 @@ import dev.dockside.components.ComponentTree
 import dev.dockside.components.ComponentTreeService
 import dev.dockside.components.EditTarget
 import dev.dockside.components.ValueItem
+import dev.dockside.host.getInstance
 import dev.dockside.runtime.BridgeState
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope

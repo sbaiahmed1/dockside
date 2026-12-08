@@ -23,6 +23,7 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
 import dev.dockside.health.NewArchitecture
 import dev.dockside.host.dockside
+import dev.dockside.host.getInstance
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProjectDetector
 import dev.dockside.runtime.RuntimeBridge

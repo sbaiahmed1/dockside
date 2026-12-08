@@ -1,9 +1,8 @@
 package dev.dockside.l10n
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.core.code.TextEdit
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProjectDetector
@@ -15,17 +14,16 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** The Translations view's catalogs (read with the editors' unsaved text), edits and screen matches. */
-@Service(Service.Level.PROJECT)
-class TranslationService(private val project: Project) {
+class TranslationService(private val ctx: DocksideContext) {
     data class State(val root: File, val catalogs: List<Translations.Catalog>, val unused: Map<String, Set<String>>, val millis: Long)
 
     private val _state = MutableStateFlow<State?>(null)
     val state: StateFlow<State?> = _state.asStateFlow()
 
-    fun root(): File? = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside))?.root
+    fun root(): File? = (AppRunner.getInstance(ctx).app ?: RnProjectDetector.detect(ctx))?.root
 
     /** The text of [file] as the IDE has it: an editor's unsaved changes, else the disk's. */
-    private suspend fun reader(): (File) -> String = readerOf(project.dockside.editors.unsavedTexts())
+    private suspend fun reader(): (File) -> String = readerOf(ctx.editors.unsavedTexts())
 
     private fun readerOf(unsaved: Map<String, String>): (File) -> String = { f -> unsaved[f.path] ?: f.readText() }
 
@@ -47,8 +45,8 @@ class TranslationService(private val project: Project) {
         val fresh = scan() ?: return false
         val catalog = fresh.catalogs.firstOrNull { it.id == catalogId } ?: return false
         val file = catalog.language(code)?.file ?: return false
-        val unsaved = project.dockside.editors.unsavedTexts()
-        val changed = project.dockside.editors.edit("Edit Translation", file.path) { text ->
+        val unsaved = ctx.editors.unsavedTexts()
+        val changed = ctx.editors.edit("Edit Translation", file.path) { text ->
             // Offsets come from the text just scanned: the document must still be that text.
             val read: (File) -> String = { f -> if (f.path == file.path) text else unsaved[f.path] ?: f.readText() }
             val current = if (text == readerOf(unsaved)(file)) catalog
@@ -63,7 +61,7 @@ class TranslationService(private val project: Project) {
     suspend fun open(catalog: Translations.Catalog, code: String, key: String) {
         val language = catalog.language(code) ?: catalog.sourceLanguage ?: return
         val entry = language.entries[key]
-        val editors = project.dockside.editors
+        val editors = ctx.editors
         if (entry != null) editors.openAtOffset(language.file.path, entry.start) else editors.openAtLine(language.file.path, maxOf(0, language.line - 1))
     }
 
@@ -71,7 +69,7 @@ class TranslationService(private val project: Project) {
 
     /** The catalog keys whose text the device shows now, and the texts found in no catalog (written in the code?). */
     suspend fun onScreen(): ScreenResult {
-        val texts = LocalizationService.getInstance(project).texts()
+        val texts = LocalizationService.getInstance(ctx).texts()
         val catalogs = (state.value ?: scan())?.catalogs.orEmpty()
         val matches = withContext(Dispatchers.Default) { Translations.onScreen(catalogs, texts) }
         val found = matches.map { it.text }.toSet()
@@ -79,7 +77,6 @@ class TranslationService(private val project: Project) {
         return ScreenResult(matches, notFound)
     }
 
-    companion object {
-        fun getInstance(project: Project): TranslationService = project.service()
+    companion object : ServiceKey<TranslationService>(::TranslationService) {
     }
 }

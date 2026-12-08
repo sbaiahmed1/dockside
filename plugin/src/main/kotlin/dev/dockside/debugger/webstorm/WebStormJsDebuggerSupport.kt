@@ -15,8 +15,8 @@ import com.intellij.xdebugger.XDebuggerManager
 import com.jetbrains.debugger.wip.BootstrapProvider
 import com.jetbrains.debugger.wip.BrowserChromeDebugProcess
 import com.jetbrains.debugger.wip.WipRemoteVmConnection
-import dev.dockside.debugger.AttachedDebugger
-import dev.dockside.debugger.JsDebuggerSupport
+import dev.dockside.core.debug.AttachedDebugger
+import dev.dockside.ide.JsDebuggerSupport
 import java.net.InetSocketAddress
 
 /**

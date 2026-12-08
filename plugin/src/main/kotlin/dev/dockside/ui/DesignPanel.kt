@@ -14,6 +14,7 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBRadioButton
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
+import dev.dockside.host.getInstance
 import dev.dockside.overlay.DesignOverlayService
 import dev.dockside.preview.PreviewService
 import dev.dockside.router.RouterService

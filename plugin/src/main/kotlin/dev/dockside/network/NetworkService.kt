@@ -1,10 +1,9 @@
 package dev.dockside.network
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.CdpEvent
 import dev.dockside.cdp.str
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope
@@ -61,8 +60,9 @@ class NetworkRequest(val id: String, val url: String, val method: String) {
 data class WebSocketFrame(val sent: Boolean, val data: String, val time: Double)
 
 /** Collects the app's network traffic. */
-@Service(Service.Level.PROJECT)
-class NetworkService(private val project: Project, private val scope: CoroutineScope) {
+class NetworkService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     private val requests = ConcurrentHashMap<String, NetworkRequest>()
     private val order = mutableListOf<NetworkRequest>()
 
@@ -74,7 +74,7 @@ class NetworkService(private val project: Project, private val scope: CoroutineS
         private set
 
     init {
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         bridge.onConnect { cdp ->
             // The injected runtime always intercepts fetch/XHR/WebSocket; the DevTools Network domain
             // (when the React Native build supports it) adds what JavaScript cannot see.
@@ -242,7 +242,7 @@ class NetworkService(private val project: Project, private val scope: CoroutineS
         request.responseBody?.let { return it }
         if (request.bodyDropped && !request.bodyFromCdp) return null
         if (!request.bodyFromCdp || !request.finished) return null
-        val cdp = RuntimeBridge.getInstance(project).client ?: return null
+        val cdp = RuntimeBridge.getInstance(ctx).client ?: return null
         val result = runCatching { cdp.send("Network.getResponseBody", buildJsonObject { put("requestId", request.id) }) }.getOrNull() ?: return null
         request.responseBodyBase64 = result["base64Encoded"]?.jsonPrimitive?.boolean == true
         val body = result["body"].str()
@@ -259,7 +259,7 @@ class NetworkService(private val project: Project, private val scope: CoroutineS
 
     private fun kotlinx.serialization.json.JsonElement?.double(): Double? = (this as? JsonPrimitive)?.doubleOrNull
 
-    companion object {
+    companion object : ServiceKey<NetworkService>(::NetworkService) {
         const val MAX_REQUESTS = 1000
         /** Bodies and WebSocket messages kept, in characters (about twice as many bytes). */
         const val MAX_BODY_CHARS = 32L * 1024 * 1024
@@ -268,6 +268,5 @@ class NetworkService(private val project: Project, private val scope: CoroutineS
         const val MAX_FRAMES_PER_SOCKET = 1000
         const val MAX_FRAME_CHARS = 64 * 1024
         private val JS_REQUEST_TYPES = setOf("XHR", "Fetch", "WebSocket")
-        fun getInstance(project: Project): NetworkService = project.service()
     }
 }

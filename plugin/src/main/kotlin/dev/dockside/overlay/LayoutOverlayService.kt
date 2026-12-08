@@ -1,9 +1,8 @@
 package dev.dockside.overlay
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.str
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.inspector.NormalizedRect
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope
@@ -74,8 +73,9 @@ data class LayoutOverlay(val boxes: List<LayoutBox>, val focus: BoxModel?)
  * Styles tab (or under the pointer in Inspect mode), its margin, border, padding and flex layout.
  * It follows the app while shown (scrolling, animations, re-renders).
  */
-@Service(Service.Level.PROJECT)
-class LayoutOverlayService(private val project: Project, private val scope: CoroutineScope) {
+class LayoutOverlayService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     private val _enabled = MutableStateFlow(false)
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
     private val _overlay = MutableStateFlow<LayoutOverlay?>(null)
@@ -93,7 +93,7 @@ class LayoutOverlayService(private val project: Project, private val scope: Coro
     private var polling: Job? = null
 
     init {
-        scope.launch { dev.dockside.style.StyleService.getInstance(project).target.collect { refreshSoon() } }
+        scope.launch { dev.dockside.style.StyleService.getInstance(ctx).target.collect { refreshSoon() } }
     }
 
     fun setEnabled(on: Boolean) {
@@ -116,12 +116,12 @@ class LayoutOverlayService(private val project: Project, private val scope: Coro
     }
 
     /** The focus: the hovered element, else the element selected in the Styles tab. */
-    private fun focus(): Int? = hovered ?: dev.dockside.style.StyleService.getInstance(project).target.value
+    private fun focus(): Int? = hovered ?: dev.dockside.style.StyleService.getInstance(ctx).target.value
 
     suspend fun refresh(): LayoutOverlay? {
         val focus = focus()
         val args = buildJsonObject { if (focus != null) put("focus", focus) else put("focus", JsonNull) }
-        val raw = runCatching { RuntimeBridge.getInstance(project).call("layoutOverlay", args) }.getOrNull() as? JsonObject
+        val raw = runCatching { RuntimeBridge.getInstance(ctx).call("layoutOverlay", args) }.getOrNull() as? JsonObject
         val parsed = raw?.let(::parse)
         if (_enabled.value) _overlay.value = parsed
         return parsed
@@ -129,14 +129,12 @@ class LayoutOverlayService(private val project: Project, private val scope: Coro
 
     /** One element's box model (the Styles tab's diagram), whether the overlay is shown or not. */
     suspend fun boxModel(id: Int): BoxModel? {
-        val raw = runCatching { RuntimeBridge.getInstance(project).call("boxModel", buildJsonObject { put("id", id) }) }.getOrNull() as? JsonObject
+        val raw = runCatching { RuntimeBridge.getInstance(ctx).call("boxModel", buildJsonObject { put("id", id) }) }.getOrNull() as? JsonObject
         return raw?.let(::parse)?.focus
     }
 
-    companion object {
+    companion object : ServiceKey<LayoutOverlayService>(::LayoutOverlayService) {
         const val POLL_MILLIS = 400L
-
-        fun getInstance(project: Project): LayoutOverlayService = project.service()
 
         fun parse(raw: JsonObject): LayoutOverlay? {
             val root = raw["root"] as? JsonObject ?: return null

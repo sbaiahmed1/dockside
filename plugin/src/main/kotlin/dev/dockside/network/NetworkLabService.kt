@@ -1,11 +1,9 @@
 package dev.dockside.network
 
-import com.intellij.openapi.Disposable
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
@@ -36,8 +34,9 @@ import java.util.concurrent.TimeUnit
  * through a small proxy in the IDE, which adds latency, limits bandwidth, drops requests (offline,
  * packet loss), answers them from mock rules, or holds them at a breakpoint until continued.
  */
-@Service(Service.Level.PROJECT)
-class NetworkLabService(private val project: Project, private val scope: CoroutineScope) : Disposable {
+class NetworkLabService(private val ctx: DocksideContext) : AutoCloseable {
+    private val scope: CoroutineScope get() = ctx.scope
+
     /** A throttling profile: added latency (ms each way, as one delay), download speed (kbit/s, 0: unlimited). */
     enum class Profile(val label: String, val latencyMs: Int, val downKbps: Int, val offline: Boolean = false) {
         NONE("No throttling", 0, 0),
@@ -97,7 +96,7 @@ class NetworkLabService(private val project: Project, private val scope: Corouti
     private val http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).connectTimeout(Duration.ofSeconds(15)).build()
 
     init {
-        RuntimeBridge.getInstance(project).onConnect { push() }
+        RuntimeBridge.getInstance(ctx).onConnect { push() }
     }
 
     val active: Boolean get() = _profile.value != Profile.NONE || _loss.value > 0 || _rules.value.isNotEmpty()
@@ -125,16 +124,16 @@ class NetworkLabService(private val project: Project, private val scope: Corouti
 
     /** Tells the app where to send its requests (the proxy while anything is set; directly otherwise). */
     suspend fun push() {
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         if (!active) {
             runCatching { bridge.call("netConditions", buildJsonObject { put("proxy", kotlinx.serialization.json.JsonNull) }) }
             return
         }
         val port = ensureServer()
-        val device = DeviceManager.getInstance(project).selected.value
+        val device = DeviceManager.getInstance(ctx).selected.value
         // The device reaches the proxy on its own "localhost": Android through adb reverse.
-        if (device?.platform == DevicePlatform.ANDROID) runCatching { DeviceManager.getInstance(project).android.adbFor(device)?.reverse(port) }
-        val metro = MetroService.getInstance(project).port
+        if (device?.platform == DevicePlatform.ANDROID) runCatching { DeviceManager.getInstance(ctx).android.adbFor(device)?.reverse(port) }
+        val metro = MetroService.getInstance(ctx).port
         val exclude = listOfNotNull(metro?.let { "localhost:$it" }, metro?.let { "127.0.0.1:$it" }, metro?.let { "10.0.2.2:$it" }, "localhost:$port", "127.0.0.1:$port")
         runCatching {
             bridge.call("netConditions", buildJsonObject {
@@ -237,16 +236,14 @@ class NetworkLabService(private val project: Project, private val scope: Corouti
         }
     }
 
-    override fun dispose() {
+    override fun close() {
         _paused.value.forEach { it.decision.complete(false) }
         server?.stop(0)
         server = null
     }
 
-    companion object {
+    companion object : ServiceKey<NetworkLabService>(::NetworkLabService) {
         /** Headers the HTTP client sets itself, or that describe the connection to the proxy. */
         private val RESTRICTED = setOf("host", "connection", "content-length", "transfer-encoding", "upgrade", "expect", "keep-alive", "te", "trailer", "proxy-connection")
-
-        fun getInstance(project: Project): NetworkLabService = project.service()
     }
 }

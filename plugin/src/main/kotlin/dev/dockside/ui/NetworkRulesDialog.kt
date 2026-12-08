@@ -5,6 +5,7 @@ import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.ui.ToolbarDecorator
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
+import dev.dockside.host.getInstance
 import dev.dockside.network.NetworkLabService
 import dev.dockside.network.NetworkLabService.Rule
 import javax.swing.DefaultCellEditor

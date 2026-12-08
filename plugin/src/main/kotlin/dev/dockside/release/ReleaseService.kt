@@ -1,10 +1,9 @@
 package dev.dockside.release
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.bundle.BundleAnalyzer
 import dev.dockside.cdp.Scripts
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.host.dockside
 import dev.dockside.network.NetworkService
@@ -23,8 +22,7 @@ import java.io.File
 import java.net.URI
 
 /** The Release tab's checks (store, security) and app size reports, for the panel and MCP. */
-@Service(Service.Level.PROJECT)
-class ReleaseService(private val project: Project) {
+class ReleaseService(private val ctx: DocksideContext) {
     data class Checks(val findings: List<Finding>, val notes: List<String> = emptyList())
 
     private val _store = MutableStateFlow<Checks?>(null)
@@ -36,7 +34,7 @@ class ReleaseService(private val project: Project) {
     private val _status = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> = _status.asStateFlow()
 
-    fun root(): File? = (AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside))?.root
+    fun root(): File? = (AppRunner.getInstance(ctx).app ?: RnProjectDetector.detect(ctx))?.root
 
     suspend fun storeChecks(): Checks? {
         val root = root() ?: return null
@@ -51,7 +49,7 @@ class ReleaseService(private val project: Project) {
         val root = root() ?: return null
         val findings = withContext(Dispatchers.IO) { SecurityChecks.projectChecks(root) }.toMutableList()
         val notes = mutableListOf<String>()
-        val client = RuntimeBridge.getInstance(project).client
+        val client = RuntimeBridge.getInstance(ctx).client
         if (client == null) {
             notes += "The app is not running: run it to also check its production bundle, its storage and its traffic."
         } else {
@@ -68,10 +66,10 @@ class ReleaseService(private val project: Project) {
                 }.onSuccess { findings += it }.onFailure { notes += "The production bundle could not be built: ${it.message}"; docksideLog().info(it) }
             }
             _status.value = "Reading the app's storage…"
-            runCatching { StorageService.getInstance(project).list() }.getOrNull()?.let { findings += SecurityChecks.storage(it) }
+            runCatching { StorageService.getInstance(ctx).list() }.getOrNull()?.let { findings += SecurityChecks.storage(it) }
                 ?: run { notes += "The app's storage could not be read." }
             val hosts = setOfNotNull(running?.let { runCatching { URI(it).host }.getOrNull() })
-            findings += SecurityChecks.traffic(NetworkService.getInstance(project).all(), hosts)
+            findings += SecurityChecks.traffic(NetworkService.getInstance(ctx).all(), hosts)
             _status.value = null
         }
         // A secret found in the code and again in the bundle is listed once, as shipped.
@@ -115,7 +113,6 @@ class ReleaseService(private val project: Project) {
 
     fun builds(): List<File> = root()?.let { AppSize.findBuilds(it) }.orEmpty()
 
-    companion object {
-        fun getInstance(project: Project): ReleaseService = project.service()
+    companion object : ServiceKey<ReleaseService>(::ReleaseService) {
     }
 }

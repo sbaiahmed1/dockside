@@ -1,14 +1,12 @@
 package dev.dockside.health
 
-import com.intellij.execution.process.CapturingProcessHandler
-import com.intellij.openapi.actionSystem.ActionUpdateThread
-import com.intellij.openapi.actionSystem.AnActionEvent
-import com.intellij.openapi.project.DumbAwareAction
-import com.intellij.openapi.project.Project
-import dev.dockside.host.dockside
+import dev.dockside.core.host.Dockside
+import dev.dockside.core.host.DocksideContext
 import dev.dockside.project.AppRunner
 import dev.dockside.project.NodeCommands
 import dev.dockside.project.RnProjectDetector
+import dev.dockside.util.Cli
+import kotlin.time.Duration.Companion.minutes
 
 /** Expo's own project checks (`npx expo-doctor`), run from the IDE. */
 object ExpoDoctor {
@@ -19,26 +17,12 @@ object ExpoDoctor {
     }
 
     /** Runs expo-doctor in the app's folder (it downloads expo-doctor the first time). */
-    fun run(project: Project): Report? {
-        val app = AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside) ?: return null
+    suspend fun run(ctx: DocksideContext): Report? {
+        val app = AppRunner.getInstance(ctx).app ?: RnProjectDetector.detect(ctx) ?: return null
         if (app.expoVersion == null) return null
-        val line = NodeCommands(project.dockside, app).shell("npx --yes expo-doctor", mapOf("EXPO_NO_TELEMETRY" to "1", "CI" to "1"))
-        val output = CapturingProcessHandler(line).runProcess(5 * 60_000)
+        val line = NodeCommands(ctx, app).shell("npx --yes expo-doctor", mapOf("EXPO_NO_TELEMETRY" to "1", "CI" to "1"))
+        // From the login shell's environment, as IntelliJ's process handlers start commands.
+        val output = Cli.run(line.getCommandLineList(null), 5.minutes, line.workDirectory, Dockside.host.shellEnvironment() + line.environment)
         return Report(output.exitCode, (output.stdout + output.stderr).replace(Regex("\u001B\\[[0-9;]*m"), "").trim())
     }
-}
-
-/** Tools → Run Expo Doctor: runs it in the Dockside window's Health tab. */
-class RunExpoDoctorAction : DumbAwareAction() {
-    override fun actionPerformed(e: AnActionEvent) {
-        val project = e.project ?: return
-        dev.dockside.ui.DeviceWindow.showTab(project, "Health")
-        HealthService.getInstance(project).runDoctor()
-    }
-
-    override fun update(e: AnActionEvent) {
-        e.presentation.isEnabled = e.project != null
-    }
-
-    override fun getActionUpdateThread() = ActionUpdateThread.BGT
 }

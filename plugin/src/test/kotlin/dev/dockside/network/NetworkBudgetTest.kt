@@ -1,6 +1,7 @@
 package dev.dockside.network
 
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import dev.dockside.host.getInstance
 import dev.dockside.logs.LogService
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject

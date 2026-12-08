@@ -1,10 +1,9 @@
 package dev.dockside.inspector
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.StackFrame
 import dev.dockside.components.ComponentTreeService
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.host.dockside
 import dev.dockside.runtime.BridgeState
 import dev.dockside.runtime.RuntimeBridge
@@ -29,8 +28,9 @@ import java.io.File
  * on) selects the one under the editor's cursor in Styles, outlined on the device. Watching the cursor is the
  * IDE's part ([tagAtCursor]).
  */
-@Service(Service.Level.PROJECT)
-class ElementLocator(private val project: Project, private val scope: CoroutineScope) {
+class ElementLocator(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     data class Element(val id: Int, val name: String, val host: Boolean, val usage: StackFrame)
 
     /** What following the cursor found last: "View · 1 of 3", or why nothing was selected. */
@@ -38,9 +38,9 @@ class ElementLocator(private val project: Project, private val scope: CoroutineS
     val status: StateFlow<String?> = _status.asStateFlow()
 
     var following: Boolean
-        get() = project.dockside.kv.getBoolean(FOLLOW, true)
+        get() = ctx.kv.getBoolean(FOLLOW, true)
         set(value) {
-            project.dockside.kv.setBoolean(FOLLOW, value, true)
+            ctx.kv.setBoolean(FOLLOW, value, true)
             if (!value) _status.value = null
         }
 
@@ -57,7 +57,7 @@ class ElementLocator(private val project: Project, private val scope: CoroutineS
 
     /** The elements on screen whose JSX starts at [line] (1-based) of [file], closest column first. */
     suspend fun elementsAt(file: String, line: Int, column: Int): List<Element> {
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         val raw = bridge.call("elementSites") as? JsonArray ?: return emptyList()
         data class Site(val id: Int, val name: String, val host: Boolean, val frames: List<StackFrame>)
         val sites = raw.mapNotNull { e ->
@@ -94,7 +94,7 @@ class ElementLocator(private val project: Project, private val scope: CoroutineS
      */
     fun tagAtCursor(path: String, tagName: String, line: Int, column: Int) {
         if (!following) return
-        if (RuntimeBridge.getInstance(project).state.value !is BridgeState.Connected) return
+        if (RuntimeBridge.getInstance(ctx).state.value !is BridgeState.Connected) return
         val key = "$path:$line:$column"
         if (key == lastKey) return
         lastKey = key
@@ -104,20 +104,20 @@ class ElementLocator(private val project: Project, private val scope: CoroutineS
         job = scope.launch {
             delay(250)
             val found = runCatching { elementsAt(path, line + 1, column) }.getOrDefault(emptyList())
-            val styles = StyleService.getInstance(project)
+            val styles = StyleService.getInstance(ctx)
             if (found.isEmpty()) {
                 // Nothing on the device comes from this tag: don't leave another screen's element selected.
-                val shown = dev.dockside.router.RouterService.getInstance(project).current.value?.display
+                val shown = dev.dockside.router.RouterService.getInstance(ctx).current.value?.display
                 _status.value = "<$tagName> (${File(path).name}:${line + 1}) is not on the device's screen" + (shown?.let { ", which shows $it" } ?: "")
                 if (styles.target.value != null) styles.select(null)
-                ComponentTreeService.getInstance(project).clearHighlight()
+                ComponentTreeService.getInstance(ctx).clearHighlight()
                 return@launch
             }
             // The selection is already this element or inside it (picked on the device): keep it.
             val current = styles.target.value
             if (current != null) {
                 val holder = runCatching {
-                    RuntimeBridge.getInstance(project).call("ancestorAmong", kotlinx.serialization.json.buildJsonObject {
+                    RuntimeBridge.getInstance(ctx).call("ancestorAmong", kotlinx.serialization.json.buildJsonObject {
                         put("id", JsonPrimitive(current))
                         put("candidates", JsonArray(found.map { JsonPrimitive(it.id) }))
                     })
@@ -130,14 +130,12 @@ class ElementLocator(private val project: Project, private val scope: CoroutineS
             val chosen = found.first()
             _status.value = if (found.size > 1) "<$tagName> · rendered ${found.size} times, showing the first (pick another on the device)" else null
             styles.select(chosen.id)
-            ComponentTreeService.getInstance(project).reveal(chosen.id)
-            ComponentTreeService.getInstance(project).highlight(chosen.id)
+            ComponentTreeService.getInstance(ctx).reveal(chosen.id)
+            ComponentTreeService.getInstance(ctx).highlight(chosen.id)
         }
     }
 
-    companion object {
+    companion object : ServiceKey<ElementLocator>(::ElementLocator) {
         private const val FOLLOW = "dockside.followEditorCursor"
-
-        fun getInstance(project: Project): ElementLocator = project.service()
     }
 }

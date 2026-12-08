@@ -15,6 +15,7 @@ import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.FormBuilder
 import com.intellij.util.ui.JBUI
+import dev.dockside.host.getInstance
 import dev.dockside.settings.PushService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

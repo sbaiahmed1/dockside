@@ -1,13 +1,11 @@
 package dev.dockside.inspector
 
-import com.intellij.openapi.application.EDT
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.fileEditor.OpenFileDescriptor
-import com.intellij.openapi.project.Project
-import com.intellij.openapi.vfs.LocalFileSystem
+import java.io.File
+
 import dev.dockside.cdp.StackFrame
 import dev.dockside.cdp.str
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.TouchPoint
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.Dispatchers
@@ -43,8 +41,7 @@ data class Inspection(val highlight: NormalizedRect?, val components: List<Inspe
 }
 
 /** Finds the React component under a point of the device screen and its source location. */
-@Service(Service.Level.PROJECT)
-class InspectorService(private val project: Project) {
+class InspectorService(private val ctx: DocksideContext) {
     /** Inspect mode of the device panel: the pointer inspects components instead of touching the device. */
     val mode = kotlinx.coroutines.flow.MutableStateFlow(false)
 
@@ -57,7 +54,7 @@ class InspectorService(private val project: Project) {
     }
 
     suspend fun inspectAt(point: TouchPoint): Inspection? {
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         val raw = bridge.callAsync("inspectAt", buildJsonObject { put("x", point.x); put("y", point.y) })
             as? JsonObject ?: return null
         return parse(raw, bridge)
@@ -90,7 +87,7 @@ class InspectorService(private val project: Project) {
      * Where a component was created, in project source: the JSX source location (React 18) or the
      * creation stack (React 19), mapped through the bundler's source maps.
      */
-    suspend fun location(item: JsonObject, bridge: RuntimeBridge = RuntimeBridge.getInstance(project)): StackFrame? {
+    suspend fun location(item: JsonObject, bridge: RuntimeBridge = RuntimeBridge.getInstance(ctx)): StackFrame? {
         val source = item["source"] as? JsonObject
         if (source != null) {
             return StackFrame(item["name"].str().orEmpty(), source["file"].str().orEmpty(), source["line"]!!.jsonPrimitive.int, source["column"]?.jsonPrimitive?.int ?: 0)
@@ -103,12 +100,10 @@ class InspectorService(private val project: Project) {
 
     suspend fun open(component: InspectedComponent): Boolean {
         val location = component.location ?: return false
-        val file = LocalFileSystem.getInstance().refreshAndFindFileByPath(location.file) ?: return false
+        if (!File(location.file).isFile) return false
         // Opening the code moves the editor's cursor: that is not the user choosing another element.
-        ElementLocator.getInstance(project).ignoreNextNavigation()
-        withContext(Dispatchers.EDT) {
-            OpenFileDescriptor(project, file, (location.line - 1).coerceAtLeast(0), location.column.coerceAtLeast(0)).navigate(true)
-        }
+        ElementLocator.getInstance(ctx).ignoreNextNavigation()
+        ctx.editors.openAtLine(location.file, (location.line - 1).coerceAtLeast(0), location.column.coerceAtLeast(0))
         return true
     }
 
@@ -116,8 +111,7 @@ class InspectorService(private val project: Project) {
 
     private fun JsonArray?.orEmpty(): List<JsonElement> = this?.toList() ?: emptyList()
 
-    companion object {
-        fun getInstance(project: Project): InspectorService = project.service()
+    companion object : ServiceKey<InspectorService>(::InspectorService) {
     }
 }
 

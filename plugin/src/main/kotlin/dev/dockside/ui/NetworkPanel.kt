@@ -21,6 +21,7 @@ import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.ColumnInfo
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.ListTableModel
+import dev.dockside.host.getInstance
 import dev.dockside.network.NetworkRequest
 import dev.dockside.network.NetworkService
 import kotlinx.coroutines.CoroutineScope

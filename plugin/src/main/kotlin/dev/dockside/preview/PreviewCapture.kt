@@ -1,9 +1,8 @@
 package dev.dockside.preview
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.a11y.AccessibilityService
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
 import dev.dockside.device.Orientation
@@ -21,13 +20,12 @@ import javax.imageio.ImageIO
  * Pictures of previews: the preview matrix (one preview under several conditions) and visual
  * regression (every preview compared with saved pictures).
  */
-@Service(Service.Level.PROJECT)
-class PreviewCapture(private val project: Project) {
+class PreviewCapture(private val ctx: DocksideContext) {
     /** A condition of the matrix: what it changes, and how to put it back. */
     data class Shot(val label: String, val image: BufferedImage)
 
-    private val previews get() = PreviewService.getInstance(project)
-    private val devices get() = DeviceManager.getInstance(project)
+    private val previews get() = PreviewService.getInstance(ctx)
+    private val devices get() = DeviceManager.getInstance(ctx)
 
     /** The device screen now, upright, at full resolution. */
     fun screen(): BufferedImage? = devices.session.value?.frames?.value?.let { AccessibilityService.Screenshots.upright(it.image, it.rotation, maxWidth = Int.MAX_VALUE) }
@@ -39,7 +37,7 @@ class PreviewCapture(private val project: Project) {
      * layout and in landscape. The device's settings are put back afterwards.
      */
     suspend fun matrix(preview: RegisteredPreview, progress: (String) -> Unit = {}): List<Shot> {
-        val settings = DeviceSettingsService.getInstance(project)
+        val settings = DeviceSettingsService.getInstance(ctx)
         val original = settings.displaySnapshot()
         val shots = mutableListOf<Shot>()
         suspend fun capture(label: String) {
@@ -133,7 +131,7 @@ class PreviewCapture(private val project: Project) {
     }
 
     fun baselineDir(): File? {
-        val base = project.basePath ?: return null
+        val base = ctx.root?.path ?: return null
         val platform = devices.selected.value?.platform?.name?.lowercase() ?: "device"
         return File(base, ".dockside/previews/$platform")
     }
@@ -179,8 +177,7 @@ class PreviewCapture(private val project: Project) {
         return results
     }
 
-    companion object {
-        fun getInstance(project: Project): PreviewCapture = project.service()
+    companion object : ServiceKey<PreviewCapture>(::PreviewCapture) {
 
         /** [image] scaled down to fit [longSide] (kept for results lists; the full size is on disk). */
         fun thumbnail(image: BufferedImage, longSide: Int = 1000): BufferedImage {

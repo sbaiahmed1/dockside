@@ -9,6 +9,8 @@ import dev.dockside.debugger.DebugService
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
 import dev.dockside.device.SessionStatus
+import dev.dockside.host.dockside
+import dev.dockside.host.getInstance
 import dev.dockside.preview.PreviewResult
 import dev.dockside.preview.PreviewService
 import dev.dockside.project.AppRunner
@@ -1070,7 +1072,7 @@ class PluginFeaturesIntegrationTest : BasePlatformTestCase() {
                 }
             }
             if (part("doctor")) {
-                val report = dev.dockside.health.ExpoDoctor.run(project)!!
+                val report = kotlinx.coroutines.runBlocking { dev.dockside.health.ExpoDoctor.run(project.dockside) }!!
                 println("Doctor: exit ${report.exitCode}, ${report.summary}")
                 assertTrue("expo-doctor passes on the example: ${report.output.takeLast(500)}", report.passed && "checks passed" in report.summary)
                 assertEquals(emptyList<dev.dockside.health.ProjectHealth.Issue>(), dev.dockside.health.ProjectHealth.check(appRoot))

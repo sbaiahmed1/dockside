@@ -1,9 +1,8 @@
 package dev.dockside.l10n
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.a11y.AccessibilityService
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.preview.PreviewService
 import dev.dockside.router.RouterService
 import dev.dockside.runtime.RuntimeBridge
@@ -24,9 +23,8 @@ import kotlinx.serialization.json.put
  * translated), and the layout with pseudo-localized text (accented, 40% longer), using the
  * accessibility audit's layout comparison.
  */
-@Service(Service.Level.PROJECT)
-class LocalizationService(private val project: Project) {
-    private val bridge get() = RuntimeBridge.getInstance(project)
+class LocalizationService(private val ctx: DocksideContext) {
+    private val bridge get() = RuntimeBridge.getInstance(ctx)
 
     /** The texts on the screen now. */
     suspend fun texts(): List<String> {
@@ -41,7 +39,7 @@ class LocalizationService(private val project: Project) {
             while (runCatching { bridge.call("ping") }.getOrNull() != JsonPrimitive("pong")) delay(500)
         }
         delay(3000)
-        val previews = PreviewService.getInstance(project)
+        val previews = PreviewService.getInstance(ctx)
         if (preview != null) {
             withTimeoutOrNull(60_000) {
                 while (true) {
@@ -53,7 +51,7 @@ class LocalizationService(private val project: Project) {
                 }
             }
         } else if (route != null) {
-            RouterService.getInstance(project).open(route)
+            RouterService.getInstance(ctx).open(route)
         }
         delay(2000)
     }
@@ -63,9 +61,9 @@ class LocalizationService(private val project: Project) {
      * without letters (numbers, symbols) are left out. The app's language is put back afterwards.
      */
     suspend fun untranslated(locale: String): List<String> {
-        val settings = DeviceSettingsService.getInstance(project)
-        val preview = PreviewService.getInstance(project).open.value
-        val route = RouterService.getInstance(project).current.value?.display
+        val settings = DeviceSettingsService.getInstance(ctx)
+        val preview = PreviewService.getInstance(ctx).open.value
+        val route = RouterService.getInstance(ctx).current.value?.display
         val before = texts()
         val original = runCatching { settings.appLocale() }.getOrNull()
         try {
@@ -102,9 +100,7 @@ class LocalizationService(private val project: Project) {
 
     private fun JsonArray?.orEmpty() = this?.toList() ?: emptyList()
 
-    companion object {
+    companion object : ServiceKey<LocalizationService>(::LocalizationService) {
         const val CONTEXT = "With pseudo-localized text (40% longer)"
-
-        fun getInstance(project: Project): LocalizationService = project.service()
     }
 }

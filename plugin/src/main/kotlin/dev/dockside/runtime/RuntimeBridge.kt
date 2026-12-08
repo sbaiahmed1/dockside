@@ -1,15 +1,13 @@
 package dev.dockside.runtime
 
-import com.intellij.openapi.Disposable
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.CdpClient
 import dev.dockside.cdp.CdpEvent
 import dev.dockside.cdp.InspectorTarget
 import dev.dockside.cdp.InspectorTargets
 import dev.dockside.cdp.Symbolicator
 import dev.dockside.cdp.str
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DeviceManager
 import dev.dockside.project.AppRunner
@@ -54,10 +52,12 @@ class RuntimeMessage(val type: String, val payload: JsonElement)
  * injects the Dockside runtime into every JS context and relays its messages. [RuntimeBridge] is the
  * app on the selected device; [MirrorBridge] the app on the mirrored one.
  */
-open class AppBridge(private val project: Project, private val scope: CoroutineScope, private val forMirror: Boolean) : Disposable {
+open class AppBridge(private val ctx: DocksideContext, private val forMirror: Boolean) : AutoCloseable {
+    private val scope: CoroutineScope get() = ctx.scope
+
     /** The device whose app this bridge talks to. */
     private fun device(): dev.dockside.device.DeviceDescriptor? {
-        val devices = DeviceManager.getInstance(project)
+        val devices = DeviceManager.getInstance(ctx)
         return if (forMirror) devices.mirror.value?.device else devices.selected.value
     }
 
@@ -93,7 +93,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
         // Switching devices reconnects to the app running on the newly selected device.
         scope.launch {
             var previous: String? = null
-            val devices = DeviceManager.getInstance(project)
+            val devices = DeviceManager.getInstance(ctx)
             val changes = if (forMirror) devices.mirror.map { it?.device } else devices.selected
             changes.collect { device ->
                 val id = device?.id
@@ -106,7 +106,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
             }
         }
         scope.launch {
-            MetroService.getInstance(project).state.collectLatest { metro ->
+            MetroService.getInstance(ctx).state.collectLatest { metro ->
                 if (metro is MetroState.Running) maintain(metro.port) else disconnect()
             }
         }
@@ -138,7 +138,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
         val device = device()
         if (forMirror && device == null) return null
         val targets = runCatching { InspectorTargets.list(port) }.getOrDefault(emptyList())
-        val identity = AppRunner.getInstance(project).identity
+        val identity = AppRunner.getInstance(ctx).identity
         val onDevice: ((InspectorTarget) -> Boolean)? = when (device?.platform) {
             null -> null
             dev.dockside.device.DevicePlatform.IOS -> { t -> InspectorTargets.runsOn(t, device.name, null) }
@@ -156,7 +156,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
     /** The device model Metro reports for an Android device (`ro.product.model`). */
     private suspend fun androidModel(device: dev.dockside.device.DeviceDescriptor): String? {
         androidModels[device.id]?.let { return it }
-        val adb = DeviceManager.getInstance(project).android.adbFor(device) ?: return null
+        val adb = DeviceManager.getInstance(ctx).android.adbFor(device) ?: return null
         val model = adb.shell("getprop", "ro.product.model").stdout.trim().takeIf { it.isNotEmpty() } ?: return null
         androidModels[device.id] = model
         return model
@@ -235,7 +235,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
         val sockets = RuntimeSockets.getInstance()
         val port = sockets.port
         if (device?.platform == dev.dockside.device.DevicePlatform.ANDROID && !reversed.containsKey("${device.id}:$port")) {
-            val adb = DeviceManager.getInstance(project).android.adbFor(device) ?: return null
+            val adb = DeviceManager.getInstance(ctx).android.adbFor(device) ?: return null
             if (runCatching { adb.reverse(port) }.onFailure { docksideLog().info("Runtime socket: adb reverse failed", it) }.isFailure) return null
             reversed["${device.id}:$port"] = adb to port
         }
@@ -399,7 +399,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
         _state.value = BridgeState.Disconnected
     }
 
-    override fun dispose() {
+    override fun close() {
         disconnect()
         // The IDE or project is closing: the port forwards go too (briefly waited for, as nothing runs after).
         val left = reversed.values.toList()
@@ -420,19 +420,15 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
 }
 
 /** The app on the selected device. */
-@Service(Service.Level.PROJECT)
-class RuntimeBridge(project: Project, scope: CoroutineScope) : AppBridge(project, scope, forMirror = false) {
-    companion object {
+class RuntimeBridge(ctx: DocksideContext) : AppBridge(ctx, forMirror = false) {
+    companion object : ServiceKey<RuntimeBridge>(::RuntimeBridge) {
         const val BINDING = AppBridge.BINDING
         const val GLOBAL = AppBridge.GLOBAL
-        fun getInstance(project: Project): RuntimeBridge = project.service()
     }
 }
 
 /** The app on the mirrored device (Mirror to Another Device): connected only while mirroring. */
-@Service(Service.Level.PROJECT)
-class MirrorBridge(project: Project, scope: CoroutineScope) : AppBridge(project, scope, forMirror = true) {
-    companion object {
-        fun getInstance(project: Project): MirrorBridge = project.service()
+class MirrorBridge(ctx: DocksideContext) : AppBridge(ctx, forMirror = true) {
+    companion object : ServiceKey<MirrorBridge>(::MirrorBridge) {
     }
 }

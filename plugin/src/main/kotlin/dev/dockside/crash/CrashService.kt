@@ -1,12 +1,10 @@
 package dev.dockside.crash
 
-import com.intellij.notification.NotificationAction
-import com.intellij.notification.NotificationGroupManager
-import com.intellij.notification.NotificationType
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.CdpClient
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.NoticeAction
+import dev.dockside.core.host.NoticeLevel
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
@@ -40,8 +38,9 @@ import java.time.format.DateTimeFormatter
  * that point into the project linked to their file. When the app stops answering after a launch, a
  * new crash is announced.
  */
-@Service(Service.Level.PROJECT)
-class CrashService(private val project: Project, private val scope: CoroutineScope) {
+class CrashService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     data class Frame(val text: String, val file: String? = null, val line: Int? = null, val ours: Boolean = false)
 
     data class Crash(
@@ -65,11 +64,11 @@ class CrashService(private val project: Project, private val scope: CoroutineSco
         // The app stopped answering while it was running: look for a crash.
         scope.launch {
             var wasConnected = false
-            RuntimeBridge.getInstance(project).state.collect { state ->
+            RuntimeBridge.getInstance(ctx).state.collect { state ->
                 val connected = state is BridgeState.Connected
-                if (wasConnected && !connected && AppRunner.getInstance(project).state.value is RunState.Launched) {
+                if (wasConnected && !connected && AppRunner.getInstance(ctx).state.value is RunState.Launched) {
                     delay(5000)
-                    val fresh = runCatching { refresh() }.getOrDefault(emptyList()).filter { it.time.toInstant().toEpochMilli() >= AppRunner.getInstance(project).launchedAt - 1000 }
+                    val fresh = runCatching { refresh() }.getOrDefault(emptyList()).filter { it.time.toInstant().toEpochMilli() >= AppRunner.getInstance(ctx).launchedAt - 1000 }
                     fresh.firstOrNull()?.let(::announce)
                 }
                 wasConnected = connected
@@ -79,9 +78,9 @@ class CrashService(private val project: Project, private val scope: CoroutineSco
 
     /** Reads the device's crashes of the app again; returns the ones not seen before, newest first. */
     suspend fun refresh(): List<Crash> = withContext(Dispatchers.IO) {
-        val device = DeviceManager.getInstance(project).selected.value ?: return@withContext emptyList()
-        val identity = AppRunner.getInstance(project).identity
-        val root = project.basePath?.let(::File)
+        val device = DeviceManager.getInstance(ctx).selected.value ?: return@withContext emptyList()
+        val identity = AppRunner.getInstance(ctx).identity
+        val root = ctx.root?.path?.let(::File)
         val list = when (device.platform) {
             DevicePlatform.IOS -> iosCrashes(device, identity?.iosBundleId ?: return@withContext emptyList(), root)
             DevicePlatform.ANDROID -> androidCrashes(device, identity?.androidPackage ?: return@withContext emptyList())
@@ -99,7 +98,7 @@ class CrashService(private val project: Project, private val scope: CoroutineSco
     }
 
     private suspend fun androidCrashes(device: DeviceDescriptor, pkg: String): List<Crash> {
-        val adb = DeviceManager.getInstance(project).android.adbFor(device) ?: return emptyList()
+        val adb = DeviceManager.getInstance(ctx).android.adbFor(device) ?: return emptyList()
         // One tag per call: dumpsys dropbox prints nothing when given several.
         val text = buildString {
             for (tag in listOf("data_app_crash", "data_app_native_crash")) appendLine(adb.shell("dumpsys", "dropbox", "--print", tag).stdout)
@@ -112,23 +111,37 @@ class CrashService(private val project: Project, private val scope: CoroutineSco
         val m = JAVA_FRAME.find(frame.text) ?: return frame
         val (qualified, fileName, line) = m.destructured
         val packagePath = qualified.substringBeforeLast('.').substringBeforeLast('.').replace('.', '/')
-        val match = com.intellij.openapi.application.runReadAction {
-            com.intellij.psi.search.FilenameIndex.getVirtualFilesByName(fileName, com.intellij.psi.search.GlobalSearchScope.projectScope(project))
-                .firstOrNull { it.path.contains("/$packagePath/") }
-        } ?: return frame
-        return frame.copy(file = match.path, line = line.toIntOrNull(), ours = "/node_modules/" !in match.path)
+        val match = nativeSources()[fileName]?.firstOrNull { it.contains("/$packagePath/") } ?: return frame
+        return frame.copy(file = match, line = line.toIntOrNull(), ours = "/node_modules/" !in match)
+    }
+
+    private var sources: Pair<File, Map<String, List<String>>>? = null
+
+    /** The app's Java and Kotlin sources by file name: its android folder and its native modules', read once. */
+    private fun nativeSources(): Map<String, List<String>> {
+        val root = (AppRunner.getInstance(ctx).app ?: dev.dockside.project.RnProjectDetector.detect(ctx))?.root ?: return emptyMap()
+        sources?.takeIf { it.first == root }?.let { return it.second }
+        val modules = File(root, "node_modules").listFiles().orEmpty().flatMap { if (it.name.startsWith("@")) it.listFiles().orEmpty().toList() else listOf(it) }
+        val folders = listOf(File(root, "android")) + modules.map { File(it, "android") }
+        val found = folders.filter { it.isDirectory }.asSequence()
+            .flatMap { dir -> dir.walkTopDown().onEnter { it.name != "build" && !it.name.startsWith(".") } }
+            .filter { it.isFile && (it.extension == "java" || it.extension == "kt") }
+            .groupBy({ it.name }, { it.path })
+        sources = root to found
+        return found
     }
 
     private fun announce(crash: Crash) {
-        val name = AppRunner.getInstance(project).app?.name ?: "The app"
-        NotificationGroupManager.getInstance().getNotificationGroup("Dockside")
-            .createNotification("$name crashed", "${crash.title}${crash.reason?.let { ": ${it.take(160)}" }.orEmpty()}", NotificationType.ERROR)
-            .addAction(NotificationAction.createSimpleExpiring("Show Crash") { dev.dockside.ui.DeviceWindow.showTab(project, "Crashes") })
-            .notify(project)
+        val name = AppRunner.getInstance(ctx).app?.name ?: "The app"
+        ctx.notifier.notify(
+            "$name crashed",
+            "${crash.title}${crash.reason?.let { ": ${it.take(160)}" }.orEmpty()}",
+            NoticeLevel.ERROR,
+            listOf(NoticeAction("Show Crash") { ctx.ui.showTab("Crashes") }),
+        )
     }
 
-    companion object {
-        fun getInstance(project: Project): CrashService = project.service()
+    companion object : ServiceKey<CrashService>(::CrashService) {
 
         private val JAVA_FRAME = Regex("""at ([\w$.]+)\(([\w$]+\.(?:java|kt)):(\d+)\)""")
         private val IPS_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss[.SSSS][.SS][.SSS] Z")

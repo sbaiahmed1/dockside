@@ -22,6 +22,16 @@ interface NodeLocator {
     fun configuredNode(): String?
 }
 
+/** Tells the core when files appear, go or are renamed (the IDE's file system, VS Code's file watcher). */
+interface FileWatcher {
+    /** Calls [onChange] while [scope] is active, whenever a file is added, removed or renamed under [dir] (read each time). */
+    fun watchNames(scope: kotlinx.coroutines.CoroutineScope, dir: () -> java.io.File?, onChange: () -> Unit)
+}
+
+object NoFileWatcher : FileWatcher {
+    override fun watchNames(scope: kotlinx.coroutines.CoroutineScope, dir: () -> java.io.File?, onChange: () -> Unit) {}
+}
+
 /** Logs notices: for hosts with no UI (tests, a command line). */
 object LogNotifier : Notifier {
     override fun notify(title: String, text: String, level: NoticeLevel, actions: List<NoticeAction>) {

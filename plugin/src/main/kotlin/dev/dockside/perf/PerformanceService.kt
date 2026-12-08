@@ -1,8 +1,7 @@
 package dev.dockside.perf
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
@@ -58,8 +57,9 @@ data class SlowCommit(val time: Long, val ms: Double, val components: List<Compo
  * The performance monitor: samples from the app's JS thread (frame rate, load, heap, commits) through
  * the injected runtime, and from the device (process CPU and memory; on Android the UI thread's frames).
  */
-@Service(Service.Level.PROJECT)
-class PerformanceService(private val project: Project, private val scope: CoroutineScope) {
+class PerformanceService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     private val _points = MutableStateFlow<List<PerfPoint>>(emptyList())
     val points: StateFlow<List<PerfPoint>> = _points.asStateFlow()
 
@@ -81,7 +81,7 @@ class PerformanceService(private val project: Project, private val scope: Corout
         job?.cancel()
         job = null
         _running.value = false
-        scope.launch { runCatching { RuntimeBridge.getInstance(project).call("perfStop") } }
+        scope.launch { runCatching { RuntimeBridge.getInstance(ctx).call("perfStop") } }
     }
 
     private val _profiling = MutableStateFlow(false)
@@ -94,14 +94,14 @@ class PerformanceService(private val project: Project, private val scope: Corout
 
     /** Starts recording every render, with why it happened. */
     suspend fun startProfile(): Boolean {
-        val ok = runCatching { RuntimeBridge.getInstance(project).call("profileStart") }.getOrNull() != null
+        val ok = runCatching { RuntimeBridge.getInstance(ctx).call("profileStart") }.getOrNull() != null
         _profiling.value = ok
         return ok
     }
 
     suspend fun stopProfile(): RenderProfile? {
         _profiling.value = false
-        val raw = runCatching { RuntimeBridge.getInstance(project).call("profileStop") }.getOrNull() as? JsonObject ?: return null
+        val raw = runCatching { RuntimeBridge.getInstance(ctx).call("profileStop") }.getOrNull() as? JsonObject ?: return null
         return parseProfile(raw, System.currentTimeMillis()).also { _profile.value = it }
     }
 
@@ -121,7 +121,7 @@ class PerformanceService(private val project: Project, private val scope: Corout
 
     /** Collects garbage, then takes a Hermes heap snapshot through the app's debugger connection. */
     suspend fun takeHeapSnapshot(): HeapSnapshot? {
-        val client = RuntimeBridge.getInstance(project).client ?: return null
+        val client = RuntimeBridge.getInstance(ctx).client ?: return null
         val json = StringBuilder()
         return kotlinx.coroutines.coroutineScope {
             val collecting = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
@@ -172,7 +172,7 @@ class PerformanceService(private val project: Project, private val scope: Corout
             }
         }.map { g ->
             val frame = g.site ?: return@map g
-            val mapped = RuntimeBridge.getInstance(project).symbolicator?.let { runCatching { it.symbolicate(listOf(frame)).first() }.getOrNull() }
+            val mapped = RuntimeBridge.getInstance(ctx).symbolicator?.let { runCatching { it.symbolicate(listOf(frame)).first() }.getOrNull() }
             g.copy(site = mapped ?: frame)
         }
         _growth.value = groups
@@ -185,17 +185,17 @@ class PerformanceService(private val project: Project, private val scope: Corout
     }
 
     private suspend fun loop() {
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         var since = 0L
         var started = false
-        val device = DeviceManager.getInstance(project)
+        val device = DeviceManager.getInstance(ctx)
         var process: ProcessSampler? = null
         while (kotlin.coroutines.coroutineContext.isActive) {
             if (!started) started = runCatching { bridge.call("perfStart") }.getOrNull() != null
             val raw = if (started) runCatching { bridge.call("perfSamples", buildJsonObject { put("since", since) }) }.getOrNull() as? JsonObject else null
             if (raw == null) started = false
             val selected = device.selected.value
-            val appId = (AppRunner.getInstance(project).state.value as? RunState.Launched)?.appId
+            val appId = (AppRunner.getInstance(ctx).state.value as? RunState.Launched)?.appId
             if (selected != null && appId != null && process?.matches(selected, appId) != true) process = ProcessSampler(selected, appId, device)
             val native = process?.let { runCatching { it.sample() }.getOrNull() }
             if (raw != null) {
@@ -220,10 +220,8 @@ class PerformanceService(private val project: Project, private val scope: Corout
         }
     }
 
-    companion object {
+    companion object : ServiceKey<PerformanceService>(::PerformanceService) {
         const val MAX_POINTS = 600
-
-        fun getInstance(project: Project): PerformanceService = project.service()
 
         fun parseProfile(raw: JsonObject, now: Long): RenderProfile {
             val commits = (raw["commits"] as? JsonArray).orEmpty()

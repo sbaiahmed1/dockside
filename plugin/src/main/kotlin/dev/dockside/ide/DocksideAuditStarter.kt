@@ -9,6 +9,7 @@ import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.project.ex.ProjectManagerEx
 import dev.dockside.a11y.HeadlessAudit
 import dev.dockside.debugger.DebugService
+import dev.dockside.host.getInstance
 import java.io.File
 import java.nio.file.Path
 

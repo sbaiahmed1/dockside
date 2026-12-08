@@ -1,8 +1,7 @@
 package dev.dockside.overlay
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.host.dockside
 import dev.dockside.preview.PreviewService
 import dev.dockside.router.RouterService
@@ -35,8 +34,9 @@ import javax.imageio.ImageIO
  * between the two. Each design belongs to one screen (a route or a preview) or to every screen,
  * and is kept in .dockside/design so it is there next time.
  */
-@Service(Service.Level.PROJECT)
-class DesignOverlayService(private val project: Project, private val scope: CoroutineScope) {
+class DesignOverlayService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     enum class Mode(val label: String) { OVERLAY("Overlay"), DIFFERENCE("Difference") }
 
     @Serializable
@@ -60,11 +60,11 @@ class DesignOverlayService(private val project: Project, private val scope: Coro
     init {
         load()
         scope.launch {
-            combine(RouterService.getInstance(project).current, PreviewService.getInstance(project).open, _settings) { _, _, _ -> }.collect { update() }
+            combine(RouterService.getInstance(ctx).current, PreviewService.getInstance(ctx).open, _settings) { _, _, _ -> }.collect { update() }
         }
     }
 
-    fun folder(): File? = project.basePath?.let { File(it, ".dockside/design") }
+    fun folder(): File? = ctx.root?.path?.let { File(it, ".dockside/design") }
 
     /** Forgets loaded design images (memory running low); the one shown stays, others load again when needed. */
     fun dropCache() {
@@ -75,8 +75,8 @@ class DesignOverlayService(private val project: Project, private val scope: Coro
 
     /** The screen on the device now: the open preview, else the route. */
     fun screenKey(): String? {
-        PreviewService.getInstance(project).open.value?.let { return "preview:${it.title}" }
-        return RouterService.getInstance(project).current.value?.display
+        PreviewService.getInstance(ctx).open.value?.let { return "preview:${it.title}" }
+        return RouterService.getInstance(ctx).current.value?.display
     }
 
     private fun load() {
@@ -132,20 +132,18 @@ class DesignOverlayService(private val project: Project, private val scope: Coro
     /* Figma ---------------------------------------------------------------------------------- */
 
     var figmaToken: String?
-        get() = project.dockside.secrets.get(FIGMA_TOKEN)
-        set(value) = project.dockside.secrets.set(FIGMA_TOKEN, value?.ifBlank { null })
+        get() = ctx.secrets.get(FIGMA_TOKEN)
+        set(value) = ctx.secrets.set(FIGMA_TOKEN, value?.ifBlank { null })
 
     /** Renders a Figma frame (its link, from "Copy link to selection") as a PNG through Figma's API. */
     suspend fun importFigma(link: String, token: String): BufferedImage = renderFigma(link, token)
 
-    companion object {
+    companion object : ServiceKey<DesignOverlayService>(::DesignOverlayService) {
         private const val FIGMA_TOKEN = "Figma personal access token"
 
         const val EVERY_SCREEN = "*"
         private const val INDEX = "designs.json"
         private val json = Json { ignoreUnknownKeys = true; prettyPrint = true; encodeDefaults = true }
-
-        fun getInstance(project: Project): DesignOverlayService = project.service()
 
         /** Renders a Figma frame (its link) as a PNG through Figma's API (dockside.figmaApi overrides its address). */
         suspend fun renderFigma(link: String, token: String): BufferedImage = withContext(Dispatchers.IO) {

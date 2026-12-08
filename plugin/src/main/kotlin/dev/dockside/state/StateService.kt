@@ -1,8 +1,7 @@
 package dev.dockside.state
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -18,8 +17,7 @@ import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 
 /** The app's Redux, Zustand, Jotai and React Query state, with history and time travel. */
-@Service(Service.Level.PROJECT)
-class StateService(private val project: Project) {
+class StateService(private val ctx: DocksideContext) {
     /** One changed value: its path ("clients", "list", 1), and the values before and after (absent when added or removed). */
     data class Change(val path: List<JsonElement>, val kind: String, val before: JsonElement?, val after: JsonElement?) {
         /** `clients.list[1]` */
@@ -40,7 +38,7 @@ class StateService(private val project: Project) {
         override fun toString() = "$name (${kind.replaceFirstChar { it.uppercase() }})"
     }
 
-    private val bridge get() = RuntimeBridge.getInstance(project)
+    private val bridge get() = RuntimeBridge.getInstance(ctx)
 
     suspend fun list(): List<Source>? {
         val raw = bridge.callAsync("stateList", timeoutMillis = 20_000) as? JsonArray ?: return null
@@ -88,7 +86,6 @@ class StateService(private val project: Project) {
     private fun parse(text: String?): JsonElement? = text?.takeIf { it.isNotBlank() }?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
     private fun JsonObject.long(k: String) = (this[k] as? JsonPrimitive)?.longOrNull ?: 0L
 
-    companion object {
-        fun getInstance(project: Project): StateService = project.service()
+    companion object : ServiceKey<StateService>(::StateService) {
     }
 }

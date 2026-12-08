@@ -30,6 +30,7 @@ import dev.dockside.health.HealthService.Doctor
 import dev.dockside.health.HealthService.Targets
 import dev.dockside.health.HealthService.Upgrade
 import dev.dockside.health.UpgradeAssistant
+import dev.dockside.host.getInstance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

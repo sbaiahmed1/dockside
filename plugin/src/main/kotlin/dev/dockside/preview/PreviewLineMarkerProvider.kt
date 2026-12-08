@@ -12,6 +12,7 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import dev.dockside.device.DeviceManager
+import dev.dockside.host.getInstance
 import kotlinx.coroutines.launch
 
 /** A ▶ gutter icon on every `preview(...)` call from `dockside-preview`, showing it on the device. */

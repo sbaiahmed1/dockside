@@ -2,6 +2,7 @@ package dev.dockside.project
 
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.sun.net.httpserver.HttpServer
+import dev.dockside.host.getInstance
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.net.InetAddress

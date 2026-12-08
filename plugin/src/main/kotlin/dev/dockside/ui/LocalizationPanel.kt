@@ -9,6 +9,7 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.ui.JBUI
+import dev.dockside.host.getInstance
 import dev.dockside.l10n.LocalizationService
 import dev.dockside.settings.DeviceSettingsService
 import kotlinx.coroutines.CoroutineScope

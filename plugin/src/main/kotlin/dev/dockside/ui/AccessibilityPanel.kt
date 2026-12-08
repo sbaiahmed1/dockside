@@ -23,6 +23,7 @@ import dev.dockside.a11y.AccessibilityService
 import dev.dockside.a11y.AuditResult
 import dev.dockside.a11y.IssueSeverity
 import dev.dockside.components.ComponentTreeService
+import dev.dockside.host.getInstance
 import dev.dockside.runtime.BridgeState
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope

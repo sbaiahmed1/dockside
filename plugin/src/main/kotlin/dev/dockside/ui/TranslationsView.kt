@@ -17,6 +17,7 @@ import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
+import dev.dockside.host.getInstance
 import dev.dockside.l10n.TranslationService
 import dev.dockside.l10n.Translations
 import dev.dockside.l10n.Translations.Problem

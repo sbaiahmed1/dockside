@@ -1,8 +1,7 @@
 package dev.dockside.storage
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -17,8 +16,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
 /** The app's storage (Async Storage, MMKV, SecureStore, SQLite), through the injected runtime. */
-@Service(Service.Level.PROJECT)
-class StorageService(private val project: Project) {
+class StorageService(private val ctx: DocksideContext) {
     /** A key-value store: [kind] asyncStorage, mmkv (with [id]) or secureStore. */
     data class Store(val kind: String, val id: String?, val label: String, val entries: List<Entry>)
 
@@ -28,7 +26,7 @@ class StorageService(private val project: Project) {
 
     data class QueryResult(val columns: List<String>, val rows: List<List<String?>>, val changes: Int?)
 
-    private val bridge get() = RuntimeBridge.getInstance(project)
+    private val bridge get() = RuntimeBridge.getInstance(ctx)
 
     suspend fun list(): Contents? {
         val first = bridge.callAsync("storageList", timeoutMillis = 30_000) as? JsonObject ?: return null
@@ -60,14 +58,14 @@ class StorageService(private val project: Project) {
      * simulator the folder is on this Mac; on Android it is read with `run-as` (debug builds).
      */
     private suspend fun deviceFiles(sqliteDir: String): Pair<List<String>, List<String>> {
-        val devices = dev.dockside.device.DeviceManager.getInstance(project)
+        val devices = dev.dockside.device.DeviceManager.getInstance(ctx)
         val device = devices.selected.value ?: return emptyList<String>() to emptyList()
         val mmkvDir = java.io.File(sqliteDir).parent + "/mmkv"
         val (dbFiles, mmkvFiles) = when (device.platform) {
             dev.dockside.device.DevicePlatform.IOS -> java.io.File(sqliteDir).list().orEmpty().toList() to java.io.File(mmkvDir).list().orEmpty().toList()
             dev.dockside.device.DevicePlatform.ANDROID -> {
                 val adb = devices.android.adbFor(device) ?: return emptyList<String>() to emptyList()
-                val appId = (dev.dockside.project.AppRunner.getInstance(project).state.value as? dev.dockside.project.RunState.Launched)?.appId
+                val appId = (dev.dockside.project.AppRunner.getInstance(ctx).state.value as? dev.dockside.project.RunState.Launched)?.appId
                     ?: return emptyList<String>() to emptyList()
                 suspend fun ls(path: String) = adb.shell("run-as", appId, "ls", path).stdout.lines().map { it.trim() }.filter { it.isNotEmpty() && "No such file" !in it }
                 ls(sqliteDir) to ls(mmkvDir)
@@ -99,7 +97,6 @@ class StorageService(private val project: Project) {
 
     private fun JsonArray?.orEmpty() = this?.toList() ?: emptyList()
 
-    companion object {
-        fun getInstance(project: Project): StorageService = project.service()
+    companion object : ServiceKey<StorageService>(::StorageService) {
     }
 }

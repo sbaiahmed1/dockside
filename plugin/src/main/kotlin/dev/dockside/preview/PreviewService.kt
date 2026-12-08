@@ -1,8 +1,7 @@
 package dev.dockside.preview
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLogger
 import dev.dockside.host.dockside
 import dev.dockside.cdp.StackFrame
@@ -28,13 +27,12 @@ sealed interface PreviewResult {
 }
 
 /** Shows components registered with `dockside-preview` in isolation on the device. */
-@Service(Service.Level.PROJECT)
-class PreviewService(private val project: Project) {
+class PreviewService(private val ctx: DocksideContext) {
     private val _open = MutableStateFlow<RegisteredPreview?>(null)
     val open: StateFlow<RegisteredPreview?> = _open.asStateFlow()
 
     suspend fun list(): List<RegisteredPreview> {
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         val raw = bridge.evaluate("globalThis.__DOCKSIDE_PREVIEW__ ? globalThis.__DOCKSIDE_PREVIEW__.list() : null") as? JsonArray
             ?: return emptyList()
         val entries = raw.map { it.jsonObject }
@@ -46,13 +44,13 @@ class PreviewService(private val project: Project) {
         val all = entries.mapIndexed { i, e ->
             RegisteredPreview(e["id"].str().orEmpty(), e["title"].str() ?: "Preview", frames[i]?.let { byFrame[it] })
         }
-        val counts = all.mapNotNull { it.location?.file }.distinct().associateWith { project.dockside.code.previewCallCount(it) }
+        val counts = all.mapNotNull { it.location?.file }.distinct().associateWith { ctx.code.previewCallCount(it) }
         return latest(all) { file -> counts[file] }
     }
 
     /** Shows the preview whose `preview(...)` call is at [file]:[line] (1-based). */
     suspend fun showAt(file: String, line: Int): PreviewResult {
-        if (RuntimeBridge.getInstance(project).client == null) {
+        if (RuntimeBridge.getInstance(ctx).client == null) {
             return PreviewResult.Failed("Start the app first (Run App in the Dockside tool window).")
         }
         val canonical = File(file).canonicalPath
@@ -60,7 +58,7 @@ class PreviewService(private val project: Project) {
         var match = previews.firstOrNull { p -> p.location?.let { File(it.file).canonicalPath == canonical && kotlin.math.abs(it.line - line) <= 1 } == true }
         if (match == null) {
             // The file may not have been loaded yet, or was just edited: reload once and look again.
-            AppRunner.getInstance(project).reload().join()
+            AppRunner.getInstance(ctx).reload().join()
             delay(2500)
             previews = list()
             match = previews.firstOrNull { p -> p.location?.let { File(it.file).canonicalPath == canonical && kotlin.math.abs(it.line - line) <= 1 } == true }
@@ -75,7 +73,7 @@ class PreviewService(private val project: Project) {
     }
 
     suspend fun show(preview: RegisteredPreview): PreviewResult {
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         val call = "globalThis.__DOCKSIDE_PREVIEW__.show(${JsonPrimitive(preview.id)})"
         val result = bridge.evaluate(call)
         return if ((result as? JsonPrimitive)?.content == "true") {
@@ -88,7 +86,7 @@ class PreviewService(private val project: Project) {
 
     /** Lays the shown preview out in [width] points (null: the screen's width). */
     suspend fun setFrame(width: Int?): Boolean =
-        (RuntimeBridge.getInstance(project).evaluate("globalThis.__DOCKSIDE_PREVIEW__ && globalThis.__DOCKSIDE_PREVIEW__.setFrame ? globalThis.__DOCKSIDE_PREVIEW__.setFrame(${width ?: "null"}) : false") as? JsonPrimitive)?.content == "true"
+        (RuntimeBridge.getInstance(ctx).evaluate("globalThis.__DOCKSIDE_PREVIEW__ && globalThis.__DOCKSIDE_PREVIEW__.setFrame ? globalThis.__DOCKSIDE_PREVIEW__.setFrame(${width ?: "null"}) : false") as? JsonPrimitive)?.content == "true"
 
     /**
      * One prop of a preview's component, for the preview controls. [set]: the preview's element sets
@@ -107,7 +105,7 @@ class PreviewService(private val project: Project) {
     suspend fun props(preview: RegisteredPreview): List<Prop> {
         // Each half on its own: the app not answering must not hide the props the code declares.
         val raw = try {
-            RuntimeBridge.getInstance(project).evaluate("globalThis.__DOCKSIDE_PREVIEW__ && globalThis.__DOCKSIDE_PREVIEW__.props ? globalThis.__DOCKSIDE_PREVIEW__.props(${JsonPrimitive(preview.id)}) : null")
+            RuntimeBridge.getInstance(ctx).evaluate("globalThis.__DOCKSIDE_PREVIEW__ && globalThis.__DOCKSIDE_PREVIEW__.props ? globalThis.__DOCKSIDE_PREVIEW__.props(${JsonPrimitive(preview.id)}) : null")
                 as? kotlinx.serialization.json.JsonObject
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -115,14 +113,12 @@ class PreviewService(private val project: Project) {
             LOG.info("The app did not report the props of ${preview.title}", e)
             null
         }
-        val declared = preview.location?.let { project.dockside.code.declaredProps(it.file, it.line) }.orEmpty()
+        val declared = preview.location?.let { ctx.code.declaredProps(it.file, it.line) }.orEmpty()
         return merge(raw, declared)
     }
 
-    companion object {
+    companion object : ServiceKey<PreviewService>(::PreviewService) {
         private val LOG = docksideLogger<PreviewService>()
-
-        fun getInstance(project: Project): PreviewService = project.service()
 
         /**
          * The previews as the source has them now. After Fast Refresh or a reload, an edited file
@@ -156,11 +152,11 @@ class PreviewService(private val project: Project) {
     /** Sets props of a preview (JSON values; JsonNull removes the IDE's value). */
     suspend fun setProps(preview: RegisteredPreview, values: Map<String, kotlinx.serialization.json.JsonElement>): Boolean {
         val json = kotlinx.serialization.json.JsonObject(values).toString()
-        return (RuntimeBridge.getInstance(project).evaluate("globalThis.__DOCKSIDE_PREVIEW__.setProps(${JsonPrimitive(preview.id)}, $json)") as? JsonPrimitive)?.content == "true"
+        return (RuntimeBridge.getInstance(ctx).evaluate("globalThis.__DOCKSIDE_PREVIEW__.setProps(${JsonPrimitive(preview.id)}, $json)") as? JsonPrimitive)?.content == "true"
     }
 
     suspend fun close() {
-        runCatching { RuntimeBridge.getInstance(project).evaluate("globalThis.__DOCKSIDE_PREVIEW__ && globalThis.__DOCKSIDE_PREVIEW__.hide()") }
+        runCatching { RuntimeBridge.getInstance(ctx).evaluate("globalThis.__DOCKSIDE_PREVIEW__ && globalThis.__DOCKSIDE_PREVIEW__.hide()") }
         _open.value = null
     }
 }

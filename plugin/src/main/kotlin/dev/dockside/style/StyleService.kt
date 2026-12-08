@@ -1,9 +1,8 @@
 package dev.dockside.style
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.StackFrame
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.inspector.InspectorService
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,8 +22,7 @@ import kotlinx.serialization.json.put
  * Live style editing: the selected element's style, changed on the device. Writing it back to the JSX is the
  * IDE's part (StyleCodeWriter in the JetBrains plugin).
  */
-@Service(Service.Level.PROJECT)
-class StyleService(private val project: Project) {
+class StyleService(private val ctx: DocksideContext) {
     private val _target = MutableStateFlow<Int?>(null)
 
     /** The component whose style is shown (picked with the inspector, or in the Components tab). */
@@ -37,7 +35,7 @@ class StyleService(private val project: Project) {
     data class Styles(val hostId: Int, val element: String, val style: Map<String, JsonElement>, val overrides: Map<String, JsonElement>, val owner: String?, val site: JsonObject?)
 
     suspend fun get(id: Int): Styles? {
-        val raw = RuntimeBridge.getInstance(project).call("styleGet", buildJsonObject { put("id", id) }) as? JsonObject ?: return null
+        val raw = RuntimeBridge.getInstance(ctx).call("styleGet", buildJsonObject { put("id", id) }) as? JsonObject ?: return null
         return Styles(
             hostId = (raw["hostId"] as? JsonPrimitive)?.intOrNull ?: id,
             element = raw["element"]?.jsonPrimitive?.contentOrNull ?: "View",
@@ -50,7 +48,7 @@ class StyleService(private val project: Project) {
 
     /** Changes one property on the device (null: the app's own value again). */
     suspend fun set(id: Int, prop: String, value: String?): Boolean =
-        (RuntimeBridge.getInstance(project).call("styleSet", buildJsonObject {
+        (RuntimeBridge.getInstance(ctx).call("styleSet", buildJsonObject {
             put("id", id)
             put("prop", prop)
             if (value == null) put("value", JsonNull) else put("value", value)
@@ -58,12 +56,11 @@ class StyleService(private val project: Project) {
 
     /** Where the element is created in the project's code. */
     suspend fun location(styles: Styles): StackFrame? =
-        styles.site?.let { InspectorService.getInstance(project).location(it) }?.takeIf { it.isProjectSource }
+        styles.site?.let { InspectorService.getInstance(ctx).location(it) }?.takeIf { it.isProjectSource }
 
     private fun JsonObject?.orEmpty(): Map<String, JsonElement> = this ?: emptyMap()
 
-    companion object {
-        fun getInstance(project: Project): StyleService = project.service()
+    companion object : ServiceKey<StyleService>(::StyleService) {
 
         /** A style value as JS source: numbers and booleans as they are, other text quoted. */
         fun jsValue(text: String): String {

@@ -42,3 +42,24 @@ class IntellijNodeLocator(private val project: Project) : NodeLocator {
         manager.javaClass.getMethod("getInterpreterSystemDependentPath").invoke(manager) as String?
     }.getOrNull()
 }
+
+/** The core's file watching on IntelliJ's file system events. */
+class IntellijFileWatcher(private val project: Project) : dev.dockside.core.host.FileWatcher {
+    override fun watchNames(scope: kotlinx.coroutines.CoroutineScope, dir: () -> java.io.File?, onChange: () -> Unit) {
+        project.messageBus.connect(scope).subscribe(
+            com.intellij.openapi.vfs.VirtualFileManager.VFS_CHANGES,
+            object : com.intellij.openapi.vfs.newvfs.BulkFileListener {
+                override fun after(events: List<com.intellij.openapi.vfs.newvfs.events.VFileEvent>) {
+                    val path = dir()?.path ?: return
+                    val changed = events.any { e ->
+                        (e is com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent || e is com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent ||
+                            e is com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent ||
+                            (e is com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent && e.propertyName == com.intellij.openapi.vfs.VirtualFile.PROP_NAME)) &&
+                            e.path.startsWith(path)
+                    }
+                    if (changed) onChange()
+                }
+            },
+        )
+    }
+}

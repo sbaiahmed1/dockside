@@ -1,9 +1,8 @@
 package dev.dockside.router
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.cdp.str
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
@@ -30,8 +29,9 @@ import java.io.File
 data class CurrentRoute(val display: String, val names: List<String>, val canGoBack: Boolean)
 
 /** Shows the app's current route and navigates (Expo Router and React Navigation). */
-@Service(Service.Level.PROJECT)
-class RouterService(private val project: Project, private val scope: CoroutineScope) {
+class RouterService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     private val _current = MutableStateFlow<CurrentRoute?>(null)
     val current: StateFlow<CurrentRoute?> = _current.asStateFlow()
 
@@ -40,7 +40,7 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
     val routes: StateFlow<List<String>> = _routes.asStateFlow()
 
     init {
-        val bridge = RuntimeBridge.getInstance(project)
+        val bridge = RuntimeBridge.getInstance(ctx)
         scope.launch {
             bridge.messages.collect { message -> if (message.type == "route") update(message.payload) }
         }
@@ -52,21 +52,7 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
         // Expo Router's routes come from files: list them before the app runs, and again whenever
         // a file is added, removed or renamed in the routes folder.
         scope.launch { refreshFileRoutes() }
-        project.messageBus.connect(scope).subscribe(
-            com.intellij.openapi.vfs.VirtualFileManager.VFS_CHANGES,
-            object : com.intellij.openapi.vfs.newvfs.BulkFileListener {
-                override fun after(events: List<com.intellij.openapi.vfs.newvfs.events.VFileEvent>) {
-                    val dir = app()?.let { ExpoRoutes.appDirectory(it.root) }?.path ?: return
-                    val changed = events.any { e ->
-                        (e is com.intellij.openapi.vfs.newvfs.events.VFileCreateEvent || e is com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent ||
-                            e is com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent ||
-                            (e is com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent && e.propertyName == com.intellij.openapi.vfs.VirtualFile.PROP_NAME)) &&
-                            e.path.startsWith(dir)
-                    }
-                    if (changed) scope.launch { refreshFileRoutes() }
-                }
-            },
-        )
+        ctx.files.watchNames(scope, { app()?.let { ExpoRoutes.appDirectory(it.root) } }) { scope.launch { refreshFileRoutes() } }
     }
 
     private fun refreshFileRoutes() {
@@ -74,7 +60,7 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
         _routes.value = routes
     }
 
-    private fun app(): RnProject? = AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside)
+    private fun app(): RnProject? = AppRunner.getInstance(ctx).app ?: RnProjectDetector.detect(ctx)
 
     private fun isExpoRouter(app: RnProject?): Boolean = app != null && ExpoRoutes.appDirectory(app.root) != null
 
@@ -82,7 +68,7 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
         scope.launch {
             val app = app()
             val fileRoutes = app?.let { ExpoRoutes.appDirectory(it.root) }?.let { ExpoRoutes.scan(it) }
-            val state = runCatching { RuntimeBridge.getInstance(project).call("routerState") }
+            val state = runCatching { RuntimeBridge.getInstance(ctx).call("routerState") }
                 .onFailure { docksideLog().debug("routerState failed", it) }.getOrNull() as? JsonObject
             state?.get("current")?.let(::update)
             _routes.value = fileRoutes ?: (state?.get("routes") as? JsonArray)?.mapNotNull { it.str() }.orEmpty()
@@ -105,15 +91,15 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
     fun open(target: String) {
         val text = target.trim()
         if (text.isEmpty()) return
-        dev.dockside.timeline.TimelineService.getInstance(project).note(dev.dockside.timeline.Lane.ROUTE, "Open $text")
+        dev.dockside.timeline.TimelineService.getInstance(ctx).note(dev.dockside.timeline.Lane.ROUTE, "Open $text")
         scope.launch {
-            val settings = DeviceSettingsService.getInstance(project)
+            val settings = DeviceSettingsService.getInstance(ctx)
             // The app's link scheme: from the running app, else from app.json.
-            val scheme = AppRunner.getInstance(project).identity?.scheme ?: dev.dockside.settings.PushService.getInstance(project).scheme()
+            val scheme = AppRunner.getInstance(ctx).identity?.scheme ?: dev.dockside.settings.PushService.getInstance(ctx).scheme()
             // A launched app that is still connecting gets a moment: inside the app no deep link is needed.
-            if ("://" !in text && AppRunner.getInstance(project).state.value is dev.dockside.project.RunState.Launched) {
+            if ("://" !in text && AppRunner.getInstance(ctx).state.value is dev.dockside.project.RunState.Launched) {
                 kotlinx.coroutines.withTimeoutOrNull(10_000) {
-                    while (RuntimeBridge.getInstance(project).state.value !is dev.dockside.runtime.BridgeState.Connected) kotlinx.coroutines.delay(250)
+                    while (RuntimeBridge.getInstance(ctx).state.value !is dev.dockside.runtime.BridgeState.Connected) kotlinx.coroutines.delay(250)
                 }
             }
             try { when {
@@ -122,7 +108,7 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
                 isExpoRouter(app()) && scheme != null -> settings.openUrl("$scheme://${text.trimStart('/')}")
                 else -> {
                     val names = text.split('›', '/').map { it.trim() }.filter { it.isNotEmpty() }
-                    RuntimeBridge.getInstance(project).call("routerNavigate", buildJsonObject {
+                    RuntimeBridge.getInstance(ctx).call("routerNavigate", buildJsonObject {
                         put("names", buildJsonArray { names.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } })
                     })
                 }
@@ -130,24 +116,21 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
                 throw e
             } catch (e: Exception) {
                 docksideLog().info("Could not open $text", e)
-                com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Dockside")
-                    .createNotification("Could not open $text", e.message.orEmpty(), com.intellij.notification.NotificationType.WARNING)
-                    .notify(project)
+                ctx.notifier.notify("Could not open $text", e.message.orEmpty(), dev.dockside.core.host.NoticeLevel.WARNING)
             }
         }
     }
 
     /** Expo Router navigation inside the app, without the confirmation iOS shows for deep links. */
     private suspend fun openInApp(path: String): Boolean = runCatching {
-        RuntimeBridge.getInstance(project).call("routerOpenPath", buildJsonObject { put("path", kotlinx.serialization.json.JsonPrimitive("/" + path.trimStart('/'))) })
+        RuntimeBridge.getInstance(ctx).call("routerOpenPath", buildJsonObject { put("path", kotlinx.serialization.json.JsonPrimitive("/" + path.trimStart('/'))) })
     }.getOrNull()?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content == "true" } ?: false
 
     fun back() {
-        scope.launch { runCatching { RuntimeBridge.getInstance(project).call("routerBack") } }
+        scope.launch { runCatching { RuntimeBridge.getInstance(ctx).call("routerBack") } }
     }
 
-    companion object {
-        fun getInstance(project: Project): RouterService = project.service()
+    companion object : ServiceKey<RouterService>(::RouterService) {
     }
 }
 

@@ -2,6 +2,7 @@ package dev.dockside.testing
 
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import dev.dockside.device.TouchPoint
+import dev.dockside.host.getInstance
 import dev.dockside.testing.FlowRecorder.Step
 
 class FlowRecorderTest : BasePlatformTestCase() {

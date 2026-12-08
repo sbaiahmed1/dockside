@@ -1,10 +1,9 @@
 package dev.dockside.testing
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.a11y.NativeAccessibility
 import dev.dockside.cdp.str
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLogger
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
@@ -69,8 +68,9 @@ sealed interface MirrorSync {
  *
  * Calls go over the direct socket to each runtime when it is open (see RuntimeSockets).
  */
-@Service(Service.Level.PROJECT)
-class MirrorService(private val project: Project, private val scope: CoroutineScope) {
+class MirrorService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     /** Mirrored actions, one at a time and in order: keys typed after a tap wait for that tap. */
     private val actions = Channel<suspend () -> Unit>(Channel.UNLIMITED)
 
@@ -127,9 +127,9 @@ class MirrorService(private val project: Project, private val scope: CoroutineSc
     /** Scroll states from the main app, in order; steps the mirror cannot keep up with are merged. */
     private val scrollItems = Channel<ScrollItem>(Channel.UNLIMITED)
 
-    private val devices get() = DeviceManager.getInstance(project)
-    private val main get() = RuntimeBridge.getInstance(project)
-    private val mirrorApp get() = MirrorBridge.getInstance(project)
+    private val devices get() = DeviceManager.getInstance(ctx)
+    private val main get() = RuntimeBridge.getInstance(ctx)
+    private val mirrorApp get() = MirrorBridge.getInstance(ctx)
 
     init {
         scope.launch {
@@ -657,7 +657,7 @@ class MirrorService(private val project: Project, private val scope: CoroutineSc
     private fun JsonObject.number(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull ?: 0.0
     private fun JsonElement?.bool() = (this as? JsonPrimitive)?.contentOrNull == "true"
 
-    companion object {
+    companion object : ServiceKey<MirrorService>(::MirrorService) {
         private const val LOOKUP_TIMEOUT = 800L
         private const val LABEL_TIMEOUT = 1200L
         /** The longest a tap waits, once the finger lifts, for what was under it. */
@@ -683,7 +683,5 @@ class MirrorService(private val project: Project, private val scope: CoroutineSc
         private val NOWHERE = buildJsonObject {
             put("ref", buildJsonObject { put("path", JsonArray(listOf(JsonPrimitive("-")))); put("ordinal", 0) })
         }
-
-        fun getInstance(project: Project): MirrorService = project.service()
     }
 }

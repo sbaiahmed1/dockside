@@ -3,10 +3,8 @@ package dev.dockside.logs
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.process.KillableColoredProcessHandler
 import com.intellij.execution.process.ProcessHandler
-import com.intellij.openapi.Disposable
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
@@ -22,8 +20,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** Streams the app's native log (unified log on iOS, logcat on Android) after each launch. */
-@Service(Service.Level.PROJECT)
-class NativeLogService(private val project: Project, private val scope: CoroutineScope) : Disposable {
+class NativeLogService(private val ctx: DocksideContext) : AutoCloseable {
+    private val scope: CoroutineScope get() = ctx.scope
+
     private val _process = MutableStateFlow<ProcessHandler?>(null)
     val process: StateFlow<ProcessHandler?> = _process.asStateFlow()
 
@@ -52,7 +51,7 @@ class NativeLogService(private val project: Project, private val scope: Coroutin
 
     init {
         scope.launch {
-            AppRunner.getInstance(project).state.collect { state ->
+            AppRunner.getInstance(ctx).state.collect { state ->
                 if (state is RunState.Launched && state.appId != null) follow(state)
             }
         }
@@ -74,7 +73,7 @@ class NativeLogService(private val project: Project, private val scope: Coroutin
         _note.value = null
         streamJob = scope.launch {
             while (true) {
-                val selected = DeviceManager.getInstance(project).selected.value
+                val selected = DeviceManager.getInstance(ctx).selected.value
                 if (selected != null && selected.id != state.device.id) break
                 val handler = start(state)
                 if (handler != null) {
@@ -106,7 +105,7 @@ class NativeLogService(private val project: Project, private val scope: Coroutin
                 )
             }
             DevicePlatform.ANDROID -> {
-                val adb = DeviceManager.getInstance(project).android.adbFor(device) ?: return null
+                val adb = DeviceManager.getInstance(ctx).android.adbFor(device) ?: return null
                 val sdk = AndroidSdk.locate() ?: return null
                 // Follow the app's uid rather than one pid, so restarts of the app stay in the log.
                 val uid = Regex("""package:${Regex.escape(appId)} uid:(\d+)""").find(adb.shell("pm", "list", "packages", "-U", appId).stdout)?.groupValues?.get(1)
@@ -135,14 +134,12 @@ class NativeLogService(private val project: Project, private val scope: Coroutin
         _process.value?.destroyProcess()
     }
 
-    override fun dispose() {
+    override fun close() {
         streamJob?.cancel()
         stop()
     }
 
-    companion object {
+    companion object : ServiceKey<NativeLogService>(::NativeLogService) {
         private const val MAX_LINES = 5000
-
-        fun getInstance(project: Project): NativeLogService = project.service()
     }
 }

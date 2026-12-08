@@ -28,6 +28,7 @@ import com.intellij.ui.treeStructure.Tree
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.tree.TreeUtil
+import dev.dockside.host.getInstance
 import dev.dockside.release.AppSize
 import dev.dockside.release.Finding
 import dev.dockside.release.ReleaseService

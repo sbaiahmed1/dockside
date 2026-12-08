@@ -1,10 +1,9 @@
 package dev.dockside.health
 
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
-import com.intellij.openapi.project.Project
 import dev.dockside.core.code.TextEdit
 import dev.dockside.core.host.Dockside
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.process.ManagedProcess
 import dev.dockside.host.dockside
 import dev.dockside.project.AppRunner
@@ -26,8 +25,9 @@ import java.io.File
  * picks (every newer SDK is offered, the next one recommended), reviewed before anything changes.
  * Also what Tools › Run Expo Doctor and Tools › Upgrade Expo / React Native start.
  */
-@Service(Service.Level.PROJECT)
-class HealthService(private val project: Project, private val scope: CoroutineScope) {
+class HealthService(private val ctx: DocksideContext) {
+    private val scope: CoroutineScope get() = ctx.scope
+
     /** What the app uses now: installed versions where node_modules has them, else as declared. */
     data class Versions(val expo: String?, val reactNative: String?)
 
@@ -64,7 +64,7 @@ class HealthService(private val project: Project, private val scope: CoroutineSc
     private val _output = MutableStateFlow("")
     val output: StateFlow<String> = _output.asStateFlow()
 
-    private fun app(): RnProject? = AppRunner.getInstance(project).app ?: RnProjectDetector.detect(project.dockside)
+    private fun app(): RnProject? = AppRunner.getInstance(ctx).app ?: RnProjectDetector.detect(ctx)
 
     fun versions(): Versions? {
         val app = app() ?: return null
@@ -80,7 +80,7 @@ class HealthService(private val project: Project, private val scope: CoroutineSc
         if (_doctor.value == Doctor.Running) return
         _doctor.value = Doctor.Running
         scope.launch(Dispatchers.IO) {
-            val report = runCatching { ExpoDoctor.run(project) }.getOrNull()
+            val report = runCatching { ExpoDoctor.run(ctx) }.getOrNull()
             _doctor.value = if (report == null) Doctor.NotExpo else Doctor.Done(report)
         }
     }
@@ -131,7 +131,7 @@ class HealthService(private val project: Project, private val scope: CoroutineSc
         val app = app() ?: return
         val file = File(app.root, "package.json")
         scope.launch {
-            val written = project.dockside.editors.edit("Upgrade to ${plan.target}", file.path) { text ->
+            val written = ctx.editors.edit("Upgrade to ${plan.target}", file.path) { text ->
                 TextEdit(0, text.length, UpgradeAssistant.applied(text, plan))
             }
             if (written) install(app, plan)
@@ -145,7 +145,7 @@ class HealthService(private val project: Project, private val scope: CoroutineSc
             val command = if (File(app.root, "node_modules/expo").isDirectory || app.expoVersion != null) "npm install && npx --yes expo install --fix" else "npm install"
             _output.value = "$ $command\n"
             val ok = runCatching {
-                val line = NodeCommands(project.dockside, app).shell(command, mapOf("EXPO_NO_TELEMETRY" to "1", "CI" to "1"))
+                val line = NodeCommands(ctx, app).shell(command, mapOf("EXPO_NO_TELEMETRY" to "1", "CI" to "1"))
                 // From the login shell's environment, as IntelliJ's process handlers start commands.
                 val process = ManagedProcess(line.getCommandLineList(null), line.workDirectory, Dockside.host.shellEnvironment() + line.environment)
                 process.addListener(object : ManagedProcess.Listener {
@@ -165,10 +165,8 @@ class HealthService(private val project: Project, private val scope: CoroutineSc
         }
     }
 
-    companion object {
+    companion object : ServiceKey<HealthService>(::HealthService) {
         const val MAX_OUTPUT = 200_000
         const val INSTALL_TIMEOUT_MS = 15L * 60_000
-
-        fun getInstance(project: Project): HealthService = project.service()
     }
 }

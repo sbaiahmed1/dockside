@@ -11,6 +11,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlTag
+import dev.dockside.host.getInstance
 import dev.dockside.inspector.ElementLocator
 import dev.dockside.runtime.BridgeState
 import dev.dockside.runtime.RuntimeBridge

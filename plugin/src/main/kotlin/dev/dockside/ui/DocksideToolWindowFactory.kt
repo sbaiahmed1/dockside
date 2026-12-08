@@ -9,6 +9,7 @@ import com.intellij.openapi.wm.ToolWindowFactory
 import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.ui.content.ContentFactory
 import dev.dockside.debugger.DebugService
+import dev.dockside.host.getInstance
 import dev.dockside.logs.NativeLogService
 import dev.dockside.project.AppRunner
 import dev.dockside.project.MetroService
@@ -74,7 +75,9 @@ object DeviceWindow {
         // Keeps the instant-replay buffer filling while a device is shown.
         dev.dockside.recording.RecordingService.getInstance(project)
         // Lets go of caches and the replay when the IDE runs low on memory.
-        dev.dockside.memory.MemoryRelief.getInstance(project)
+        dev.dockside.host.DocksideCoreHost.getInstance(project).relieveOnLowMemory()
+        // Refreshes the editors' audit highlights when an audit finishes.
+        dev.dockside.ide.AuditHighlighting.follow(project)
     }
 
     internal fun addTab(toolWindow: ToolWindow, component: JComponent, title: String) {

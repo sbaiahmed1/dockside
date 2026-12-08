@@ -22,6 +22,7 @@ import com.intellij.ui.components.JBTextField
 import com.intellij.util.ui.FormBuilder
 import com.intellij.util.ui.JBUI
 import dev.dockside.host.dockside
+import dev.dockside.host.getInstance
 import dev.dockside.preview.PreviewCapture
 import dev.dockside.preview.PreviewService
 import dev.dockside.preview.RegisteredPreview
