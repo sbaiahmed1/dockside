@@ -115,7 +115,7 @@ private class ChecksView(
                         icon = icon(o.severity)
                         append(o.title)
                         append("  ${o.platform.label}", SimpleTextAttributes.GRAYED_ATTRIBUTES)
-                        if (o.file != null && o.file.isFile) append("  ${o.file.name}${if (o.line > 0) ":${o.line}" else ""}", SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES)
+                        o.file?.takeIf { it.isFile }?.let { append("  ${it.name}${if (o.line > 0) ":${o.line}" else ""}", SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) }
                     }
                 }
             }
@@ -319,7 +319,7 @@ private class SizeView(private val project: Project, private val scope: Coroutin
         header.text = "<html><b>${report.file.name}</b> <span style='color:gray'>${report.kind.label}</span><br>" +
             "${AppSize.format(report.compressed)} compressed · ${AppSize.format(report.raw)} uncompressed" +
             (report.download?.let { " · about ${AppSize.format(it)} downloaded" } ?: "") +
-            (delta?.let { d -> " · ${if (d >= 0) "+" else "−"}${AppSize.format(Math.abs(d))} since ${r.previous.file.substringAfterLast('/')}" } ?: "") +
+            (delta?.let { d -> " · ${if (d >= 0) "+" else "−"}${AppSize.format(Math.abs(d))} since ${r.previous?.file?.substringAfterLast('/')}" } ?: "") +
             (if (report.facts.isNotEmpty()) "<br><span style='color:gray'>" + report.facts.joinToString(" · ") { "${it.first}: ${it.second}" } + "</span>" else "") + "</html>"
         fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         notes.text = "<html><body style='font-family:sans-serif'><ul>" + report.notes.joinToString("") { "<li>${esc(it)}</li>" } + "</ul></body></html>"
