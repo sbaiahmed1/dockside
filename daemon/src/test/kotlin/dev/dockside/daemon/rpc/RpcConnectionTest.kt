@@ -1,0 +1,143 @@
+package dev.dockside.daemon.rpc
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+class RpcConnectionTest {
+    @Serializable
+    data class Sum(val a: Int, val b: Int)
+
+    private val add = Method("test.add", Sum.serializer(), INT)
+    private val ask = Method("editor.ask", STRING, STRING)
+
+    private val toDaemon = PipedOutputStream()
+    private val fromDaemon = PipedInputStream(1 shl 20)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val connection = RpcConnection(
+        MessageReader(PipedInputStream(toDaemon, 1 shl 20)),
+        MessageWriter(PipedOutputStream(fromDaemon)),
+        scope,
+    )
+    private val client = MessageWriter(toDaemon)
+    private val replies = MessageReader(fromDaemon)
+    private val ended = CountDownLatch(1)
+
+    init {
+        connection.handle(add) { it.a + it.b }
+        connection.handle(Method("test.forever", EMPTY, EMPTY)) { awaitCancellation() }
+        thread(isDaemon = true) { connection.run(); ended.countDown() }
+    }
+
+    @After
+    fun tearDown() {
+        runCatching { toDaemon.close() }
+        scope.cancel()
+    }
+
+    private fun next(): JsonObject = protocolJson.parseToJsonElement(replies.read()!!).jsonObject
+    private fun errorCode(message: JsonObject) = message["error"]!!.jsonObject["code"]!!.jsonPrimitive.int
+
+    @Test
+    fun `a request is answered with its result`() {
+        client.write("""{"jsonrpc":"2.0","id":1,"method":"test.add","params":{"a":2,"b":3}}""")
+        val reply = next()
+        assertEquals(1, reply["id"]!!.jsonPrimitive.int)
+        assertEquals(5, reply["result"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun `an unknown method, bad parameters and malformed JSON get their errors and the connection goes on`() {
+        client.write("""{"jsonrpc":"2.0","id":1,"method":"test.nothing"}""")
+        assertEquals(RpcErrors.METHOD_NOT_FOUND, errorCode(next()))
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"test.add","params":{"a":"two"}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, errorCode(next()))
+        client.write("""{"jsonrpc":"2.0","id":3,"method":""")
+        next().let { assertEquals(RpcErrors.PARSE_ERROR, errorCode(it)); assertEquals("null", it["id"].toString()) }
+        client.write("""{"jsonrpc":"2.0","id":4}""")
+        assertEquals(RpcErrors.INVALID_REQUEST, errorCode(next()))
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"test.add","params":{"a":1,"b":1}}""")
+        assertEquals(2, next()["result"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun `a cancelled request is answered as cancelled`() {
+        client.write("""{"jsonrpc":"2.0","id":7,"method":"test.forever"}""")
+        Thread.sleep(100)
+        client.write("""{"jsonrpc":"2.0","method":"${'$'}/cancelRequest","params":{"id":7}}""")
+        val reply = next()
+        assertEquals(7, reply["id"]!!.jsonPrimitive.int)
+        assertEquals(RpcErrors.REQUEST_CANCELLED, errorCode(reply))
+    }
+
+    @Test
+    fun `the daemon asks the client and gets its answer or its error`() = runBlocking {
+        val asked = async(Dispatchers.Default) { connection.request(ask, "unsaved?") }
+        val request = next()
+        assertEquals("editor.ask", request["method"]!!.jsonPrimitive.content)
+        val id = request["id"]!!.jsonPrimitive.content
+        client.write("""{"jsonrpc":"2.0","id":"$id","result":"none"}""")
+        assertEquals("none", withTimeout(5000) { asked.await() })
+
+        val refused = async(Dispatchers.Default) { runCatching { connection.request(ask, "again") }.exceptionOrNull() }
+        val second = next()["id"]!!.jsonPrimitive.content
+        client.write("""{"jsonrpc":"2.0","id":"$second","error":{"code":-32003,"message":"no editor"}}""")
+        val error = withTimeout(5000) { refused.await() } as RpcException
+        assertEquals(RpcErrors.NOT_AVAILABLE, error.code)
+        assertEquals("no editor", error.message)
+    }
+
+    @Test
+    fun `a broken frame ends the connection after a parse error`() {
+        toDaemon.write("Content-Length: nope\r\n\r\n{}".toByteArray())
+        toDaemon.flush()
+        assertEquals(RpcErrors.PARSE_ERROR, errorCode(next()))
+        assertTrue("run() returned", ended.await(5, TimeUnit.SECONDS))
+        assertTrue(connection.closed)
+    }
+
+    @Test
+    fun `the end of the stream ends the connection and fails waiting requests`() = runBlocking {
+        val asked = async(Dispatchers.Default) { runCatching { connection.request(ask, "?") }.exceptionOrNull() }
+        next()
+        toDaemon.close()
+        assertTrue("run() returned", ended.await(5, TimeUnit.SECONDS))
+        assertTrue(withTimeout(5000) { asked.await() } is java.io.IOException)
+    }
+
+    @Test
+    fun `messages are framed with their byte length`() {
+        val out = java.io.ByteArrayOutputStream()
+        MessageWriter(out).write("""{"text":"héllo"}""")
+        val framed = out.toString(Charsets.UTF_8)
+        assertTrue(framed, framed.startsWith("Content-Length: 17\r\n\r\n"))
+        val reader = MessageReader(java.io.ByteArrayInputStream(out.toByteArray()))
+        assertEquals("""{"text":"héllo"}""", reader.read())
+        assertNull(reader.read())
+        assertFalse(connection.closed)
+    }
+}
+
+private val INT = Int.serializer()
