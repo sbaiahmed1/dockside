@@ -1,0 +1,124 @@
+package dev.dockside.core.process
+
+import dev.dockside.core.host.Os
+import dev.dockside.core.host.docksideLog
+import java.io.File
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
+
+/**
+ * A long-running child process (Metro, a native build, a log stream) with its output as text, a soft stop
+ * and a kill of its whole process tree. It replaces IntelliJ's KillableColoredProcessHandler in the core
+ * (docs/vscode/foundations/core-extraction.md); the plugin wraps it in a ProcessHandler for its consoles.
+ *
+ * Like IntelliJ's handlers it is created first and started with [start], so listeners added in between see
+ * all of the output. [Listener.onExit] comes after the last output.
+ */
+class ManagedProcess(
+    val command: List<String>,
+    val workDir: File? = null,
+    /** Variables added to (or replacing) this process's environment. */
+    val env: Map<String, String> = emptyMap(),
+    /** True: [stop] sends SIGINT to the tree first (Metro shuts down cleanly). False: [stop] kills the tree. */
+    val stopSoftly: Boolean = false,
+    /** How much of the output [tail] keeps. */
+    private val tailLimit: Int = 64 * 1024,
+) {
+    enum class Stream { STDOUT, STDERR, SYSTEM }
+
+    interface Listener {
+        fun onOutput(stream: Stream, text: String) {}
+        fun onExit(exitCode: Int) {}
+    }
+
+    private val listeners = CopyOnWriteArrayList<Listener>()
+    private val tailText = StringBuilder()
+    private var process: Process? = null
+
+    /** Completes with the exit code once the process has ended and all of its output was delivered. */
+    val exitCode: CompletableFuture<Int> = CompletableFuture()
+
+    val commandLine: String get() = command.joinToString(" ") { if (it.any(Char::isWhitespace)) "\"$it\"" else it }
+    val pid: Long? get() = process?.pid()
+    val isRunning: Boolean get() = process != null && !exitCode.isDone
+
+    fun addListener(listener: Listener) {
+        listeners += listener
+    }
+
+    /** Starts the process. Throws if it cannot be started (missing executable, bad folder). */
+    @Synchronized
+    fun start(): ManagedProcess {
+        check(process == null) { "Already started: $commandLine" }
+        val builder = ProcessBuilder(command).apply {
+            workDir?.let(::directory)
+            environment().putAll(env)
+        }
+        emit(Stream.SYSTEM, commandLine + "\n")
+        val started = builder.start()
+        process = started
+        started.outputStream.close()
+        val out = reader("stdout", started.inputStream, Stream.STDOUT)
+        val err = reader("stderr", started.errorStream, Stream.STDERR)
+        Thread({
+            val code = started.waitFor()
+            out.join()
+            err.join()
+            emit(Stream.SYSTEM, "\nProcess finished with exit code $code\n")
+            listeners.forEach { runCatching { it.onExit(code) }.onFailure { e -> docksideLog().warn("Exit listener failed", e) } }
+            exitCode.complete(code)
+        }, "dockside-process-wait-${started.pid()}").apply { isDaemon = true }.start()
+        return this
+    }
+
+    /** Stops the process: SIGINT to the tree when [stopSoftly], otherwise (or on Windows) a kill of the tree. */
+    fun stop() {
+        val running = process ?: return
+        if (stopSoftly && !Os.isWindows) signalTree(running, "INT") else kill()
+    }
+
+    /** Kills the process and every process it started. */
+    fun kill() {
+        val running = process ?: return
+        val tree = running.toHandle().descendants().toList()
+        running.destroyForcibly()
+        tree.forEach { it.destroyForcibly() }
+    }
+
+    /** Waits for the exit code; null when [timeoutMs] passes first. */
+    fun waitFor(timeoutMs: Long): Int? = runCatching { exitCode.get(timeoutMs, TimeUnit.MILLISECONDS) }.getOrNull()
+
+    /** The last [tailLimit] characters of stdout and stderr. */
+    fun tail(): String = synchronized(tailText) { tailText.toString() }
+
+    private fun signalTree(root: Process, signal: String) {
+        // Children first, so a parent that waits for them still sees them end.
+        val pids = root.toHandle().descendants().map { it.pid() }.toList().reversed() + root.pid()
+        runCatching {
+            ProcessBuilder(listOf("kill", "-$signal") + pids.map(Long::toString)).redirectErrorStream(true).start().waitFor(5, TimeUnit.SECONDS)
+        }.onFailure { docksideLog().warn("Could not send SIG$signal to $pids", it) }
+    }
+
+    private fun reader(name: String, input: InputStream, stream: Stream): Thread =
+        Thread({
+            InputStreamReader(input, Charsets.UTF_8).use { reader ->
+                val buffer = CharArray(8192)
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    if (count > 0) emit(stream, String(buffer, 0, count))
+                }
+            }
+        }, "dockside-process-$name").apply { isDaemon = true; start() }
+
+    private fun emit(stream: Stream, text: String) {
+        if (stream != Stream.SYSTEM) synchronized(tailText) {
+            tailText.append(text)
+            if (tailText.length > tailLimit) tailText.delete(0, tailText.length - tailLimit)
+        }
+        listeners.forEach { runCatching { it.onOutput(stream, text) }.onFailure { e -> docksideLog().warn("Output listener failed", e) } }
+    }
+}
