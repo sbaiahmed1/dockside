@@ -3,8 +3,8 @@ package dev.dockside.recording
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
+import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.Frame
 import dev.dockside.device.ios.SimHelper
@@ -89,7 +89,7 @@ class RecordingService(private val project: Project, private val scope: Coroutin
             lastRecordedMicros = micros
             val jpeg = runCatching { recordingEncoder.encode(frame, Int.MAX_VALUE) }.getOrNull()
             if (jpeg != null) synchronized(this) {
-                recorderOut?.let { out -> runCatching { writeFrame(out, Encoded(micros, jpeg)) }.onFailure { thisLogger().info("Recording write failed", it) } }
+                recorderOut?.let { out -> runCatching { writeFrame(out, Encoded(micros, jpeg)) }.onFailure { docksideLog().info("Recording write failed", it) } }
             }
         }
         if (micros - lastFrameMicros < REPLAY_INTERVAL_MICROS) return

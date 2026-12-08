@@ -2,10 +2,10 @@ package dev.dockside.components
 
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import dev.dockside.cdp.StackFrame
 import dev.dockside.cdp.str
+import dev.dockside.core.host.docksideLog
 import dev.dockside.inspector.InspectorService
 import dev.dockside.inspector.NormalizedRect
 import dev.dockside.runtime.BridgeState
@@ -140,7 +140,7 @@ class ComponentTreeService(private val project: Project, private val scope: Coro
         refreshJob?.cancel()
         refreshJob = scope.launch {
             val raw = runCatching { bridge.call("componentTree", buildJsonObject { put("host", includeHost) }) }
-                .onFailure { thisLogger().debug("componentTree failed", it) }.getOrNull() as? JsonObject ?: return@launch
+                .onFailure { docksideLog().debug("componentTree failed", it) }.getOrNull() as? JsonObject ?: return@launch
             _tree.value = parseTree(raw)
         }
     }

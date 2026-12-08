@@ -8,9 +8,9 @@ import com.intellij.execution.process.ProcessListener
 import com.intellij.execution.process.ProcessOutputType
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Key
+import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
@@ -70,7 +70,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
                 _state.value = RunState.Idle
                 throw e
             } catch (e: Exception) {
-                thisLogger().info("Run failed", e)
+                docksideLog().info("Run failed", e)
                 _state.value = RunState.Failed(e.message ?: e.toString())
             }
         }.also { job = it }
@@ -89,7 +89,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
         this.app = app
         val flavors = FlavorService.getInstance(project)
         flavors.refresh()
-        flavors.current()?.let { thisLogger().info("Running flavour ${it.name} (${it.env})") }
+        flavors.current()?.let { docksideLog().info("Running flavour ${it.name} (${it.env})") }
         val devices = DeviceManager.getInstance(project)
         if (devices.selected.value == null) throw IllegalStateException("Select a device first.")
         if (!devices.isStarted) _state.value = RunState.Working("Starting ${devices.selected.value?.name}…")
@@ -161,7 +161,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
                 val adb = devices.android.adbFor(device) ?: continue
                 val rules = adb.run("reverse", "--list").stdout
                 if (!rules.contains("tcp:$port")) {
-                    thisLogger().info("Restoring adb reverse for port $port")
+                    docksideLog().info("Restoring adb reverse for port $port")
                     runCatching {
                         adb.reverse(port)
                         if (port != 8081) adb.reverse(8081, port)
@@ -229,7 +229,7 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
         val exit = runProcess(line, output, log)
         if (exit != 0) {
             val tail = synchronized(output) { output.takeLast(4000).toString() }
-            thisLogger().warn("Build failed: ${line.commandLineString}\n$tail")
+            docksideLog().warn("Build failed: ${line.commandLineString}\n$tail")
             lastBuildOutput = tail
             throw IllegalStateException("The ${device.platform.displayName} build failed (exit code $exit). See the Build tab or ${log.file.path}.")
         }
@@ -309,10 +309,10 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
                 // argument (it takes precedence over stored preferences) and in the app's own
                 // preferences, so relaunching it from the home screen keeps working.
                 runCatching { Simctl.writeAppDefault(device.id, appId, "RCT_jsLocation", "-string", "127.0.0.1:$port") }
-                    .onFailure { thisLogger().info("Could not store the bundler location", it) }
+                    .onFailure { docksideLog().info("Could not store the bundler location", it) }
                 launchedAt = System.currentTimeMillis()
                 Simctl.launch(device.id, appId, listOf("-RCT_jsLocation", "127.0.0.1:$port"))
-                devClientUrl("127.0.0.1:$port")?.let { url -> runCatching { Simctl.openUrl(device.id, url) }.onFailure { thisLogger().info("Could not open $url", it) } }
+                devClientUrl("127.0.0.1:$port")?.let { url -> runCatching { Simctl.openUrl(device.id, url) }.onFailure { docksideLog().info("Could not open $url", it) } }
             }
             DevicePlatform.ANDROID -> {
                 val adb = DeviceManager.getInstance(project).android.adbFor(device) ?: return
@@ -326,12 +326,12 @@ class AppRunner(private val project: Project, private val scope: CoroutineScope)
                 // ours through the forwarded port instead.
                 adb.shell("am", "force-stop", appId)
                 dev.dockside.settings.AndroidFingerprint.unlock(adb)
-                if (!adb.setDebugHttpHost(appId, "localhost:$port")) thisLogger().info("Could not set the bundler location of $appId")
+                if (!adb.setDebugHttpHost(appId, "localhost:$port")) docksideLog().info("Could not set the bundler location of $appId")
                 launchedAt = System.currentTimeMillis()
                 // A development build opens on the bundler from its link; it must start from that link (a link
                 // delivered to a launcher that is still starting is ignored), so no plain launch before it.
                 val url = devClientUrl("localhost:$port")
-                if (url == null || runCatching { adb.openUrl(url, appId) }.onFailure { thisLogger().info("Could not open $url", it) }.isFailure) {
+                if (url == null || runCatching { adb.openUrl(url, appId) }.onFailure { docksideLog().info("Could not open $url", it) }.isFailure) {
                     adb.launch(appId)
                 }
             }

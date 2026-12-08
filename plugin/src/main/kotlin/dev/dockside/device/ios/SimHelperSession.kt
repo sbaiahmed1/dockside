@@ -1,6 +1,6 @@
 package dev.dockside.device.ios
 
-import com.intellij.openapi.diagnostic.thisLogger
+import dev.dockside.core.host.docksideLog
 import dev.dockside.device.BaseDeviceSession
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.HardwareButton
@@ -83,7 +83,7 @@ class SimHelperSession(
 
     private fun readStderr(process: Process) {
         process.errorStream.bufferedReader().useLines { lines ->
-            lines.forEach { thisLogger().info(it) }
+            lines.forEach { docksideLog().info(it) }
         }
     }
 
@@ -112,7 +112,7 @@ class SimHelperSession(
             }
         } catch (_: EOFException) {
         } catch (e: Exception) {
-            thisLogger().info("Simulator helper stream ended", e)
+            docksideLog().info("Simulator helper stream ended", e)
         } finally {
             frames.dispose()
         }
@@ -126,10 +126,10 @@ class SimHelperSession(
         when (event["event"]?.jsonPrimitive?.content) {
             "input" -> {
                 inputReady = event["ready"]?.jsonPrimitive?.boolean == true
-                if (!inputReady) thisLogger().warn("Simulator input unavailable: ${event["message"]}")
+                if (!inputReady) docksideLog().warn("Simulator input unavailable: ${event["message"]}")
             }
             "fatal" -> fail(event["message"]?.jsonPrimitive?.content ?: "The simulator helper failed.")
-            "error" -> thisLogger().warn("Simulator helper: ${event["message"]}")
+            "error" -> docksideLog().warn("Simulator helper: ${event["message"]}")
         }
     }
 
@@ -141,7 +141,7 @@ class SimHelperSession(
                 out.write(line)
                 out.flush()
             } catch (e: Exception) {
-                thisLogger().info("Could not write to the simulator helper", e)
+                docksideLog().info("Could not write to the simulator helper", e)
             }
         }
     }

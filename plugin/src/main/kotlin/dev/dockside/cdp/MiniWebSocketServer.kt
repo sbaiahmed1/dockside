@@ -1,6 +1,6 @@
 package dev.dockside.cdp
 
-import com.intellij.openapi.diagnostic.thisLogger
+import dev.dockside.core.host.docksideLog
 import java.io.BufferedInputStream
 import java.io.DataInputStream
 import java.io.IOException
@@ -113,7 +113,7 @@ class MiniWebSocketServer(
                 if (!handleRequest(socket, input)) break
             }
         } catch (e: IOException) {
-            thisLogger().debug("Proxy client error", e)
+            docksideLog().debug("Proxy client error", e)
         } finally {
             runCatching { socket.close() }
         }

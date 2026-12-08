@@ -2,10 +2,10 @@ package dev.dockside.release
 
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import dev.dockside.bundle.BundleAnalyzer
 import dev.dockside.cdp.Scripts
+import dev.dockside.core.host.docksideLog
 import dev.dockside.network.NetworkService
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProjectDetector
@@ -64,7 +64,7 @@ class ReleaseService(private val project: Project) {
                         val map = runCatching { BundleAnalyzer.fetch(BundleAnalyzer.mapUrl(url)) }.getOrNull()
                         SecurityChecks.bundleSecrets(bundle, map, root)
                     }
-                }.onSuccess { findings += it }.onFailure { notes += "The production bundle could not be built: ${it.message}"; thisLogger().info(it) }
+                }.onSuccess { findings += it }.onFailure { notes += "The production bundle could not be built: ${it.message}"; docksideLog().info(it) }
             }
             _status.value = "Reading the app's storage…"
             runCatching { StorageService.getInstance(project).list() }.getOrNull()?.let { findings += SecurityChecks.storage(it) }

@@ -1,8 +1,8 @@
 package dev.dockside.project
 
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import dev.dockside.core.host.Dockside
+import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DevicePlatform
 import dev.dockside.util.Cli
 import kotlinx.serialization.json.Json
@@ -53,7 +53,7 @@ class BuildCache(private val project: Project, private val app: RnProject) {
         }
         val result = Cli.run(line.getCommandLineList(null), timeout = 3.minutes, workDir = app.root, env = line.environment)
         if (!result.ok) {
-            thisLogger().info("Fingerprint failed: ${result.stderr.take(500)}")
+            docksideLog().info("Fingerprint failed: ${result.stderr.take(500)}")
             return null
         }
         return result.stdout.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }

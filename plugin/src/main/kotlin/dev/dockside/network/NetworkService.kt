@@ -2,10 +2,10 @@ package dev.dockside.network
 
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import dev.dockside.cdp.CdpEvent
 import dev.dockside.cdp.str
+import dev.dockside.core.host.docksideLog
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
@@ -79,7 +79,7 @@ class NetworkService(private val project: Project, private val scope: CoroutineS
             // The injected runtime always intercepts fetch/XHR/WebSocket; the DevTools Network domain
             // (when the React Native build supports it) adds what JavaScript cannot see.
             runCatching { bridge.call("enableNetworkInterception") }
-                .onFailure { thisLogger().info("Network interception unavailable", it) }
+                .onFailure { docksideLog().info("Network interception unavailable", it) }
             val native = runCatching { cdp.send("Network.enable") }.isSuccess
             source = if (native) "JavaScript interception + DevTools protocol" else "JavaScript interception"
         }

@@ -8,7 +8,7 @@ import com.android.emulator.control.ParameterValue
 import com.android.emulator.control.PhysicalModelValue
 import com.android.emulator.control.Touch
 import com.google.protobuf.Empty
-import com.intellij.openapi.diagnostic.thisLogger
+import dev.dockside.core.host.docksideLog
 import dev.dockside.device.BaseDeviceSession
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.HardwareButton
@@ -101,7 +101,7 @@ class EmulatorGrpcSession(
             val h = config["hw.lcd.height"]?.toIntOrNull()
             if (w != null && h != null) return w to h
         } catch (e: Exception) {
-            thisLogger().info("getStatus failed; falling back to adb for display size", e)
+            docksideLog().info("getStatus failed; falling back to adb for display size", e)
         }
         return adb?.displaySize() ?: nativeSize
     }
@@ -123,7 +123,7 @@ class EmulatorGrpcSession(
                 s += 3
             }
             captured(image)
-        }.onFailure { thisLogger().info("Emulator screenshot failed", it) }.getOrNull()
+        }.onFailure { docksideLog().info("Emulator screenshot failed", it) }.getOrNull()
     }
 
     override fun setViewportSize(width: Int, height: Int) {
@@ -155,7 +155,7 @@ class EmulatorGrpcSession(
                 override fun onNext(value: Image) = onFrame(value)
                 override fun onError(t: Throwable) {
                     if (context.isCancelled) return
-                    thisLogger().info("Emulator screen stream ended", t)
+                    docksideLog().info("Emulator screen stream ended", t)
                     fail("Lost connection to the emulator: ${t.message}")
                     scope.launch { delay(2000); if (status.value !is dev.dockside.device.SessionStatus.Closed) restartStream() }
                 }

@@ -3,6 +3,7 @@ package dev.dockside.settings
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
+import dev.dockside.core.host.docksideLogger
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
@@ -457,7 +458,7 @@ class DeviceSettingsService(private val project: Project, private val scope: kot
         if (!warnedSchemes.add("${d.id}:$scheme")) return
         val others = runCatching { dev.dockside.device.ios.Simctl.appsClaiming(d.id, scheme) }.getOrDefault(emptyList()).filter { it != ours }
         if (others.isEmpty()) return
-        com.intellij.openapi.diagnostic.logger<DeviceSettingsService>().info("Other apps on ${d.id} open $scheme:// links: $others")
+        docksideLogger<DeviceSettingsService>().info("Other apps on ${d.id} open $scheme:// links: $others")
         com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Dockside")
             .createNotification(
                 "Another app also opens $scheme:// links",

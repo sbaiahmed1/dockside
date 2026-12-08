@@ -3,6 +3,7 @@ package dev.dockside.preview
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
+import dev.dockside.core.host.docksideLogger
 import dev.dockside.host.dockside
 import dev.dockside.cdp.StackFrame
 import dev.dockside.cdp.str
@@ -119,7 +120,7 @@ class PreviewService(private val project: Project) {
     }
 
     companion object {
-        private val LOG = com.intellij.openapi.diagnostic.logger<PreviewService>()
+        private val LOG = docksideLogger<PreviewService>()
 
         fun getInstance(project: Project): PreviewService = project.service()
 

@@ -3,8 +3,8 @@ package dev.dockside.device
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
+import dev.dockside.core.host.docksideLog
 import dev.dockside.device.android.AndroidDeviceProvider
 import dev.dockside.device.ios.IosDeviceProvider
 import dev.dockside.host.dockside
@@ -90,7 +90,7 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    thisLogger().info("Device input failed", e)
+                    docksideLog().info("Device input failed", e)
                 }
                 // The same input on the mirrored device (positions are fractions of the screen); taps are
                 // mirrored by element instead, by the device panel (MirrorService).
@@ -101,7 +101,7 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    thisLogger().info("Mirrored input failed", e)
+                    docksideLog().info("Mirrored input failed", e)
                 }
             }
         }
@@ -114,14 +114,14 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
         val all = providers.flatMap { provider ->
             val reason = runCatching { provider.unavailableReason() }.getOrElse { "${provider.platform.displayName}: ${it.message ?: it}" }
             if (reason != null) {
-                thisLogger().info("${provider.platform.displayName} devices unavailable: $reason")
+                docksideLog().info("${provider.platform.displayName} devices unavailable: $reason")
                 problems += reason
                 emptyList()
             } else {
                 runCatching { provider.list() }.getOrElse {
                     if (it is CancellationException) throw it
                     // Not silent: the other platform's devices may hide it in the panel.
-                    thisLogger().warn("Could not list ${provider.platform.displayName} devices", it)
+                    docksideLog().warn("Could not list ${provider.platform.displayName} devices", it)
                     problems += "${provider.platform.displayName}: ${it.message ?: it}"
                     emptyList()
                 }
@@ -160,7 +160,7 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    thisLogger().warn("Could not open ${device.label}", e)
+                    docksideLog().warn("Could not open ${device.label}", e)
                     _session.value = dev.dockside.device.android.UnavailableSession(device, scope, e.message ?: e.toString())
                         .also { it.start() }
                 } finally {

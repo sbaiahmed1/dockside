@@ -5,6 +5,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import dev.dockside.a11y.NativeAccessibility
 import dev.dockside.cdp.str
+import dev.dockside.core.host.docksideLogger
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
 import dev.dockside.device.KeyInput
@@ -199,7 +200,7 @@ class MirrorService(private val project: Project, private val scope: CoroutineSc
 
     private suspend fun observe(bridge: AppBridge, on: Boolean): Boolean {
         val answer = runCatching { bridge.callAsync("mirrorObserve", buildJsonObject { put("on", on) }, timeoutMillis = 3000) }
-        com.intellij.openapi.diagnostic.logger<MirrorService>().debug("Mirror: observe ${if (bridge === mirrorApp) "mirror" else "main"} $on -> $answer")
+        docksideLogger<MirrorService>().debug("Mirror: observe ${if (bridge === mirrorApp) "mirror" else "main"} $on -> $answer")
         return answer.getOrNull().bool()
     }
 

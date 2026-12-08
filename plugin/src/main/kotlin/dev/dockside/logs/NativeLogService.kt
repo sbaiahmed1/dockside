@@ -6,8 +6,8 @@ import com.intellij.execution.process.ProcessHandler
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
+import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
 import dev.dockside.device.android.AndroidSdk
@@ -119,7 +119,7 @@ class NativeLogService(private val project: Project, private val scope: Coroutin
             }
         }
         return runCatching { KillableColoredProcessHandler(line) }
-            .onFailure { thisLogger().info("Could not stream native logs", it) }.getOrNull()
+            .onFailure { docksideLog().info("Could not stream native logs", it) }.getOrNull()
     }
 
     private suspend fun iosExecutable(udid: String, bundleId: String): String? {

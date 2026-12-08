@@ -1,6 +1,6 @@
 package dev.dockside.device.ios
 
-import com.intellij.openapi.diagnostic.thisLogger
+import dev.dockside.core.host.docksideLog
 import dev.dockside.device.BaseDeviceSession
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.HardwareButton
@@ -40,7 +40,7 @@ class SimctlScreenshotSession(device: DeviceDescriptor, parent: CoroutineScope) 
                     throw e
                 } catch (e: Exception) {
                     failures++
-                    thisLogger().info("simctl screenshot failed", e)
+                    docksideLog().info("simctl screenshot failed", e)
                     if (failures >= 5) {
                         fail("Could not capture the simulator screen: ${e.message}")
                         return@launch

@@ -24,7 +24,7 @@ class IntellijHost : DocksideHost {
 }
 
 private class IntellijLog(private val logger: Logger) : DocksideLog {
-    override fun debug(message: String) = logger.debug(message)
+    override fun debug(message: String, error: Throwable?) = logger.debug(message, error)
     override fun info(message: String, error: Throwable?) = logger.info(message, error)
     override fun warn(message: String, error: Throwable?) = logger.warn(message, error)
     override fun error(message: String, error: Throwable?) = logger.error(message, error)

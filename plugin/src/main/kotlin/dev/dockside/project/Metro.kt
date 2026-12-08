@@ -7,8 +7,8 @@ import com.intellij.execution.process.ProcessListener
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
+import dev.dockside.core.host.docksideLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -92,7 +92,7 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
             _state.value = MetroState.Running(existing)
             _note.value = "Using the bundler already running on port $existing for this app (started outside Dockside): " +
                 "its output is in the terminal that started it. Stop it to have Dockside run its own."
-            thisLogger().info("Reusing the bundler on port $existing for ${app.root}")
+            docksideLog().info("Reusing the bundler on port $existing for ${app.root}")
             watchExternal(app, existing)
             return existing
         }
@@ -162,7 +162,7 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
         }
         if (ready != true) {
             val message = "The bundler did not start on port $port. See the Metro tab or ${log.file.path}."
-            thisLogger().warn("$message Command: ${line.commandLineString}\nOutput:\n${outputTail()}")
+            docksideLog().warn("$message Command: ${line.commandLineString}\nOutput:\n${outputTail()}")
             _state.value = MetroState.Failed(message)
             throw IllegalStateException(message)
         }
@@ -189,8 +189,8 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
         scope.launch {
             delay(1000)
             if (_state.value !is MetroState.Failed) return@launch
-            thisLogger().info("The bundler exited unexpectedly; starting it again")
-            runCatching { ensureRunning(app) }.onFailure { thisLogger().warn("Could not restart the bundler", it) }.onSuccess { reconnectApp() }
+            docksideLog().info("The bundler exited unexpectedly; starting it again")
+            runCatching { ensureRunning(app) }.onFailure { docksideLog().warn("Could not restart the bundler", it) }.onSuccess { reconnectApp() }
         }
     }
 
@@ -207,8 +207,8 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
             true
         }
         if (back == true) return
-        thisLogger().info("The app did not reconnect to the restarted bundler; launching it again")
-        runCatching { runner.relaunch() }.onFailure { thisLogger().info("Could not relaunch the app", it) }
+        docksideLog().info("The app did not reconnect to the restarted bundler; launching it again")
+        runCatching { runner.relaunch() }.onFailure { docksideLog().info("Could not relaunch the app", it) }
     }
 
     private var externalWatch: kotlinx.coroutines.Job? = null
@@ -229,10 +229,10 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
                 delay(2000)
                 misses = if (isAlive(port)) 0 else misses + 1
                 if (misses >= 2) {
-                    thisLogger().info("The bundler on port $port stopped; starting one")
+                    docksideLog().info("The bundler on port $port stopped; starting one")
                     _state.value = MetroState.Stopped
                     // Not in this job: starting stops the watch (this job), which would cancel the start.
-                    scope.launch { runCatching { ensureRunning(app) }.onFailure { thisLogger().warn("Could not restart the bundler", it) }.onSuccess { reconnectApp() } }
+                    scope.launch { runCatching { ensureRunning(app) }.onFailure { docksideLog().warn("Could not restart the bundler", it) }.onSuccess { reconnectApp() } }
                     break
                 }
             }
@@ -305,7 +305,7 @@ class MetroService(private val project: Project, private val scope: CoroutineSco
             socket.sendText("""{"version":2,"method":"$method"}""", true).await()
             socket.sendClose(WebSocket.NORMAL_CLOSURE, "").await()
             true
-        }.onFailure { thisLogger().info("Metro broadcast $method failed", it) }.getOrDefault(false)
+        }.onFailure { docksideLog().info("Metro broadcast $method failed", it) }.getOrDefault(false)
     }
 
     fun stop() {

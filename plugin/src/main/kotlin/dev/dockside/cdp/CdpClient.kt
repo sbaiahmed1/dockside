@@ -1,6 +1,6 @@
 package dev.dockside.cdp
 
-import com.intellij.openapi.diagnostic.thisLogger
+import dev.dockside.core.host.docksideLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -109,7 +109,7 @@ class CdpClient private constructor(private val url: String) {
     private fun closed(reason: String) {
         if (!_connected.value && pending.isEmpty()) return
         _connected.value = false
-        thisLogger().info("CDP connection to $url $reason")
+        docksideLog().info("CDP connection to $url $reason")
         pending.values.forEach { it.completeExceptionally(CdpException(-1, "Connection $reason")) }
         pending.clear()
     }

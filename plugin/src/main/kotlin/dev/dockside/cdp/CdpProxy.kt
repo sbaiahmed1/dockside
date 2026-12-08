@@ -1,5 +1,6 @@
 package dev.dockside.cdp
 
+import dev.dockside.core.host.docksideLogger
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -31,7 +32,7 @@ class CdpProxy(private val upstream: CdpClient, private val title: String, priva
     val recentCommands: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf<String>())
 
     private val server = MiniWebSocketServer(::http) { connection ->
-        com.intellij.openapi.diagnostic.logger<CdpProxy>().info("Debugger frontend connected to ${connection.path} on proxy :$port")
+        docksideLogger<CdpProxy>().info("Debugger frontend connected to ${connection.path} on proxy :$port")
         frontends += connection
         connection.onMessage = { text -> fromFrontend(connection, text) }
         connection.onClose = { frontends.remove(connection) }
@@ -45,7 +46,7 @@ class CdpProxy(private val upstream: CdpClient, private val title: String, priva
     }
 
     private fun http(path: String): Pair<Int, String>? = when (path.substringBefore('?').trimEnd('/').also {
-        com.intellij.openapi.diagnostic.logger<CdpProxy>().info("Debugger discovery request on proxy :$port: $path")
+        docksideLogger<CdpProxy>().info("Debugger discovery request on proxy :$port: $path")
     }) {
         "/json", "/json/list" -> 200 to buildJsonArray {
             add(buildJsonObject {

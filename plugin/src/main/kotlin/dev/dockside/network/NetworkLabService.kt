@@ -3,10 +3,10 @@ package dev.dockside.network
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
 import dev.dockside.project.MetroService
@@ -141,7 +141,7 @@ class NetworkLabService(private val project: Project, private val scope: Corouti
                 put("proxy", "http://localhost:$port")
                 put("exclude", JsonArray(exclude.map { JsonPrimitive(it) }))
             })
-        }.onFailure { thisLogger().info("Could not set network conditions", it) }
+        }.onFailure { docksideLog().info("Could not set network conditions", it) }
     }
 
     @Synchronized
@@ -149,7 +149,7 @@ class NetworkLabService(private val project: Project, private val scope: Corouti
         server?.let { return it.address.port }
         val s = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 64)
         s.executor = Executors.newCachedThreadPool { r -> Thread(r, "Dockside network proxy").apply { isDaemon = true } }
-        s.createContext("/p") { exchange -> runCatching { handle(exchange) }.onFailure { thisLogger().info("Proxy error", it); exchange.close() } }
+        s.createContext("/p") { exchange -> runCatching { handle(exchange) }.onFailure { docksideLog().info("Proxy error", it); exchange.close() } }
         s.start()
         server = s
         return s.address.port

@@ -1,6 +1,6 @@
 package dev.dockside.device.android
 
-import com.intellij.openapi.diagnostic.thisLogger
+import dev.dockside.core.host.docksideLog
 import dev.dockside.device.BaseDeviceSession
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DevicePlatform
@@ -94,7 +94,7 @@ class AndroidDeviceProvider : DeviceProvider {
             // The emulator runs adb itself and may start the adb server.
             .also { it.environment().putAll(Adb.ENV) }
             .start()
-        thisLogger().info("Launched emulator $avd, log: $log")
+        docksideLog().info("Launched emulator $avd, log: $log")
         withTimeout(2.minutes) {
             var found: RunningEmulator? = null
             while (found == null) {

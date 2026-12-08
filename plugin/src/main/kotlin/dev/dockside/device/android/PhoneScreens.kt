@@ -3,7 +3,7 @@ package dev.dockside.device.android
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
+import dev.dockside.core.host.docksideLog
 import dev.dockside.device.ios.SimHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,12 +91,12 @@ class PhoneScreen internal constructor(private val adb: Adb, private val parent:
             while (currentCoroutineContext().isActive && empty < 3) {
                 val frames = runCatching { streamVideo(helper, display, sdk) }
                     // Stopping closes the stream under the reader: not a failure.
-                    .onFailure { if (currentCoroutineContext().isActive) thisLogger().info("Phone video failed", it) }.getOrDefault(0)
+                    .onFailure { if (currentCoroutineContext().isActive) docksideLog().info("Phone video failed", it) }.getOrDefault(0)
                 if (frames > 0) empty = 0 else empty++
                 if (currentCoroutineContext().isActive) delay(if (frames > 0) 100L else 500L)
             }
             if (!currentCoroutineContext().isActive) return
-            thisLogger().info("No video from $serial (screenrecord), showing screenshots instead")
+            docksideLog().info("No video from $serial (screenrecord), showing screenshots instead")
         }
         screenshots()
     }
@@ -114,7 +114,7 @@ class PhoneScreen internal constructor(private val adb: Adb, private val parent:
         val started = ProcessBuilder.startPipeline(listOf(record, decode))
         processes = started
         val decoder = started.last()
-        Thread { decoder.errorStream.bufferedReader().useLines { lines -> lines.forEach { thisLogger().info(it) } } }.apply { isDaemon = true }.start()
+        Thread { decoder.errorStream.bufferedReader().useLines { lines -> lines.forEach { docksideLog().info(it) } } }.apply { isDaemon = true }.start()
         var frames = 0
         val jpeg = dev.dockside.device.JpegFrames()
         val gate = dev.dockside.device.StreamDemand.Gate()

@@ -5,6 +5,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import dev.dockside.cdp.StackFrame
 import dev.dockside.cdp.str
+import dev.dockside.core.host.docksideLogger
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
 import dev.dockside.inspector.InspectedComponent
@@ -412,10 +413,10 @@ class AccessibilityService(private val project: Project, private val scope: Coro
         val device = devices.selected.value ?: return null
         val adb = if (device.platform == DevicePlatform.ANDROID) devices.android.adbFor(device) else null
         val native = runCatching { NativeAccessibility.read(device, adb) }
-            .onFailure { com.intellij.openapi.diagnostic.Logger.getInstance(AccessibilityService::class.java).warn("Could not read the native accessibility tree", it) }
+            .onFailure { docksideLogger<AccessibilityService>().warn("Could not read the native accessibility tree", it) }
             .getOrNull()
         if (native == null) {
-            com.intellij.openapi.diagnostic.Logger.getInstance(AccessibilityService::class.java).info("No native accessibility tree for ${device.name} (adb: ${adb?.serial})")
+            docksideLogger<AccessibilityService>().info("No native accessibility tree for ${device.name} (adb: ${adb?.serial})")
             return null
         }
         return NativeAccessibility.compare(native, focus, platform)
@@ -678,9 +679,9 @@ class AccessibilityService(private val project: Project, private val scope: Coro
                 val model = audit()?.focus ?: base.focus
                 val appId = (AppRunner.getInstance(project).state.value as? dev.dockside.project.RunState.Launched)?.appId
                 walk = runCatching { TalkBackWalk.walk(adb, session, appId) }
-                    .onFailure { com.intellij.openapi.diagnostic.Logger.getInstance(AccessibilityService::class.java).warn("TalkBack run failed", it) }
+                    .onFailure { docksideLogger<AccessibilityService>().warn("TalkBack run failed", it) }
                     .getOrNull()
-                walk?.notes?.forEach { com.intellij.openapi.diagnostic.Logger.getInstance(AccessibilityService::class.java).info("TalkBack run: $it") }
+                walk?.notes?.forEach { docksideLogger<AccessibilityService>().info("TalkBack run: $it") }
                 walk?.let { w -> added += TalkBackWalk.issues(w, model).map { it.copy(message = "${A11yIssue.TALKBACK}: ${it.message}") } }
             }
         } finally {
@@ -697,7 +698,7 @@ class AccessibilityService(private val project: Project, private val scope: Coro
     private suspend fun textSpacing(on: Boolean): Boolean {
         val raw = runCatching { RuntimeBridge.getInstance(project).callAsync("setTextSpacing", buildJsonObject { put("on", on) }, timeoutMillis = 30_000) }.getOrNull() as? JsonObject
         val patched = (raw?.get("patched") as? JsonPrimitive)?.intOrNull ?: 0
-        if (patched == 0) com.intellij.openapi.diagnostic.Logger.getInstance(AccessibilityService::class.java).info("Text spacing could not be applied: $raw")
+        if (patched == 0) docksideLogger<AccessibilityService>().info("Text spacing could not be applied: $raw")
         return patched > 0
     }
 

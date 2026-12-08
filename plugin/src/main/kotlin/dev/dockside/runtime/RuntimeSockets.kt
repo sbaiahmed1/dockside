@@ -3,7 +3,7 @@ package dev.dockside.runtime
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
+import dev.dockside.core.host.docksideLog
 import java.io.BufferedInputStream
 import java.io.EOFException
 import java.io.InputStream
@@ -106,7 +106,7 @@ class RuntimeSockets : Disposable {
                             val text = message.toString(Charsets.UTF_8)
                             // A large message's buffer is not kept for the rest of the connection.
                             if (message.size() > 1024 * 1024) message = java.io.ByteArrayOutputStream() else message.reset()
-                            runCatching { listener.onText(text) }.onFailure { thisLogger().info("Runtime socket message failed", it) }
+                            runCatching { listener.onText(text) }.onFailure { docksideLog().info("Runtime socket message failed", it) }
                         }
                     }
                     0x8 -> {
@@ -120,7 +120,7 @@ class RuntimeSockets : Disposable {
         } catch (_: EOFException) {
         } catch (_: java.net.SocketException) {
         } catch (e: Exception) {
-            thisLogger().info("Runtime socket failed", e)
+            docksideLog().info("Runtime socket failed", e)
         } finally {
             runCatching { socket.close() }
             listener?.let { runCatching { it.onClose() } }

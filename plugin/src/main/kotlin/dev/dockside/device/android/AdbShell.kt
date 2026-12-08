@@ -1,6 +1,6 @@
 package dev.dockside.device.android
 
-import com.intellij.openapi.diagnostic.thisLogger
+import dev.dockside.core.host.docksideLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,7 +48,7 @@ class AdbShell(private val adb: Adb) : AutoCloseable {
             while (true) {
                 val line = reader.readLine() ?: throw IOException("the shell ended")
                 if (line.trim() == marker) return
-                if (line.isNotBlank()) thisLogger().info("adb shell: $line")
+                if (line.isNotBlank()) docksideLog().info("adb shell: $line")
             }
         } finally {
             done = true

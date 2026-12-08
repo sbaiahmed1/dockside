@@ -4,6 +4,7 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import dev.dockside.cdp.Scripts
+import dev.dockside.core.host.docksideLogger
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,7 +36,7 @@ class BundleService(private val project: Project) {
         _status.value = "Building the production bundle (minified, without development code)…"
         return runCatching { withContext(Dispatchers.IO) { BundleAnalyzer.analyze(running) } }
             .onSuccess { _analysis.value = it; _status.value = null }
-            .onFailure { _status.value = "The bundle could not be analyzed: $it (from $running)"; com.intellij.openapi.diagnostic.Logger.getInstance(BundleService::class.java).warn(it) }
+            .onFailure { _status.value = "The bundle could not be analyzed: $it (from $running)"; docksideLogger<BundleService>().warn(it) }
             .getOrNull()
     }
 

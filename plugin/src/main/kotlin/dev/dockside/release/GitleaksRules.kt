@@ -1,6 +1,6 @@
 package dev.dockside.release
 
-import com.intellij.openapi.diagnostic.thisLogger
+import dev.dockside.core.host.docksideLog
 import dev.dockside.release.Finding.Severity
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -163,7 +163,7 @@ object GitleaksRules {
                 advice = public ?: SERVER_SIDE,
             )
         }
-        if (skipped.isNotEmpty()) thisLogger().warn("gitleaks rules that do not compile on the JVM: $skipped")
+        if (skipped.isNotEmpty()) docksideLog().warn("gitleaks rules that do not compile on the JVM: $skipped")
         val global = root["allowlist"] as? JsonObject
         return RuleSet(
             version = root.string("version") ?: "unknown",

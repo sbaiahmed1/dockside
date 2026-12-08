@@ -1,6 +1,6 @@
 package dev.dockside.device.android
 
-import com.intellij.openapi.diagnostic.thisLogger
+import dev.dockside.core.host.docksideLog
 import dev.dockside.device.BaseDeviceSession
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.HardwareButton
@@ -114,7 +114,7 @@ class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val ad
             shell.run(command)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
-            thisLogger().info("${device.name}: $command failed", e)
+            docksideLog().info("${device.name}: $command failed", e)
         }
     }
 

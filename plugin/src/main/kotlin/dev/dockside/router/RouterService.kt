@@ -2,9 +2,9 @@ package dev.dockside.router
 
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import dev.dockside.cdp.str
+import dev.dockside.core.host.docksideLog
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProject
 import dev.dockside.project.RnProjectDetector
@@ -82,7 +82,7 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
             val app = app()
             val fileRoutes = app?.let { ExpoRoutes.appDirectory(it.root) }?.let { ExpoRoutes.scan(it) }
             val state = runCatching { RuntimeBridge.getInstance(project).call("routerState") }
-                .onFailure { thisLogger().debug("routerState failed", it) }.getOrNull() as? JsonObject
+                .onFailure { docksideLog().debug("routerState failed", it) }.getOrNull() as? JsonObject
             state?.get("current")?.let(::update)
             _routes.value = fileRoutes ?: (state?.get("routes") as? JsonArray)?.mapNotNull { it.str() }.orEmpty()
         }
@@ -128,7 +128,7 @@ class RouterService(private val project: Project, private val scope: CoroutineSc
             } } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                thisLogger().info("Could not open $text", e)
+                docksideLog().info("Could not open $text", e)
                 com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Dockside")
                     .createNotification("Could not open $text", e.message.orEmpty(), com.intellij.notification.NotificationType.WARNING)
                     .notify(project)

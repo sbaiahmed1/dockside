@@ -2,10 +2,10 @@ package dev.dockside.perf
 
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
 import dev.dockside.cdp.StackFrame
 import dev.dockside.core.host.Dockside
+import dev.dockside.core.host.docksideLogger
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -402,7 +402,7 @@ class CpuProfiler(private val project: Project) {
     }.onFailure { LOG.info("Could not save the CPU profile", it) }.getOrNull()
 
     companion object {
-        private val LOG = logger<CpuProfiler>()
+        private val LOG = docksideLogger<CpuProfiler>()
         private const val SAMPLING_MICROS = 1000
         private const val MAX_MAPPED = 8000
         private const val KEPT = 20

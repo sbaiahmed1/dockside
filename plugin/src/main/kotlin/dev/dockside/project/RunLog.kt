@@ -1,8 +1,8 @@
 package dev.dockside.project
 
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import dev.dockside.core.host.Dockside
+import dev.dockside.core.host.docksideLog
 import java.io.File
 import java.io.Writer
 import java.time.LocalDateTime
@@ -37,7 +37,7 @@ class RunLog private constructor(val file: File, private val writer: Writer?) {
                 file.parentFile.mkdirs()
                 if (file.exists()) file.renameTo(File(file.parentFile, file.nameWithoutExtension + ".1.log").also { it.delete() })
                 file.bufferedWriter()
-            }.onFailure { thisLogger().info("Could not write ${file.path}", it) }.getOrNull()
+            }.onFailure { docksideLog().info("Could not write ${file.path}", it) }.getOrNull()
             return RunLog(file, writer).also { it.append("--- ${now()}  ${project.basePath}\n$ $commandLine\n\n") }
         }
 

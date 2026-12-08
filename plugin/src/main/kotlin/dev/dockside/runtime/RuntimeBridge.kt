@@ -3,7 +3,6 @@ package dev.dockside.runtime
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import dev.dockside.cdp.CdpClient
 import dev.dockside.cdp.CdpEvent
@@ -11,6 +10,7 @@ import dev.dockside.cdp.InspectorTarget
 import dev.dockside.cdp.InspectorTargets
 import dev.dockside.cdp.Symbolicator
 import dev.dockside.cdp.str
+import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DeviceManager
 import dev.dockside.project.AppRunner
 import dev.dockside.project.MetroService
@@ -127,7 +127,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
                 disconnect()
                 throw e
             } catch (e: Exception) {
-                thisLogger().info("Runtime connection failed", e)
+                docksideLog().info("Runtime connection failed", e)
                 disconnect()
             }
             delay(1500)
@@ -182,7 +182,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
         inject(cdp)
         _state.value = BridgeState.Connected(target, port)
         val hooks = synchronized(connectHooks) { connectHooks.toList() }
-        hooks.forEach { hook -> runCatching { hook(cdp) }.onFailure { thisLogger().info("Connect hook failed", it) } }
+        hooks.forEach { hook -> runCatching { hook(cdp) }.onFailure { docksideLog().info("Connect hook failed", it) } }
     }
 
     private suspend fun inject(cdp: CdpClient) {
@@ -191,7 +191,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
                 put("expression", runtimeSource)
                 put("silent", true)
             })
-        }.onFailure { thisLogger().info("Runtime injection failed", it) }
+        }.onFailure { docksideLog().info("Runtime injection failed", it) }
         openSocket(cdp)
     }
 
@@ -236,7 +236,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
         val port = sockets.port
         if (device?.platform == dev.dockside.device.DevicePlatform.ANDROID && !reversed.containsKey("${device.id}:$port")) {
             val adb = DeviceManager.getInstance(project).android.adbFor(device) ?: return null
-            if (runCatching { adb.reverse(port) }.onFailure { thisLogger().info("Runtime socket: adb reverse failed", it) }.isFailure) return null
+            if (runCatching { adb.reverse(port) }.onFailure { docksideLog().info("Runtime socket: adb reverse failed", it) }.isFailure) return null
             reversed["${device.id}:$port"] = adb to port
         }
         val key = java.util.UUID.randomUUID().toString()
@@ -244,7 +244,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
         socketKey = key
         sockets.expect(key, RuntimeSockets.Listener(
             onOpen = { connection ->
-                thisLogger().info("Runtime socket ${if (forMirror) "mirror" else "main"} opened (current ${socketKey == key})")
+                docksideLog().info("Runtime socket ${if (forMirror) "mirror" else "main"} opened (current ${socketKey == key})")
                 if (socketKey != key) connection.close()
                 // Used only once a call has made the round trip over it.
                 else scope.launch {
@@ -259,7 +259,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
             },
             onText = { text -> onRuntimeMessage(text) },
             onClose = {
-                thisLogger().info("Runtime socket ${if (forMirror) "mirror" else "main"} closed (current ${socketKey == key}, cdp same ${client === cdp}, connected ${cdp.connected.value})")
+                docksideLog().info("Runtime socket ${if (forMirror) "mirror" else "main"} closed (current ${socketKey == key}, cdp same ${client === cdp}, connected ${cdp.connected.value})")
                 if (socketKey == key) {
                     socket = null
                     // Still connected over CDP (the app was not reloaded): connect again.
@@ -270,7 +270,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
                 }
             },
         ))
-        thisLogger().info("Runtime socket ${if (forMirror) "mirror" else "main"}: asking the runtime to connect to port $port")
+        docksideLog().info("Runtime socket ${if (forMirror) "mirror" else "main"}: asking the runtime to connect to port $port")
         runCatching {
             cdp.send("Runtime.evaluate", buildJsonObject {
                 put("expression", "globalThis.$GLOBAL && typeof globalThis.$GLOBAL.connect === 'function' && globalThis.$GLOBAL.connect(${JsonPrimitive("ws://127.0.0.1:$port/?key=$key")})")
@@ -288,7 +288,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
         return try {
             connection.send(buildJsonObject { put("id", id); put("name", "ping"); put("args", JsonNull) }.toString())
             val answer = kotlinx.coroutines.withTimeoutOrNull(PROBE_TIMEOUT) { deferred.await() }
-            thisLogger().info("Runtime socket ${if (forMirror) "mirror" else "main"}: ping ${if (answer != null) "answered" else "not answered, staying on CDP"}")
+            docksideLog().info("Runtime socket ${if (forMirror) "mirror" else "main"}: ping ${if (answer != null) "answered" else "not answered, staying on CDP"}")
             answer != null
         } catch (e: Exception) {
             false
@@ -309,7 +309,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
         val body = message["payload"] ?: JsonNull
         when (type) {
             "result" -> completeCall(body)
-            "socketEvent" -> thisLogger().info("Runtime socket ${if (forMirror) "mirror" else "main"} (runtime side): $body")
+            "socketEvent" -> docksideLog().info("Runtime socket ${if (forMirror) "mirror" else "main"} (runtime side): $body")
             else -> _messages.tryEmit(RuntimeMessage(type, body))
         }
     }
@@ -356,7 +356,7 @@ open class AppBridge(private val project: Project, private val scope: CoroutineS
                     if (answer != null || deferred.isCompleted) return answer
                     // No answer over the socket: it no longer carries messages; back to CDP from now on.
                     if (socket === direct) {
-                        thisLogger().info("Runtime socket ${if (forMirror) "mirror" else "main"}: $name not answered, back to CDP")
+                        docksideLog().info("Runtime socket ${if (forMirror) "mirror" else "main"}: $name not answered, back to CDP")
                         socket = null
                         direct.close()
                         // A busy app (a reload, a long render) answers late: the socket is tried again later.
