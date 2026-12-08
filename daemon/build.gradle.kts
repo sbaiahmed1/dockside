@@ -37,6 +37,11 @@ kotlin {
     jvmToolchain(25)
 }
 
+tasks.jar {
+    // Read back as Daemon.VERSION and answered in daemon.hello.
+    manifest { attributes("Implementation-Version" to project.version) }
+}
+
 application {
     applicationName = "dockside-daemon"
     mainClass = "dev.dockside.daemon.MainKt"

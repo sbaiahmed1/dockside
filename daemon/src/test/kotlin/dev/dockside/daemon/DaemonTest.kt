@@ -1,0 +1,95 @@
+package dev.dockside.daemon
+
+import dev.dockside.daemon.rpc.MessageReader
+import dev.dockside.daemon.rpc.MessageWriter
+import dev.dockside.daemon.rpc.RpcErrors
+import dev.dockside.daemon.rpc.protocolJson
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.io.PipedInputStream
+import java.io.PipedOutputStream
+import java.nio.file.Files
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+
+/** The handshake and the end of the process, through [serve] as `main` runs it. */
+class DaemonTest {
+    private val root: File = Files.createTempDirectory("app").toFile()
+    private val options = DaemonOptions(stdio = true, dataDir = Files.createTempDirectory("daemon-data").toFile())
+    private val toDaemon = PipedOutputStream()
+    private val fromDaemon = PipedInputStream(1 shl 20)
+    private val exits = ArrayBlockingQueue<Int>(1)
+    private val client = MessageWriter(toDaemon)
+    private val replies = MessageReader(fromDaemon)
+
+    @Before
+    fun start() {
+        DaemonHost.configure(options)
+        val input = PipedInputStream(toDaemon, 1 shl 20)
+        val output = PipedOutputStream(fromDaemon)
+        thread(isDaemon = true) { serve(input, output, options) { exits.offer(it) } }
+    }
+
+    @After
+    fun tearDown() {
+        runCatching { toDaemon.close() }
+    }
+
+    private fun next(): JsonObject = protocolJson.parseToJsonElement(replies.read()!!).jsonObject
+
+    private fun hello(id: Int, protocol: Int = 1) =
+        client.write("""{"jsonrpc":"2.0","id":$id,"method":"daemon.hello","params":{"protocol":$protocol,"client":{"name":"test"},"root":"${root.path}","settings":{"metroPort":8090}}}""")
+
+    @Test
+    fun `hello builds the project and answers the daemon's facts`() {
+        hello(1)
+        val result = next()["result"]!!.jsonObject
+        assertEquals(1, result["protocol"]!!.jsonPrimitive.int)
+        val capabilities = result["capabilities"]!!.jsonArray.map { it.jsonPrimitive.content }
+        if (System.getProperty("os.name").startsWith("Mac")) assertTrue(capabilities.toString(), "ios" in capabilities)
+        assertNotNull(result["daemonVersion"])
+
+        hello(2)
+        assertEquals(RpcErrors.INVALID_REQUEST, next()["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"daemon.shutdown"}""")
+        assertEquals(3, next()["id"]!!.jsonPrimitive.int)
+        assertEquals(0, exits.poll(10, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `another protocol version is refused and the daemon exits`() {
+        hello(1, protocol = 2)
+        val error = next()["error"]!!.jsonObject
+        assertEquals(RpcErrors.PROTOCOL_MISMATCH, error["code"]!!.jsonPrimitive.int)
+        assertTrue(error["message"]!!.jsonPrimitive.content, "update the daemon" in error["message"]!!.jsonPrimitive.content)
+        assertEquals(1, error["data"]!!.jsonObject["daemonProtocol"]!!.jsonPrimitive.int)
+        assertEquals(Daemon.EXIT_PROTOCOL_MISMATCH, exits.poll(10, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `the daemon exits when its input closes`() {
+        hello(1)
+        next()
+        toDaemon.close()
+        assertEquals(0, exits.poll(10, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `the project key is stable and safe as a folder name`() {
+        val key = Daemon.projectKey(File("/Users/me/My App"))
+        assertEquals(key, Daemon.projectKey(File("/Users/me/My App")))
+        assertTrue(key, key.matches(Regex("My_App-[0-9a-f]{8}")))
+    }
+}

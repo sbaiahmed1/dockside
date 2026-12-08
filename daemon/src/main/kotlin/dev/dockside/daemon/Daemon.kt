@@ -1,0 +1,133 @@
+package dev.dockside.daemon
+
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.Os
+import dev.dockside.core.host.docksideLogger
+import dev.dockside.core.settings.InMemorySettingsStore
+import dev.dockside.core.settings.ProjectSettings
+import dev.dockside.daemon.protocol.DaemonMethods
+import dev.dockside.daemon.protocol.HelloParams
+import dev.dockside.daemon.protocol.HelloResult
+import dev.dockside.daemon.protocol.PROTOCOL_VERSION
+import dev.dockside.daemon.rpc.Empty
+import dev.dockside.daemon.rpc.RpcConnection
+import dev.dockside.daemon.rpc.RpcErrors
+import dev.dockside.daemon.rpc.RpcException
+import dev.dockside.device.DeviceManager
+import dev.dockside.device.android.AndroidSdk
+import dev.dockside.runtime.RuntimeSockets
+import kotlinx.coroutines.CoroutineName
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * One daemon serving one VS Code window's app: the handshake, the project context it builds, and the end of
+ * the process (docs/vscode/foundations/daemon-protocol.md, "Handshake and versioning").
+ */
+class Daemon(
+    private val connection: RpcConnection,
+    private val options: DaemonOptions,
+    private val scope: CoroutineScope,
+    private val exit: (Int) -> Unit,
+) {
+    private val log = docksideLogger<Daemon>()
+    private val stopped = AtomicBoolean()
+
+    /** The project, once `daemon.hello` has built it. */
+    @Volatile
+    var context: DocksideContext? = null
+        private set
+
+    init {
+        connection.handle(DaemonMethods.hello, ::hello)
+        connection.handle(DaemonMethods.shutdown) {
+            // Answered first; the process ends right after.
+            scope.launch {
+                delay(100)
+                stop(0)
+            }
+            Empty
+        }
+    }
+
+    /** The context, or the error a request sent before `daemon.hello` gets. */
+    fun requireContext(): DocksideContext =
+        context ?: throw RpcException(RpcErrors.INVALID_REQUEST, "Send daemon.hello first.")
+
+    private suspend fun hello(params: HelloParams): HelloResult {
+        if (params.protocol != PROTOCOL_VERSION) {
+            scope.launch {
+                delay(100)
+                stop(EXIT_PROTOCOL_MISMATCH)
+            }
+            val newer = if (params.protocol > PROTOCOL_VERSION) "the daemon" else "the extension"
+            throw RpcException(
+                RpcErrors.PROTOCOL_MISMATCH,
+                "The extension speaks protocol ${params.protocol} and the daemon $PROTOCOL_VERSION: update $newer.",
+                buildJsonObject { put("daemonProtocol", PROTOCOL_VERSION) },
+            )
+        }
+        if (context != null) throw RpcException(RpcErrors.INVALID_REQUEST, "daemon.hello was already sent.")
+        val root = (params.root?.let(::File) ?: options.root)?.absoluteFile
+            ?: throw RpcException(RpcErrors.INVALID_PARAMS, "No app folder: give root in daemon.hello or --root.")
+        if (!root.isDirectory) throw RpcException(RpcErrors.INVALID_PARAMS, "$root is not a folder.")
+        val key = projectKey(root)
+        val ctx = DocksideContext(
+            name = root.name,
+            root = root,
+            kv = FileKeyValueStore(File(options.dataDir, "projects/$key/state.json")),
+            secrets = dev.dockside.core.host.InMemorySecretStore(),
+            key = key,
+            settings = InMemorySettingsStore(params.settings.applyTo(ProjectSettings()).migrated()),
+            // Its own child of the daemon's scope: closing the project leaves the connection running.
+            scope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + CoroutineName("Dockside ${root.name}")),
+        )
+        context = ctx
+        log.info("Serving ${root.path} to ${params.client.name} ${params.client.version}")
+        val devices = DeviceManager.getInstance(ctx)
+        devices.refresh().join()
+        return HelloResult(
+            protocol = PROTOCOL_VERSION,
+            daemonVersion = VERSION,
+            capabilities = buildList {
+                if (Os.isMac) {
+                    add("ios")
+                    add("physicalIphone")
+                }
+                if (AndroidSdk.locate() != null) add("android")
+            },
+            runtimePort = runCatching { RuntimeSockets.getInstance().port }.getOrNull(),
+            problems = devices.problems.value,
+        )
+    }
+
+    /** Closes the project (Metro, helpers, sessions) and the process-wide parts, then ends the process. */
+    fun stop(code: Int) {
+        if (!stopped.compareAndSet(false, true)) return
+        log.info("Stopping")
+        runCatching { context?.close() }.onFailure { log.warn("Closing the project failed", it) }
+        DaemonHost.runShutdownActions()
+        exit(code)
+    }
+
+    companion object {
+        const val EXIT_PROTOCOL_MISMATCH = 3
+
+        val VERSION: String = Daemon::class.java.`package`?.implementationVersion ?: "dev"
+
+        /** A stable name for a project's own files: its folder name and a hash of its path, like IntelliJ's location hash. */
+        fun projectKey(root: File): String {
+            val hash = MessageDigest.getInstance("SHA-256").digest(root.absolutePath.toByteArray())
+                .take(4).joinToString("") { "%02x".format(it) }
+            return root.name.replace(Regex("[^A-Za-z0-9._-]"), "_") + "-" + hash
+        }
+    }
+}
