@@ -33,6 +33,7 @@ dev/dockside/health/UpgradeAction.kt
 dev/dockside/host/DocksideCoreHost.kt
 dev/dockside/host/IntellijHost.kt
 dev/dockside/ide/EditorCursorFollower.kt
+dev/dockside/ide/PsiCodeModel.kt
 dev/dockside/ide/StyleCodeWriter.kt
 dev/dockside/inspector/ElementLocator.kt
 dev/dockside/inspector/InspectorService.kt
@@ -57,7 +58,6 @@ dev/dockside/overlay/LayoutOverlayService.kt
 dev/dockside/perf/CpuProfiler.kt
 dev/dockside/perf/PerformanceService.kt
 dev/dockside/perf/StartupService.kt
-dev/dockside/preview/DeclaredProps.kt
 dev/dockside/preview/PreviewCapture.kt
 dev/dockside/preview/PreviewLineMarkerProvider.kt
 dev/dockside/preview/PreviewService.kt

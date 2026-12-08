@@ -3,6 +3,7 @@ package dev.dockside.preview
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
+import dev.dockside.host.dockside
 import dev.dockside.cdp.StackFrame
 import dev.dockside.cdp.str
 import dev.dockside.inspector.StackParsing
@@ -44,7 +45,7 @@ class PreviewService(private val project: Project) {
         val all = entries.mapIndexed { i, e ->
             RegisteredPreview(e["id"].str().orEmpty(), e["title"].str() ?: "Preview", frames[i]?.let { byFrame[it] })
         }
-        val counts = all.mapNotNull { it.location?.file }.distinct().associateWith { DeclaredProps.callCount(project, it) }
+        val counts = all.mapNotNull { it.location?.file }.distinct().associateWith { project.dockside.code.previewCallCount(it) }
         return latest(all) { file -> counts[file] }
     }
 
@@ -113,7 +114,7 @@ class PreviewService(private val project: Project) {
             LOG.info("The app did not report the props of ${preview.title}", e)
             null
         }
-        val declared = preview.location?.let { DeclaredProps.of(project, it.file, it.line) }.orEmpty()
+        val declared = preview.location?.let { project.dockside.code.declaredProps(it.file, it.line) }.orEmpty()
         return merge(raw, declared)
     }
 
@@ -137,7 +138,7 @@ class PreviewService(private val project: Project) {
             return byLocation.filter { it in keep }
         }
 
-        fun merge(raw: kotlinx.serialization.json.JsonObject?, declared: List<DeclaredProps.Declared>): List<Prop> {
+        fun merge(raw: kotlinx.serialization.json.JsonObject?, declared: List<dev.dockside.core.code.DeclaredProp>): List<Prop> {
             val byName = declared.associateBy { it.name }
             val set = raw.orEmpty().map { (name, v) ->
                 val o = v.jsonObject

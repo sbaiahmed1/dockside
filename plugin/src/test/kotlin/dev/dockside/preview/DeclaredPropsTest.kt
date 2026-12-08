@@ -39,7 +39,7 @@ class DeclaredPropsTest : BasePlatformTestCase() {
             );
             """.trimIndent(),
         )
-        val declared = runReadAction { DeclaredProps.find(project, screen.virtualFile, 4) }.associateBy { it.name }
+        val declared = runReadAction { dev.dockside.ide.PsiCodeModel(project).find(screen.virtualFile, 4) }.associateBy { it.name }
         assertEquals(setOf("showSignIn", "size", "title", "count", "onClose"), declared.keys)
         assertEquals("boolean", declared.getValue("showSignIn").type)
         assertEquals(JsonPrimitive(false), declared.getValue("showSignIn").default)

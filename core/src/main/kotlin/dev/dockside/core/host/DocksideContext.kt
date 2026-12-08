@@ -1,5 +1,7 @@
 package dev.dockside.core.host
 
+import dev.dockside.core.code.CodeModel
+import dev.dockside.core.code.NoCodeModel
 import java.io.File
 
 /**
@@ -15,6 +17,8 @@ class DocksideContext(
     val kv: KeyValueStore,
     /** Secrets such as tokens, kept by the host's credential store and never in project files. */
     val secrets: SecretStore,
+    /** What the IDE knows about the code (preview calls, props types). */
+    val code: CodeModel = NoCodeModel,
 )
 
 /** String values by key. A null value removes the key. */

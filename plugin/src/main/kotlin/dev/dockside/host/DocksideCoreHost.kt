@@ -21,6 +21,7 @@ class DocksideCoreHost(project: Project) {
         root = project.guessProjectDir()?.path?.let(::File),
         kv = PropertiesKeyValueStore(project),
         secrets = PasswordSafeSecretStore,
+        code = dev.dockside.ide.PsiCodeModel(project),
     )
 }
 

@@ -14,9 +14,14 @@ repositories {
     mavenCentral()
 }
 
+// The versions the target IDE (2026.3) ships; the daemon bundles the same ones.
+val serializationVersion = "1.11.0"
+
 dependencies {
     compileOnly(kotlin("stdlib"))
+    compileOnly("org.jetbrains.kotlinx:kotlinx-serialization-json:$serializationVersion")
     testImplementation(kotlin("stdlib"))
+    testImplementation("org.jetbrains.kotlinx:kotlinx-serialization-json:$serializationVersion")
     testImplementation("junit:junit:4.13.2")
 }
 
