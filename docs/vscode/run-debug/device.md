@@ -224,7 +224,12 @@ On `examples/expo-app`, with the app installed (see [run.md](run.md)):
   keys reach the webview (Tab, Escape, arrows) and whether a `when` context such as `dockside.deviceFocused` is
   needed to release them.
 - A webview view that is hidden is disposed unless `retainContextWhenHidden` is set; the frame WebSocket must
-  reconnect fast when the view comes back. Not verified with Context7 yet.
+  reconnect fast when the view comes back. Not verified with Context7 yet. (The socket itself opens in 2–9 ms in
+  the spike; the page rebuild time was not measured.)
+- Frames in a webview: **verified** (`spikes/RESULTS.md`, Spike A). Panel and view draw iOS simulator frames at
+  60 fps from the frame WebSocket, full size (1260x2736) and half size, decode ~4–5 ms per frame. With the machine
+  busy (an Xcode build running) full size dropped to ~50 fps drawn while half size stayed at 56–59 fps, so keep
+  half size as the default. Android emulator frames and touch latency were not part of the spike.
 - The secondary sidebar and drag between containers are user choices; the default location (sidebar vs panel) is
   still to decide.
 - Linux and Windows: no iOS; the Android parts work, but `dockside-sim-helper` (H.264 decode for phones) is

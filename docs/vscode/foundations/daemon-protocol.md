@@ -125,7 +125,9 @@ lines (`StackFrame.line`) converts at the daemon adapter.
 ### Frame socket
 
 - The daemon listens on `127.0.0.1`, random port. It accepts a connection only with the right `key` query
-  parameter (from `daemon.hello`), and only from an `Origin` of a VS Code webview (`vscode-webview://…`).
+  parameter (from `daemon.hello`), and only from an `Origin` of a VS Code webview (`vscode-webview://…`). The part
+  after `vscode-webview://` is a random id per webview and per VS Code session (spike verified), so the daemon
+  checks the scheme only, plus the key; a missing Origin is refused.
 - Path `/frames/<slot>`, where `<slot>` is `main` or `mirror` (two devices side by side,
   `DeviceManager.mirror`).
 - Each binary message: a 20-byte header, then the JPEG.
@@ -234,11 +236,14 @@ lines (`StackFrame.line`) converts at the daemon adapter.
 
 ## Gaps, risks, open questions
 
-- Whether a webview may open `ws://127.0.0.1:<port>` with a `connect-src` in its Content Security Policy, and
-  what `Origin` it sends, is not verified. Context7 confirms the CSP mechanism, `asWebviewUri` and
-  `portMapping`, but not WebSocket connections from a webview. Fallback: the extension reads the socket and
-  forwards each frame with `webview.postMessage` as an `ArrayBuffer`; VS Code transfers typed arrays
-  efficiently when `engines.vscode` is `^1.57.0` or later (verified with Context7). Measure both.
+- **Frame socket from a webview: verified** (`spikes/RESULTS.md`, Spike A, VS Code 1.149.1). A webview panel and a
+  webview view both open `ws://127.0.0.1:<port>` with `connect-src ws://127.0.0.1:<port>` (blocked with
+  `connect-src 'none'`), send `Origin: vscode-webview://<random id>`, and draw 1260x2736 sim-helper JPEGs
+  (~200 KB each, ~96 Mbit/s) at 60 fps with ~4–5 ms `createImageBitmap` decodes. The `postMessage` fallback
+  (`ArrayBuffer`) also reaches 60 fps with the same latency but costs the extension host ~7–10 % of a core at
+  60 fps; keep it as the fallback only.
+- The 20-byte header above was not used as is by the spike (it used a 24-byte header with an f64 send time to
+  measure latency); the header layout itself is not at risk.
 - `vscode-jsonrpc` as the client library is an assumption, not checked with Context7.
 - `Content-Length` framing vs one JSON object per line: framing costs a little and survives a stray newline in
   a value; kept for that reason.

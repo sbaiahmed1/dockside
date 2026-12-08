@@ -130,8 +130,10 @@ frame socket directly.
 - Not verified with Context7: `WebviewView` lifecycle (`onDidChangeVisibility`, `retainContextWhenHidden` on
   views), and the deprecation of the Webview UI Toolkit (believed archived; VSCode Elements was found in
   Context7 as a maintained alternative).
-- WebSocket from a webview to `127.0.0.1` (the frame socket) is not verified; fallback in
-  [daemon-protocol.md](daemon-protocol.md).
+- WebSocket from a webview to `127.0.0.1` (the frame socket): **verified** for webview panels and webview views
+  with the CSP above (`spikes/RESULTS.md`, Spike A). `ArrayBuffer` through `postMessage` also verified (arrives as
+  an `ArrayBuffer`, 60 fps of full-size frames possible). Still open: how fast a hidden view without
+  `retainContextWhenHidden` reconnects.
 - React vs a lighter framework (Preact, Svelte): React is the default for familiarity; switch only if bundle
   size or start time of a view is a problem.
 - Keyboard input to the simulator from a webview: a focused canvas gets key events, but VS Code keybindings may

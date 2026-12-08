@@ -54,15 +54,14 @@ The extension attaches js-debug to the proxy:
 
 ```ts
 await vscode.debug.startDebugging(folder, {
-  type: "pwa-chrome",            // or "chrome": see open questions
+  type: "node",                  // not "chrome"/"pwa-chrome": verified in spikes/RESULTS.md (Spike B)
   request: "attach",
   name: `React Native: ${deviceName ?? title}`,
-  websocketAddress: proxy.webSocketUrl,   // ws://127.0.0.1:<port>/devtools/page/<PAGE_ID>
-  webRoot: appRoot,              // examples/expo-app, not the repository root
-  sourceMaps: true,
-  sourceMapPathOverrides: {},    // Metro already serves absolute paths; see open questions
+  websocketAddress: proxy.webSocketUrl,   // ws://127.0.0.1:<port>/devtools/page/<PAGE_ID>; read by node attach only
+  cwd: appRoot,                  // examples/expo-app, not the repository root
+  sourceMaps: true,              // no sourceMapPathOverrides: the proxy rewrites maps to sourcePaths=absolute
   resolveSourceMapLocations: null,
-  skipFiles: ["**/node_modules/**"],
+  skipFiles: [],                 // never "**/node_modules/**": it matches the bundle URL (see below)
   smartStep: true,
   enableContentValidation: false,
   __docksideProxy: true,         // marker to find our sessions
@@ -77,6 +76,10 @@ await vscode.debug.startDebugging(folder, {
 - Setting: `dockside.debugger.autoAttach` (boolean, default `true`).
 - Optional `DebugConfigurationProvider` for `"type": "dockside"` in `launch.json` that resolves to the config above
   (see open questions).
+
+Verified end to end in `spikes/RESULTS.md` (Spike B: VS Code 1.149.1, js-debug 1.140.1, Expo SDK 58, iOS
+simulator): with this configuration js-debug stops at a breakpoint in `src/app/shop/[id].tsx`, shows the `.tsx`
+frame, scopes, and evaluates in the frame. The breakpoint binds 0.6 s after attach.
 
 js-debug attach options used above were checked against the js-debug options reference (Context7,
 `/microsoft/vscode-js-debug`, `OPTIONS.md`): `websocketAddress` ("Exact websocket address to attach to"),
@@ -101,16 +104,22 @@ js-debug attach options used above were checked against the js-debug options ref
     "React Native: …".
 - [ ] **Breakpoints through source maps**: a breakpoint in `examples/expo-app/src/app/index.tsx` stops there; the
   paused location shows in the TS file, not the bundle.
-  - core: `CdpProxy.withExactUrl` (Hermes rejects `urlRegex`) and `withoutBundlePatterns` stay; check what js-debug
-    sends for breakpoints set before the script loads (`setBreakpointByUrl` with `urlRegex`, answered as pending
-    today) and add a re-send when `Debugger.scriptParsed` arrives if js-debug does not retry.
+  - core: `CdpProxy.withAbsoluteSourcePaths` is required (spike verified). `withExactUrl` is harmless but not needed
+    for js-debug: after the source map loads, js-debug sends `setBreakpointByUrl` again with the exact bundle URL.
+    New: when Hermes answers `setBreakpointByUrl` with no `locations` (a line that starts a multi-line generated
+    statement, e.g. `const { id } = useLocalSearchParams()`), retry on the next few lines and answer with the first
+    resolved location; Hermes does not slide breakpoints and does not implement `Debugger.getPossibleBreakpoints`.
+    Also fill `hitBreakpoints` on `Debugger.paused` (Hermes leaves it out, so js-debug shows "Paused on debugger
+    statement").
   - protocol: none.
   - extension: the attach configuration's source map options (to tune in this step).
   - test: `DebuggerIntegrationTest` adapted to drive js-debug through the CDP proxy; manual on both platforms.
 - [ ] **Pause on exceptions, stepping, evaluate**: the debug console evaluates in the paused frame; Step Over/Into/Out;
   caught/uncaught exception breakpoints.
   - core: blackbox pattern filtering keeps the bundle from being skipped as a whole (Expo serves the app from
-    `/node_modules/expo-router/entry.bundle`).
+    `/node_modules/expo-router/entry.bundle`). This does not cover js-debug's `skipFiles`, which js-debug applies
+    itself: with `**/node_modules/**` every app source is "Skipped by skipFiles" and pauses are not shown (spike
+    verified), so the extension must not put that pattern in the configuration.
   - protocol: none.
   - extension: none.
   - test: manual with `examples/expo-app/src/app/shop/crash.tsx` (throws while rendering).
@@ -160,19 +169,29 @@ On `examples/expo-app`:
 
 ## Gaps, risks, open questions
 
-- **`pwa-chrome` or `chrome`**: js-debug's current documentation names the type `chrome` (`chrome: attach`);
-  `pwa-chrome` is the older name. Check which one the bundled js-debug in the minimum VS Code version accepts, and
-  whether `node` attach (`websocketAddress` exists there too) fits Hermes better, since the chrome type may send
-  `Target.*` and `Page.*` commands that Hermes does not implement. `Page.disable` is already answered locally; others
-  may need the same. Not verified.
-- **Source maps**: Metro's maps list absolute source paths; WebStorm needed a local file finder for them. Whether
-  js-debug resolves them without `sourceMapPathOverrides` (or needs `"/*": "/*"`), and whether
-  `enableContentValidation` must be off because Metro's transformed code differs from the file on disk, are not
-  verified. Also not verified: how js-debug loads the map (it follows `sourceMappingURL`; Hermes reports the bundle
-  URL with query parameters).
-- **Breakpoints before load**: js-debug may set breakpoints with `urlRegex` only; `CdpProxy` answers them as
-  unresolved when no script matches. Check js-debug re-sends after `Debugger.scriptParsed`, else the proxy must keep
-  and replay them.
+- **Debug type: verified, use `node`** (`spikes/RESULTS.md`, Spike B). `chrome` resolves to js-debug's
+  `pwa-chrome`; its attacher ignores `websocketAddress`, discovers through `http://address:port/json/version`, and
+  then sends `Target.attachToBrowserTarget`, which Hermes rejects (`-32601`); the session never starts. `node`
+  (`pwa-node`) reads `websocketAddress` and works. Hermes rejects, without breaking the session:
+  `NodeWorker.enable`, `Profiler.enable`, `Debugger.setAsyncCallStackDepth`, `Runtime.runIfWaitingForDebugger`,
+  `Schema.getDomains`, `Debugger.getPossibleBreakpoints`, and `setBreakpointByUrl` with `urlRegex`. Still open:
+  whether the minimum supported VS Code's js-debug behaves the same (only 1.140.1 was tried).
+- **Source maps: verified.** js-debug loads the map from the `sourceMapURL` in `Debugger.scriptParsed` (Metro,
+  9.4 MB for the example app). With React Native's default `sourcePaths=url-server` maps, sources are
+  `/[metro-project]/…` and nothing binds; a `sourceMapPathOverrides` for that prefix maps most files but not Expo
+  Router's `[param].tsx` routes, which Metro percent-encodes (`%5Bid%5D.tsx`). The proxy's rewrite to
+  `sourcePaths=absolute` fixes both; no overrides needed. Ran with `enableContentValidation: false`; the `true`
+  case was not tried.
+- **Unbound breakpoints on some lines** (found by the spike): a breakpoint on a line that compiles to the start
+  of a multi-line statement (destructuring) stays "Unbound breakpoint", because Hermes returns no location there
+  and js-debug cannot ask for possible breakpoints. Needs the proxy retry described in Sub-features.
+- **Breakpoints before load: verified.** js-debug sends `urlRegex` first (rejected by Hermes, or answered as pending
+  by `CdpProxy`), then re-sends with the exact bundle URL once the script's source map is loaded. No replay needed
+  in the proxy. Not checked: a JS reload (new scripts) with breakpoints already set.
+- Not verified by the spike: Android, stepping, exception breakpoints, reload and reattach, and js-debug sharing the
+  app with Dockside's own connection through the real `CdpProxy` (the spike proxy had its own upstream socket; Metro
+  reports `supportsMultipleDebuggers: true`). The proxy's upstream socket needs `Origin: http://<metro host:port>`,
+  or Metro answers 401 (as `CdpClient.kt` already does).
 - **Alternative**: js-debug can share its own CDP connection (`extension.js-debug.requestCDPProxy`, from its
   extension authors guide). That would let js-debug own the connection and Dockside ride on it, the reverse of
   today. Not chosen: Dockside needs the connection whether or not a debugger runs.
