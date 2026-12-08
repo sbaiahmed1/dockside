@@ -54,14 +54,14 @@ class DeviceManager(private val project: Project, val scope: CoroutineScope) : D
 
     /**
      * Frames of the main screen at least [pixels] on their long side (capped at the device's own
-     * size) until the returned handle is disposed: what a recording keeps should not depend on how
+     * size) until the returned handle is closed: what a recording keeps should not depend on how
      * large the panel happens to be.
      */
-    fun requestLongSide(pixels: Int): Disposable {
+    fun requestLongSide(pixels: Int): AutoCloseable {
         val key = Any()
         longSideRequests[key] = pixels
         applyViewport()
-        return Disposable {
+        return AutoCloseable {
             if (longSideRequests.remove(key) != null) applyViewport()
         }
     }

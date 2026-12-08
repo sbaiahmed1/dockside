@@ -29,6 +29,9 @@ interface DocksideHost {
 
     /** A logger for [category], usually a class name. */
     fun logger(category: String): DocksideLog
+
+    /** Runs [action] once when Dockside stops in this process (the IDE exits or unloads the plugin, the daemon ends). */
+    fun onShutdown(action: () -> Unit)
 }
 
 /** Access to the host of this process. */
@@ -47,4 +50,5 @@ class StandaloneHost : DocksideHost {
     override fun shellEnv(name: String): String? = System.getenv(name)
     override fun shellEnvironment(): Map<String, String> = System.getenv()
     override fun logger(category: String): DocksideLog = JulLog(java.util.logging.Logger.getLogger(category))
+    override fun onShutdown(action: () -> Unit) = Runtime.getRuntime().addShutdownHook(Thread(action, "Dockside shutdown"))
 }

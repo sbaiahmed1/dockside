@@ -12,9 +12,7 @@ dev/dockside/crash/CrashService.kt
 dev/dockside/DataFolderMigration.kt
 dev/dockside/debugger/DebugService.kt
 dev/dockside/debugger/webstorm/WebStormJsDebuggerSupport.kt
-dev/dockside/device/android/PhoneScreens.kt
 dev/dockside/device/DeviceManager.kt
-dev/dockside/device/StreamDemand.kt
 dev/dockside/eas/EasService.kt
 dev/dockside/health/ExpoDoctor.kt
 dev/dockside/health/HealthService.kt

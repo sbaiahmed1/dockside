@@ -1,6 +1,5 @@
 package dev.dockside.device
 
-import com.intellij.openapi.Disposable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -27,11 +26,11 @@ object StreamDemand {
         shown.remove(window)
     }
 
-    /** Every frame until the returned handle is disposed. */
-    fun fullRate(): Disposable {
+    /** Every frame until the returned handle is closed. */
+    fun fullRate(): AutoCloseable {
         holders.incrementAndGet()
         var released = false
-        return Disposable {
+        return AutoCloseable {
             synchronized(this) {
                 if (!released) {
                     released = true

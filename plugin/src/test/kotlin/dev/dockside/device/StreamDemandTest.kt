@@ -27,8 +27,8 @@ class StreamDemandTest {
         try {
             for (i in 1..5) gate.offer(now = { decoded += i }, later = { { decoded += -i } })
         } finally {
-            demand.dispose()
-            demand.dispose() // twice is harmless
+            demand.close()
+            demand.close() // twice is harmless
         }
         assertEquals(listOf(1, 2, 3, 4, 5), decoded.toList())
         StreamDemand.setShown("window", true)

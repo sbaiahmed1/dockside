@@ -55,8 +55,8 @@ class RecordingService(private val project: Project, private val scope: Coroutin
     private var recorderOut: DataOutputStream? = null
     private var recordingFile: File? = null
     /** A recording gets every frame, even with the device window hidden. */
-    private var recordingDemand: Disposable? = null
-    private var recordingSize: Disposable? = null
+    private var recordingDemand: AutoCloseable? = null
+    private var recordingSize: AutoCloseable? = null
     private var lastFrameMicros = 0L
 
     // Before init, which starts the frame collector that uses them.
@@ -227,9 +227,9 @@ class RecordingService(private val project: Project, private val scope: Coroutin
             recorder = null
             recorderOut = null
             recordingFile = null
-            recordingDemand?.dispose()
+            recordingDemand?.close()
             recordingDemand = null
-            recordingSize?.dispose()
+            recordingSize?.close()
             recordingSize = null
             result
         }
@@ -288,10 +288,10 @@ class RecordingService(private val project: Project, private val scope: Coroutin
         synchronized(this) {
             runCatching { recorderOut?.close() }
             recorder?.destroy()
-            recordingDemand?.dispose()
-            recordingSize?.dispose()
+            recordingDemand?.close()
+            recordingSize?.close()
         }
-        replayFrameSize.dispose()
+        replayFrameSize.close()
         clearReplay()
     }
 

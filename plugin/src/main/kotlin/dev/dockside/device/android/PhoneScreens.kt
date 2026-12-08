@@ -1,8 +1,6 @@
 package dev.dockside.device.android
 
-import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.components.Service
-import com.intellij.openapi.components.service
+import dev.dockside.core.host.DocksideProcess
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.ios.SimHelper
 import kotlinx.coroutines.CoroutineScope
@@ -26,7 +24,6 @@ import javax.imageio.ImageIO
  * The screens of phones on adb, captured once per phone however many projects (IDE windows) show
  * it: each capture costs the phone CPU, and two at once slowed a phone and its app down.
  */
-@Service(Service.Level.APP)
 class PhoneScreens(private val scope: CoroutineScope) {
     private val screens = HashMap<String, PhoneScreen>()
 
@@ -45,7 +42,7 @@ class PhoneScreens(private val scope: CoroutineScope) {
     }
 
     companion object {
-        fun getInstance(): PhoneScreens = ApplicationManager.getApplication().service()
+        fun getInstance(): PhoneScreens = DocksideProcess.single { PhoneScreens(DocksideProcess.scope) }
     }
 }
 

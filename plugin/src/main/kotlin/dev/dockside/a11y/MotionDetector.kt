@@ -191,7 +191,7 @@ object MotionDetector {
     suspend fun watch(session: DeviceSession, seconds: Double = 7.5): Watch {
         // Every frame, even with the device window hidden.
         val demand = dev.dockside.device.StreamDemand.fullRate()
-        try { return watchFrames(session, seconds) } finally { demand.dispose() }
+        try { return watchFrames(session, seconds) } finally { demand.close() }
     }
 
     private suspend fun watchFrames(session: DeviceSession, seconds: Double): Watch {
