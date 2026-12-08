@@ -32,6 +32,7 @@ dev/dockside/health/ProjectHealthInspection.kt
 dev/dockside/health/UpgradeAction.kt
 dev/dockside/host/DocksideCoreHost.kt
 dev/dockside/host/IntellijHost.kt
+dev/dockside/ide/DocksideAuditStarter.kt
 dev/dockside/ide/EditorCursorFollower.kt
 dev/dockside/ide/IntellijEditors.kt
 dev/dockside/ide/PsiCodeModel.kt

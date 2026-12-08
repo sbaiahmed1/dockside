@@ -84,7 +84,7 @@
         <localInspection language="JavaScript" shortName="DocksideLegacyArchitecture" displayName="Old React Native architecture API"
                          groupName="Dockside" enabledByDefault="true" level="WEAK WARNING"
                          implementationClass="dev.dockside.health.LegacyArchitectureInspection"/>
-        <appStarter id="dockside-a11y" implementation="dev.dockside.a11y.DocksideAuditStarter"/>
+        <appStarter id="dockside-a11y" implementation="dev.dockside.ide.DocksideAuditStarter"/>
     </extensions>
     <actions>
         <action id="Dockside.ConnectClaude" class="dev.dockside.mcp.ConnectClaudeAction" text="Connect Claude to Dockside…"
