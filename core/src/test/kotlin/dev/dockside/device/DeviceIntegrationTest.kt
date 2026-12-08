@@ -48,7 +48,8 @@ class DeviceIntegrationTest {
             session.setViewportSize(600, 1300)
             val first = session.nextFrame()
             save(first, "ios-first")
-            assertTrue(first.width in 100..1206)
+            // Up to the native width of the largest simulator (13-inch iPad Pro: 2064 px).
+            assertTrue("first frame width ${first.width}", first.width in 100..2064)
             withTimeout(40.seconds) { while (!session.inputReady) delay(200) }
             // Home, then a left-to-right swipe opens the Today view: a deterministic screen change.
             session.button(HardwareButton.HOME)
