@@ -1,0 +1,10 @@
+{
+  "name": "spike-debugger",
+  "displayName": "Spike B: js-debug attach to Hermes through a CDP proxy",
+  "publisher": "dockside-spikes",
+  "version": "0.0.0",
+  "private": true,
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "activationEvents": []
+}

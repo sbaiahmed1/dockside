@@ -1,0 +1,19 @@
+{
+  "name": "spike-frames",
+  "displayName": "Spike A: device frames in a webview",
+  "publisher": "dockside-spikes",
+  "version": "0.0.0",
+  "private": true,
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [{ "command": "spikeFrames.run", "title": "Spike: run frame benchmark" }],
+    "viewsContainers": {
+      "activitybar": [{ "id": "spikeFrames", "title": "Spike Frames", "icon": "$(device-mobile)" }]
+    },
+    "views": {
+      "spikeFrames": [{ "type": "webview", "id": "spikeFrames.view", "name": "Device" }]
+    }
+  }
+}
