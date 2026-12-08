@@ -6,6 +6,7 @@ import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
 import com.intellij.mcpserver.project
+import dev.dockside.host.dockside
 import dev.dockside.mcp.DocksideTools
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonPrimitive
@@ -29,7 +30,7 @@ class DocksideMcpToolset : McpToolset {
             })
         }
         return try {
-            DocksideTools.call(project, name, json).text
+            DocksideTools.call(project.dockside, name, json).text
         } catch (e: ToolError) {
             throw McpExpectedError(e.message ?: name)
         }

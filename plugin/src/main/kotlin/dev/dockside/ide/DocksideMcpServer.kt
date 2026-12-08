@@ -10,11 +10,13 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectCloseListener
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.startup.ProjectActivity
+import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.docksideLog
 import dev.dockside.core.mcp.McpEndpoint
 import dev.dockside.core.mcp.McpHttp
 import dev.dockside.core.mcp.McpInstanceFile
 import dev.dockside.core.mcp.McpProject
+import dev.dockside.host.dockside
 import dev.dockside.mcp.DocksideTools
 import java.security.SecureRandom
 
@@ -43,9 +45,9 @@ class DocksideMcpServer : Disposable {
         update()
     }
 
-    private fun projects(): List<McpProject<Project>> = ProjectManager.getInstance().openProjects
+    private fun projects(): List<McpProject<DocksideContext>> = ProjectManager.getInstance().openProjects
         .filter { !it.isDisposed && it.basePath != null }
-        .map { McpProject(it.name, it.basePath!!, it) }
+        .map { McpProject(it.name, it.basePath!!, it.dockside) }
 
     /** Writes the instance file again, with the projects open now. */
     fun update() {

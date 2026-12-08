@@ -264,14 +264,7 @@ class TimelinePanel(private val project: Project, parent: Disposable) : SimpleTo
 
     companion object {
         /** A request's headers and bodies for the report (bodies cut to stay readable). */
-        fun requestDetail(r: dev.dockside.network.NetworkRequest, network: NetworkService): String = buildString {
-            append("Request headers:\n")
-            r.requestHeaders.forEach { (k, v) -> append("  $k: ${if (k.equals("authorization", true) || k.equals("cookie", true)) "(hidden)" else v}\n") }
-            r.requestBody?.let { append("Request body:\n").append(it.take(4000)).append('\n') }
-            append("Response headers:\n")
-            r.responseHeaders.forEach { (k, v) -> append("  $k: ${if (k.equals("set-cookie", true)) "(hidden)" else v}\n") }
-            r.responseBody?.takeIf { !r.responseBodyBase64 }?.let { append("Response body:\n").append(it.take(8000)) }
-        }.trimEnd()
+        fun requestDetail(r: dev.dockside.network.NetworkRequest, network: NetworkService): String = dev.dockside.timeline.BugReport.requestDetail(r)
     }
 
     /** The replay frame at the cursor, scaled to fit. */

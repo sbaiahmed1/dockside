@@ -27,8 +27,6 @@ dev/dockside/ide/preview/PreviewLineMarkerProvider.kt
 dev/dockside/ide/PsiCodeModel.kt
 dev/dockside/ide/settings/DocksideConfigurable.kt
 dev/dockside/ide/StyleCodeWriter.kt
-dev/dockside/mcp/DebugTools.kt
-dev/dockside/mcp/DocksideTools.kt
 dev/dockside/ui/AccessibilityPanel.kt
 dev/dockside/ui/AnimationsPanel.kt
 dev/dockside/ui/AppToolsPanel.kt

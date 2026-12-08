@@ -1,6 +1,6 @@
 package dev.dockside.mcp
 
-import com.intellij.openapi.project.Project
+import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.mcp.McpTool
 import dev.dockside.core.mcp.ToolArgs
 import dev.dockside.core.mcp.ToolError
@@ -14,7 +14,6 @@ import dev.dockside.device.SpecialKey
 import dev.dockside.device.TouchEvent
 import dev.dockside.device.TouchPhase
 import dev.dockside.device.TouchPoint
-import dev.dockside.host.getInstance
 import dev.dockside.ide.mcp.DocksideMcpToolset
 import dev.dockside.inspector.InspectorService
 import dev.dockside.logs.LogLevel
@@ -42,8 +41,8 @@ import kotlinx.serialization.json.putJsonObject
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
 
-/** A Dockside tool, run in an IDE project. */
-typealias DocksideTool = McpTool<Project>
+/** A Dockside tool, run in a project. */
+typealias DocksideTool = McpTool<DocksideContext>
 
 /**
  * Dockside's tools for AI agents: see and drive the device, read the app's logs and network traffic,
@@ -59,33 +58,33 @@ object DocksideTools {
 
     fun find(name: String): DocksideTool? = all.firstOrNull { it.name == name }
 
-    suspend fun call(project: Project, name: String, arguments: JsonObject): ToolOutput {
+    suspend fun call(ctx: DocksideContext, name: String, arguments: JsonObject): ToolOutput {
         val tool = find(name) ?: throw ToolError("Unknown tool $name.")
         tool.params.filter { it.required && (arguments[it.name] == null || arguments[it.name] is JsonNull) }
             .takeIf { it.isNotEmpty() }?.let { missing -> throw ToolError("Missing argument ${missing.joinToString { it.name }}.") }
-        return tool.run(project, ToolArgs(arguments, tool.params))
+        return tool.run(ctx, ToolArgs(arguments, tool.params))
     }
 
-    internal fun tool(name: String, description: String, vararg params: ToolParam, run: suspend (Project, ToolArgs) -> String) =
-        DocksideTool(name, description, params.toList()) { project, args -> ToolOutput(run(project, args)) }
+    internal fun tool(name: String, description: String, vararg params: ToolParam, run: suspend (DocksideContext, ToolArgs) -> String) =
+        DocksideTool(name, description, params.toList()) { ctx, args -> ToolOutput(run(ctx, args)) }
 
     internal fun str(name: String, description: String? = null, default: String? = null) = ToolParam(name, ToolParam.Type.STRING, description, default)
     internal fun num(name: String, description: String? = null, default: Double? = null) = ToolParam(name, ToolParam.Type.NUMBER, description, default)
     internal fun int(name: String, description: String? = null, default: Int? = null) = ToolParam(name, ToolParam.Type.INTEGER, description, default)
     internal fun bool(name: String, description: String? = null, default: Boolean? = null) = ToolParam(name, ToolParam.Type.BOOLEAN, description, default)
 
-    internal fun requireSession(project: Project) =
-        DeviceManager.getInstance(project).session.value?.takeIf { it.status.value is SessionStatus.Streaming }
+    internal fun requireSession(ctx: DocksideContext) =
+        DeviceManager.getInstance(ctx).session.value?.takeIf { it.status.value is SessionStatus.Streaming }
             ?: throw ToolError("No device is streaming. Select a device in the Dockside tool window or call rn_select_device.")
 
-    internal fun requireApp(project: Project) {
-        if (RuntimeBridge.getInstance(project).client == null) throw ToolError("The app is not connected. Run it first.")
+    internal fun requireApp(ctx: DocksideContext) {
+        if (RuntimeBridge.getInstance(ctx).client == null) throw ToolError("The app is not connected. Run it first.")
     }
 
     /** Lazy: [DebugTools] uses this object's helpers while it is built. */
     val all: List<DocksideTool> by lazy { listOf(
-        tool("rn_list_devices", "Lists iOS simulators, Android emulators and connected physical iPhones, iPads and Android phones, marking running (or connected) ones and the selected one.") { project, _ ->
-            val manager = DeviceManager.getInstance(project)
+        tool("rn_list_devices", "Lists iOS simulators, Android emulators and connected physical iPhones, iPads and Android phones, marking running (or connected) ones and the selected one.") { ctx, _ ->
+            val manager = DeviceManager.getInstance(ctx)
             manager.refresh().join()
             val selected = manager.selected.value?.id
             val list = manager.devices.value.joinToString("\n") { d ->
@@ -97,9 +96,9 @@ object DocksideTools {
         },
 
         tool("rn_select_device", "Selects a device (booting it if needed) and shows it in the Dockside tool window.",
-            str("id", "Device id from rn_list_devices (simulator UDID or AVD name)")) { project, args ->
+            str("id", "Device id from rn_list_devices (simulator UDID or AVD name)")) { ctx, args ->
             val id = args.string("id")
-            val manager = DeviceManager.getInstance(project)
+            val manager = DeviceManager.getInstance(ctx)
             val device = manager.devices.value.firstOrNull { it.id == id } ?: throw ToolError("Unknown device $id")
             manager.select(device)
             // Until the device's own session opens, the session is still the previous device's.
@@ -117,20 +116,20 @@ object DocksideTools {
             if (streaming) "Selected ${device.label}." else "Selected ${device.label}, but it is not streaming yet."
         },
 
-        DocksideTool("rn_screenshot", "Saves a PNG screenshot of the device screen and returns its path (open the file to see it).", emptyList()) { project, _ ->
-            requireSession(project)
-            val file = RecordingService.getInstance(project).screenshot()
+        DocksideTool("rn_screenshot", "Saves a PNG screenshot of the device screen and returns its path (open the file to see it).", emptyList()) { ctx, _ ->
+            requireSession(ctx)
+            val file = RecordingService.getInstance(ctx).screenshot()
             val image = javax.imageio.ImageIO.read(file)
             ToolOutput("${file.absolutePath} (${image.width}x${image.height})", file)
         },
 
         tool("rn_tap", "Taps the device screen at a point given as fractions of its width and height.",
-            num("x", "0 = left edge, 1 = right edge"), num("y", "0 = top edge, 1 = bottom edge")) { project, args ->
+            num("x", "0 = left edge, 1 = right edge"), num("y", "0 = top edge, 1 = bottom edge")) { ctx, args ->
             val x = args.double("x")
             val y = args.double("y")
-            val session = requireSession(project)
+            val session = requireSession(ctx)
             val point = TouchPoint(x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0))
-            val timeline = dev.dockside.timeline.TimelineService.getInstance(project)
+            val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
             TouchEvent(TouchPhase.DOWN, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
             delay(60)
             TouchEvent(TouchPhase.UP, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
@@ -138,12 +137,12 @@ object DocksideTools {
         },
 
         tool("rn_swipe", "Swipes between two points (fractions of the screen). Swipe up (fromY > toY) to scroll content down.",
-            num("fromX"), num("fromY"), num("toX"), num("toY"), int("durationMs", "Duration in milliseconds", 300)) { project, args ->
+            num("fromX"), num("fromY"), num("toX"), num("toY"), int("durationMs", "Duration in milliseconds", 300)) { ctx, args ->
             val fromX = args.double("fromX"); val fromY = args.double("fromY")
             val toX = args.double("toX"); val toY = args.double("toY")
-            val session = requireSession(project)
+            val session = requireSession(ctx)
             val steps = (args.int("durationMs") / 16).coerceIn(4, 120)
-            val timeline = dev.dockside.timeline.TimelineService.getInstance(project)
+            val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
             TouchEvent(TouchPhase.DOWN, listOf(TouchPoint(fromX, fromY))).also { session.touch(it); timeline.onTouch(it, "agent") }
             for (i in 1..steps) {
                 delay(16)
@@ -154,48 +153,48 @@ object DocksideTools {
             "Swiped."
         },
 
-        tool("rn_type_text", "Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows.", str("text")) { project, args ->
+        tool("rn_type_text", "Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows.", str("text")) { ctx, args ->
             val text = args.string("text")
-            requireSession(project).key(KeyInput.Text(text))
-            dev.dockside.timeline.TimelineService.getInstance(project).onKey(KeyInput.Text(text), "agent")
+            requireSession(ctx).key(KeyInput.Text(text))
+            dev.dockside.timeline.TimelineService.getInstance(ctx).onKey(KeyInput.Text(text), "agent")
             "Typed ${text.length} characters."
         },
 
-        tool("rn_press_key", "Presses a special key: Enter, Escape, Backspace, Tab, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight.", str("key")) { project, args ->
+        tool("rn_press_key", "Presses a special key: Enter, Escape, Backspace, Tab, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight.", str("key")) { ctx, args ->
             val key = args.string("key")
             val special = SpecialKey.entries.firstOrNull { it.domKey.equals(key, ignoreCase = true) } ?: throw ToolError("Unknown key $key")
-            requireSession(project).key(KeyInput.Special(special))
-            dev.dockside.timeline.TimelineService.getInstance(project).onKey(KeyInput.Special(special), "agent")
+            requireSession(ctx).key(KeyInput.Special(special))
+            dev.dockside.timeline.TimelineService.getInstance(ctx).onKey(KeyInput.Special(special), "agent")
             "Pressed $key."
         },
 
-        tool("rn_press_button", "Presses a hardware button: home, back (Android), app_switch (Android), lock, volume_up, volume_down.", str("button")) { project, args ->
+        tool("rn_press_button", "Presses a hardware button: home, back (Android), app_switch (Android), lock, volume_up, volume_down.", str("button")) { ctx, args ->
             val button = args.string("button")
             val hardware = HardwareButton.entries.firstOrNull { it.name.equals(button, ignoreCase = true) } ?: throw ToolError("Unknown button $button")
-            val session = requireSession(project)
+            val session = requireSession(ctx)
             if (hardware !in session.capabilities.buttons) throw ToolError("$button is not available on this device.")
             session.button(hardware)
-            dev.dockside.timeline.TimelineService.getInstance(project).note(dev.dockside.timeline.Lane.INPUT, "Button $button", "agent")
+            dev.dockside.timeline.TimelineService.getInstance(ctx).note(dev.dockside.timeline.Lane.INPUT, "Button $button", "agent")
             "Pressed $button."
         },
 
         tool("rn_run_app", "Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.",
             bool("rebuild", "Force a native rebuild", false),
-            str("flavor", "Flavour to run (a name from rn_flavors, e.g. int); empty for the one chosen in the IDE", "")) { project, args ->
+            str("flavor", "Flavour to run (a name from rn_flavors, e.g. int); empty for the one chosen in the IDE", "")) { ctx, args ->
             val flavor = args.string("flavor")
             if (flavor.isNotBlank()) {
                 try {
-                    dev.dockside.project.FlavorService.getInstance(project).choose(flavor)
+                    dev.dockside.project.FlavorService.getInstance(ctx).choose(flavor)
                 } catch (e: IllegalArgumentException) {
                     throw ToolError(e.message ?: "Unknown flavour $flavor")
                 }
             }
-            val runner = AppRunner.getInstance(project)
+            val runner = AppRunner.getInstance(ctx)
             runner.run(forceRebuild = args.boolean("rebuild")).join()
             when (val state = runner.state.value) {
                 is RunState.Launched -> {
                     // Return once the app's JavaScript is reachable, so logs/inspection work right away.
-                    val bridge = RuntimeBridge.getInstance(project)
+                    val bridge = RuntimeBridge.getInstance(ctx)
                     val connected = withTimeoutOrNull(45_000) {
                         while (bridge.state.value !is dev.dockside.runtime.BridgeState.Connected) delay(250)
                         true
@@ -209,9 +208,9 @@ object DocksideTools {
         },
 
         tool("rn_flavors", "The app's flavours (environments such as int / qua / prd, declared in app.config.ts through process.env, package.json scripts, .env.<name> files or eas.json profiles): each with its variables, the default and the one Run App uses. Give select to choose the flavour for the next runs.",
-            str("select", "Flavour to choose for the next runs; empty to only list them", "")) { project, args ->
+            str("select", "Flavour to choose for the next runs; empty to only list them", "")) { ctx, args ->
             val select = args.string("select")
-            val service = dev.dockside.project.FlavorService.getInstance(project)
+            val service = dev.dockside.project.FlavorService.getInstance(ctx)
             if (select.isNotBlank()) {
                 try {
                     service.choose(select)
@@ -224,17 +223,17 @@ object DocksideTools {
             dev.dockside.project.FlavorService.describe(service.flavors.value, service.selectedName.value)
         },
 
-        tool("rn_reload", "Reloads the app's JavaScript.") { project, _ ->
-            AppRunner.getInstance(project).reload().join()
+        tool("rn_reload", "Reloads the app's JavaScript.") { ctx, _ ->
+            AppRunner.getInstance(ctx).reload().join()
             "Reload requested."
         },
 
         tool("rn_logs", "Returns recent JavaScript console output and uncaught errors, with source locations.",
             str("level", "Minimum level: debug, log, info, warn, error", "log"),
-            int("limit", "Maximum number of entries, newest last", 100)) { project, args ->
+            int("limit", "Maximum number of entries, newest last", 100)) { ctx, args ->
             val level = args.string("level")
             val minimum = LogLevel.entries.firstOrNull { it.name.equals(level, ignoreCase = true) } ?: LogLevel.LOG
-            val entries = LogService.getInstance(project).snapshot().filter { it.level >= minimum }.takeLast(args.int("limit").coerceIn(1, 1000))
+            val entries = LogService.getInstance(ctx).snapshot().filter { it.level >= minimum }.takeLast(args.int("limit").coerceIn(1, 1000))
             entries.joinToString("\n") { e ->
                 val where = e.location?.let { " (${it.file}:${it.line})" }.orEmpty()
                 "[${e.level}] ${e.text}$where"
@@ -242,15 +241,15 @@ object DocksideTools {
         },
 
         tool("rn_network_requests", "Lists recent network requests made by the app.",
-            int("limit", "Maximum number, newest last", 50)) { project, args ->
-            NetworkService.getInstance(project).all().takeLast(args.int("limit").coerceIn(1, 500)).joinToString("\n") { r ->
+            int("limit", "Maximum number, newest last", 50)) { ctx, args ->
+            NetworkService.getInstance(ctx).all().takeLast(args.int("limit").coerceIn(1, 500)).joinToString("\n") { r ->
                 "${r.id}\t${r.method}\t${r.status ?: r.error ?: "pending"}\t${r.durationMillis?.let { "${it}ms" } ?: ""}\t${r.url}"
             }.ifEmpty { "No requests." }
         },
 
-        tool("rn_network_request_details", "Headers and bodies of one request from rn_network_requests, and the request as a cURL command. Send it again, changed or not, with rn_network_resend.", str("id")) { project, args ->
+        tool("rn_network_request_details", "Headers and bodies of one request from rn_network_requests, and the request as a cURL command. Send it again, changed or not, with rn_network_resend.", str("id")) { ctx, args ->
             val id = args.string("id")
-            val service = NetworkService.getInstance(project)
+            val service = NetworkService.getInstance(ctx)
             val r = service.all().firstOrNull { it.id == id } ?: throw ToolError("Unknown request $id")
             val body = service.loadBody(r)
             buildString {
@@ -265,8 +264,8 @@ object DocksideTools {
         },
 
         tool("rn_inspect_at", "Finds the React components at a point of the screen (fractions) and where they are defined in the source.",
-            num("x"), num("y")) { project, args ->
-            val inspector = InspectorService.getInstance(project)
+            num("x"), num("y")) { ctx, args ->
+            val inspector = InspectorService.getInstance(ctx)
             val inspection = inspector.inspectAt(TouchPoint(args.double("x"), args.double("y")))
                 ?: throw ToolError("No React component found. Is the app running in development mode?")
             if (inspector.mode.value) inspector.shown.value = inspection.highlight
@@ -279,42 +278,42 @@ object DocksideTools {
         },
 
         tool("rn_inspect_mode", "Switches Inspect Element on the device panel on or off. While on, the user's pointer inspects components instead of touching the device, and rn_inspect_at outlines what it found.",
-            bool("on", "true to switch it on, false to switch it off")) { project, args ->
+            bool("on", "true to switch it on, false to switch it off")) { ctx, args ->
             val on = args.boolean("on")
-            InspectorService.getInstance(project).setMode(on)
+            InspectorService.getInstance(ctx).setMode(on)
             if (on) "Inspect Element is on." else "Inspect Element is off."
         },
 
-        tool("rn_current_route", "The app's current navigation route and the known routes.") { project, _ ->
-            val router = RouterService.getInstance(project)
+        tool("rn_current_route", "The app's current navigation route and the known routes.") { ctx, _ ->
+            val router = RouterService.getInstance(ctx)
             router.refresh()
             delay(500)
             "Current: ${router.current.value?.display ?: "unknown"}\nRoutes: ${router.routes.value.joinToString(", ")}"
         },
 
-        tool("rn_navigate", "Navigates the app: a path like /settings (Expo Router), route names separated by /, or a full deep link URL.", str("target")) { project, args ->
+        tool("rn_navigate", "Navigates the app: a path like /settings (Expo Router), route names separated by /, or a full deep link URL.", str("target")) { ctx, args ->
             val target = args.string("target")
-            RouterService.getInstance(project).open(target)
+            RouterService.getInstance(ctx).open(target)
             "Navigating to $target."
         },
 
-        tool("rn_set_appearance", "Switches the device between light and dark mode.", str("appearance", "light or dark")) { project, args ->
+        tool("rn_set_appearance", "Switches the device between light and dark mode.", str("appearance", "light or dark")) { ctx, args ->
             val appearance = args.string("appearance")
             val value = Appearance.entries.firstOrNull { it.name.equals(appearance, ignoreCase = true) } ?: throw ToolError("Use light or dark.")
-            DeviceSettingsService.getInstance(project).setAppearance(value)
+            DeviceSettingsService.getInstance(ctx).setAppearance(value)
             "Appearance set to $appearance."
         },
 
-        tool("rn_evaluate_js", "Evaluates a JavaScript expression in the running app (development builds) and returns its JSON value.", str("expression")) { project, args ->
-            requireApp(project)
-            runCatching { RuntimeBridge.getInstance(project).evaluate(args.string("expression"))?.toString() ?: "undefined" }
+        tool("rn_evaluate_js", "Evaluates a JavaScript expression in the running app (development builds) and returns its JSON value.", str("expression")) { ctx, args ->
+            requireApp(ctx)
+            runCatching { RuntimeBridge.getInstance(ctx).evaluate(args.string("expression"))?.toString() ?: "undefined" }
                 .getOrElse { throw ToolError("Evaluation failed: ${it.message}") }
         },
 
         tool("rn_accessibility_audit", "Audits the app's accessibility (EN 301 549 / WCAG) and returns the result as JSON (or JUnit XML for CI). scope: screen (the screen shown), full (also text size, dark mode, landscape, motion, Reduce Motion; takes about a minute) or all (every route). With a saved baseline, issues are marked new or open and fixed ones are listed.",
-            str("scope", "screen, full or all", "screen"), str("format", "json or junit", "json")) { project, args ->
-            requireApp(project)
-            val a11y = dev.dockside.a11y.AccessibilityService.getInstance(project)
+            str("scope", "screen, full or all", "screen"), str("format", "json or junit", "json")) { ctx, args ->
+            requireApp(ctx)
+            val a11y = dev.dockside.a11y.AccessibilityService.getInstance(ctx)
             val result = when (args.string("scope").lowercase()) {
                 "screen" -> a11y.audit()
                 "full" -> a11y.fullAudit()
@@ -322,8 +321,8 @@ object DocksideTools {
                 else -> throw ToolError("Use scope screen, full or all.")
             } ?: throw ToolError("Nothing could be audited.")
             val comparison = a11y.baseline.value?.let { dev.dockside.a11y.Baseline.compare(it, result) }
-            val app = AppRunner.getInstance(project).app?.name ?: project.name
-            val device = DeviceManager.getInstance(project).selected.value?.name ?: "Device"
+            val app = AppRunner.getInstance(ctx).app?.name ?: ctx.name
+            val device = DeviceManager.getInstance(ctx).selected.value?.name ?: "Device"
             when (args.string("format").lowercase()) {
                 "junit", "xml" -> dev.dockside.a11y.Exports.junit(result, comparison, app)
                 else -> dev.dockside.a11y.Exports.json(result, comparison, app, device)
@@ -331,8 +330,8 @@ object DocksideTools {
         },
 
         tool("rn_release_checks", "Checks the app before a store release and returns the findings, worst first. kind: store (privacy manifest, permission texts, icons, launch screens, versions, unused permissions, target SDK, signing) or security (secrets in the app and its production bundle, tokens in Async Storage / MMKV, plain-HTTP configuration and traffic; the running app is checked too). Each line: severity, area, platform, title, detail, file:line.",
-            str("kind", "store or security", "store")) { project, args ->
-            val service = dev.dockside.release.ReleaseService.getInstance(project)
+            str("kind", "store or security", "store")) { ctx, args ->
+            val service = dev.dockside.release.ReleaseService.getInstance(ctx)
             val checks = when (args.string("kind").lowercase()) {
                 "store" -> service.storeChecks()
                 "security" -> service.securityChecks()
@@ -348,10 +347,10 @@ object DocksideTools {
             str("catalog", "Only this catalog (its name as listed, or part of it); empty for all", ""),
             str("key", "To write a value: the key", ""),
             str("language", "To write a value: the language code, as listed", ""),
-            str("value", "To write a value: the text (code for catalogs whose value is a function)", "")) { project, args ->
+            str("value", "To write a value: the text (code for catalogs whose value is a function)", "")) { ctx, args ->
             val catalog = args.string("catalog"); val key = args.string("key")
             val language = args.string("language"); val value = args.string("value")
-            val service = dev.dockside.l10n.TranslationService.getInstance(project)
+            val service = dev.dockside.l10n.TranslationService.getInstance(ctx)
             val state = service.scan() ?: throw ToolError("No React Native app in this project.")
             val catalogs = state.catalogs.filter { catalog.isBlank() || catalog.lowercase() in it.name.lowercase() }
             if (key.isNotBlank()) {
@@ -380,9 +379,9 @@ object DocksideTools {
         },
 
         tool("rn_app_size", "Breaks down the size of a built app (APK, AAB, IPA, .app or .xcarchive) by category: code, native libraries, frameworks, JavaScript bundle, assets, resources. Without a path, the project's most recent build. Sizes in bytes, compressed and uncompressed, with the change since the platform's previous report.",
-            str("path", "Path of the build; empty for the most recent one", "")) { project, args ->
+            str("path", "Path of the build; empty for the most recent one", "")) { ctx, args ->
             val path = args.string("path")
-            val service = dev.dockside.release.ReleaseService.getInstance(project)
+            val service = dev.dockside.release.ReleaseService.getInstance(ctx)
             val file = path.takeIf { it.isNotBlank() }?.let { File(it) } ?: service.builds().firstOrNull()
                 ?: throw ToolError("No build found: pass the path of an APK, AAB, IPA, .app or .xcarchive.")
             if (!file.exists()) throw ToolError("$path does not exist.")
