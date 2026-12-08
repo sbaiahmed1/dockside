@@ -208,7 +208,7 @@ None directly. This work is what lets the daemon exist.
     `DocksideContext`. Inspections, the annotator, the line marker, the WebStorm debugger, the IDE's MCP
     toolset, `ConnectClaudeAction` and the settings page moved under `dev.dockside.ide`. Every file in the
     allow list is now in `dev.dockside.{ui,ide,host}`. Stage B (moving packages to `core`) is next.
-- [ ] **Stage B: packages moved** in the order of steps 5 to 12.
+- [x] **Stage B: packages moved** in the order of steps 5 to 12.
   - core: one commit per step, moves only (no code change in the same commit, so review is easy).
   - protocol: none.
   - extension: none.
@@ -216,6 +216,21 @@ None directly. This work is what lets the daemon exist.
     (for example `features/PluginFeaturesIntegrationTest.kt`, `runtime/AppRuntimeIntegrationTest.kt`) stay in
     the plugin; pure tests (for example `device/JpegFramesTest.kt`, `cdp/CdpProxyTest.kt`,
     `runtime/RuntimeSocketsTest.kt`, `project/FlavorsTest.kt`) move to `core/src/test` with their package.
+  - progress: done. Every package except `ui`, `ide` and `host` is in `core`, under its old name
+    (`dev.dockside.device`, `dev.dockside.project`, ...), so callers did not change. Along the way:
+    - `core` generates the emulator's gRPC code from `emulator_controller.proto` and compiles against
+      gRPC, Netty and protobuf (`compileOnly`; its tests get them at run time). It bundles runtime-js
+      (`buildRuntimeJs`) and holds the resources `android/dockside-a11y.jar` (`android-helper/build.sh`
+      writes it there) and `security/gitleaks-*`. The plugin ZIP ships them in `lib/core-<version>.jar`.
+    - Tests that used `BasePlatformTestCase` only to get a project run in `core` as JUnit 4 tests on
+      `testContext()` (`core/src/test/.../core/TestContexts.kt`: in-memory stores, a temporary root):
+      `RunLogTest`, `MetroDiscoveryTest`, `FlavorsTest`, `NetworkBudgetTest`, `FlowRecorderTest`,
+      `EasServiceTest`. `DOCKSIDE_DEVICE_TESTS=1 ./gradlew :core:test` runs the device tests from `core`.
+    - The plugin's tests compile with `core`'s jar as a friend path, so the IDE integration tests still
+      reach `internal` members of the code they test.
+    - Smart casts do not cross modules: three UI sites read a property from `core` into a local first.
+    - Step 13 had nothing to remove: services never got per-class `getInstance(project)` shims; the UI
+      uses the one generic `ServiceKey<T>.getInstance(project)` in `host/DocksideCoreHost.kt`.
 - [ ] **Encoded frames**: `EncodedFrame` beside `Frame`, decoded lazily.
   - core: iOS and physical Android sessions keep the JPEG they receive; emulator frames encoded on demand.
   - protocol: feeds `device/frame` ([daemon-protocol.md](daemon-protocol.md)).
