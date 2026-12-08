@@ -1,0 +1,23 @@
+package dev.dockside.daemon.protocol
+
+import dev.dockside.daemon.rpc.Event
+import dev.dockside.daemon.rpc.Method
+
+/**
+ * Every request and event of the protocol, in one place: the TypeScript types are generated from it, and a test
+ * checks the names and that the daemon answers every method. Each feature adds its domain's declarations here.
+ */
+object Registry {
+    val methods: List<Method<*, *>> = listOf(
+        DaemonMethods.hello, DaemonMethods.shutdown,
+        EventsProtocol.subscribe, EventsProtocol.unsubscribe,
+        DeviceProtocol.list, DeviceProtocol.refresh, DeviceProtocol.getState, DeviceProtocol.select, DeviceProtocol.shutdown,
+        DeviceProtocol.touch, DeviceProtocol.key, DeviceProtocol.button, DeviceProtocol.rotate, DeviceProtocol.setViewport,
+        LogProtocol.get, LogProtocol.clear,
+    )
+
+    val events: List<Event<*>> = listOf(
+        DeviceProtocol.listChanged, DeviceProtocol.selected, DeviceProtocol.session, DeviceProtocol.activity,
+        LogProtocol.entries, LogProtocol.cleared,
+    )
+}

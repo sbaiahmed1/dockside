@@ -42,11 +42,22 @@ class RpcConnection(
     var closed = false
         private set
 
+    /** The methods this side answers. */
+    val handledMethods: Set<String> get() = handlers.keys.toSet()
+
     fun handleRaw(method: String, handler: suspend (JsonElement?) -> JsonElement) {
         handlers[method] = handler
     }
 
-    fun <P, R> handle(method: Method<P, R>, handler: suspend (P) -> R) = handleRaw(method.name) { params ->
+    /** Answers [method] with [handler]; [after] runs once the answer is written (to send events that must follow it). */
+    fun <P, R> handle(method: Method<P, R>, after: ((R) -> Unit)? = null, handler: suspend (P) -> R) {
+        handleRaw(method.name) { params -> decodeAndRun(method, params, handler) }
+        if (after != null) afterReply[method.name] = { result -> after(protocolJson.decodeFromJsonElement(method.result, result)) }
+    }
+
+    private val afterReply = ConcurrentHashMap<String, (JsonElement) -> Unit>()
+
+    private suspend fun <P, R> decodeAndRun(method: Method<P, R>, params: JsonElement?, handler: suspend (P) -> R): JsonElement {
         val decoded = try {
             protocolJson.decodeFromJsonElement(method.params, params ?: JsonObject(emptyMap()))
         } catch (e: SerializationException) {
@@ -54,7 +65,7 @@ class RpcConnection(
         } catch (e: IllegalArgumentException) {
             throw RpcException(RpcErrors.INVALID_PARAMS, "Invalid parameters for ${method.name}: ${e.message}")
         }
-        protocolJson.encodeToJsonElement(method.result, handler(decoded))
+        return protocolJson.encodeToJsonElement(method.result, handler(decoded))
     }
 
     fun onNotification(method: String, handler: (JsonElement?) -> Unit) {
@@ -155,6 +166,7 @@ class RpcConnection(
                     put("id", id)
                     put("result", result)
                 })
+                afterReply[method]?.let { then -> runCatching { then(result) }.onFailure { log.warn("After $method failed", it) } }
             } catch (e: RpcException) {
                 sendError(id, e.code, e.message ?: "", e.data)
             } catch (e: CancellationException) {

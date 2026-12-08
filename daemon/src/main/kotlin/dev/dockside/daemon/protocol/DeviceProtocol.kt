@@ -1,0 +1,134 @@
+package dev.dockside.daemon.protocol
+
+import dev.dockside.daemon.rpc.EMPTY
+import dev.dockside.daemon.rpc.Event
+import dev.dockside.daemon.rpc.Method
+import dev.dockside.device.DeviceDescriptor
+import dev.dockside.device.DeviceSession
+import dev.dockside.device.SessionStatus
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+// The protocol's own enums, with the constants of core's (DeviceProtocolTest checks they stay the same), so a
+// renamed constant in core does not change the protocol silently.
+
+@Serializable
+enum class Platform { @SerialName("ios") IOS, @SerialName("android") ANDROID }
+
+@Serializable
+enum class Button { HOME, BACK, APP_SWITCH, LOCK, VOLUME_UP, VOLUME_DOWN }
+
+@Serializable
+enum class Rotation { PORTRAIT, LANDSCAPE_LEFT, PORTRAIT_UPSIDE_DOWN, LANDSCAPE_RIGHT }
+
+@Serializable
+enum class Key { ENTER, ESCAPE, BACKSPACE, TAB, DELETE, ARROW_RIGHT, ARROW_LEFT, ARROW_DOWN, ARROW_UP }
+
+@Serializable
+enum class Phase { DOWN, MOVE, UP }
+
+@Serializable
+enum class SessionState { @SerialName("starting") STARTING, @SerialName("streaming") STREAMING, @SerialName("failed") FAILED, @SerialName("closed") CLOSED }
+
+@Serializable
+data class Device(val id: String, val name: String, val platform: Platform, val osVersion: String, val running: Boolean) {
+    companion object {
+        fun of(d: DeviceDescriptor) = Device(d.id, d.name, Platform.valueOf(d.platform.name), d.osVersion, d.running)
+    }
+}
+
+@Serializable
+data class SessionCapabilities(
+    val interactive: Boolean,
+    val multiTouch: Boolean,
+    val rotation: Boolean,
+    val buttons: List<Button>,
+    val backend: String,
+)
+
+@Serializable
+data class Session(
+    val device: Device,
+    val state: SessionState,
+    /** Why it failed. */
+    val message: String? = null,
+    val capabilities: SessionCapabilities,
+) {
+    companion object {
+        fun of(session: DeviceSession, status: SessionStatus) = Session(
+            device = Device.of(session.device),
+            state = when (status) {
+                SessionStatus.Starting -> SessionState.STARTING
+                SessionStatus.Streaming -> SessionState.STREAMING
+                is SessionStatus.Failed -> SessionState.FAILED
+                SessionStatus.Closed -> SessionState.CLOSED
+            },
+            message = (status as? SessionStatus.Failed)?.message,
+            capabilities = session.capabilities.let { c ->
+                SessionCapabilities(c.interactive, c.multiTouch, c.rotation, c.buttons.map { Button.valueOf(it.name) }.sorted(), c.backend)
+            },
+        )
+    }
+}
+
+@Serializable
+data class DeviceList(val devices: List<Device>, val problems: List<String>)
+
+@Serializable
+data class DeviceState(
+    val selected: Device? = null,
+    val session: Session? = null,
+    /** A long-running operation ("Booting iPhone 18 Pro…"). */
+    val activity: String? = null,
+)
+
+@Serializable
+data class DeviceId(val id: String)
+
+@Serializable
+data class SelectedDevice(val device: Device? = null)
+
+@Serializable
+data class SessionChanged(val session: Session? = null)
+
+@Serializable
+data class Activity(val text: String? = null)
+
+@Serializable
+data class Point(val x: Double, val y: Double)
+
+/** A touch in fractions of the screen (0 to 1), as the device panel sends it. */
+@Serializable
+data class Touch(val phase: Phase, val points: List<Point>)
+
+/** One of [key] or [text]. */
+@Serializable
+data class KeyPress(val key: Key? = null, val text: String? = null)
+
+@Serializable
+data class ButtonPress(val button: Button)
+
+@Serializable
+data class Rotate(val orientation: Rotation)
+
+/** Where the device is painted, in device pixels: the stream is sized to it. */
+@Serializable
+data class Viewport(val width: Int, val height: Int)
+
+object DeviceProtocol {
+    val list = Method("device.list", EMPTY, DeviceList.serializer())
+    val refresh = Method("device.refresh", EMPTY, DeviceList.serializer())
+    val getState = Method("device.getState", EMPTY, DeviceState.serializer())
+    val select = Method("device.select", DeviceId.serializer(), EMPTY)
+    val shutdown = Method("device.shutdown", EMPTY, EMPTY)
+    val touch = Method("device.touch", Touch.serializer(), EMPTY)
+    val key = Method("device.key", KeyPress.serializer(), EMPTY)
+    val button = Method("device.button", ButtonPress.serializer(), EMPTY)
+    val rotate = Method("device.rotate", Rotate.serializer(), EMPTY)
+    val setViewport = Method("device.setViewport", Viewport.serializer(), EMPTY)
+
+    val listChanged = Event("device/list", DeviceList.serializer())
+    val selected = Event("device/selected", SelectedDevice.serializer())
+    val session = Event("device/session", SessionChanged.serializer())
+    val activity = Event("device/activity", Activity.serializer())
+}

@@ -5,7 +5,12 @@ import dev.dockside.core.host.Os
 import dev.dockside.core.host.docksideLogger
 import dev.dockside.core.settings.InMemorySettingsStore
 import dev.dockside.core.settings.ProjectSettings
+import dev.dockside.daemon.domains.DeviceDomain
+import dev.dockside.daemon.domains.Domain
+import dev.dockside.daemon.domains.LogDomain
+import dev.dockside.daemon.events.EventHub
 import dev.dockside.daemon.protocol.DaemonMethods
+import dev.dockside.daemon.protocol.EventsProtocol
 import dev.dockside.daemon.protocol.HelloParams
 import dev.dockside.daemon.protocol.HelloResult
 import dev.dockside.daemon.protocol.PROTOCOL_VERSION
@@ -46,8 +51,20 @@ class Daemon(
     var context: DocksideContext? = null
         private set
 
+    private val events = EventHub(connection)
+    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext))
+
     init {
-        connection.handle(DaemonMethods.hello, ::hello)
+        connection.handle(DaemonMethods.hello, after = { startEvents() }, handler = ::hello)
+        connection.handle(EventsProtocol.subscribe) {
+            events.subscribe(it.topics)
+            Empty
+        }
+        connection.handle(EventsProtocol.unsubscribe) {
+            events.unsubscribe(it.topics)
+            Empty
+        }
+        domains.forEach { it.register(connection) }
         connection.handle(DaemonMethods.shutdown) {
             // Answered first; the process ends right after.
             scope.launch {
@@ -107,6 +124,12 @@ class Daemon(
             runtimePort = runCatching { RuntimeSockets.getInstance().port }.getOrNull(),
             problems = devices.problems.value,
         )
+    }
+
+    /** The domains' events start after the hello answer, so the client always sees it first. */
+    private fun startEvents() {
+        val ctx = context ?: return
+        domains.forEach { it.start(ctx, events) }
     }
 
     /** Closes the project (Metro, helpers, sessions) and the process-wide parts, then ends the process. */
