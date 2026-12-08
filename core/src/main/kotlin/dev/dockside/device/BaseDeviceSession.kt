@@ -26,8 +26,8 @@ abstract class BaseDeviceSession(
 
     private val seq = AtomicLong()
 
-    protected fun publish(image: BufferedImage, rotation: Int = 0) {
-        _frames.value = Frame(image, seq.incrementAndGet(), System.nanoTime(), rotation)
+    protected fun publish(image: BufferedImage, rotation: Int = 0, jpeg: ByteArray? = null) {
+        _frames.value = Frame(image, seq.incrementAndGet(), System.nanoTime(), rotation, jpeg)
         if (_status.value != SessionStatus.Streaming) _status.value = SessionStatus.Streaming
     }
 

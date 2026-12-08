@@ -45,4 +45,6 @@ tasks.jar {
 application {
     applicationName = "dockside-daemon"
     mainClass = "dev.dockside.daemon.MainKt"
+    // Netty (inside grpc-netty-shaded) still uses sun.misc.Unsafe: allowed without the JDK's warnings on stderr.
+    applicationDefaultJvmArgs = listOf("--sun-misc-unsafe-memory-access=allow")
 }

@@ -9,7 +9,10 @@ import dev.dockside.daemon.domains.DeviceDomain
 import dev.dockside.daemon.domains.Domain
 import dev.dockside.daemon.domains.LogDomain
 import dev.dockside.daemon.events.EventHub
+import dev.dockside.daemon.frames.FrameServer
+import dev.dockside.daemon.frames.Slot
 import dev.dockside.daemon.protocol.DaemonMethods
+import dev.dockside.daemon.protocol.FrameSocket
 import dev.dockside.daemon.protocol.EventsProtocol
 import dev.dockside.daemon.protocol.HelloParams
 import dev.dockside.daemon.protocol.HelloResult
@@ -19,6 +22,7 @@ import dev.dockside.daemon.rpc.RpcConnection
 import dev.dockside.daemon.rpc.RpcErrors
 import dev.dockside.daemon.rpc.RpcException
 import dev.dockside.device.DeviceManager
+import dev.dockside.device.JpegFrames
 import dev.dockside.device.android.AndroidSdk
 import dev.dockside.runtime.RuntimeSockets
 import kotlinx.coroutines.CoroutineName
@@ -26,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -52,9 +57,25 @@ class Daemon(
         private set
 
     private val events = EventHub(connection)
+
+    /** The webview's device screens; open from the start so daemon.hello can give its port. */
+    private val frames = FrameServer(
+        scope,
+        sessions = { slot ->
+            val ctx = context ?: return@FrameServer flowOf(null)
+            val devices = DeviceManager.getInstance(ctx)
+            if (slot == Slot.MAIN) devices.session else devices.mirror
+        },
+        input = { slot, action ->
+            context?.let { DeviceManager.getInstance(it) }?.let { if (slot == Slot.MAIN) it.input(action = action) else it.mirrorInput(action) }
+        },
+        setViewport = { w, h -> context?.let { DeviceManager.getInstance(it).setViewport(w, h) } },
+    )
     private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext))
 
     init {
+        // The iOS simulator's JPEG frames go to the webview as they came.
+        JpegFrames.keepEncoded = true
         connection.handle(DaemonMethods.hello, after = { startEvents() }, handler = ::hello)
         connection.handle(EventsProtocol.subscribe) {
             events.subscribe(it.topics)
@@ -121,6 +142,7 @@ class Daemon(
                 }
                 if (AndroidSdk.locate() != null) add("android")
             },
+            frames = FrameSocket(frames.port, frames.key),
             runtimePort = runCatching { RuntimeSockets.getInstance().port }.getOrNull(),
             problems = devices.problems.value,
         )
@@ -136,6 +158,7 @@ class Daemon(
     fun stop(code: Int) {
         if (!stopped.compareAndSet(false, true)) return
         log.info("Stopping")
+        runCatching { frames.close() }
         runCatching { context?.close() }.onFailure { log.warn("Closing the project failed", it) }
         DaemonHost.runShutdownActions()
         exit(code)

@@ -19,6 +19,8 @@ import kotlin.concurrent.thread
  */
 class MiniWebSocketServer(
     private val httpHandler: (path: String) -> Pair<Int, String>?,
+    /** Whether to take a WebSocket connection, from its path and headers (lower-case names); refused ones get 403. */
+    private val accept: (path: String, headers: Map<String, String>) -> Boolean = { _, _ -> true },
     private val onConnect: (Connection) -> Unit,
 ) : AutoCloseable {
     private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
@@ -35,16 +37,26 @@ class MiniWebSocketServer(
         }
     }
 
-    class Connection internal constructor(private val socket: Socket, val path: String, private val owner: MiniWebSocketServer) {
+    class Connection internal constructor(
+        private val socket: Socket,
+        val path: String,
+        private val owner: MiniWebSocketServer,
+        /** The upgrade request's headers, names in lower case. */
+        val headers: Map<String, String> = emptyMap(),
+    ) {
         private val out: OutputStream = socket.getOutputStream()
         @Volatile var onMessage: (String) -> Unit = {}
         @Volatile var onClose: () -> Unit = {}
 
-        fun send(text: String) {
-            val payload = text.toByteArray(Charsets.UTF_8)
+        fun send(text: String) = sendFrame(0x81, text.toByteArray(Charsets.UTF_8))
+
+        /** One binary message (device frames for the VS Code webview). */
+        fun sendBinary(payload: ByteArray) = sendFrame(0x82, payload)
+
+        private fun sendFrame(first: Int, payload: ByteArray) {
             synchronized(out) {
                 try {
-                    out.write(0x81)
+                    out.write(first)
                     when {
                         payload.size < 126 -> out.write(payload.size)
                         payload.size < 65536 -> { out.write(126); out.write(payload.size shr 8); out.write(payload.size and 0xFF) }
@@ -135,16 +147,22 @@ class MiniWebSocketServer(
             val path = requestLine.split(' ').getOrNull(1) ?: "/"
             val key = headers["sec-websocket-key"]
             if (headers["upgrade"].equals("websocket", ignoreCase = true) && key != null) {
-                val accept = Base64.getEncoder().encodeToString(
+                if (!accept(path, headers)) {
+                    val out = socket.getOutputStream()
+                    out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
+                    out.flush()
+                    return false
+                }
+                val acceptKey = Base64.getEncoder().encodeToString(
                     MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray()),
                 )
                 val out = socket.getOutputStream()
                 out.write(
                     ("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
-                        "Sec-WebSocket-Accept: $accept\r\n\r\n").toByteArray(),
+                        "Sec-WebSocket-Accept: $acceptKey\r\n\r\n").toByteArray(),
                 )
                 out.flush()
-                val connection = Connection(socket, path, this)
+                val connection = Connection(socket, path, this, headers.toMap())
                 connections += connection
                 onConnect(connection)
                 connection.readLoop(input)

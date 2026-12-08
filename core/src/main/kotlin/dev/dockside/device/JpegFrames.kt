@@ -116,7 +116,14 @@ class JpegFrames {
         override fun length(): Long = length.toLong()
     }
 
-    private companion object {
-        const val SHRINK_ABOVE = 4 * 1024 * 1024
+    companion object {
+        /**
+         * Sessions that receive JPEG frames (the iOS simulator) keep a copy in [Frame.jpeg]. Off in the plugin,
+         * which only paints the decoded image; the daemon turns it on to send frames on without encoding them again.
+         */
+        @Volatile
+        var keepEncoded: Boolean = false
+
+        private const val SHRINK_ABOVE = 4 * 1024 * 1024
     }
 }

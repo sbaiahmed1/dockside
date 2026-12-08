@@ -66,7 +66,17 @@ enum class SpecialKey(val domKey: String, val hidUsage: Int) {
  * show it upright (iOS framebuffers stay portrait when the device rotates; emulator frames arrive
  * already rotated, so theirs is 0).
  */
-class Frame(val image: BufferedImage, val seq: Long, val timestampNanos: Long, val rotation: Int = 0) {
+class Frame(
+    val image: BufferedImage,
+    val seq: Long,
+    val timestampNanos: Long,
+    val rotation: Int = 0,
+    /**
+     * The JPEG [image] was decoded from, when the session received one and the host asked to keep it
+     * ([JpegFrames.keepEncoded]): the daemon sends it on as it came instead of encoding [image] again.
+     */
+    val jpeg: ByteArray? = null,
+) {
     val width: Int get() = image.width
     val height: Int get() = image.height
 }

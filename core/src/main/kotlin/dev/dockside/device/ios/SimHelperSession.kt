@@ -87,6 +87,10 @@ class SimHelperSession(
         }
     }
 
+    /** The frame's JPEG (after the 8-byte size header), copied out of the reused buffer, when the host keeps them. */
+    private fun encoded(payload: ByteArray, length: Int): ByteArray? =
+        if (dev.dockside.device.JpegFrames.keepEncoded) payload.copyOfRange(8, length) else null
+
     private fun readFrames(process: Process) {
         val input = DataInputStream(process.inputStream.buffered(1 shl 16))
         // Frames are decoded into reused images from a reused buffer: nothing is allocated per frame.
@@ -101,10 +105,10 @@ class SimHelperSession(
                 input.readFully(payload, 0, length)
                 when (type) {
                     FRAME -> gate.offer(
-                        now = { frames.decode(payload, 8, length - 8)?.let { publish(it, displayTurns) } },
+                        now = { frames.decode(payload, 8, length - 8)?.let { publish(it, displayTurns, encoded(payload, length)) } },
                         later = {
                             val copy = keep.copy(payload, length)
-                            ({ frames.decode(copy, 8, length - 8)?.let { publish(it, displayTurns) } })
+                            ({ frames.decode(copy, 8, length - 8)?.let { publish(it, displayTurns, encoded(copy, length)) } })
                         },
                     )
                     EVENT -> handleEvent(Json.parseToJsonElement(String(payload, 0, length, Charsets.UTF_8)).jsonObject)
