@@ -64,11 +64,14 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 
 ## Open questions to settle early
 
-- Can a webview open `ws://127.0.0.1` for frames, and what `Origin` does it send? The fallback is to relay
-  frames through `postMessage`. ([foundations/webview-ui.md](foundations/webview-ui.md))
-- js-debug attach to Hermes: whether the type is `chrome` or `pwa-chrome`, whether Hermes rejects the
-  `Target.*`/`Page.*` calls, and how Metro's absolute source-map paths resolve.
-  ([run-debug/debugger.md](run-debug/debugger.md))
+- ~~Can a webview open `ws://127.0.0.1` for frames?~~ **Answered: yes**, at 60 fps with real iOS simulator frames,
+  when the webview's CSP lists the socket in `connect-src`. Its `Origin` is `vscode-webview://<random id>`, which
+  changes per session, so the daemon checks the scheme and its key. `postMessage` stays the fallback.
+  ([foundations/spike-results.md](foundations/spike-results.md), Spike A)
+- ~~js-debug attach to Hermes?~~ **Answered: yes, with conditions.** `type: "node"` with `websocketAddress` (not
+  `chrome`), empty `skipFiles`, the proxy keeps Metro's `sourcePaths=absolute` rewrite, and the proxy retries
+  breakpoints on the next lines where Hermes has no location. Android, stepping and reattach are still to check.
+  ([foundations/spike-results.md](foundations/spike-results.md), Spike B; [run-debug/debugger.md](run-debug/debugger.md))
 - Does VS Code's MCP client accept plain JSON replies with no session id? ([agents/mcp.md](agents/mcp.md))
 - No CI job runs tests today. The new `vscode.yml` adds the first one.
   ([foundations/build-ci-release.md](foundations/build-ci-release.md))
