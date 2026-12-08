@@ -4,6 +4,8 @@ import dev.dockside.core.code.CodeModel
 import dev.dockside.core.code.DiskEditors
 import dev.dockside.core.code.Editors
 import dev.dockside.core.code.NoCodeModel
+import dev.dockside.core.debug.JsDebugger
+import dev.dockside.core.debug.NoJsDebugger
 import java.io.File
 
 /**
@@ -23,6 +25,8 @@ class DocksideContext(
     val code: CodeModel = NoCodeModel,
     /** The IDE's editors: unsaved text, edits as the user would make them, showing a place in a file. */
     val editors: Editors = DiskEditors,
+    /** The IDE's JavaScript debugger, attached to the app through the DevTools proxy. */
+    val debugger: JsDebugger = NoJsDebugger,
 )
 
 /** String values by key. A null value removes the key. */

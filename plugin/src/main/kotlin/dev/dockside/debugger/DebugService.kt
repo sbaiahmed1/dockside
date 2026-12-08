@@ -1,22 +1,19 @@
 package dev.dockside.debugger
 
 import com.intellij.openapi.Disposable
-import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.application.EDT
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
-import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.project.Project
 import dev.dockside.cdp.CdpProxy
+import dev.dockside.core.host.docksideLog
+import dev.dockside.host.dockside
 import dev.dockside.runtime.BridgeState
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Implemented by the optional integration with the IDE's JavaScript debugger. */
 interface JsDebuggerSupport {
@@ -27,10 +24,8 @@ interface JsDebuggerSupport {
     fun attach(project: Project, port: Int, pageUrl: String, title: String, onStopped: () -> Unit): AttachedDebugger
 }
 
-interface AttachedDebugger {
-    val isActive: Boolean
-    fun stop()
-}
+/** A session of the IDE's debugger (the core's [dev.dockside.core.debug.AttachedDebugger]). */
+typealias AttachedDebugger = dev.dockside.core.debug.AttachedDebugger
 
 /**
  * Keeps the IDE's JavaScript debugger attached to the running app through a [CdpProxy] that shares
@@ -52,7 +47,9 @@ class DebugService(private val project: Project, private val scope: CoroutineSco
         private set
     private var debugger: AttachedDebugger? = null
 
-    val isAvailable: Boolean get() = support() != null
+    private val log = docksideLog()
+
+    val isAvailable: Boolean get() = project.dockside.debugger.isAvailable
 
     private var attachJob: kotlinx.coroutines.Job? = null
 
@@ -69,9 +66,6 @@ class DebugService(private val project: Project, private val scope: CoroutineSco
         }
     }
 
-    private fun support(): JsDebuggerSupport? =
-        ApplicationManager.getApplication().getService(JsDebuggerSupport::class.java)
-
     fun attachNow() {
         val state = RuntimeBridge.getInstance(project).state.value as? BridgeState.Connected ?: return
         scope.launch { attach(state) }
@@ -79,26 +73,24 @@ class DebugService(private val project: Project, private val scope: CoroutineSco
 
     private suspend fun attach(state: BridgeState.Connected) {
         if (debugger?.isActive == true) return
-        val support = support() ?: return
+        val support = project.dockside.debugger.takeIf { it.isAvailable } ?: return
         val client = RuntimeBridge.getInstance(project).client ?: return
         detach()
         val newProxy = CdpProxy(client, state.target.title.ifEmpty { "React Native" }, pageUrl(state))
         proxy = newProxy
-        thisLogger().info("Attaching the JavaScript debugger through proxy :${newProxy.port} to ${state.target.title}")
+        log.info("Attaching the JavaScript debugger through proxy :${newProxy.port} to ${state.target.title}")
         try {
-            debugger = withContext(Dispatchers.EDT) {
-                support.attach(project, newProxy.port, pageUrl(state), state.target.deviceName ?: state.target.title) {
-                    // The user stopped the session (or it failed): release the proxy, report detached.
-                    if (proxy === newProxy) {
-                        thisLogger().info("JavaScript debug session ended")
-                        detach()
-                    }
+            debugger = support.attach(newProxy.port, pageUrl(state), state.target.deviceName ?: state.target.title) {
+                // The user stopped the session (or it failed): release the proxy, report detached.
+                if (proxy === newProxy) {
+                    log.info("JavaScript debug session ended")
+                    detach()
                 }
             }
             _attached.value = true
-            thisLogger().info("JavaScript debugger attached")
+            log.info("JavaScript debugger attached")
         } catch (e: Exception) {
-            thisLogger().warn("Could not attach the JavaScript debugger", e)
+            log.warn("Could not attach the JavaScript debugger", e)
             detach()
         }
     }
@@ -108,8 +100,8 @@ class DebugService(private val project: Project, private val scope: CoroutineSco
     fun detach() {
         val current = debugger
         debugger = null
-        if (current != null || proxy != null) thisLogger().info("Detaching the JavaScript debugger (proxy :${proxy?.port})")
-        if (current != null) ApplicationManager.getApplication().invokeLater { current.stop() }
+        if (current != null || proxy != null) log.info("Detaching the JavaScript debugger (proxy :${proxy?.port})")
+        current?.stop()
         proxy?.close()
         proxy = null
         _attached.value = false

@@ -23,6 +23,7 @@ class DocksideCoreHost(project: Project) {
         secrets = PasswordSafeSecretStore,
         code = dev.dockside.ide.PsiCodeModel(project),
         editors = dev.dockside.ide.IntellijEditors(project),
+        debugger = dev.dockside.ide.IntellijJsDebugger(project),
     )
 }
 
