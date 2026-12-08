@@ -1,12 +1,20 @@
 package dev.dockside.project
 
-import dev.dockside.host.getInstance
-import dev.dockside.ide.DocksideSettings
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
+import dev.dockside.core.testContext
 import java.io.File
 import java.nio.file.Files
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
-class FlavorsTest : BasePlatformTestCase() {
+class FlavorsTest {
+    private val ctx = testContext("FlavorsTest")
+
+    @After
+    fun closeContext() = ctx.close()
+
     private fun app(vararg files: Pair<String, String>): File {
         val root = Files.createTempDirectory("flavors").toFile()
         files.forEach { (path, text) -> File(root, path).apply { parentFile.mkdirs(); writeText(text) } }
@@ -14,6 +22,7 @@ class FlavorsTest : BasePlatformTestCase() {
     }
 
     /** The pattern of an app with environments: a typed variable switched on in app.config.ts, set by scripts and fastlane. */
+    @Test
     fun testAConfigSwitchOnAnEnvironmentVariable() {
         val root = app(
             "app.config.ts" to """
@@ -51,6 +60,8 @@ class FlavorsTest : BasePlatformTestCase() {
         assertEquals(listOf("app.config.ts", "package.json", "fastlane/.env.int", "fastlane/.env.qua"), flavors.sources)
     }
 
+    @Test
+
     fun testScriptsAloneWithCrossEnvAndComparisonsInAJsConfig() {
         val root = app(
             "app.config.js" to """
@@ -65,6 +76,8 @@ class FlavorsTest : BasePlatformTestCase() {
         assertEquals(listOf("development", "preview", "production"), flavors.flavors.map { it.name })
         assertNull(flavors.default)
     }
+
+    @Test
 
     fun testEasProfilesWithTheirOwnEnvironmentsWhenNoVariableIsSwitched() {
         val root = app(
@@ -81,6 +94,8 @@ class FlavorsTest : BasePlatformTestCase() {
         assertEquals(mapOf("API_URL" to "https://dev.example.com"), flavors.named("development")!!.env)
     }
 
+    @Test
+
     fun testNoFlavoursInAPlainApp() {
         val root = app(
             "app.json" to """{"expo": {"name": "App", "ios": {"bundleIdentifier": "com.example"}}}""",
@@ -89,6 +104,8 @@ class FlavorsTest : BasePlatformTestCase() {
         )
         assertNull(FlavorDetector.detect(root))
     }
+
+    @Test
 
     fun testTheAndroidSuffixAPluginAddsIsPartOfTheInstalledPackage() {
         val gradle = """
@@ -107,6 +124,8 @@ class FlavorsTest : BasePlatformTestCase() {
         assertNull(AppIdentityResolver.parseApplicationIdSuffix("android { defaultConfig { applicationId 'a' } buildTypes { debug { applicationIdSuffix '.debug' } } }"))
     }
 
+    @Test
+
     fun testTheSlugAndTheFirstOfSeveralSchemesAreRead() {
         val identity = AppIdentityResolver.parseExpoConfig("""{"name":"OneApp INT","slug":"beauty-advisor","scheme":["beautyadvisor","com.example.login"],"ios":{"bundleIdentifier":"com.example.int"}}""")!!
         assertEquals("beauty-advisor", identity.slug)
@@ -114,20 +133,22 @@ class FlavorsTest : BasePlatformTestCase() {
         assertEquals("com.example.int", identity.iosBundleId)
     }
 
+    @Test
+
     fun testChoosingAFlavourAndTheListTheMcpToolReturns() {
         val root = app(
             "package.json" to """{"dependencies": {"react-native": "0.88.1", "expo": "58.0.0"},
                 "scripts": {"ios:int": "APP_ENV=int expo run:ios", "ios:prd": "APP_ENV=prd expo run:ios"}}""",
             "app.config.ts" to "type AppEnv = 'int' | 'prd';\nconst env = (process.env.APP_ENV as AppEnv) ?? 'prd';\nexport default { name: env };",
         )
-        DocksideSettings.getInstance(project).state.appRoot = root.path
-        val service = FlavorService.getInstance(project)
+        ctx.settings.state.appRoot = root.path
+        val service = FlavorService.getInstance(ctx)
         kotlinx.coroutines.runBlocking { service.refresh() }
         assertEquals("prd", service.current()!!.name)
 
         assertEquals("int", kotlinx.coroutines.runBlocking { service.choose("INT") }.name)
         assertEquals(mapOf("APP_ENV" to "int"), service.env())
-        assertEquals("int", DocksideSettings.getInstance(project).state.flavor)
+        assertEquals("int", ctx.settings.state.flavor)
         assertEquals(
             "Variable APP_ENV, default prd; found in app.config.ts, package.json.\nint\tAPP_ENV=int\tselected\nprd\tAPP_ENV=prd\tdefault",
             FlavorService.describe(service.flavors.value, service.selectedName.value),
@@ -139,6 +160,7 @@ class FlavorsTest : BasePlatformTestCase() {
     }
 
     /** DOCKSIDE_FLAVOR_ROOT=<app folder>: prints what is found in a real app (read only). */
+    @Test
     fun testRealProject() {
         val path = System.getenv("DOCKSIDE_FLAVOR_ROOT") ?: return
         println("FLAVORS ${FlavorDetector.detect(File(path))}")

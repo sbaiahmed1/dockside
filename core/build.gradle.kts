@@ -43,6 +43,26 @@ dependencies {
     testRuntimeOnly("io.grpc:grpc-netty-shaded:$grpcVersion")
 }
 
+// The JavaScript injected into apps (runtime-js), bundled into core's resources (RuntimeBridge loads it).
+val runtimeJsDir = rootProject.layout.projectDirectory.dir("runtime-js")
+val npmInstallRuntimeJs = tasks.register<Exec>("npmInstallRuntimeJs") {
+    workingDir(runtimeJsDir)
+    commandLine("npm", "ci", "--no-audit", "--no-fund")
+    inputs.file(runtimeJsDir.file("package-lock.json"))
+    outputs.dir(runtimeJsDir.dir("node_modules"))
+}
+val buildRuntimeJs = tasks.register<Exec>("buildRuntimeJs") {
+    description = "Bundles runtime-js into a single script."
+    dependsOn(npmInstallRuntimeJs)
+    workingDir(runtimeJsDir)
+    commandLine("npm", "run", "build")
+    inputs.dir(runtimeJsDir.dir("src"))
+    outputs.file(runtimeJsDir.file("dist/dockside-runtime.js"))
+}
+tasks.processResources {
+    from(buildRuntimeJs) { into("runtime") }
+}
+
 // Device tests run on real simulators and emulators when DOCKSIDE_DEVICE_TESTS=1, as in the plugin.
 tasks.test {
     for (name in listOf("DOCKSIDE_DEVICE_TESTS", "DOCKSIDE_TEST_PLATFORM", "DOCKSIDE_TEST_DEVICE", "DOCKSIDE_TEST_OUT", "DOCKSIDE_SIM_HELPER")) {

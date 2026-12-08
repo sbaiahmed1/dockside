@@ -113,22 +113,6 @@ val notarizeSimHelper = tasks.register<Exec>("notarizeSimHelper") {
     commandLine("sh", "-c", "xcrun notarytool submit \"${zip.path}\" --keychain-profile \"\$DOCKSIDE_NOTARY_PROFILE\" --wait")
 }
 
-// The JavaScript injected into apps (runtime-js), bundled into the plugin's resources.
-val runtimeJsDir = rootProject.layout.projectDirectory.dir("runtime-js")
-val npmInstallRuntimeJs = tasks.register<Exec>("npmInstallRuntimeJs") {
-    workingDir(runtimeJsDir)
-    commandLine("npm", "ci", "--no-audit", "--no-fund")
-    inputs.file(runtimeJsDir.file("package-lock.json"))
-    outputs.dir(runtimeJsDir.dir("node_modules"))
-}
-val buildRuntimeJs = tasks.register<Exec>("buildRuntimeJs") {
-    description = "Bundles runtime-js into a single script."
-    dependsOn(npmInstallRuntimeJs)
-    workingDir(runtimeJsDir)
-    commandLine("npm", "run", "build")
-    inputs.dir(runtimeJsDir.dir("src"))
-    outputs.file(runtimeJsDir.file("dist/dockside-runtime.js"))
-}
 // Device tests are configured through DOCKSIDE_* variables. Read them through providers so the
 // configuration cache tracks them (and as task inputs, so a run is never reused for other values).
 tasks.test {
@@ -153,10 +137,6 @@ tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>("compileTestKotlin"
         .withPropertyName("pluginClassesExactly")
     incremental = false
     outputs.cacheIf("Test classes must match the plugin classes they were compiled against") { false }
-}
-
-tasks.processResources {
-    from(buildRuntimeJs) { into("runtime") }
 }
 
 tasks.runIde {

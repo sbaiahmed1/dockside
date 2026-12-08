@@ -1,27 +1,34 @@
 package dev.dockside.project
 
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.sun.net.httpserver.HttpServer
-import dev.dockside.host.getInstance
-import kotlinx.coroutines.runBlocking
+import dev.dockside.core.testContext
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.nio.file.Files
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /**
  * Several projects open in several IDE windows: each finds its own bundler wherever it runs and
  * never takes another project's. Uses fake bundlers that answer `/status` like Metro.
  */
-class MetroDiscoveryTest : BasePlatformTestCase() {
+class MetroDiscoveryTest {
+    private val ctx = testContext("MetroDiscoveryTest")
+
     private val servers = mutableListOf<HttpServer>()
 
-    override fun tearDown() {
+    @After
+    fun tearDown() {
         try {
             servers.forEach { it.stop(0) }
         } finally {
-            super.tearDown()
+            ctx.close()
         }
     }
 
@@ -45,13 +52,15 @@ class MetroDiscoveryTest : BasePlatformTestCase() {
         runCatching { ServerSocket(port, 1, InetAddress.getByName("127.0.0.1")).use { true } }.getOrDefault(false)
     }.take(count)
 
+    @Test
+
     fun testFindsEachProjectsOwnBundlerAndSkipsPortsOfOthers() {
         val rootA = Files.createTempDirectory("app-a").toFile()
         val rootB = Files.createTempDirectory("app-b").toFile()
         val (portA, portB) = freePorts(2)
         fakeBundler(portA, rootA)
         fakeBundler(portB, rootB)
-        val metro = MetroService.getInstance(project)
+        val metro = MetroService.getInstance(ctx)
 
         // Each project finds its own bundler, whatever port it runs on.
         assertEquals(portA, runBlocking { metro.discover(app(rootA), preferred = 0) })
