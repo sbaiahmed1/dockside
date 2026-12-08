@@ -128,7 +128,7 @@ class Daemon(
         val ctx = DocksideContext(
             name = root.name,
             root = root,
-            kv = FileKeyValueStore(File(options.dataDir, "projects/$key/state.json")),
+            kv = FileKeyValueStore(projectState(options, key)),
             secrets = ClientSecrets(editorCalls, scope),
             code = ClientCodeModel(editorCalls),
             editors = ClientEditors(editorCalls),
@@ -181,6 +181,9 @@ class Daemon(
         val VERSION: String = Daemon::class.java.`package`?.implementationVersion ?: "dev"
 
         /** A stable name for a project's own files: its folder name and a hash of its path, like IntelliJ's location hash. */
+        /** A project's stored state, kept between runs. */
+        fun projectState(options: DaemonOptions, key: String) = File(options.dataDir, "projects/$key/state.json")
+
         fun projectKey(root: File): String {
             val hash = MessageDigest.getInstance("SHA-256").digest(root.absolutePath.toByteArray())
                 .take(4).joinToString("") { "%02x".format(it) }

@@ -18,12 +18,21 @@ import java.io.OutputStream
 import kotlin.system.exitProcess
 
 private const val USAGE = """Usage: dockside-daemon --stdio [--root <app folder>] [--sim-helper <path>] [--data-dir <dir>] [--log-dir <dir>]
+       dockside-daemon a11y <project> [options]   (the accessibility audit for CI; a11y --help for its options)
        dockside-daemon --version"""
 
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "--version") {
         println("dockside-daemon ${Daemon.VERSION} (core ${DocksideCore.VERSION})")
         return
+    }
+    if (args.firstOrNull() == "a11y") {
+        val rest = args.drop(1)
+        if (rest.any { it == "--help" || it == "-h" }) {
+            println(AuditCommand.USAGE)
+            return
+        }
+        exitProcess(AuditCommand.run(rest))
     }
     val options = try {
         DaemonOptions.parse(args.toList())
