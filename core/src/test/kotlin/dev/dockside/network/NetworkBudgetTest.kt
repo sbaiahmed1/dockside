@@ -1,19 +1,30 @@
 package dev.dockside.network
 
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
-import dev.dockside.host.getInstance
+import dev.dockside.core.testContext
 import dev.dockside.logs.LogService
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /** The network inspector keeps the latest traffic within a memory budget. */
-class NetworkBudgetTest : BasePlatformTestCase() {
+class NetworkBudgetTest {
+    private val ctx = testContext("NetworkBudgetTest")
+
+    @After
+    fun closeContext() = ctx.close()
+
     private fun event(id: String, block: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit): JsonObject =
         buildJsonObject { put("requestId", id); block() }
 
+    @Test
+
     fun testOldBodiesGoPastTheBudgetNewOnesStay() {
-        val service = NetworkService.getInstance(project)
+        val service = NetworkService.getInstance(ctx)
         service.clear()
         val body = "x".repeat(1024 * 1024)
         val count = (NetworkService.MAX_BODY_CHARS / body.length).toInt() + 20
@@ -35,8 +46,10 @@ class NetworkBudgetTest : BasePlatformTestCase() {
         assertEquals(0L, service.kept)
     }
 
+    @Test
+
     fun testWebSocketsKeepTheirLatestMessagesShortened() {
-        val service = NetworkService.getInstance(project)
+        val service = NetworkService.getInstance(ctx)
         service.clear()
         service.handle("Network.webSocketCreated", event("ws") { put("url", "wss://chat.example.com") }, fromCdp = false)
         repeat(NetworkService.MAX_FRAMES_PER_SOCKET + 500) { i ->
@@ -51,6 +64,8 @@ class NetworkBudgetTest : BasePlatformTestCase() {
         service.clear()
     }
 
+    @Test
+
     fun testLogLinesAreCapped() {
         val long = "z".repeat(LogService.MAX_TEXT * 3)
         val capped = LogService.capped(long)
@@ -59,8 +74,10 @@ class NetworkBudgetTest : BasePlatformTestCase() {
         assertEquals("short", LogService.capped("short"))
     }
 
+    @Test
+
     fun testLowMemoryLetsGoOfBodies() {
-        val service = NetworkService.getInstance(project)
+        val service = NetworkService.getInstance(ctx)
         service.clear()
         service.handle("Network.requestWillBeSent", event("big") {
             put("request", buildJsonObject { put("url", "https://api.example.com/big"); put("method", "GET") })
@@ -68,7 +85,7 @@ class NetworkBudgetTest : BasePlatformTestCase() {
         }, fromCdp = false)
         service.handle("Network.loadingFinished", event("big") { put("body", "b".repeat(100_000)) }, fromCdp = false)
         assertTrue(service.kept > 0)
-        dev.dockside.memory.MemoryRelief.getInstance(project).relieve()
+        dev.dockside.memory.MemoryRelief.getInstance(ctx).relieve()
         assertEquals(0L, service.kept)
         val request = service.all().single()
         assertNull(request.responseBody)

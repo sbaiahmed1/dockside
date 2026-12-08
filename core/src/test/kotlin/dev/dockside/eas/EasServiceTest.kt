@@ -1,12 +1,22 @@
 package dev.dockside.eas
 
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
-import dev.dockside.host.getInstance
-import dev.dockside.ide.DocksideSettings
-import kotlinx.coroutines.runBlocking
+import dev.dockside.core.testContext
 import java.io.File
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
-class EasServiceTest : BasePlatformTestCase() {
+class EasServiceTest {
+    private val ctx = testContext("EasServiceTest")
+
+    @After
+    fun closeContext() = ctx.close()
+
+    @Test
+
     fun testParsesBuildsAndUpdates() {
         val builds = EasService.parseBuilds(EasService.jsonPart("""
             ★ eas-cli@16.0.0 is now available.
@@ -21,6 +31,8 @@ class EasServiceTest : BasePlatformTestCase() {
         assertTrue(EasService.problem("Error: An Expo user account is required to proceed.").startsWith("Not logged in"))
     }
 
+    @Test
+
     fun testProfilesFromEasJson() {
         val file = File.createTempFile("eas", ".json").apply { writeText("""{"build":{"development":{"developmentClient":true},"production":{}}}""") }
         assertEquals(listOf("development", "production"), EasService.profilesOf(file))
@@ -28,10 +40,11 @@ class EasServiceTest : BasePlatformTestCase() {
     }
 
     /** Uses the network and the real EAS CLI: this machine is not logged in to Expo. */
+    @Test
     fun testReportsThatNoOneIsLoggedIn() {
         if (System.getenv("DOCKSIDE_DEVICE_TESTS") != "1") return
-        DocksideSettings.getInstance(project).state.appRoot = File("../examples/expo-app").canonicalPath
-        val service = EasService.getInstance(project)
+        ctx.settings.state.appRoot = File("../examples/expo-app").canonicalPath
+        val service = EasService.getInstance(ctx)
         assertNull(runBlocking { service.whoami() })
         val builds = runBlocking { service.builds() }
         println("EAS builds without an account: $builds")
