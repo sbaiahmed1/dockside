@@ -112,6 +112,9 @@ class PerformanceService(private val ctx: DocksideContext) {
     private val scripts = java.util.concurrent.ConcurrentHashMap<Int, String>()
 
     private var baselineHeap: HeapSnapshot? = null
+
+    /** Whether a baseline was taken, for `heapCompare` to compare with. */
+    val hasBaseline: Boolean get() = baselineHeap != null
     var lastHeapSummary: String? = null
 
     private val _growth = MutableStateFlow<List<Growth>?>(null)
@@ -161,13 +164,18 @@ class PerformanceService(private val ctx: DocksideContext) {
         val before = baselineHeap ?: return null
         val after = takeHeapSnapshot() ?: return null
         lastHeapSummary = after.metaSummary
+        // The debugger does not replay its scripts when another session holds it (js-debug in VS Code): the closures
+        // are then placed in the app's bundle, the one script React Native runs.
+        val bundle = if (after.locations.values.any { (script, _, _) -> !scripts.containsKey(script) }) {
+            RuntimeBridge.getInstance(ctx).client?.let { runCatching { dev.dockside.cdp.Scripts.bundleUrl(it) }.getOrNull() }
+        } else null
         val groups = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
             after.newSince(before).filter { !it.name.startsWith("(") }.take(limit).mapIndexed { i, g ->
                 // What holds the largest groups (finding the path is the costly part).
                 val path = if (i < 8) after.retainerNodes(g.sample) else null
                 // The function closest to the objects that keeps them: where it is defined.
                 val closure = path?.asReversed()?.firstNotNullOfOrNull { (n, _) -> if (after.isClosure(n)) after.locations[n] else null }
-                val frame = closure?.let { (script, line, column) -> scripts[script]?.let { dev.dockside.cdp.StackFrame("<closure>", it, line + 1, column) } }
+                val frame = closure?.let { (script, line, column) -> (scripts[script] ?: bundle)?.let { dev.dockside.cdp.StackFrame("<closure>", it, line + 1, column) } }
                 Growth(g.name, g.count, g.bytes, path?.map { it.second }, frame)
             }
         }.map { g ->
@@ -214,7 +222,7 @@ class PerformanceService(private val ctx: DocksideContext) {
                 val slow = parseSlow(raw["slow"] as? JsonArray)
                 if (slow.isNotEmpty()) _slow.value = (_slow.value + slow).takeLast(200)
             } else if (native != null) {
-                _points.value = (_points.value + PerfPoint(System.currentTimeMillis(), null, null, null, native.uiFps, native.jank, native.cpu, native.memoryMb)).takeLast(MAX_POINTS)
+                _points.value = (_points.value + nativePoint(System.currentTimeMillis(), native)).takeLast(MAX_POINTS)
             }
             delay(1000)
         }
@@ -222,6 +230,10 @@ class PerformanceService(private val ctx: DocksideContext) {
 
     companion object : ServiceKey<PerformanceService>(::PerformanceService) {
         const val MAX_POINTS = 600
+
+        /** A point with only what the device measured (the app's runtime did not answer). */
+        fun nativePoint(time: Long, native: NativeSample) =
+            PerfPoint(time, jsFps = null, jsLoad = null, heapMb = null, uiFps = native.uiFps, jank = native.jank, cpu = native.cpu, memoryMb = native.memoryMb)
 
         fun parseProfile(raw: JsonObject, now: Long): RenderProfile {
             val commits = (raw["commits"] as? JsonArray).orEmpty()

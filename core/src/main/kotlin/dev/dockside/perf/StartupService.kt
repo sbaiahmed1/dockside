@@ -67,9 +67,14 @@ class StartupService(private val ctx: DocksideContext) {
         } ?: return null
         val run = fromTiming(raw, launchedAt, DeviceManager.getInstance(ctx).selected.value?.name ?: "Device") ?: return null
         measuredLaunch = launchedAt
+        record(run)
+        return run
+    }
+
+    /** Adds a measured launch to the history (the last [MAX]), saved in the project's store. */
+    internal fun record(run: Run) {
         _runs.value = (_runs.value + run).takeLast(MAX)
         save(_runs.value)
-        return run
     }
 
     private fun load(): List<Run> = runCatching {
