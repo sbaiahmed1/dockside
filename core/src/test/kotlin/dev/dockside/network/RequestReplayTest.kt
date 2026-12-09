@@ -31,6 +31,7 @@ class RequestReplayTest {
         assertFalse(js.contains("Content-Length"))
         // A GET has no body, whatever was captured.
         assertFalse(RequestReplay.script(post.copy(method = "GET")).contains("\"body\""))
+        assertTrue(js, js.contains("typeof fetch !== 'function'") && js.contains(RequestReplay.STILL_LOADING))
     }
 
     @Test

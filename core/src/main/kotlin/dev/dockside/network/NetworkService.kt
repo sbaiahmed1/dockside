@@ -7,6 +7,8 @@ import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -15,6 +17,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
@@ -70,6 +73,8 @@ class NetworkService(private val ctx: DocksideContext) {
     /** Emits a changed request, or null when the list was cleared. */
     val changes: SharedFlow<NetworkRequest?> = _changes.asSharedFlow()
 
+    private var interceptSoon: Job? = null
+
     @Volatile var source: String = "none"
         private set
 
@@ -88,6 +93,20 @@ class NetworkService(private val ctx: DocksideContext) {
         }
         scope.launch {
             bridge.messages.collect { message ->
+                // A reload can keep the debugger connection and only replace the JS context: the runtime
+                // injected into the new one says "ready", often before the bundle has set up XMLHttpRequest,
+                // so it intercepts once that is there.
+                if (message.type == "ready") {
+                    interceptSoon?.cancel()
+                    interceptSoon = launch {
+                        repeat(INTERCEPT_TRIES) {
+                            val done = runCatching { bridge.call("enableNetworkInterception") }.getOrNull()
+                            if ((done as? JsonPrimitive)?.booleanOrNull == true) return@launch
+                            delay(INTERCEPT_EVERY_MS)
+                        }
+                    }
+                    return@collect
+                }
                 if (message.type != "network") return@collect
                 val payload = message.payload as? JsonObject ?: return@collect
                 handle(payload["method"].str() ?: return@collect, payload["params"] as? JsonObject ?: return@collect, fromCdp = false)
@@ -261,6 +280,9 @@ class NetworkService(private val ctx: DocksideContext) {
 
     companion object : ServiceKey<NetworkService>(::NetworkService) {
         const val MAX_REQUESTS = 1000
+        /** Tries to intercept in a new JS context: often, so few of the app's first requests go unseen, for 15 s. */
+        private const val INTERCEPT_EVERY_MS = 50L
+        private const val INTERCEPT_TRIES = 300
         /** Bodies and WebSocket messages kept, in characters (about twice as many bytes). */
         const val MAX_BODY_CHARS = 32L * 1024 * 1024
         /** A body fetched over the DevTools protocol larger than this is shown but not kept. */

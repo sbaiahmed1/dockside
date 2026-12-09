@@ -97,6 +97,8 @@ class NetworkLabService(private val ctx: DocksideContext) : AutoCloseable {
 
     init {
         RuntimeBridge.getInstance(ctx).onConnect { push() }
+        // Also into a new JS context on the same connection (a reload): its runtime says "ready".
+        scope.launch { RuntimeBridge.getInstance(ctx).messages.collect { if (it.type == "ready" && active) push() } }
     }
 
     val active: Boolean get() = _profile.value != Profile.NONE || _loss.value > 0 || _rules.value.isNotEmpty()

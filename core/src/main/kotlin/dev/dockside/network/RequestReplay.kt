@@ -47,13 +47,21 @@ object RequestReplay {
     private val managed = setOf("content-length", "host", "connection", "accept-encoding", "transfer-encoding")
 
     /** The JavaScript that sends [d] with the app's fetch (the answer is not waited for). */
+    /** What [send] answers while the app is still loading its JavaScript. */
+    const val STILL_LOADING = "The app is still loading. Try again in a moment."
+    private val NOT_READY = JsonPrimitive(STILL_LOADING).toString()
+    const val NO_ANSWER = "The app did not answer, it may be reloading. Try again in a moment."
+
     fun script(d: Draft): String {
         val options: JsonObject = buildJsonObject {
             put("method", d.method.uppercase())
             put("headers", JsonObject(d.headers.filter { it.first.lowercase() !in managed }.associate { it.first to JsonPrimitive(it.second) }))
             if (hasBody(d)) put("body", d.body)
         }
-        return "(function(){ try { fetch(${JsonPrimitive(d.url)}, $options).catch(function(){}); return true } catch (e) { return String(e && e.message || e) } })()"
+        // Just after a reload the new JS context is there before the bundle has set up fetch, and before
+        // Dockside intercepts it (the request would not show in the list).
+        return "(function(){ if (typeof fetch !== 'function' || !globalThis.__DOCKSIDE_NETWORK_PATCHED__) return $NOT_READY; " +
+            "try { fetch(${JsonPrimitive(d.url)}, $options).catch(function(){}); return true } catch (e) { return String(e && e.message || e) } })()"
     }
 
     /** Sends [d] from the running app. Null when sent; otherwise why not. */
@@ -61,7 +69,8 @@ object RequestReplay {
         if (!d.url.startsWith("http://") && !d.url.startsWith("https://")) return "The URL must start with http:// or https://."
         val bridge = RuntimeBridge.getInstance(ctx)
         if (bridge.client == null) return "The app is not connected. Run it first."
-        val result = runCatching { bridge.evaluate(script(d)) }.getOrElse { return it.message ?: "The app did not send it." }
+        // Fails while the app swaps its JS context (a reload): nothing was sent.
+        val result = runCatching { bridge.evaluate(script(d)) }.getOrElse { return NO_ANSWER }
         return (result as? JsonPrimitive)?.takeIf { it.isString }?.content
     }
 }
