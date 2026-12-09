@@ -88,7 +88,7 @@ and toolbar are new (a webview).
 
 ## VS Code surface
 
-- The left side of the Dockside panel (`dockside.panel`, beside the editor), built with the
+- The device part of the Dockside panel (`dockside.panel`, in the Secondary Side Bar), built with the
   [webview kit](../foundations/webview-ui.md): device picker, the two toolbar rows of `DevicePanel.kt`, the
   `<canvas>` screen, a status line.
 - Commands: `dockside.selectDevice` (QuickPick of `device.list`), `dockside.refreshDevices`, `dockside.bootDevice`,
@@ -185,7 +185,7 @@ and toolbar are new (a webview).
   - extension: `WebviewView.onDidChangeVisibility` and the panel's `onDidChangeViewState`; `retainContextWhenHidden`
     stays off for the device view, so a hidden view also stops decoding (see open questions).
   - test: `StreamDemandTest`; e2e test that hides the view and sees the frame rate fall to about 2 fps.
-  - done: the panel is a `WebviewPanel` with the context retained, so a hidden panel keeps running: the extension posts `view/visible` from `onDidChangeViewState`, and the page sends `visible` on each frame socket (no `device.setVisible`). `device.getState.fullRate` shows the result.
+  - done: the panel is a webview view with the context retained, so a hidden panel keeps running: the extension posts `view/visible` from `onDidChangeVisibility` (another view in front, or the side bar closed), and the page sends `visible` on each frame socket (no `device.setVisible`). `device.getState.fullRate` shows the result.
 - [x] **Two devices side by side**: *Mirror to Another Device* boots a second device (other platform allowed) and
   shows it beside the first, input mirrored (taps by element, see
   [mirror-and-test-recording](mirror-and-test-recording.md)).

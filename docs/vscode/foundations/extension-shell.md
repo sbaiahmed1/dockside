@@ -46,21 +46,25 @@ Nothing new in `core`. The daemon needs:
 
 ### `package.json` contributions
 
-- `engines.vscode`: at least `^1.57.0` (efficient `ArrayBuffer` transfer to webviews, verified with Context7);
-  the exact minimum is set by the newest API the features use.
+- `engines.vscode`: `^1.106.0`, the first release that takes `viewsContainers.secondarySidebar` (the panel's
+  place; checked in VS Code 1.149's workbench, the Context7 docs still list only `activitybar` and `panel`).
 - `activationEvents`: `workspaceContains:package.json` (verified with Context7: `workspaceContains:<glob>`),
   then the extension checks for `react-native` itself, as `RnProjectDetector` does.
-- No views container. VS Code only puts contributed views in the activity bar or the bottom panel, stacked one
-  above the other, so it cannot lay out the device beside the tools as the JetBrains tool window does. Dockside is
-  instead one webview panel, `dockside.panel` (title "Dockside"), opened in the editor area beside the code
-  (`ViewColumn.Beside`, `retainContextWhenHidden`):
-  - left, the device: picker, app toolbar (Run, Rebuild and Run, Stop, Reload, Dev Menu, Shut Down), screen
-    toolbar (Home, Back, App Switcher, rotate, lock), the screen, and a status line;
-  - right, the four groups Inspect, Data, Output, Ship, each with its tools as tabs, in the order of
+- One views container, `dockside` ("Dockside", `media/dockside.svg`), in the **Secondary Side Bar**
+  (`viewsContainers.secondarySidebar`), holding one webview view, `dockside.panel`. It is docked on the right of
+  the window as the JetBrains tool window is, next to Chat; it never takes an editor column, and closing it
+  hides the bar (⌥⌘B, *Show Dockside* or the device status item brings it back). The view is listed when there
+  is an app, or a `dockside.app.root` setting that points at none (context key `dockside.showPanel`). It is
+  registered with `retainContextWhenHidden` and holds:
+  - the device: picker, app toolbar (Run, Rebuild and Run, Stop, Reload, Dev Menu, Shut Down), screen
+    toolbar (Home, Back, App Switcher, rotate, lock), the route bar, the screen, and a status line;
+  - the four groups Inspect, Data, Output, Ship, each with its tools as tabs, in the order of
     `DocksideToolWindowFactory`. Output holds Metro, Build and Native Logs, as in WebStorm;
-  - a splitter between them (42 % device by default, kept in the page state; double-click resets).
-  The panel opens by itself the first time a workspace activates; after that VS Code restores it with the
-  editors (`registerWebviewPanelSerializer`, activation event `onWebviewPanel:dockside.panel`).
+  - a divider between them. At 640 px and wider the tools sit right of the device (42 % device by default, as
+    in WebStorm, e.g. with the bar maximized); narrower, as in a side bar of the default width, the tools go under
+    the device (55 % device). Each layout keeps its own divider position in the page state; double-click resets.
+  The view comes to the front by itself the first time a workspace activates; after that VS Code keeps the bar
+  as the developer left it. Activation event `onView:dockside.panel`.
 - `commands` (all `dockside.<verb>`), with `"category": "Dockside"`:
   `dockside.run`, `dockside.rebuildAndRun`, `dockside.stop`, `dockside.reload`, `dockside.devMenu`,
   `dockside.selectDevice`, `dockside.selectFlavor`, `dockside.showDevice`, `dockside.showTool` (argument: tab
@@ -109,9 +113,9 @@ Nothing new in `core`. The daemon needs:
     restarts up to three times with a growing delay, then shows an error with "Restart" and "Show Log".
     `deactivate` sends `daemon.shutdown` and kills the process after 3 s.
   - test: kill the daemon by PID; it comes back and the device view reconnects.
-- [x] **Dockside panel**: the device and the tool groups side by side in one webview panel beside the editor. The
-  split, the group and each group's last tab are kept in the webview's state (`setState`); a tab is built the
-  first time it is shown and then stays mounted.
+- [x] **Dockside panel**: the device and the tool groups in one webview view in the Secondary Side Bar, side by
+  side when wide and stacked when narrow. The divider, the group and each group's last tab are kept in the
+  webview's state (`setState`); a tab is built the first time it is shown and then stays mounted.
   - core: none.
   - protocol: none.
   - extension: `src/views/DocksidePanel.ts` (create, restore, forward requests and events, queue messages until
@@ -169,6 +173,7 @@ Nothing new in `core`. The daemon needs:
 - Whether the extension host's `process.env` on macOS always holds the login shell's PATH (needed to find
   `node`, `npx`, `pod`, `adb`) when VS Code starts from the Dock is not verified. If not, the daemon keeps
   `ShellEnvironment`'s own login-shell lookup ([core-extraction.md](core-extraction.md)).
-- Settled: one views container cannot show the device and a tool side by side, so Dockside is a single webview
-  panel in the editor area (see "VS Code surface"). The cost: it takes an editor column, and closing it is closing
-  a tab (*Show Dockside*, or clicking the device status item, opens it again).
+- Settled: the panel lives in the Secondary Side Bar (see "VS Code surface"), not in the editor area. As an editor
+  tab it took a column, could be dragged into any group and closed like a file; in the side bar it stays on the
+  right as in WebStorm, and the developer can still move it (VS Code lets any view be dragged to another
+  container). The cost: VS Code 1.106 or later.

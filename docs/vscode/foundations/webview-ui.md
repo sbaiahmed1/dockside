@@ -39,8 +39,8 @@ frame socket directly.
 
 ### Hosting
 
-- **The Dockside panel** (`createWebviewPanel`, view type `dockside.panel`) in the editor area beside the code:
-  the device and the tool groups in one page ([extension-shell.md](extension-shell.md)). No webview views.
+- **The Dockside panel** (`registerWebviewViewProvider`, webview view `dockside.panel`) in the Secondary Side
+  Bar, on the right: the device and the tool groups in one page ([extension-shell.md](extension-shell.md)).
 - **More webview panels** for wide tools that want their own tab (flame graph, bundle treemap, bug report
   preview) and for a second device.
 - One HTML shell for all of them: the extension writes a page with a nonce, the bundle's script and CSS through
@@ -50,7 +50,8 @@ frame socket directly.
   `default-src 'none'; script-src 'nonce-…'; style-src ${cspSource}; img-src ${cspSource} data: blob:;
   font-src ${cspSource}; connect-src ws://127.0.0.1:<frame port>`.
 - The Dockside panel uses `retainContextWhenHidden`, so the frame socket and the output buffers survive when
-  another editor tab covers it. Its page state (`setState`) holds the split, the group and the tabs.
+  another view is in front or the bar is closed. Its page state (`setState`) holds the divider (one position side
+  by side, one stacked), the group and the tabs.
 
 ### Framework and build
 
