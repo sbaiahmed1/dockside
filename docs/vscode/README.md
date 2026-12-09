@@ -105,7 +105,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Flavours | [run-debug/flavours.md](run-debug/flavours.md) | P1 | `project/Flavors.kt` | QuickPick | done |
 | Debugger | [run-debug/debugger.md](run-debug/debugger.md) | P1 | `cdp/CdpProxy.kt` | debug API (js-debug attach) | done |
 | Logs | [run-debug/logs.md](run-debug/logs.md) | P1 | `logs/` | webview, open file at line | done |
-| Network | [run-debug/network.md](run-debug/network.md) | P2 | `network/` | webview, clipboard | not started |
+| Network | [run-debug/network.md](run-debug/network.md) | P2 | `network/` | webview, clipboard | done |
 | Crashes | [run-debug/crashes.md](run-debug/crashes.md) | P2 | `crash/` | notifications | not started |
 | Router | [run-debug/router.md](run-debug/router.md) | P2 | `router/` | webview | not started |
 | Device settings | [run-debug/device-settings.md](run-debug/device-settings.md) | P2 | `settings/DeviceSettingsService.kt` | QuickPick or webview | not started |

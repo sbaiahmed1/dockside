@@ -1,6 +1,6 @@
 # Network
 
-**Phase:** P2 · **Status:** not started
+**Phase:** P2 · **Status:** done
 
 ## Goal
 
@@ -78,48 +78,48 @@ durationMillis, error, isWebSocket, finished }`; `Draft` is `{ method, url, head
 
 ## Sub-features
 
-- [ ] **Capture fetch, XHR and WebSocket**: from CDP Network events and the runtime's interception; WebSocket
+- [x] **Capture fetch, XHR and WebSocket** (done: `network.list`, batched `network/requests` and `network/cleared`; the table keeps up to 1 000 rows, follows the end of the list and moves with the arrow keys): from CDP Network events and the runtime's interception; WebSocket
   frames sent and received.
   - core: `NetworkService` unchanged; batch changes every 100 ms.
   - protocol: `network.list`, `network/changed`, `network.details`, `network.body`, `network.clear`.
   - extension: table with Status (colour by class), Method, Name, Type, Size, Time, Waterfall; search by URL text
     or method.
   - test: `NetworkBudgetTest`, `runtime-js/test/network.test.ts`; contract test for batching.
-- [ ] **Detail tabs**: Headers (General, query parameters, response, request), Payload (JSON tree, form fields or
+- [x] **Detail tabs** (done: `webview/JsonTree.tsx` folds JSON, Raw and Copy links, text cut at 200 000 characters, images inline, WebSocket messages listed): Headers (General, query parameters, response, request), Payload (JSON tree, form fields or
   raw), Response (JSON tree or highlighted raw; WebSocket messages), Timing bars.
   - core: none.
   - protocol: `network.details`, `network.body`.
   - extension: tabs in the webview; images shown as `<img>` from base64.
   - test: webview unit tests with fixtures.
-- [ ] **Throttling and packet loss**: the seven profiles and 0 / 5 / 10 / 25 / 50 % loss; requests go through the
+- [x] **Throttling and packet loss** (done: the set methods answer once the app routes through the proxy; status bar warning opens `dockside.setNetworkProfile`): the seven profiles and 0 / 5 / 10 / 25 / 50 % loss; requests go through the
   daemon's proxy while anything is set (Android through `adb reverse`), Metro excluded.
   - core: `NetworkLabService` unchanged.
   - protocol: `network.setProfile`, `network.setLoss`, `network/lab`.
   - extension: selects in the toolbar, status bar warning.
   - test: manual timing as in `docs/plugin-roadmap.md` (Slow 3G 60 KB in about 1.6 s; Offline and 100 % fail).
-- [ ] **Mock rules and fail**: by URL text and method; answer with status, body, content type and delay, or fail.
+- [x] **Mock rules and fail** (done: rules editor inside the tab; `network/handled` became the `handled` list of `network/lab`, last 20): by URL text and method; answer with status, body, content type and delay, or fail.
   - core: unchanged.
   - protocol: `network.setRules`, `network/handled`.
   - extension: rules table with add and remove; default new row `/api/`, `MOCK`, 200, `{}`, `application/json`, 0.
   - test: e2e: a mock for the example app's API returns the mocked body (see `examples/expo-app/src/shop/api.ts`).
-- [ ] **Request breakpoints**: `PAUSE` rules hold a request until Continue or Fail.
+- [x] **Request breakpoints** (done: held bar in the tab, and a Continue / Fail notification when the panel is not in front): `PAUSE` rules hold a request until Continue or Fail.
   - core: `Paused`, `release`.
   - protocol: `network/lab.paused`, `network.release`.
   - extension: the held-request bar ("Held at a breakpoint: GET … (+N more)"); also an information message with
     Continue / Fail when the view is hidden.
   - test: manual.
-- [ ] **Edit and Resend**: send a captured request again from the app (its own fetch), with method, URL, headers or
+- [x] **Edit and Resend** (done: `network.draft` prefills the form; "still loading" and "did not answer" errors while the app reloads): send a captured request again from the app (its own fetch), with method, URL, headers or
   body changed.
   - core: `RequestReplay.draft/send`.
   - protocol: `network.resend`.
   - extension: the form; errors ("The app is not connected. Run it first.") shown inline.
   - test: `RequestReplayTest`; manual.
-- [ ] **Copy as cURL**.
+- [x] **Copy as cURL** (done: toolbar and form buttons, plus *Copy URL*).
   - core: `RequestReplay.curl`.
   - protocol: `network.curl`.
   - extension: clipboard.
   - test: `RequestReplayTest`.
-- [ ] **Rules re-applied on reconnect**: profile, loss and rules pushed again (`netConditions`) after every
+- [x] **Rules re-applied on reconnect** (done: also after a JS reload, which keeps the CDP connection; see the progress notes): profile, loss and rules pushed again (`netConditions`) after every
   reconnect and reload.
   - core: `RuntimeBridge.onConnect { push() }` unchanged.
   - protocol: none.
@@ -153,3 +153,35 @@ On `examples/expo-app`, iOS simulator then Android emulator:
 - Native image loads and requests made by native modules are not captured or throttled (same as JetBrains).
 - `webview/context` menus with `data-vscode-context` are assumed from the VS Code API; not yet verified with
   Context7.
+- Settled: the event names are `network/requests` (batched summaries) and `network/cleared`, not one
+  `network/changed`; `network/lab` carries `{ profile, loss, rules, held, handled }`; `network.getLab` reads it once
+  and `network.draft` builds the Resend form. The tab is a panel tab in the Data group, like Logs, not a separate
+  view.
+- Not done: the row context menu (`webview/context`); the same actions are on the toolbar. Bodies over 200 000
+  characters are cut in the view rather than opened in an untitled editor.
+
+## Progress notes
+
+Done on `feature/vscode-network`:
+
+- core: on a JS reload in bridgeless React Native the CDP connection stays and only the JS context changes. The
+  runtime says "ready" before the bundle has set up `XMLHttpRequest`, so `enableNetworkInterception` failed and the
+  first requests went uncaptured. `NetworkService` now retries it every 50 ms (up to 15 s) after each "ready";
+  `NetworkLabService` pushes the lab again on "ready"; `RequestReplay` answers "The app is still loading" until the
+  interception is in place and "The app did not answer" when the evaluate fails mid-reload. The JetBrains plugin gets
+  the fixes too.
+- daemon: `NetworkDomain` (list, details, body, clear, getLab, setProfile, setLoss, setRules, release, draft, curl,
+  resend; events requests, cleared, lab). `DaemonTest` covers the lab round trip, a missing held request
+  (INVALID_PARAMS), the cURL text and Resend without an app.
+- extension: `webview/network/NetworkView.tsx`, `webview/network/format.ts` and `src/network/rules.ts` (unit tested),
+  `webview/JsonTree.tsx`, `src/network/NetworkControl.ts` (status bar, held notification) and the commands
+  `dockside.showNetwork`, `dockside.clearNetwork`, `dockside.setNetworkProfile`.
+- Integration check on a device (`DOCKSIDE_E2E_DEVICE`): capture, details, body and cURL; a MOCK rule answers 201
+  "Mocked"; a FAIL rule fails; a PAUSE rule holds until released; after a reload the mock still applies; Offline
+  fails; Slow 3G takes 542 ms against 146 ms without; then the lab is reset.
+- Acceptance, 2026-12-09: the integration suite passed 26/26 on the iPhone 17 simulator and on the Android emulator,
+  API 37. By hand in VS Code on the iPhone 17: the groceries request (200, 4.1 kB, 224 ms) and the Metro WebSocket in
+  the table; Headers, and Response as a JSON tree with Raw and Copy; a PAUSE rule on `groceries` (status bar "1 rule"),
+  Edit and Resend held it at the breakpoint, Continue let it through (200, 6.78 s, Timing showing 6.76 s waiting);
+  removing the rule cleared the warning.
+
