@@ -102,6 +102,9 @@ export function TimelineView({ active }: { active: boolean }) {
         <button title="Profile the JS thread until Stop and Capture, then show its calls under the lanes" disabled={busy || cpu.recording} onClick={() => void recordCpu()}>
           <Icon name="pulse" /> Record with CPU Profile
         </button>
+        <button title="Save this capture as one HTML file to share" disabled={!capture} onClick={() => command('dockside.exportBugReport')}>
+          <Icon name="export" /> Export Bug Report…
+        </button>
         <span className="spacer" />
         <ToolbarButton icon="zoom-in" title="Zoom In" disabled={!capture} onClick={() => zoomBy(2)} />
         <ToolbarButton icon="zoom-out" title="Zoom Out" disabled={!capture} onClick={() => zoomBy(0.5)} />

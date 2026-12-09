@@ -239,6 +239,12 @@
         "icon": "$(screen-full)"
       },
       {
+        "command": "dockside.exportBugReport",
+        "title": "Timeline: Export Bug Report…",
+        "category": "Dockside",
+        "icon": "$(export)"
+      },
+      {
         "command": "dockside.animations.setSlowNative",
         "title": "Animations: Slow Android Native Animations",
         "category": "Dockside"
@@ -857,6 +863,10 @@
         {
           "command": "dockside.timelineWholeCapture",
           "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.exportBugReport",
+          "when": "dockside.daemonRunning && dockside.timelineHasCapture"
         }
       ]
     },
