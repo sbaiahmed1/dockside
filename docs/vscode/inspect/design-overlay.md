@@ -1,6 +1,6 @@
 # Design overlay
 
-**Phase:** P3 · **Status:** not started
+**Phase:** P3 · **Status:** done
 
 ## Goal
 
@@ -62,45 +62,64 @@ fill below).
 
 ## Sub-features
 
-- [ ] **Design per screen or for every screen**: the shown design follows the route or the open preview.
+- [x] **Design per screen or for every screen**: the shown design follows the route or the open preview.
+  - done: `design.state` and `design/changed` (the whole state, sent when the settings, the shown design, the
+    route or the open preview change); This screen / Every screen in the Design tab; the status texts of
+    `DesignPanel`, plus "The design is hidden." and "No design for <screen>.".
   - core: `screenKey`, `update` on route / preview / settings changes.
   - protocol: `design.state`, `design/shown`.
   - extension: radio buttons; status texts identical to `DesignPanel`.
   - test: Kotlin unit test of the key choice (screen first, then `*`); e2e: set a design on Home, navigate to
     Explore, it disappears; set one for every screen, it shows everywhere.
-- [ ] **Choose an image file**.
+- [x] **Choose an image file**.
+  - done: `dockside.design.chooseImage` opens the dialog and calls `design.setImage { path }`; the daemon reads
+    the file with ImageIO and keeps it as `<key>-<millis>.png`.
   - core: `setDesign` (copy as `<key>-<millis>.png`, old file deleted, `visible = true`).
   - protocol: `design.setImage { path }`.
   - extension: open dialog.
   - test: contract test that `designs.json` and the file are written under `.dockside/design/`.
-- [ ] **Paste an image**: Figma "Copy as PNG".
+- [x] **Paste an image**: Figma "Copy as PNG".
+  - done: the Design tab listens for `paste` on the document while it is shown (with nothing editable focused,
+    Chromium sends ⌘V's paste to the body, not to the focused panel) and sends `design.setImage { imageBase64 }`;
+    the command shows the tab and asks for ⌘V / Ctrl+V. Checked by hand on macOS only.
   - core: `setDesign` from decoded PNG bytes.
   - protocol: `design.setImage { pngBase64 }`.
   - extension: the webview handles the `paste` event (`ClipboardEvent.clipboardData.items` of type `image/*`)
     and sends the bytes; the command focuses the view and asks the user to press the paste shortcut.
   - test: webview unit test with a synthetic paste event; manual check with a Figma copy.
-- [ ] **Figma frame**: render a frame from its link.
+- [x] **Figma frame**: render a frame from its link.
+  - done: `dockside.design.figmaFrame` asks for the link (checked as you type), takes the token from
+    `SecretStorage` or asks for it once, and shows "Asking Figma for the frame…" as a progress notification;
+    Figma's 403 / 404 messages are shown as they are, and a 403 offers "Forget Token". The extension always
+    passes the token; the daemon never stores it.
   - core: `parseFigmaLink`, `renderFigma` (honours `dockside.figmaApi` for tests).
   - protocol: `design.importFigma`.
   - extension: link prompt, token from `SecretStorage`; "Asking Figma for the frame…"; 403 / 404 messages shown
     as they are; on 403 offer to forget the token.
   - test: Kotlin tests of `parseFigmaLink` stay; contract test against a local fake Figma API.
-- [ ] **Overlay and opacity**.
+- [x] **Overlay and opacity**.
+  - done: drawn in the device canvas after each frame (`drawDesign`, `globalAlpha`), clipped to the screen,
+    scaled to its width from the top; the slider commits on release; opacity clamped 0.05–1 by the daemon.
   - core: `setOpacity` (clamped 0.05–1), `setMode`.
   - protocol: `design.setOpacity`, `design.setMode`, `design/shown`.
   - extension: CSS opacity on an `<img>` scaled to the frame's width, aligned to the top.
   - test: webview snapshot test.
-- [ ] **Difference mode**.
+- [x] **Difference mode**.
+  - done: `globalCompositeOperation = "difference"` with the design flattened on white and a white fill below
+    it, as `difference()` does; only the main device screen draws it.
   - core: `difference()` kept for tests and for non-webview uses.
   - protocol: `design.setMode`.
   - extension: canvas compositing with `difference` over each new frame (only while the view is visible).
   - test: webview test comparing the canvas output with `difference()` on the `OverlaysTest` images.
-- [ ] **Show / hide and remove**.
+- [x] **Show / hide and remove**.
+  - done: Show the design, Remove (disabled when the target has no design), `dockside.design.toggle`; `remove`
+    deletes the file.
   - core: `setVisible`, `remove`.
   - protocol: `design.setVisible`, `design.remove`.
   - extension: checkbox and button.
   - test: contract test that `remove` deletes the file.
-- [ ] **Memory**: drop cached images when memory is low.
+- [x] **Memory**: drop cached images when memory is low.
+  - done: already covered: core's memory relief calls `dropCache`. The webview keeps at most 4 decoded designs.
   - core: `dropCache` called by the daemon's memory watcher.
   - protocol: none.
   - extension: none.
@@ -124,6 +143,29 @@ On `examples/expo-app`, on the iOS simulator and the Android emulator:
 4. Paste a PNG copied from Figma (or any image editor): it becomes the design of the current screen.
 5. Figma Frame… with a link and a token: the frame appears; the token is not asked again in the next session.
 6. Reload VS Code: the designs are still there (`.dockside/design/designs.json`).
+
+## Settled during the work
+
+- One event, `design/changed`, carries the whole `DesignState` (settings, screen key, shown design) in place of
+  `design/shown`; the views need the settings and the screen key as well.
+- The image travels once per file: `design.image { file }` returns its bytes as base64 (refusing names with `/`,
+  `\` or a leading `.`), and the webview caches the decoded picture. No `localResourceRoots` change was needed.
+- `design.setImage` takes `imageBase64` (any format ImageIO reads), not `pngBase64`.
+- Without a running app, a design for This screen is refused with "Run the app first: the design belongs to the
+  screen it shows."; Every screen works without the app.
+- Drawing is in the device canvas, not a CSS layer, so Overlay and Difference share one path and the inspector
+  and accessibility layers stay above it.
+
+## Acceptance results
+
+- Integration check "keeps a design per screen and for every screen, and follows the route" (iOS, iPhone 17):
+  sets a design on `/`, sees it leave on another route, sets one for every screen, removes both;
+  36 passed, 0 failed in the full run with the other device checks skipped.
+- Daemon test "a design is kept for every screen, read back and removed" passes; extension unit tests 112/112.
+- By hand (iOS, VS Code 1.149): a Home screenshot pasted with ⌘V became the design of `/` and was drawn at 77 %;
+  Difference turned the matching screen black, leaving only the changed clock and the "Refreshing…" banner;
+  Remove cleared it; a design for Every screen showed on `/explore`.
+- Not checked by hand: Figma Frame… (needs a real token), the Android emulator, paste on Windows and Linux.
 
 ## Gaps, risks, open questions
 
