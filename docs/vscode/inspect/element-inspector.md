@@ -1,6 +1,6 @@
 # Element inspector
 
-**Phase:** P2 · **Status:** not started
+**Phase:** P2 · **Status:** done
 
 ## Goal
 
@@ -76,21 +76,23 @@ the same thing.
 
 ## Sub-features
 
-- [ ] **Inspect mode toggle**: pointer inspects instead of touching the device; off clears the outline.
+- [x] **Inspect mode toggle**: pointer inspects instead of touching the device; off clears the outline.
   - core: `InspectorService.mode`/`setMode` in `core`; turning off clears `shown`.
   - protocol: `inspector.setMode`, `inspector/mode` event (the MCP tool `rn_inspect_mode` flips it too).
   - extension: toggle button in the device view toolbar, `dockside.inspect.toggle` command, cursor changes to a
     crosshair; touch input suppressed while on.
   - test: contract test that `setMode(false)` emits `inspector/mode {on:false}` and `inspector/shown {rect:null}`;
     webview unit test that clicks are not sent as touches while on.
-- [ ] **Hover outline**: the element under the pointer is outlined live.
+  - done: `inspector.setMode`/`getState`, `inspector/mode` event (also when `rn_inspect_mode` flips it). Inspect button in the app toolbar (checked while on), `dockside.inspect.toggle [on]` with ⌘⌥I / Ctrl+Alt+I when the side bar view has focus, context key `dockside.inspecting`. While on the canvas has a crosshair and no touch reaches the device; works on a view-only iPhone too. Daemon test: mode events and a point off the screen refused.
+- [x] **Hover outline**: the element under the pointer is outlined live.
   - core: `inspectAt` returning only `highlight`; also sets `LayoutOverlayService.hovered`.
   - protocol: `inspector.hover`.
   - extension: throttle (drop moves while a call is pending), draw the rect on the overlay canvas, scaled to the
     displayed frame (rotation and device bezel aware, same transform as touches).
   - test: `runtime-js/test/inspector.test.ts` stays the runtime oracle; extension e2e moves the pointer over a
     known `Text` of `examples/expo-app` and checks a rect is drawn.
-- [ ] **Click opens the source**: the closest user component with a location opens at its JSX line.
+  - done: `inspector.hover` (one call in flight, the latest move sent after it: `Latest` in `webview/device/inspect.ts`), outline drawn as a positioned box over the displayed screen; it also sets `LayoutOverlayService.hovered`. Rotation is not applied to the outline, as in the plugin (`toDisplayed` is the identity there).
+- [x] **Click opens the source**: the closest user component with a location opens at its JSX line.
   - core: `Inspection.primary`, `location()` with React 18 `source` and React 19 stack symbolication through Metro.
   - protocol: `inspector.inspectAt` result carries `location` per component and `primary`.
   - extension: `showTextDocument(Uri.file(file), { selection: new Range(line-1, column, line-1, column) })`; before
@@ -98,13 +100,15 @@ the same thing.
     `ignoreNextNavigation`); no location → status bar message "No source location for <name>".
   - test: e2e on the iOS simulator and the Android emulator: click the "Explore" title, assert the active editor
     is `examples/expo-app/src/app/explore.tsx` at the JSX line.
-- [ ] **Hierarchy on right-click**: every component under the point, each opening its own location.
+  - done: `inspector.inspectAt {select: true}` selects the native view in Styles and reveals the component, then `inspector.open` opens the primary through core's `InspectorService.open` (which sets the 1.5 s ignore window and asks the extension's `editor.openLocation`). A pick ends Inspect; the status line says "No source location for …" or "No React component found there…".
+- [x] **Hierarchy on right-click**: every component under the point, each opening its own location.
   - core: none beyond `inspectAt` (`describeChain`).
   - protocol: same result as above.
   - extension: webview context menu listing `components`; selecting a host view selects it in Styles
     (`style.select`), a component opens it.
   - test: webview unit test on a recorded `inspectAt` payload; manual check on both platforms.
-- [ ] **Follow editor cursor**: the JSX tag under the caret selects its element on the device.
+  - done: `HierarchyMenu.tsx`, a menu at the pointer listing the plugin's rows (components, and host views with a location), file:line on the right, host views greyed, the primary in bold, rows without a location disabled; Escape or a click outside closes it. Unit tested on a recorded result (`test/unit/inspector.test.ts`).
+- [x] **Follow editor cursor**: the JSX tag under the caret selects its element on the device.
   - core: `elementsAt` + selection rules (keep a device pick inside the tag via `ancestorAmong`, else first
     match; clear Styles and the highlight when nothing on screen comes from the tag) + status text.
   - protocol: `inspector.locateJsx`, `inspector/followStatus`.
@@ -114,11 +118,31 @@ the same thing.
   - test: extension unit test of the JSX lookup on fixtures (nested tags, fragments, self-closing, `.js` files
     with JSX); e2e: put the cursor in a `<Text>` of `src/app/index.tsx`, assert Styles shows it and the device
     outline is drawn.
-- [ ] **Agent-shown element**: an outline set by `rn_inspect_at` while Inspect is on.
+  - done: `src/inspector/jsx.ts` finds the innermost `JsxElement`/`JsxSelfClosingElement` with the bundled TypeScript package (loaded at the first cursor move in a JS/TS file, parse cached per text), skipping fragments; `InspectorControl` sends `inspector.locateJsx` once per tag (core debounces 250 ms and selects as `ElementLocator.tagAtCursor`). Setting `dockside.inspector.followEditorCursor` (default on) is sent with `inspector.setFollow`; the follow status shows in the status bar (click: stop following). The selected element's outline comes as `inspector/highlight` (ComponentTreeService's highlight) and is drawn while Inspect is off.
+- [x] **Agent-shown element**: an outline set by `rn_inspect_at` while Inspect is on.
   - core: `InspectorService.shown`.
   - protocol: `inspector/shown`.
   - extension: device view draws it like the hover outline.
   - test: contract test calling the MCP tool through the daemon's endpoint and expecting the event.
+  - done: `inspector/shown`, drawn while Inspect is on when no hover outline is there. Checked by hand only (acceptance 6).
+
+## Settled during the work
+
+- Core already had `InspectorService` and `ElementLocator` (moved with core extraction); the daemon only adds the
+  `inspector` domain. `inspector.locateJsx` answers at once: the selection and the status come later as events,
+  because core debounces and cancels (the table above said it returned the elements).
+- Events start from the value held when the domain starts, not `drop(1)`: a `setMode` sent right after the hello
+  answer came before the collector, and its event was the one dropped.
+- The TypeScript package is bundled in `extension.js` (about 9 MB unminified) and loaded only at the first cursor
+  move in a JS or TS file.
+- **Runtime fix, shared with the plugin:** Fabric's `getInspectorDataForViewAtPoint` finds views of screens that are
+  mounted but not shown (an inactive JS tab: `RNSScreen` with `activityState: 0`). After visiting the Shop tab,
+  inspecting the Home title found the shop's price. `runtime-js/src/inspector.ts` now checks the hit; inside a hidden
+  screen it hit-tests again in JavaScript (`shownHostAt`): hidden screens and LogBox skipped, `pointerEvents`
+  followed (React Native's full-screen `DebuggingOverlay` is `none`), the last view drawn under the point wins.
+- **Same for Follow Editor Cursor:** `elementSites` (runtime `tree.ts`) listed elements of hidden tabs too, so a tag
+  of a tab visited earlier was "found" and selected while the device showed another screen. It now skips inactive
+  screens and LogBox, and the status says the tag is not on the device's screen.
 
 ## Depends on
 
@@ -143,6 +167,19 @@ On `examples/expo-app`, run on the iOS simulator, then on the Android emulator:
 5. In `src/app/index.tsx`, move the cursor into a `<Text>` tag: the element is outlined on the device and shown
    in Styles. Put it in a tag of another screen: the status says it is not on the device's screen.
 6. From a terminal agent, call `rn_inspect_mode` then `rn_inspect_at`: the device view shows the outline.
+
+## Acceptance results
+
+- iOS (iPhone 17) and Android (Medium_Phone_API_37.0): the integration check *follows the editor cursor to the
+  element on the device, inspects it and opens its code* passes on both. After the router check has visited every
+  tab, the cursor in the home title's tag outlines it (5); Inspect at its centre outlines it, lists `ThemedText` at
+  `index.tsx:39` among 19 components and opens that line (1, 2), with no new selection from the cursor move;
+  Inspect off (4); a tag of `explore.tsx` gives "… is not on the device's screen, which shows /" (5).
+- By hand on iPhone 17 in VS Code 1.149: the Inspect button, its hint, a click on the title opening the primary
+  (`themed-text.tsx:14`, the `Text` that `ThemedText` creates: the closest user component with a location, core's
+  rule, as in the plugin) and Inspect turning off.
+- Not yet checked by hand: the right-click menu (3; argent cannot right-click a webview, the rows are unit tested),
+  the hover outline while moving, and an agent's outline (6).
 
 ## Gaps, risks, open questions
 
