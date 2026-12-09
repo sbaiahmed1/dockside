@@ -275,6 +275,40 @@ export interface Count {
   count?: number;
 }
 
+export interface CpuFrameInfo {
+  name: string;
+  label: string;
+  file: string;
+  line: number;
+  column: number;
+  kind: string;
+  library?: string;
+  where: string;
+}
+
+export interface CpuLaneData {
+  wallStart: number;
+  frames: CpuFrameInfo[];
+  spans: CpuSpanInfo[];
+}
+
+export interface CpuResult {
+  ok: boolean;
+  error?: string;
+}
+
+export interface CpuSpanInfo {
+  depth: number;
+  startMs: number;
+  endMs: number;
+  frame: number;
+}
+
+export interface CpuState {
+  recording: boolean;
+  error?: string;
+}
+
 export interface CrashFrame {
   text: string;
   file?: string;
@@ -1159,6 +1193,63 @@ export interface Tab {
   tab: string;
 }
 
+export interface TimelineCaptureInfo {
+  captureId: string;
+  capturedAt: number;
+  start: number;
+  end: number;
+  app: string;
+  device: string;
+  frames: TimelineFrameRef[];
+  events: TimelineEventView[];
+  cpu?: CpuLaneData;
+}
+
+export interface TimelineCaptureParams {
+  seconds?: number;
+}
+
+export interface TimelineCurrent {
+  capture?: TimelineCaptureInfo;
+}
+
+export interface TimelineEventView {
+  time: number;
+  lane: string;
+  laneLabel: string;
+  title: string;
+  detail?: string;
+  end?: number;
+  warning?: boolean;
+  location?: SourceLocation;
+  requestId?: string;
+}
+
+export interface TimelineEvents {
+  events: TimelineEventView[];
+  text: string;
+}
+
+export interface TimelineEventsParams {
+  from: number;
+  to?: number;
+  details?: boolean;
+}
+
+export interface TimelineFrame {
+  jpegBase64: string;
+}
+
+export interface TimelineFrameParams {
+  captureId: string;
+  index: number;
+}
+
+export interface TimelineFrameRef {
+  index: number;
+  t: number;
+}
+
 export interface Toggle {
   on: boolean;
 }
@@ -1370,6 +1461,13 @@ export interface Requests {
   "touchAreas.setShown": { params: TouchAreasShown; result: Empty };
   "touchAreas.select": { params: TouchAreaTarget; result: Empty };
   "touchAreas.open": { params: TouchAreaTarget; result: TouchAreaOpened };
+  "timeline.capture": { params: TimelineCaptureParams; result: TimelineCaptureInfo };
+  "timeline.current": { params: Empty; result: TimelineCurrent };
+  "timeline.frame": { params: TimelineFrameParams; result: TimelineFrame };
+  "timeline.events": { params: TimelineEventsParams; result: TimelineEvents };
+  "cpu.start": { params: Empty; result: CpuResult };
+  "cpu.stop": { params: Empty; result: CpuResult };
+  "cpu.getState": { params: Empty; result: CpuState };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
@@ -1433,4 +1531,6 @@ export interface Events {
   "design/changed": DesignState;
   "animation/clock": AnimationClock;
   "touchAreas/list": TouchAreas;
+  "timeline/captured": TimelineCaptureInfo;
+  "cpu/state": CpuState;
 }

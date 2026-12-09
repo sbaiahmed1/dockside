@@ -6,6 +6,7 @@ import type { NetworkLab, NetworkProfile, NetworkRule, RequestDetails, RequestDr
 import { on, request, requestRaw } from '../bus';
 import { JsonTree } from '../JsonTree';
 import { Icon, ToolbarButton } from '../Toolbar';
+import { onRevealRequest, takeRevealedRequest } from '../reveal';
 import {
   bars, formatMillis, formatSize, headerValue, matches, merge, newRule, parseHeaders, queryParameters, statusClass, statusText, structured,
   timeRange, timing, where,
@@ -48,6 +49,13 @@ export function NetworkView() {
     void request('network.getLab', {}).then(setLab, () => undefined);
     return () => offs.forEach((off) => off());
   }, []);
+
+  // The Timeline's Show in Network: the request selected, with the filter cleared so it is listed.
+  useEffect(() => onRevealRequest((id) => {
+    setSearch('');
+    setSelectedId(id);
+    takeRevealedRequest(id);
+  }), []);
 
   const shown = useMemo(() => requests.filter((r) => matches(r, search)), [requests, search]);
   const range = useMemo(() => timeRange(shown), [shown]);
@@ -122,6 +130,8 @@ function RequestTable({ requests, total, range, selectedId, onSelect }: {
     const el = scroller.current;
     if (el && atEnd.current) el.scrollTop = el.scrollHeight;
   }, [requests]);
+  // A request selected from elsewhere (the Timeline) is scrolled to.
+  useEffect(() => scroller.current?.querySelector('.network-row.selected')?.scrollIntoView({ block: 'nearest' }), [selectedId]);
   const move = (by: number) => {
     const at = requests.findIndex((r) => r.id === selectedId);
     const next = requests[Math.min(requests.length - 1, Math.max(0, at + by))];

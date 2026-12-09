@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { A11yControl } from './a11y/A11yControl';
 import { DesignControl } from './design/DesignControl';
 import { AnimationControl } from './animation/AnimationControl';
+import { TimelineControl } from './timeline/TimelineControl';
 import { DaemonClient, settingsOf, type DaemonState } from './daemon/DaemonClient';
 import { DebuggerControl } from './debugger/Debugger';
 import { bindEditorRequests, createCodeModel } from './editor/handlers';
@@ -101,8 +102,9 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const a11y = new A11yControl(() => daemon, (tab) => void showTool(tab));
   const design = new DesignControl(() => daemon, context.secrets, (tab) => void showTool(tab), (text) => panel!.post({ type: 'event', event: 'view/designStatus', payload: { text } }));
   const animations = new AnimationControl(() => daemon, (tab) => void showTool(tab));
+  const timeline = new TimelineControl(() => daemon, (tab) => void showTool(tab), (action) => panel!.post({ type: 'event', event: 'view/timeline', payload: { action } }));
   const code = createCodeModel();
-  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, { dispose: () => code.dispose() });
+  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, { dispose: () => code.dispose() });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),
@@ -130,6 +132,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         previews.bind(connection),
         a11y.bind(connection),
         animations.bind(connection),
+        timeline.bind(connection),
         connection.on('device/selected', ({ device }) => status.update({ selected: device })),
         connection.on('device/session', ({ session }) => status.update({ session })),
         connection.on('device/activity', ({ text }) => status.update({ activity: text })),
@@ -153,6 +156,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         router.daemonChanged(state.kind === 'running');
         inspector.daemonChanged(state.kind === 'running');
         a11y.daemonChanged(state.kind === 'running');
+        timeline.daemonChanged(state.kind === 'running');
         daemonChanged.fire(state);
         if (state.kind === 'running') status.update(await state.connection.request('device.getState', {}).catch(() => ({})));
       }),

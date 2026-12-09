@@ -209,6 +209,36 @@
         "category": "Dockside"
       },
       {
+        "command": "dockside.captureTimeline",
+        "title": "Timeline: Capture the Last 30 Seconds",
+        "category": "Dockside",
+        "icon": "$(record)"
+      },
+      {
+        "command": "dockside.recordTimelineWithCpuProfile",
+        "title": "Timeline: Record with CPU Profile",
+        "category": "Dockside",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "dockside.timelineZoomIn",
+        "title": "Timeline: Zoom In",
+        "category": "Dockside",
+        "icon": "$(zoom-in)"
+      },
+      {
+        "command": "dockside.timelineZoomOut",
+        "title": "Timeline: Zoom Out",
+        "category": "Dockside",
+        "icon": "$(zoom-out)"
+      },
+      {
+        "command": "dockside.timelineWholeCapture",
+        "title": "Timeline: Show the Whole Capture",
+        "category": "Dockside",
+        "icon": "$(screen-full)"
+      },
+      {
         "command": "dockside.animations.setSlowNative",
         "title": "Animations: Slow Android Native Animations",
         "category": "Dockside"
@@ -807,6 +837,26 @@
         {
           "command": "dockside.animations.setSlowNative",
           "when": "false"
+        },
+        {
+          "command": "dockside.captureTimeline",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.recordTimelineWithCpuProfile",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.timelineZoomIn",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.timelineZoomOut",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.timelineWholeCapture",
+          "when": "dockside.daemonRunning"
         }
       ]
     },
