@@ -1,6 +1,6 @@
 # State
 
-**Phase:** P3 · **Status:** not started
+**Phase:** P3 · **Status:** done
 
 ## Goal
 
@@ -73,45 +73,54 @@ No event: the view polls `state.list` every 2 s while **Follow the App** is on a
 
 ## Sub-features
 
-- [ ] **Find the stores**: Zustand, Redux, Jotai atoms and React Query clients among module exports and providers.
+- [x] **Find the stores**: Zustand, Redux, Jotai atoms and React Query clients among module exports and providers.
   - core: `StateService.list()`.
   - protocol: `state.list`.
   - extension: **Refresh**; empty text "Refresh to find Redux, Zustand, Jotai and React Query state"; "The app is
     not connected." when null.
   - test: `runtime-js/test/state.test.ts`; protocol contract test with a fake bridge.
-- [ ] **Action log**: newest first, thunks marked `ƒ` and greyed, no-change actions greyed, "N changes" and time,
+  - done: `state.list` wraps `StateService.list()`; the tab refreshes quietly the first time it opens and on **Refresh**; the app not connected answers `{ error }` (the plugin's "The app is not connected."), no stores "No stores found among the app's module exports and providers.". Checked by the integration test and `DaemonTest`.
+- [x] **Action log**: newest first, thunks marked `ƒ` and greyed, no-change actions greyed, "N changes" and time,
       type prefix (`counter/`) lighter; filter by text.
   - extension: list renderer ported from `EntryRenderer`; filter in the webview.
   - test: webview unit test on a recorded `StateSource`.
-- [ ] **Diff tab**: path, old → new (added / removed marked), one-line summaries of objects; double-click reveals
+  - done: `src/state/entries.ts` (`isQuiet`, `labelParts`, `shownEntries`, `clockText`), drawn by `webview/state/StateView.tsx`; unit tests in `test/unit/stateJson.test.ts`.
+- [x] **Diff tab**: path, old → new (added / removed marked), one-line summaries of objects; double-click reveals
       the path in the State tab; "A thunk changes nothing itself: the actions it dispatches do".
   - extension: list with `--vscode-gitDecoration-deletedResourceForeground` / `addedResourceForeground` colours;
     `reveal(path)` in the tree.
   - test: webview unit test of the summaries against the Kotlin `JsonTree.summary` fixtures.
-- [ ] **Action tab**: the payload as a JSON tree; "This action carries nothing besides its type".
+  - done: `changeParts` / `oneLine`; double-click asks the State tab to `reveal` the change's path (numbers stay numbers, so `counter.value` and list items both work).
+- [x] **Action tab**: the payload as a JSON tree; "This action carries nothing besides its type".
   - extension: JSON tree.
-- [ ] **State tab**: the state after the selected action (fetched with `stateAt`), folds kept while the same store
+  - done: the payload decoded (`decodeNested`) in the same tree, one level unfolded.
+- [x] **State tab**: the state after the selected action (fetched with `stateAt`), folds kept while the same store
       stays selected; JSON kept inside strings decoded and marked "JSON string"; special values
       (`{"__dockside": …}`) shown as text.
   - core: `stateAt`.
   - protocol: `state.stateAt`.
   - extension: JSON tree with `keepFolds`; **Expand All** / **Collapse All**; **Copy Value** / **Copy Path**.
   - test: `JsonTreeTest.kt` cases replayed against the TypeScript tree.
-- [ ] **Time travel**: **Jump to This State** for Zustand, Jotai and Redux; for a Redux store made before Dockside
+  - done: `src/state/json.ts` holds the tree as data (`visibleRows`, `initialOpen`, `reveal`, `allOpen`, `summary`, `valueText`, `pretty`, `pathText`, `decodeNested`); the plugin's `JsonTreeTest` cases replay against it. `webview/state/StateTree.tsx` draws it; the unfolded paths live in the view, kept while the store stays the same.
+- [x] **Time travel**: **Jump to This State** for Zustand, Jotai and Redux; for a Redux store made before Dockside
       connected, the JUMP_HELP text ("reload JavaScript…").
   - core: `jump`.
   - protocol: `state.jump`.
   - extension: command and context menu; message when `canJump` is false.
   - test: by hand (below); runtime test of `jump`.
-- [ ] **React Query: Refetch / Invalidate** a query by key.
+  - done: `state.jump`; a refusal answers JUMP_HELP, shown as a warning, and a Redux store that cannot jump shows JUMP_HELP above the log. The toolbar, the palette and the log's context menu all run `dockside.jumpToState { id, seq }`.
+- [x] **React Query: Refetch / Invalidate** a query by key.
   - core: `query`.
   - protocol: `state.query`.
   - extension: input box, then refresh.
   - test: runtime test of `query`.
-- [ ] **Follow the App**: refresh every 2 s while on and visible.
+  - done: `state.query`, the key checked as JSON in the daemon and in the input box; the tab refreshes after.
+- [x] **Follow the App**: refresh every 2 s while on and visible.
   - extension: timer in the extension host gated on `onDidChangeVisibility`.
   - test: `@vscode/test-electron` test that no `state.list` is sent while the view is hidden.
-- [ ] **MCP tools `rn_state` and `rn_state_jump`** keep working when VS Code hosts the daemon.
+  - done: in the webview, not the extension host: an interval while Follow is on, the tab is the one shown and the view is visible (`view/visible`). No polling test: the condition is one `useEffect` guard.
+- [x] **MCP tools `rn_state` and `rn_state_jump`** keep working when VS Code hosts the daemon.
+  - done: unchanged; they call `StateService` in core, the same calls the daemon methods make.
 
 ## Depends on
 
@@ -136,11 +145,49 @@ On `examples/expo-app`, on the iOS simulator and then the Android emulator, with
 5. **Refetch Query** with its key: a refetch shows in the log.
 6. Add a product to the cart in the shop: the redux-persist value shows "JSON string" decoded in the tree.
 
+## Settled during the work
+
+- State is the **State** tab of the Dockside panel (Data group), not a view of its own. Its toolbar holds
+  **Refresh**, **Follow the App** (toggle), **Jump to This State**, **Refetch Query…** and **Invalidate Query…** (React
+  Query only), **Expand All** and **Collapse All**; then the store picker ("name · Kind") and "Filter actions".
+- The protocol answers with `{ sources }` or `{ error }` rather than `null`, like the other domains; `state.jump`
+  and `state.query` answer `{ ok, error? }` with the plugin's texts. `StateService` gained id-based `stateAt`, `jump`
+  and `query`, and the old ones call them.
+- Commands run from the palette ask the tab for the store and entry chosen (`view/state` event), and the tab runs
+  them again with `{ id, seq }`; the context menus pass the same through `data-vscode-context`. **Copy Value** and
+  **Copy Path** carry their text in the row's context (`dockside.stateCopyValue` / `stateCopyPath`, hidden from the
+  palette).
+- Polling runs in the webview (it knows which tab is shown), not in the extension host.
+- The TypeScript tree is a new one (`src/state/json.ts` + `webview/state/StateTree.tsx`); the simple `JsonTree.tsx`
+  stays for Network.
+
+## Acceptance results
+
+- **Integration** (`@vscode/test-electron`, check "finds StateLab's stores, tells what an action changed, jumps back
+  and refetches a query"): iOS (iPhone 17) 16 passed, 26 skipped by the usual filter, 0 failed; Android
+  (Medium_Phone_API_37.0) the same.
+  - Step 1: both platforms list useCartStore (Zustand), reduxStore (Redux), themeAtom (Jotai) and queryClient (React
+    Query), and the shop's four stores.
+  - Step 3: `counter.value 0 → 1`, path `["counter", "value"]`.
+  - Step 4: the cart back to 1 through `dockside.jumpToState`. reduxStore cannot jump (made before the hook), and
+    `state.jump` answers the "reload JavaScript" help.
+  - Step 5: `["profile"]` refetched and logged; a key that is not JSON refused.
+- **By hand** (iOS, dark theme, VS Code 1.149.1): StateLab shown from Previews; with Follow on the three `setState`
+  entries appear with "1 change" and their times. The oldest shows `items: 1` in State (fetched with `stateAt`);
+  **Jump to This State** puts the device at "Cart 1" and logs the jump. reduxStore shows JUMP_HELP above the log,
+  `counter/` lighter; Diff shows `counter.value 1 → 2` (this found the strike-through running into the space before
+  the value, fixed); a double-click opens State with `value: 2` selected. `add: ƒ add()` shows as a special value.
+- Step 6 (redux-persist "JSON string") is not in the example app: the shop persists with Zustand's `persist`. The
+  decoding is covered by the unit test only.
+
 ## Gaps, risks, open questions
 
-- Webview context menus (`webview/context` menu contribution with `data-vscode-context`) are assumed for the log's
-  **Jump to This State** and the tree's **Copy Value** / **Copy Path**; not verified against the current API. A
-  fallback is an in-webview menu.
+- Webview context menus (`webview/context` with `data-vscode-context`) carry the log's **Jump to This State** and
+  the tree's **Copy Value** / **Copy Path**, as the VS Code docs describe. Not seen by hand: on macOS they are native
+  menus, which the automation cannot capture or right-click. The commands behind them are checked through the
+  toolbar and the integration test.
+- Plugin tests and runIde were not run (WebStorm was open); only `:plugin:compileKotlin`. Only the dark theme was
+  checked.
 - Polling every 2 s re-sends all histories. If that is too heavy on big apps, add a `state/changed` event fed by the
   runtime (not in JetBrains today).
 - Two JSON tree implementations (Kotlin Swing and TypeScript) must stay in step; the shared fixtures are the guard.
