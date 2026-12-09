@@ -236,6 +236,24 @@
         "icon": "$(dashboard)"
       },
       {
+        "command": "dockside.showCrashes",
+        "title": "Show Crashes",
+        "category": "Dockside",
+        "icon": "$(bug)"
+      },
+      {
+        "command": "dockside.refreshCrashes",
+        "title": "Refresh Crashes",
+        "category": "Dockside",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dockside.copyCrashReport",
+        "title": "Copy Crash Report",
+        "category": "Dockside",
+        "icon": "$(copy)"
+      },
+      {
         "command": "dockside.showNativeLogs",
         "title": "Show Native Logs",
         "category": "Dockside",
@@ -386,6 +404,18 @@
         },
         {
           "command": "dockside.setNetworkProfile",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.showCrashes",
+          "when": "dockside.hasApp"
+        },
+        {
+          "command": "dockside.refreshCrashes",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.copyCrashReport",
           "when": "dockside.daemonRunning"
         },
         {

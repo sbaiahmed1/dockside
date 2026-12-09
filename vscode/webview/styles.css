@@ -214,3 +214,21 @@ i.download.failed { background: var(--vscode-errorForeground); }
 .timing-row { display: grid; grid-template-columns: 220px 1fr 80px; gap: 8px; align-items: center; height: 24px; }
 .timing-track { position: relative; height: 10px; }
 .timing-row.total { font-weight: 600; }
+
+/* The Crashes tab. */
+.crashes { height: 100%; display: flex; flex-direction: column; }
+.crash-list { flex: 0 1 35%; min-height: 60px; overflow: auto; outline: none; }
+.crash-detail { flex: 1 1 65%; min-height: 60px; overflow: auto; border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent)); }
+.crash-row { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 6px; white-space: nowrap; cursor: default; }
+.crash-row .codicon { color: var(--vscode-errorForeground); flex: none; }
+.crash-row:hover { background: var(--vscode-list-hoverBackground); }
+.crash-row.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.crash-row.selected .muted-inline, .crash-row.selected .codicon { color: inherit; }
+.crash-title { font-weight: 600; flex: none; }
+.crash-reason { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.crash-time { flex: none; margin-left: auto; }
+.crash-header { padding: 6px 8px; border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent)); }
+.crash-header-reason { margin: 2px 0; white-space: pre-wrap; word-break: break-word; }
+.crash-frames { padding: 4px 0; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); }
+.crash-frame { padding: 0 8px; white-space: pre; }
+.crash-frame.other { color: var(--vscode-descriptionForeground); }

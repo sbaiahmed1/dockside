@@ -12,6 +12,7 @@ import { setFigmaToken } from './settings/figma';
 import { appRootProblem, settingsAction } from './settings/rules';
 import { registerDeviceCommands } from './device/commands';
 import { NetworkControl } from './network/NetworkControl';
+import { registerCrashCommands } from './crash/CrashCommands';
 import { DeviceStatus } from './status';
 import { DocksidePanel, PANEL_TYPE, type Blocker } from './views/DocksidePanel';
 import type { OutputAppended, OutputKind } from './webview-messages';
@@ -65,6 +66,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const showTool = async (tab: string) => panel!.showTab(tab);
   const network = new NetworkControl(() => daemon, () => !!panel?.visible, (tab) => void showTool(tab));
   context.subscriptions.push(network);
+  context.subscriptions.push(...registerCrashCommands(() => daemon, (tab) => void showTool(tab)));
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),
