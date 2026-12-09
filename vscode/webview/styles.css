@@ -470,3 +470,20 @@ i.download.failed { background: var(--vscode-errorForeground); }
 .cpu-functions li:hover { background: var(--vscode-list-hoverBackground); }
 .cpu-functions .times { flex: none; color: var(--vscode-descriptionForeground); font-family: var(--vscode-editor-font-family); }
 .cpu-functions .muted { overflow: hidden; text-overflow: ellipsis; }
+
+/* Performance: the toolbar, four charts in a 2 × 2 grid, the result tabs. */
+.perf-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px; }
+.perf-chart { border: 1px solid var(--vscode-panel-border); padding: 3px 4px 2px; min-width: 0; }
+.perf-chart .legend { display: flex; gap: 10px; font-size: 11px; white-space: nowrap; overflow: hidden; }
+.perf-chart canvas { display: block; }
+.perf-panel { min-height: 0; }
+.perf-list { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow: auto; border: 1px solid var(--vscode-panel-border); font-size: 12px; }
+.perf-list li { padding: 2px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+.perf-list.two-line li { white-space: normal; }
+.perf-list li:hover:not(.empty):not(.summary) { background: var(--vscode-list-hoverBackground); }
+.perf-list .indent { padding-left: 12px; }
+.perf-list .warn { color: var(--vscode-errorForeground); }
+.cpu-tab { display: flex; flex-direction: column; gap: 6px; }
+.render-outline { --render: #F08A4B; position: absolute; pointer-events: none; box-sizing: border-box; border: 1.5px solid var(--render); }
+body.vscode-light .render-outline, body.vscode-high-contrast-light .render-outline { --render: #E56A1F; }
+.render-outline > span { position: absolute; top: 0; left: 0; font-size: 9px; line-height: 11px; padding: 0 3px; color: #fff; background: var(--render); white-space: nowrap; max-width: 100%; overflow: hidden; }

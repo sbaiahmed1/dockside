@@ -15,6 +15,7 @@ import { type Box, Latest, pickNote, placeRect } from './inspect';
 import { LayoutLayer } from '../style/LayoutLayer';
 import { type DesignLayer, drawDesign, loadDesign } from '../design/layer';
 import { areaLabel, grown, small } from '../../src/animation/speeds';
+import { FADE_MS, fading, type ShownOutline } from '../../src/perf/charts';
 
 const INSPECT_HINT = 'Click an element on the device to open its code. Right-click lists every component under it.';
 
@@ -59,6 +60,7 @@ export function DeviceView() {
   const [vision, setVision] = useState<VisionMode>(() => { const v = pageState().vision; return isVisionMode(v) ? v : 'normal'; });
   /** The Design tab's design for the screen shown, while it is shown. */
   const design = useDesign();
+  const renders = useRenderOutlines();
   /** The Animations tab's touch areas, while shown. */
   const [touch, setTouch] = useState<TouchAreas>();
   const inspectingNow = useRef(false);
@@ -211,6 +213,8 @@ export function DeviceView() {
         <ToolbarButton icon="redo" title="Rotate Right" disabled={!caps?.rotation} onClick={() => rotate(1)} />
         <ToolbarButton icon="layout" title="Layout Overlay: outline every view, and the margin and padding of the selected one" checked={layout.on} disabled={!caps}
           onClick={() => void request('layout.setEnabled', { on: !layout.on }).then((e) => setLayout({ on: e.on, overlay: e.overlay ?? undefined }), () => undefined)} />
+        <ToolbarButton icon="symbol-color" title="Show Re-renders: outline components as they re-render, with their render counts" checked={renders.on} disabled={!caps}
+          onClick={() => command('dockside.toggleRenderOutlines', !renders.on)} />
         {has('lock') && <ToolbarButton icon="lock" title="Lock" disabled={!caps} onClick={() => press('lock')} />}
         {has('volumeDown') && <ToolbarButton icon="mute" title="Volume Down" disabled={!caps} onClick={() => press('volumeDown')} />}
         {has('volumeUp') && <ToolbarButton icon="unmute" title="Volume Up" disabled={!caps} onClick={() => press('volumeUp')} />}
@@ -231,7 +235,7 @@ export function DeviceView() {
       <div className={inspecting ? 'device-screen inspecting' : 'device-screen'}>
         <Screen slot="main" session={session} visible={panelVisible} interactive={!!caps?.interactive} onFrame={setHasFrame}
           onKeyDown={onKeyDown} label={selected ? `${selected.name} screen` : 'Device screen'} title={inspecting ? INSPECT_HINT : hint}
-          inspecting={inspecting} outline={outline} layout={layout.on ? layout.overlay : undefined} vision={vision} a11yBoxes={a11yBoxes} design={design} touch={touch?.shown ? touch : undefined}
+          inspecting={inspecting} outline={outline} layout={layout.on ? layout.overlay : undefined} vision={vision} a11yBoxes={a11yBoxes} design={design} touch={touch?.shown ? touch : undefined} renders={renders.on ? renders.shown : undefined}
           onHover={(p) => hover.current.push(p)} onPick={(p, at) => void pick(p, at)} />
         {menu && <HierarchyMenu x={menu.x} y={menu.y} result={menu.result} onClose={closeMenu} onNote={setNote} />}
         {!selected && !activity && (
@@ -293,12 +297,14 @@ interface ScreenProps {
   design?: DesignLayer;
   /** The Animations tab's touch areas. */
   touch?: TouchAreas;
+  /** Components that just re-rendered (Show Re-renders), fading. */
+  renders?: { outline: ShownOutline; opacity: number }[];
   onHover?: (point: { x: number; y: number } | null) => void;
   onPick?: (point: { x: number; y: number }, menuAt?: { x: number; y: number }) => void;
 }
 
 /** One device screen: frames from the frame socket's slot drawn on a canvas, and touch input back. */
-function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown, inspecting = false, outline, layout, vision = 'normal', a11yBoxes = [], design, touch, onHover, onPick }: ScreenProps) {
+function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown, inspecting = false, outline, layout, vision = 'normal', a11yBoxes = [], design, touch, renders, onHover, onPick }: ScreenProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const socket = useRef<FrameSocket | undefined>(undefined);
   const placed = useRef<Placed | undefined>(undefined);
@@ -516,9 +522,51 @@ function Screen({ slot, session, visible, interactive, label, title, onFrame, on
       {box && hasFrame && session && a11yBoxes.map((b) => (
         <div key={b.number} className={`a11y-box ${b.severity}`} style={placeRect(b.rect, box)}><span>{b.number}</span></div>
       ))}
+      {renders && box && hasFrame && session && renders.map(({ outline: o, opacity }, i) => (
+        <div key={`${o.at}-${i}`} className="render-outline" style={{ ...placeRect(o, box), opacity }}>
+          {o.width * box.width > 40 && o.height * box.height > 12 && <span>{`${o.name} ×${o.count}`}</span>}
+        </div>
+      ))}
       {outline && box && hasFrame && session && <div className="inspect-outline" style={placeRect(outline, box)} />}
     </>
   );
+}
+
+/** Show Re-renders: whether it is on (perf/state), and the outlines of the last [FADE_MS], redrawn as they fade. */
+function useRenderOutlines(): { on: boolean; shown: { outline: ShownOutline; opacity: number }[] } {
+  const [enabled, setEnabled] = useState(false);
+  const outlines = useRef<ShownOutline[]>([]);
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const tick = () => {
+      const t = Date.now();
+      outlines.current = outlines.current.filter((o) => t - o.at < FADE_MS);
+      setNow(t);
+      if (!outlines.current.length && timer) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+    };
+    const offs = [
+      on('perf/state', (s) => {
+        setEnabled(s.outlines);
+        if (!s.outlines) outlines.current = [];
+      }),
+      on('renders/outlines', (e) => {
+        const at = Date.now();
+        outlines.current = [...outlines.current, ...e.items.map((i) => ({ ...i, at }))].slice(-400);
+        tick();
+        timer ??= setInterval(tick, 50);
+      }),
+    ];
+    void request('perf.snapshot', {}).then((s) => setEnabled(s.outlines), () => undefined);
+    return () => {
+      offs.forEach((off) => off());
+      if (timer) clearInterval(timer);
+    };
+  }, []);
+  return { on: enabled, shown: enabled ? fading(outlines.current, now) : [] };
 }
 
 /** The design shown on the device (`design/changed`), its file read once through `design.image`. */

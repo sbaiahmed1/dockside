@@ -269,6 +269,54 @@
         "icon": "$(file)"
       },
       {
+        "command": "dockside.startPerformanceRecording",
+        "title": "Performance: Record",
+        "category": "Dockside",
+        "icon": "$(record)"
+      },
+      {
+        "command": "dockside.stopPerformanceRecording",
+        "title": "Performance: Stop Recording",
+        "category": "Dockside",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "dockside.clearPerformance",
+        "title": "Performance: Clear",
+        "category": "Dockside",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "dockside.profileRenders",
+        "title": "Performance: Profile Renders",
+        "category": "Dockside",
+        "icon": "$(symbol-event)"
+      },
+      {
+        "command": "dockside.stopRenderProfile",
+        "title": "Performance: Stop Profiling Renders",
+        "category": "Dockside",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "dockside.takeHeapBaseline",
+        "title": "Performance: Take Heap Baseline",
+        "category": "Dockside",
+        "icon": "$(database)"
+      },
+      {
+        "command": "dockside.compareHeap",
+        "title": "Performance: Compare Heap",
+        "category": "Dockside",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "dockside.toggleRenderOutlines",
+        "title": "Device: Show Re-renders",
+        "category": "Dockside",
+        "icon": "$(symbol-color)"
+      },
+      {
         "command": "dockside.animations.setSlowNative",
         "title": "Animations: Slow Android Native Animations",
         "category": "Dockside"
@@ -906,6 +954,38 @@
         },
         {
           "command": "dockside.revealCpuProfile",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.startPerformanceRecording",
+          "when": "dockside.daemonRunning && !dockside.perfRunning"
+        },
+        {
+          "command": "dockside.stopPerformanceRecording",
+          "when": "dockside.daemonRunning && dockside.perfRunning"
+        },
+        {
+          "command": "dockside.clearPerformance",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.profileRenders",
+          "when": "dockside.daemonRunning && !dockside.renderProfiling"
+        },
+        {
+          "command": "dockside.stopRenderProfile",
+          "when": "dockside.daemonRunning && dockside.renderProfiling"
+        },
+        {
+          "command": "dockside.takeHeapBaseline",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.compareHeap",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.toggleRenderOutlines",
           "when": "dockside.daemonRunning"
         }
       ]
