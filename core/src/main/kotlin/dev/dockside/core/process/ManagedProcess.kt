@@ -51,6 +51,15 @@ class ManagedProcess(
         listeners += listener
     }
 
+    /**
+     * Adds [listener] and returns the output it missed (the [tail]), as one step: each piece of output is either in
+     * the returned text or given to the listener, never both, never neither. For consoles that attach late.
+     */
+    fun follow(listener: Listener): String = synchronized(tailText) {
+        listeners += listener
+        tailText.toString()
+    }
+
     /** Starts the process. Throws if it cannot be started (missing executable, bad folder). */
     @Synchronized
     fun start(): ManagedProcess {
@@ -117,10 +126,14 @@ class ManagedProcess(
         }, "dockside-process-$name").apply { isDaemon = true; start() }
 
     private fun emit(stream: Stream, text: String) {
-        if (stream != Stream.SYSTEM) synchronized(tailText) {
-            tailText.append(text)
-            if (tailText.length > tailLimit) tailText.delete(0, tailText.length - tailLimit)
+        // The listeners that get this text are fixed with the tail it goes into (see follow).
+        val receivers = synchronized(tailText) {
+            if (stream != Stream.SYSTEM) {
+                tailText.append(text)
+                if (tailText.length > tailLimit) tailText.delete(0, tailText.length - tailLimit)
+            }
+            listeners.toList()
         }
-        listeners.forEach { runCatching { it.onOutput(stream, text) }.onFailure { e -> docksideLog().warn("Output listener failed", e) } }
+        receivers.forEach { runCatching { it.onOutput(stream, text) }.onFailure { e -> docksideLog().warn("Output listener failed", e) } }
     }
 }

@@ -36,6 +36,17 @@ class ManagedProcessTest {
     }
 
     @Test
+    fun aLateFollowerGetsEveryPieceOnceBetweenTheTailAndItsListener() {
+        val early = Recorder()
+        val process = sh("i=1; while [ \$i -le 3000 ]; do echo \$i; i=\$((i+1)); done").apply { addListener(early) }.start()
+        waitForText(early, "500\n")
+        val late = Recorder()
+        val missed = process.follow(late)
+        assertEquals(0, process.waitFor(10_000))
+        assertEquals((1..3000).joinToString("") { "$it\n" }, missed + late.out.toString())
+    }
+
+    @Test
     fun outputOfAStreamArrivesInOrder() {
         val recorder = Recorder()
         val process = sh("i=1; while [ \$i -le 2000 ]; do echo \$i; i=\$((i+1)); done").apply { addListener(recorder) }.start()
