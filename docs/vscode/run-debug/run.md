@@ -1,8 +1,8 @@
 # Run
 
 **Phase:** P1 · **Status:** in progress (`feature/vscode-run`: the daemon's `run` domain, the extension's
-commands and status item, and the Output tabs of the Dockside panel are in; acceptance steps 1–3 pass on an iOS
-simulator, see "Progress notes")
+commands and status item, and the Output tabs of the Dockside panel are in; the acceptance passes on an iOS
+simulator and an Android emulator, see "Progress notes")
 
 ## Goal
 
@@ -196,12 +196,23 @@ Done on `feature/vscode-run`:
   or terminal is closed.
 - Tests: unit tests for the output buffer (CRLF, a progress line, the limit) and the ANSI renderer. Integration
   checks: `run.getState`, Reload without a bundler, the panel, and a terminal opening. With
-  `DOCKSIDE_E2E_DEVICE=<udid>` they also run the app, run it again without a build, reload, and stop during a
-  rebuild (they rebuild and relaunch the app, so they need a simulator nobody else is using).
+  `DOCKSIDE_E2E_DEVICE=<simulator UDID or AVD name>` they also run the app, run it again without a build, reload,
+  restart the adb server and reload again (Android), and stop during a rebuild. They rebuild and relaunch the app,
+  so they need a device nobody else is using.
+- Acceptance, 2026-12-09, VS Code 1.149, with `npx expo start --port 8082` already running (steps 4 and 5):
+  - iPhone 17 simulator: build and launch in 146–178 s, run again without a build in 2.8 s, Reload delivered.
+    Metro was reused on 8082 and reported as external; Stop left it running.
+  - Android emulator (API 37): build and launch in 58 s, run again in 3.5 s. After `adb kill-server` the reverse
+    rule for 8082 was back and Reload delivered within 1 s. The daemon log did not survive the test run, so it is
+    not shown whether Dockside re-applied the rule or it outlived the restart.
 
 Still to do:
 
-- Acceptance steps 4 and 5 (a bundler started outside Dockside, an Android emulator).
+- Once, the first iOS run went from *Building* to idle and started over: two runs and four build processes for one
+  `dockside.run`. Traced again with a log of every `AppRunner.run` call, it did not happen: one `run.start` from
+  the extension, one build. Not reproduced; watch for it.
+- An Android build right after a build stopped with Stop failed once (exit code 1) and passed on the next try;
+  probably a Gradle lock left by the stopped build.
 
 Decisions:
 
