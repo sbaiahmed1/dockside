@@ -89,7 +89,11 @@ class InspectorDomain(private val context: () -> DocksideContext) : Domain {
 
     override fun start(ctx: DocksideContext, events: EventHub) {
         val inspector = InspectorService.getInstance(ctx)
-        inspector.mode.changes().onEach { events.send(InspectorProtocol.mode, InspectMode(it)) }.launchIn(ctx.scope)
+        inspector.mode.changes().onEach {
+            // Out of Inspect, the Layout overlay's focus goes back to the Styles selection.
+            if (!it) LayoutOverlayService.getInstance(ctx).hovered = null
+            events.send(InspectorProtocol.mode, InspectMode(it))
+        }.launchIn(ctx.scope)
         inspector.shown.changes().onEach { events.send(InspectorProtocol.shown, Outline(it?.let(Rect::of))) }.launchIn(ctx.scope)
         ComponentTreeService.getInstance(ctx).highlight.changes()
             .onEach { events.send(InspectorProtocol.highlight, Outline(it?.let(Rect::of))) }.launchIn(ctx.scope)

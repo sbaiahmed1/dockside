@@ -17,6 +17,22 @@ export interface BiometricScan {
   match: boolean;
 }
 
+export interface BoxModel {
+  id: number;
+  name: string;
+  element: string;
+  frame: Rect;
+  width: number;
+  height: number;
+  margin: Sides;
+  border: Sides;
+  padding: Sides;
+  flex?: Flex;
+  children?: Rect[];
+  rootWidth: number;
+  rootHeight: number;
+}
+
 export type BuildMode = "auto" | "expo" | "reactNativeCli" | "custom";
 
 export interface BuildNote {
@@ -242,6 +258,14 @@ export interface FlavorState {
   selected?: string;
 }
 
+export interface Flex {
+  direction: string;
+  justify: string;
+  align: string;
+  wrap: string;
+  mainGap?: number;
+}
+
 export interface FollowStatus {
   text?: string;
 }
@@ -348,6 +372,22 @@ export interface KeyPress {
   text?: string;
 }
 
+export interface LayoutBox {
+  id: number;
+  rect: Rect;
+  depth: number;
+}
+
+export interface LayoutOverlay {
+  boxes?: LayoutBox[];
+  focus?: BoxModel;
+}
+
+export interface LayoutState {
+  on: boolean;
+  overlay?: LayoutOverlay;
+}
+
 export interface ListCrashes {
   refresh?: boolean;
 }
@@ -379,8 +419,16 @@ export interface LogLines {
   nativeNote?: string;
 }
 
+export interface MaybeBoxModel {
+  box?: BoxModel;
+}
+
 export interface MaybeDetails {
   details?: ComponentDetailsResult;
+}
+
+export interface MaybeStyles {
+  styles?: Styles;
 }
 
 export type MetroPhase = "stopped" | "starting" | "running" | "failed";
@@ -655,6 +703,10 @@ export interface SecretValue {
   value?: string;
 }
 
+export interface SelectStyle {
+  id?: number;
+}
+
 export interface SelectedDevice {
   device?: Device;
 }
@@ -714,6 +766,12 @@ export interface SetRules {
   rules: NetworkRule[];
 }
 
+export interface SetStyle {
+  id: number;
+  prop: string;
+  value?: string;
+}
+
 export interface SetTextSize {
   size: string;
 }
@@ -736,6 +794,13 @@ export interface SettingsUpdate {
   settings: SettingsParams;
 }
 
+export interface Sides {
+  top?: number;
+  right?: number;
+  bottom?: number;
+  left?: number;
+}
+
 export interface SourceLocation {
   file: string;
   line: number;
@@ -749,6 +814,20 @@ export interface Spreads {
 export interface StoredSecret {
   key: string;
   value?: string;
+}
+
+export interface StyleTarget {
+  id?: number;
+  reason?: string;
+}
+
+export interface Styles {
+  hostId: number;
+  element: string;
+  style?: Record<string, unknown>;
+  overrides?: Record<string, unknown>;
+  owner?: string;
+  location?: SourceLocation;
 }
 
 export interface Tab {
@@ -884,6 +963,14 @@ export interface Requests {
   "components.select": { params: ComponentId; result: Empty };
   "components.edit": { params: EditValue; result: EditResult };
   "components.open": { params: OpenComponent; result: Opened };
+  "style.getTarget": { params: Empty; result: StyleTarget };
+  "style.select": { params: SelectStyle; result: Empty };
+  "style.get": { params: ComponentId; result: MaybeStyles };
+  "style.set": { params: SetStyle; result: Applied };
+  "style.reset": { params: ComponentId; result: Applied };
+  "layout.getState": { params: Empty; result: LayoutState };
+  "layout.setEnabled": { params: Following; result: LayoutState };
+  "layout.boxModel": { params: ComponentId; result: MaybeBoxModel };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
@@ -936,4 +1023,6 @@ export interface Events {
   "inspector/followStatus": FollowStatus;
   "components/tree": TreeState;
   "components/reveal": ComponentId;
+  "style/target": StyleTarget;
+  "layout/overlay": LayoutState;
 }

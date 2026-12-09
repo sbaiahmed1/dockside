@@ -261,6 +261,30 @@ class DaemonTest {
     }
 
     @Test
+    fun `styles and the layout overlay answer without an app, and a blank property is refused`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"style.select","params":{"id":7}}""")
+        reply(2)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"style.getTarget","params":{}}""")
+        assertEquals(7, reply(3)["result"]!!.jsonObject["id"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"style.get","params":{"id":7}}""")
+        assertEquals(null, reply(4)["result"]!!.jsonObject["styles"])
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"style.set","params":{"id":7,"prop":" ","value":"1"}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(5)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"style.set","params":{"id":7,"prop":"padding","value":"24"}}""")
+        assertEquals(false, reply(6)["result"]!!.jsonObject["applied"]!!.jsonPrimitive.boolean)
+        client.write("""{"jsonrpc":"2.0","id":7,"method":"layout.setEnabled","params":{"on":true}}""")
+        val on = reply(7)["result"]!!.jsonObject
+        assertEquals(true, on["on"]!!.jsonPrimitive.boolean)
+        assertEquals(null, on["overlay"])
+        client.write("""{"jsonrpc":"2.0","id":8,"method":"layout.setEnabled","params":{"on":false}}""")
+        assertEquals(false, reply(8)["result"]!!.jsonObject["on"]!!.jsonPrimitive.boolean)
+        client.write("""{"jsonrpc":"2.0","id":9,"method":"layout.boxModel","params":{"id":7}}""")
+        assertEquals(null, reply(9)["result"]!!.jsonObject["box"])
+    }
+
+    @Test
     fun `the project key is stable and safe as a folder name`() {
         val key = Daemon.projectKey(File("/Users/me/My App"))
         assertEquals(key, Daemon.projectKey(File("/Users/me/My App")))
