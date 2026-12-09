@@ -1,6 +1,6 @@
 # Device settings
 
-**Phase:** P2 · **Status:** not started
+**Phase:** P2 · **Status:** done
 
 ## Goal
 
@@ -69,56 +69,77 @@ On a cabled iPhone only links are offered. `DeviceSettingsService` (simctl, adb 
 
 ## Sub-features
 
-- [ ] **Appearance**: light / dark.
+- [x] **Appearance**: light / dark.
   - core: `setAppearance`.
   - protocol: `deviceSettings.setAppearance`.
   - extension: segmented control; `dockside.setAppearance`.
   - test: `DeviceSettingsIntegrationTest` on `core`; manual on both.
-- [ ] **Text size**: seven steps.
+  - done: Light / Dark segmented control in the popover; `dockside.setAppearance [LIGHT|DARK]`. The integration check flips it and reads it back (`simctl ui appearance`, `cmd uimode night`), then restores it.
+- [x] **Text size**: seven steps.
   - core: `setTextSize`.
   - protocol: `deviceSettings.setTextSize`.
   - extension: select; QuickPick.
   - test: manual.
-- [ ] **Increase contrast**.
+  - done: select in the popover (ids XS…A11Y from `capabilities.textSizes`); `dockside.setTextSize [id]`.
+- [x] **Increase contrast**.
   - core: `setIncreaseContrast`.
   - protocol: `deviceSettings.setIncreaseContrast`.
   - extension: checkbox; toggle command.
   - test: manual.
-- [ ] **Clean status bar**: 9:41, full battery and signal.
+  - done: iOS only, as the popup (core refuses it on Android): the checkbox shows on iOS, the command is in the palette only with `dockside.platform == ios` and says so elsewhere.
+- [x] **Clean status bar**: 9:41, full battery and signal.
   - core: `setCleanStatusBar`.
   - protocol: `deviceSettings.setCleanStatusBar`.
   - extension: checkbox; toggle command.
   - test: manual (screenshot shows 9:41).
-- [ ] **Locale**: the app's language, applied by restarting the app; reset to follow the system.
+  - done: checkbox; `dockside.toggleCleanStatusBar [on]`. Seen by hand on iPhone 17: 09:41, full signal and battery.
+- [x] **Locale**: the app's language, applied by restarting the app; reset to follow the system.
   - core: `setLocale`, `appLocale`, `resetLocale`.
   - protocol: `deviceSettings.setLocale`, `deviceSettings.resetLocale`.
   - extension: text field + Apply; InputBox.
   - test: manual with `fr-FR` on the example app's i18n screen (`examples/expo-app/src/lab/i18n`).
-- [ ] **Location presets**: Paris, New York, Tokyo, San Francisco, and a custom position.
+  - done: Language field (`en-US`) with Apply and Reset; `dockside.setLocale [tag]` (InputBox, tag validated in the extension and the daemon), `dockside.resetLocale`. Not yet tried by hand with `fr-FR`.
+- [x] **Location presets**: Paris, New York, Tokyo, San Francisco, and a custom position.
   - core: `setLocation`; presets list in core.
   - protocol: `deviceSettings.setLocation`, presets in `deviceSettings.capabilities`.
   - extension: select; QuickPick with Custom.
   - test: manual: Maps or the app's location screen shows the city.
-- [ ] **Permissions**: nine permissions × grant / revoke / reset; iOS notifications through sim-helper.
+  - done: `DeviceSettingsService.LOCATION_PRESETS` in core (the plugin popup uses it too); select with Custom…; `dockside.setLocation [lat, lon]` (presets, then an InputBox `lat, lon`). The daemon refuses positions out of range.
+- [x] **Permissions**: nine permissions × grant / revoke / reset; iOS notifications through sim-helper.
   - core: `setPermission`.
   - protocol: `deviceSettings.setPermission`.
   - extension: permission select + three buttons; two-step QuickPick.
   - test: `DeviceSettingsIntegrationTest`.
-- [ ] **Face ID / fingerprint**: enrol, unenrol, matching and failing scan; not on Android phones or iPhones.
+  - done: permission select with Grant / Revoke / Reset; `dockside.setPermission [id, action]`. A permission change ends the app's process on both platforms (simctl privacy, pm revoke): the integration check runs the app again after it. On Android it reads `granted=true` back from `dumpsys package`.
+- [x] **Face ID / fingerprint**: enrol, unenrol, matching and failing scan; not on Android phones or iPhones.
   - core: `setBiometricEnrolled`, `biometricScan`, `AndroidFingerprint`.
   - protocol: `deviceSettings.setBiometricEnrolled`, `deviceSettings.biometricScan`.
   - extension: four buttons; QuickPick.
   - test: manual with an app asking for biometrics (none in the example app; see open questions).
-- [ ] **Clipboard**: send the Mac clipboard's text to the device.
+  - done: four buttons, hidden on an Android phone; `dockside.biometrics [enroll|unenroll|match|fail]`. Not tried against an app waiting for biometrics (none in the example app).
+- [x] **Clipboard**: send the Mac clipboard's text to the device.
   - core: `pasteToDevice`.
   - protocol: `deviceSettings.paste`.
   - extension: reads `vscode.env.clipboard`.
   - test: manual: paste into a text field on the device.
-- [ ] **Open link**: any URL on the device, with the warning when another app claims the scheme.
+  - done: *Send clipboard to device* runs `dockside.sendClipboardToDevice`, which reads `vscode.env.clipboard` (the webview cannot) and sends `deviceSettings.paste`.
+- [x] **Open link**: any URL on the device, with the warning when another app claims the scheme.
   - core: `openUrl`, `warnAboutOtherApps`.
   - protocol: `deviceSettings.openUrl`; the warning as `ui/notify`.
   - extension: text field + Open; `dockside.openUrlOnDevice`.
   - test: `SimctlUrlSchemesTest`; manual.
+  - done: URL field with Open; `dockside.openUrlOnDevice [url]`; the warning comes as the daemon's `ui/notify`. Integration check on Android: `expoapp://explore` lands on `/explore`.
+
+## Progress notes
+
+- The popover (`webview/device/DeviceSettingsPopover.tsx`) opens from the gear in the app toolbar, over the device
+  view, and closes on Escape or a click outside. Each control runs the matching command with its value, so the
+  popover and the Command Palette share one path, and a failure is one warning (`Could not change <what>`).
+- `dockside.deviceSettings` (*Device Settings…*) lists every setting for keyboard users.
+- The settings are not read back (as in the plugin): the popover remembers what was chosen per device while the page
+  lives, and the toggle commands remember the last value per device.
+- `deviceSettings.capabilities` also gives `deviceId` and `deviceName`; with no running device `platform` is absent
+  and the popover says to start one.
 
 ## Depends on
 
@@ -140,6 +161,14 @@ On `examples/expo-app`, iOS simulator then Android emulator, app running:
 6. Copy text on the Mac, *Send clipboard to device*, long-press a text field, Paste.
 7. Open URL `expoapp://explore`: the app opens Explore.
 8. The same commands from the Command Palette work without the device view open.
+
+## Acceptance results
+
+- iOS (iPhone 17) and Android (Medium_Phone_API_37.0): the integration check *changes the device settings through
+  the commands, and puts them back* passes on both (appearance read back, clean status bar, contrast on iOS, Tokyo,
+  Camera grant and reset, clipboard, a bad language tag refused; on Android the deep link and `granted=true`).
+- By hand on iPhone 17 in VS Code 1.149: popover layout, Dark and Clean status bar applied (09:41, full battery).
+- Not yet checked: 2 (language restart with `fr-FR`) and 5 (biometrics reaching an app).
 
 ## Gaps, risks, open questions
 
