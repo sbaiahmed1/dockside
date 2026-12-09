@@ -842,6 +842,59 @@ exports.run = async function () {
       }
     });
 
+    // docs/vscode/inspect/design-overlay.md, acceptance 1, 2, 3 and 6 (what is drawn, and pasting and Figma, 4 and 5, are
+    // checked by hand). The design follows the route: this screen's first, then every screen's.
+    check('keeps a design per screen and for every screen, and follows the route', async () => {
+      const c = daemon.connection;
+      const folder = path.join(api.app.root, '.dockside', 'design');
+      const index = path.join(folder, 'designs.json');
+      const before = fs.existsSync(index) ? fs.readFileSync(index, 'utf8') : undefined;
+      const original = (await c.request('design.state', {})).settings;
+      const image = path.join(api.app.root, 'assets', 'images', 'icon.png');
+      const shown = async () => (await c.request('design.state', {})).shown;
+      const go = async (target, display) => {
+        let tries = 0;
+        await waitFor(`the app at ${display}`, async () => {
+          if (tries++ % 10 === 0) await c.request('router.open', { target });
+          return (await c.request('router.state', {})).current?.display === display || undefined;
+        }, 30000);
+      };
+      const added = [];
+      try {
+        await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+        await go('/', '/');
+        const home = await c.request('design.setImage', { everyScreen: false, path: image });
+        added.push(home.key);
+        assert.strictEqual(home.key, '/');
+        assert.ok(fs.existsSync(path.join(folder, home.file)), home.file);
+        assert.strictEqual((await waitFor('the design of Home', async () => (await shown())?.key === '/' && shown(), 5000)).file, home.file);
+        await c.request('design.setMode', { mode: 'DIFFERENCE' });
+        assert.strictEqual((await shown()).mode, 'DIFFERENCE');
+        await go('/explore', '/explore');
+        await waitFor('no design on Explore', async () => (await shown()) === undefined || (await shown()) === null, 5000);
+        const every = await c.request('design.setImage', { everyScreen: true, path: image });
+        added.push(every.key);
+        assert.strictEqual((await waitFor('the design of every screen', async () => (await shown())?.key === '*' && shown(), 5000)).file, every.file);
+        await go('/', '/');
+        await waitFor('Home\'s own design again', async () => (await shown())?.key === '/' || undefined, 5000);
+        await c.request('design.setVisible', { visible: false });
+        assert.ok(!(await shown()), 'hidden, yet shown');
+        await c.request('design.setVisible', { visible: true });
+        const data = await c.request('design.image', { file: home.file });
+        assert.ok(data.imageBase64.length > 100);
+        await c.request('design.remove', { key: '/' });
+        assert.ok(!fs.existsSync(path.join(folder, home.file)), 'the removed design\'s file is still there');
+        await waitFor('every screen\'s design on Home', async () => (await shown())?.key === '*' || undefined, 5000);
+        console.log(`      ${home.file}, then ${every.file}; kept in ${path.relative(api.app.root, index)}`);
+      } finally {
+        for (const key of added) await c.request('design.remove', { key }).catch(() => undefined);
+        await c.request('design.setMode', { mode: original.mode }).catch(() => undefined);
+        await c.request('design.setOpacity', { opacity: original.opacity }).catch(() => undefined);
+        await c.request('design.setVisible', { visible: original.visible }).catch(() => undefined);
+        if (before !== undefined) fs.writeFileSync(index, before);
+      }
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
