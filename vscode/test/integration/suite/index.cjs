@@ -1144,6 +1144,68 @@ exports.run = async function () {
       }
     });
 
+    // docs/vscode/understand/state.md, acceptance 1 to 5: StateLab's four stores, a Redux change, time travel on the
+    // Zustand cart and the React Query refetch. The tab's drawing is checked by hand.
+    check('finds StateLab\'s stores, tells what an action changed, jumps back and refetches a query', async () => {
+      const c = daemon.connection;
+      await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+      const previews = await waitFor('StateLab in the previews', async () => {
+        const r = await c.request('preview.list', {});
+        return r.previews.some((p) => p.title === 'StateLab') ? r.previews : undefined;
+      }, 20000);
+      try {
+        const shown = await c.request('preview.show', { id: previews.find((p) => p.title === 'StateLab').id });
+        assert.ok(shown.shown, shown.message);
+        // 1 and 2: the four kinds, with StateLab's three rounds of changes.
+        const of = (sources, kind) => sources.find((s) => s.kind === kind);
+        const sources = await waitFor('the four stores and their changes', async () => {
+          const r = await c.request('state.list', {});
+          if (!r.sources) return undefined;
+          const counted = (kind) => of(r.sources, kind)?.history.filter((e) => e.changeCount > 0).length ?? 0;
+          return ['zustand', 'redux', 'jotai', 'react-query'].every((k) => of(r.sources, k)) && counted('zustand') >= 3 && counted('redux') >= 3 ? r.sources : undefined;
+        }, 30000);
+        console.log(`      ${sources.map((s) => `${s.name} (${s.kind}, ${s.history.length} entries${s.canJump ? ', can jump' : ''})`).join('; ')}`);
+
+        // 3: an increment changes counter.value by one.
+        const redux = of(sources, 'redux');
+        const increment = redux.history.find((e) => e.label === 'counter/increment' && e.changes.some((ch) => ch.pathText === 'counter.value'));
+        assert.ok(increment, JSON.stringify(redux.history.map((e) => e.label)));
+        const change = increment.changes.find((ch) => ch.pathText === 'counter.value');
+        assert.strictEqual(change.kind, 'changed');
+        assert.strictEqual(change.after, change.before + 1, JSON.stringify(change));
+        assert.deepStrictEqual(change.path, ['counter', 'value']);
+
+        // 4: the cart back to an earlier count, through the command (as the log's context menu runs it).
+        const cart = of(sources, 'zustand');
+        assert.ok(cart.canJump);
+        const items = (state) => JSON.parse(state).items;
+        const earlier = cart.history.find((e) => e.changeCount > 0);
+        const then = items((await c.request('state.stateAt', { id: cart.id, seq: earlier.seq })).json);
+        assert.ok(then < items(cart.state), `${then} then, ${items(cart.state)} now`);
+        await vscode.commands.executeCommand('dockside.jumpToState', { id: cart.id, seq: earlier.seq });
+        await waitFor(`the cart back to ${then}`, async () => {
+          const r = await c.request('state.list', {});
+          return items(of(r.sources, 'zustand').state) === then || undefined;
+        }, 10000);
+        // A Redux store made without Dockside's hook says how to get time travel.
+        if (!redux.canJump) assert.match((await c.request('state.jump', { id: redux.id, seq: increment.seq })).error, /reload JavaScript/);
+
+        // 5: the profile query refetched; a key that is not JSON is refused.
+        const rq = of(sources, 'react-query');
+        const before = rq.history.length;
+        const refetched = await c.request('state.query', { id: rq.id, action: 'refetch', key: '["profile"]' });
+        assert.ok(refetched.ok, refetched.error);
+        await waitFor('the refetch in the query log', async () => {
+          const r = await c.request('state.list', {});
+          return of(r.sources, 'react-query').history.length > before || undefined;
+        }, 10000);
+        assert.match((await c.request('state.query', { id: rq.id, action: 'invalidate', key: '[profile' })).error, /not JSON/);
+        console.log(`      counter.value ${change.before} → ${change.after}; cart back to ${then}; refetch logged`);
+      } finally {
+        await c.request('preview.close', {}).catch(() => undefined);
+      }
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
