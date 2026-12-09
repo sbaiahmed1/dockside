@@ -41,7 +41,13 @@ class RouterService(private val ctx: DocksideContext) {
     init {
         val bridge = RuntimeBridge.getInstance(ctx)
         scope.launch {
-            bridge.messages.collect { message -> if (message.type == "route") update(message.payload) }
+            bridge.messages.collect { message ->
+                when (message.type) {
+                    "route" -> update(message.payload)
+                    // A reload keeps the connection, so the state above does not change: the new JS says "ready".
+                    "ready" -> scope.launch { refreshWhenMounted() }
+                }
+            }
         }
         scope.launch {
             bridge.state.collect { state ->
@@ -55,8 +61,17 @@ class RouterService(private val ctx: DocksideContext) {
     }
 
     private fun refreshFileRoutes() {
-        val routes = app()?.let { ExpoRoutes.appDirectory(it.root) }?.let { ExpoRoutes.scan(it) } ?: return
+        val routes = routesDirectory()?.let { ExpoRoutes.scan(it) } ?: return
         _routes.value = routes
+    }
+
+    /** Expo Router's routes folder of the app (`src/app` or `app`), or null when the app does not use Expo Router. */
+    fun routesDirectory(): File? = app()?.let { ExpoRoutes.appDirectory(it.root) }
+
+    /** Lists Expo Router's routes again from the files, for an editor that watches the folder itself. */
+    fun refreshRoutes(): List<String> {
+        refreshFileRoutes()
+        return routes.value
     }
 
     private fun app(): RnProject? = AppRunner.getInstance(ctx).app ?: RnProjectDetector.detect(ctx)
@@ -71,6 +86,22 @@ class RouterService(private val ctx: DocksideContext) {
                 .onFailure { docksideLog().debug("routerState failed", it) }.getOrNull() as? JsonObject
             state?.get("current")?.let(::update)
             _routes.value = fileRoutes ?: (state?.get("routes") as? JsonArray)?.mapNotNull { it.str() }.orEmpty()
+        }
+    }
+
+    /**
+     * Reads the route once the app's navigation is mounted: the runtime says "ready" before it is, and it starts
+     * reporting route changes from the first `routerState`.
+     */
+    private suspend fun refreshWhenMounted() {
+        repeat(40) {
+            val state = runCatching { RuntimeBridge.getInstance(ctx).call("routerState") }.getOrNull() as? JsonObject
+            val current = state?.get("current") as? JsonObject
+            if (current != null) {
+                update(current)
+                return
+            }
+            kotlinx.coroutines.delay(250)
         }
     }
 
