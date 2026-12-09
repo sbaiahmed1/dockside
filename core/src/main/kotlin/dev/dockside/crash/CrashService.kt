@@ -60,18 +60,35 @@ class CrashService(private val ctx: DocksideContext) {
 
     private val seen = mutableSetOf<String>()
 
+    /** Crashes already announced, so a crash is announced once. */
+    private val announced = mutableSetOf<String>()
+
     init {
         // The app stopped answering while it was running: look for a crash.
         scope.launch {
             var wasConnected = false
             RuntimeBridge.getInstance(ctx).state.collect { state ->
                 val connected = state is BridgeState.Connected
-                if (wasConnected && !connected && AppRunner.getInstance(ctx).state.value is RunState.Launched) {
-                    delay(5000)
-                    val fresh = runCatching { refresh() }.getOrDefault(emptyList()).filter { it.time.toInstant().toEpochMilli() >= AppRunner.getInstance(ctx).launchedAt - 1000 }
-                    fresh.firstOrNull()?.let(::announce)
-                }
+                if (wasConnected && !connected && AppRunner.getInstance(ctx).state.value is RunState.Launched) scope.launch { lookForCrash() }
                 wasConnected = connected
+            }
+        }
+    }
+
+    /**
+     * Reads the device a few times after the app stopped answering: iOS writes its report some seconds after the crash
+     * (more when the Mac is busy), Android's dropbox at once. Announces the first crash since the launch, if any.
+     */
+    private suspend fun lookForCrash() {
+        val since = AppRunner.getInstance(ctx).launchedAt - 1000
+        delay(FIRST_LOOK_MS)
+        repeat(LOOKS) { i ->
+            if (i > 0) delay(LOOK_EVERY_MS)
+            runCatching { refresh() }
+            val crash = crashes.value.firstOrNull { it.time.toInstant().toEpochMilli() >= since && synchronized(announced) { it.id !in announced } }
+            if (crash != null) {
+                if (synchronized(announced) { announced.add(crash.id) }) announce(crash)
+                return
             }
         }
     }
@@ -142,6 +159,11 @@ class CrashService(private val ctx: DocksideContext) {
     }
 
     companion object : ServiceKey<CrashService>(::CrashService) {
+        /** A crash is looked for 2 s after the app stopped answering, then every 2 s, for about 30 s. */
+        private const val FIRST_LOOK_MS = 2000L
+        private const val LOOK_EVERY_MS = 2000L
+        private const val LOOKS = 15
+
 
         private val JAVA_FRAME = Regex("""at ([\w$.]+)\(([\w$]+\.(?:java|kt)):(\d+)\)""")
         private val IPS_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss[.SSSS][.SS][.SSS] Z")
