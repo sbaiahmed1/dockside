@@ -1270,6 +1270,65 @@ exports.run = async function () {
       }
     });
 
+    // docs/vscode/understand/app-tab.md, acceptance 1 to 6: the shop's commands and panels (src/shop/dev-tools.ts),
+    // a command run with typed arguments, a panel read again, the registering line opened, the palette flow, and the
+    // Timeline's App lane. The tab's drawing is checked by hand.
+    check('lists the shop\'s commands and panels, runs one from the palette, and opens where it was registered', async () => {
+      const c = daemon.connection;
+      await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+      await c.request('router.open', { target: '/shop' });
+      const since = Date.now();
+      // 1: the commands and panels with their descriptions (they register when the shop's layout loads).
+      const tools = await waitFor('the shop\'s commands', async () => {
+        const r = await c.request('appTools.list', {});
+        return r.commands?.some((x) => x.name === 'Fill the cart') && r.panels?.some((x) => x.name === 'Launches') ? r : undefined;
+      }, 30000);
+      for (const name of ['Fill the cart', 'Empty the cart', 'Set favourites']) assert.ok(tools.commands.some((x) => x.name === name), name);
+      for (const name of ['Cart', 'Orders', 'Launches']) assert.ok(tools.panels.some((x) => x.name === name), name);
+      const fill = tools.commands.find((x) => x.name === 'Fill the cart');
+      assert.match(fill.description, /^Adds test items/);
+      // 2: the form's defaults; a run with them; a value that is not a number refused.
+      assert.deepStrictEqual(fill.args.map((a) => [a.name, a.type, a.default]), [['items', 'number', '3'], ['price', 'number', '4.5']]);
+      await c.request('appTools.run', { name: 'Empty the cart', args: {} });
+      const filled = await c.request('appTools.run', { name: 'Fill the cart', args: { items: '3', price: '' } });
+      assert.ok(filled.ok, filled.error);
+      assert.deepStrictEqual(JSON.parse(filled.value), { lines: 3, total: 13.5 });
+      assert.strictEqual((await c.request('appTools.run', { name: 'Fill the cart', args: { items: 'abc' } })).error, 'items must be a number.');
+      // 3: the Cart panel read again after Empty the cart.
+      assert.strictEqual(JSON.parse((await c.request('appTools.read', { name: 'Cart' })).value).count, 3);
+      const emptied = await c.request('appTools.run', { name: 'Empty the cart', args: {} });
+      assert.strictEqual(JSON.parse(emptied.value), 'The cart is empty.');
+      assert.strictEqual(JSON.parse((await c.request('appTools.read', { name: 'Cart' })).value).count, 0);
+      // 4: Orders opens src/shop/dev-tools.ts at its panel( line.
+      const orders = tools.panels.find((x) => x.name === 'Orders');
+      assert.ok(orders.location, 'Orders has no location');
+      assert.ok(orders.location.file.endsWith(path.join('src', 'shop', 'dev-tools.ts')), orders.location.file);
+      const source = fs.readFileSync(orders.location.file, 'utf8').split('\n');
+      assert.match(source[orders.location.line - 1], /panel\('Orders'/);
+      await vscode.commands.executeCommand('dockside.openSource', orders.location.file, orders.location.line, orders.location.column);
+      const editor = await waitFor('dev-tools.ts in an editor', () => vscode.window.activeTextEditor?.document.uri.fsPath === orders.location.file ? vscode.window.activeTextEditor : undefined, 10000);
+      assert.strictEqual(editor.selection.active.line, orders.location.line - 1);
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+      // 5: Command Palette → Run App Command → Set favourites with 1,2: the tab runs it with what was typed.
+      const { showQuickPick, showInputBox } = vscode.window;
+      vscode.window.showQuickPick = async (items) => (await items).find((i) => i.label === 'Set favourites');
+      vscode.window.showInputBox = async (o) => (o.value === '1,2,3' ? '1,2' : undefined);
+      try {
+        await vscode.commands.executeCommand('dockside.runAppCommand');
+      } finally {
+        Object.assign(vscode.window, { showQuickPick, showInputBox });
+      }
+      // 6: the runs on the Timeline's App lane, the palette's with its arguments.
+      const notes = await waitFor('the palette\'s run on the App lane', async () => {
+        const { events } = await c.request('timeline.events', { from: since, details: true });
+        const app = events.filter((e) => e.lane.toLowerCase() === 'app');
+        return app.some((e) => e.title === 'Command: Set favourites') ? app : undefined;
+      }, 20000);
+      assert.ok(notes.some((e) => e.title === 'Command: Fill the cart'), JSON.stringify(notes.map((e) => e.title)));
+      assert.match(notes.find((e) => e.title === 'Command: Set favourites').detail ?? '', /"ids":"1,2"/);
+      console.log(`      ${tools.commands.length} commands, ${tools.panels.length} panels; cart 3 → 0; Orders at line ${orders.location.line}; App lane: ${notes.map((e) => e.title).join(', ')}`);
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
