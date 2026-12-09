@@ -31,6 +31,7 @@ object Registry {
         *LayoutProtocol.all.toTypedArray(),
         *PreviewProtocol.all.toTypedArray(),
         *A11yProtocol.all.toTypedArray(),
+        *DesignProtocol.all.toTypedArray(),
         DebuggerProtocol.attach, DebuggerProtocol.detach, DebuggerProtocol.sessionEnded, DebuggerProtocol.getState, DebuggerProtocol.status,
     )
 
@@ -58,5 +59,6 @@ object Registry {
         *LayoutProtocol.events.toTypedArray(),
         *PreviewProtocol.events.toTypedArray(),
         *A11yProtocol.events.toTypedArray(),
+        *DesignProtocol.events.toTypedArray(),
     )
 }

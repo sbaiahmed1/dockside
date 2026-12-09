@@ -340,6 +340,39 @@ class DaemonTest {
     }
 
     @Test
+    fun `a design is kept for every screen, read back and removed`() {
+        hello(1)
+        reply(1)
+        val png = java.io.ByteArrayOutputStream().also {
+            javax.imageio.ImageIO.write(java.awt.image.BufferedImage(4, 8, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", it)
+        }.toByteArray()
+        val b64 = java.util.Base64.getEncoder().encodeToString(png)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"design.setImage","params":{"everyScreen":false,"imageBase64":"$b64"}}""")
+        assertEquals(RpcErrors.APP_NOT_CONNECTED, reply(2)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"design.setImage","params":{"everyScreen":true,"imageBase64":"$b64"}}""")
+        val (set, changed) = replyAndEvent(3, "design/changed") { it["shown"] is JsonObject }
+        val file = set["result"]!!.jsonObject["file"]!!.jsonPrimitive.content
+        assertEquals("*", set["result"]!!.jsonObject["key"]!!.jsonPrimitive.content)
+        assertEquals(4, set["result"]!!.jsonObject["width"]!!.jsonPrimitive.int)
+        assertEquals(file, changed["shown"]!!.jsonObject["file"]!!.jsonPrimitive.content)
+        assertTrue(File(root, ".dockside/design/$file").isFile)
+        assertTrue(File(root, ".dockside/design/designs.json").readText().contains(file))
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"design.image","params":{"file":"$file"}}""")
+        assertEquals(b64.length > 0, reply(4)["result"]!!.jsonObject["imageBase64"]!!.jsonPrimitive.content.isNotEmpty())
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"design.image","params":{"file":"../designs.json"}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(5)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"design.setMode","params":{"mode":"SIDEWAYS"}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(6)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":7,"method":"design.setOpacity","params":{"opacity":0}}""")
+        replyAndEvent(7, "design/changed") { it["settings"]!!.jsonObject["opacity"]!!.jsonPrimitive.content.toFloat() == 0.05f }
+        client.write("""{"jsonrpc":"2.0","id":8,"method":"design.importFigma","params":{"everyScreen":true,"link":"https://example.com/x","token":"t"}}""")
+        assertEquals("Not a link to a Figma frame: it needs a node-id.", reply(8)["error"]!!.jsonObject["message"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":9,"method":"design.remove","params":{"key":"*"}}""")
+        replyAndEvent(9, "design/changed") { it["shown"] == null || it["shown"] is kotlinx.serialization.json.JsonNull }
+        assertTrue(!File(root, ".dockside/design/$file").exists())
+    }
+
+    @Test
     fun `the project key is stable and safe as a folder name`() {
         val key = Daemon.projectKey(File("/Users/me/My App"))
         assertEquals(key, Daemon.projectKey(File("/Users/me/My App")))
