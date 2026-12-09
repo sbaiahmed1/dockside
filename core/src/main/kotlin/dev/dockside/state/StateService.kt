@@ -71,16 +71,25 @@ class StateService(private val ctx: DocksideContext) {
     }
 
     /** The state after [entry], as JSON (null when the app no longer has it). */
-    suspend fun stateAt(source: Source, entry: Entry): String? =
-        (bridge.callAsync("stateAt", buildJsonObject { put("id", source.id); put("seq", entry.seq) }) as? JsonPrimitive)?.contentOrNull
+    suspend fun stateAt(source: Source, entry: Entry): String? = stateAt(source.id, entry.seq)
+
+    /** The state of store [id] after its entry [seq], as JSON (null when the app no longer has it). */
+    suspend fun stateAt(id: String, seq: Long): String? =
+        (bridge.callAsync("stateAt", buildJsonObject { put("id", id); put("seq", seq) }) as? JsonPrimitive)?.contentOrNull
 
     /** Puts the store back to the state after [entry]. */
-    suspend fun jump(source: Source, entry: Entry): Boolean =
-        (bridge.callAsync("stateJump", buildJsonObject { put("id", source.id); put("seq", entry.seq) }) as? JsonPrimitive)?.booleanOrNull == true
+    suspend fun jump(source: Source, entry: Entry): Boolean = jump(source.id, entry.seq)
+
+    /** Puts store [id] back to the state after its entry [seq]; false when it cannot (a Redux store made before Dockside connected). */
+    suspend fun jump(id: String, seq: Long): Boolean =
+        (bridge.callAsync("stateJump", buildJsonObject { put("id", id); put("seq", seq) }) as? JsonPrimitive)?.booleanOrNull == true
 
     /** React Query: refetch or invalidate the queries with [queryKey] (as JSON). */
-    suspend fun query(source: Source, action: String, queryKey: String): Boolean =
-        (bridge.callAsync("stateQuery", buildJsonObject { put("id", source.id); put("action", action); put("key", queryKey) }) as? JsonPrimitive)?.booleanOrNull == true
+    suspend fun query(source: Source, action: String, queryKey: String): Boolean = query(source.id, action, queryKey)
+
+    /** React Query: refetch or invalidate the queries of client [id] with [queryKey] (as JSON). */
+    suspend fun query(id: String, action: String, queryKey: String): Boolean =
+        (bridge.callAsync("stateQuery", buildJsonObject { put("id", id); put("action", action); put("key", queryKey) }) as? JsonPrimitive)?.booleanOrNull == true
 
     private fun JsonArray?.orEmpty() = this?.toList() ?: emptyList()
     private fun parse(text: String?): JsonElement? = text?.takeIf { it.isNotBlank() }?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
