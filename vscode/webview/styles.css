@@ -232,3 +232,14 @@ i.download.failed { background: var(--vscode-errorForeground); }
 .crash-frames { padding: 4px 0; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); }
 .crash-frame { padding: 0 8px; white-space: pre; }
 .crash-frame.other { color: var(--vscode-descriptionForeground); }
+
+/* The route bar above the device screen. */
+.route-bar { flex-wrap: nowrap; }
+.route-input {
+  flex: 1; min-width: 0; height: 22px; padding: 0 6px; margin-left: 2px;
+  font-family: var(--vscode-editor-font-family); font-size: 12px;
+  color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent); border-radius: 2px;
+}
+.route-input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.route-input::placeholder { color: var(--vscode-input-placeholderForeground); }

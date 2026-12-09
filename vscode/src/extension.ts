@@ -13,6 +13,7 @@ import { appRootProblem, settingsAction } from './settings/rules';
 import { registerDeviceCommands } from './device/commands';
 import { NetworkControl } from './network/NetworkControl';
 import { registerCrashCommands } from './crash/CrashCommands';
+import { RouterControl } from './router/RouterControl';
 import { DeviceStatus } from './status';
 import { DocksidePanel, PANEL_TYPE, type Blocker } from './views/DocksidePanel';
 import type { OutputAppended, OutputKind } from './webview-messages';
@@ -67,6 +68,8 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const network = new NetworkControl(() => daemon, () => !!panel?.visible, (tab) => void showTool(tab));
   context.subscriptions.push(network);
   context.subscriptions.push(...registerCrashCommands(() => daemon, (tab) => void showTool(tab)));
+  const router = new RouterControl(() => daemon, () => found?.app.root);
+  context.subscriptions.push(router);
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),
@@ -99,6 +102,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         flavors.bind(connection),
         debug.bind(connection),
         network.bind(connection),
+        router.bind(connection),
       ),
     );
     context.subscriptions.push(
@@ -109,6 +113,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         flavors.daemonChanged(state.kind === 'running');
         debug.daemonChanged(state.kind === 'running');
         network.daemonChanged(state.kind === 'running');
+        router.daemonChanged(state.kind === 'running');
         daemonChanged.fire(state);
         if (state.kind === 'running') status.update(await state.connection.request('device.getState', {}).catch(() => ({})));
       }),

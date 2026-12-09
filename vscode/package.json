@@ -254,6 +254,18 @@
         "icon": "$(copy)"
       },
       {
+        "command": "dockside.openRoute",
+        "title": "Open Route",
+        "category": "Dockside",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "dockside.navigateBack",
+        "title": "Navigate Back in the App",
+        "category": "Dockside",
+        "icon": "$(arrow-small-left)"
+      },
+      {
         "command": "dockside.showNativeLogs",
         "title": "Show Native Logs",
         "category": "Dockside",
@@ -417,6 +429,14 @@
         {
           "command": "dockside.copyCrashReport",
           "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.openRoute",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.navigateBack",
+          "when": "dockside.appConnected"
         },
         {
           "command": "dockside.attachDebugger",

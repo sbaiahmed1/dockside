@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Button, Device, FlavorState, Key, MetroStatus, RunStatus, Session } from '../../src/protocol/generated';
 import type { PanelVisible } from '../../src/webview-messages';
 import { command, config, on, onRaw, request } from '../bus';
+import { RouteBar } from '../router/RouteBar';
 import { Icon, ToolbarButton } from '../Toolbar';
 import { type DecodedFrame, FrameSocket } from './frames';
 
@@ -129,6 +130,7 @@ export function DeviceView() {
         {has('volumeUp') && <ToolbarButton icon="unmute" title="Volume Up" disabled={!caps} onClick={() => press('volumeUp')} />}
         {viewOnly && <span className="badge" title="A cabled iPhone is shown, not controlled">View only</span>}
       </div>
+      <RouteBar />
       <div className="device-screens">
       <div className="device-screen">
         <Screen slot="main" session={session} visible={panelVisible} interactive={!!caps?.interactive} onFrame={setHasFrame}
