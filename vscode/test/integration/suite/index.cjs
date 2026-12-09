@@ -298,6 +298,96 @@ exports.run = async function () {
     });
 
     // docs/vscode/run-debug/debugger.md, acceptance 1 to 5.
+    // docs/vscode/run-debug/network.md, acceptance 1 and 3 to 6, with requests the app sends itself (Edit and Resend):
+    // capture, details and body, cURL, mock, fail, a breakpoint, Offline and Slow 3G, rules kept over a reload.
+    check('captures the app\'s requests, and mocks, fails, holds and throttles them', async () => {
+      const c = daemon.connection;
+      const seen = [];
+      const off = c.on('network/requests', (batch) => seen.push(...batch));
+      await c.request('events.subscribe', { topics: ['network/requests'] });
+      const base = 'https://dummyjson.com/products';
+      const done = (url, timeoutMs = 30000) => waitFor(`${url} to finish`, () => [...seen].reverse().find((r) => r.url === url && r.finished), timeoutMs);
+      // The app connects to Dockside a moment after it launches (and again after a reload): wait for it.
+      const send = async (url) => {
+        let error;
+        await waitFor(`the app to send ${url}`, async () => {
+          error = (await c.request('network.resend', { draft: { method: 'GET', url, headers: [['Accept', 'application/json']] } })).error;
+          if (error && !/not connected|Try again in a moment/.test(error)) assert.fail(`${url} not sent: ${error}`);
+          return !error;
+        }, 60000);
+      };
+      const bodyOf = async (r) => JSON.parse((await c.request('network.body', { id: r.id })).body);
+      try {
+        // Capture, details, body and cURL.
+        await send(`${base}/1?select=title`);
+        const first = await done(`${base}/1?select=title`);
+        assert.strictEqual(first.status, 200, JSON.stringify(first));
+        const details = await c.request('network.details', { id: first.id });
+        assert.ok(details.responseHeaders.length > 0, 'no response headers');
+        assert.ok((await bodyOf(first)).title, 'no title in the body');
+        const { draft } = await c.request('network.draft', { id: first.id });
+        assert.match((await c.request('network.curl', { draft })).command, /^curl 'https:\/\/dummyjson\.com\/products\/1\?select=title'/);
+        console.log(`      captured ${first.method} ${first.url}: ${first.status}, ${first.size} B, ${first.durationMillis} ms`);
+
+        // Mock and fail rules.
+        await c.request('network.setRules', { rules: [
+          { url: '/products/2', action: 'mock', status: 201, body: '{"title":"Mocked"}', contentType: 'application/json', delayMs: 0 },
+          { url: '/products/3', action: 'fail', status: 200, body: '', contentType: 'application/json', delayMs: 0 },
+          { url: '/products/4', action: 'pause', status: 200, body: '', contentType: 'application/json', delayMs: 0 },
+        ] });
+        await send(`${base}/2`);
+        const mocked = await done(`${base}/2`);
+        assert.strictEqual(mocked.status, 201);
+        assert.strictEqual((await bodyOf(mocked)).title, 'Mocked');
+        await send(`${base}/3`);
+        assert.ok((await done(`${base}/3`)).error, 'the fail rule did not fail it');
+
+        // A breakpoint holds the request until it is continued.
+        await send(`${base}/4?select=title`);
+        const held = await waitFor('the request to be held', async () => (await c.request('network.getLab', {})).held[0], 15000);
+        assert.ok(held.url.endsWith('/products/4?select=title'), held.url);
+        assert.ok(![...seen].some((r) => r.url === `${base}/4?select=title` && r.finished), 'finished while held');
+        await c.request('network.release', { id: held.id, proceed: true });
+        assert.strictEqual((await done(`${base}/4?select=title`)).status, 200);
+
+        // The rules still apply after a reload (pushed again on reconnect).
+        assert.ok((await c.request('run.reload', {})).delivered, 'Reload was not delivered');
+        // Reload returns once it is asked for: a request sent just after can still leave from the old JS
+        // context and die with it. Send again until one sent from the new context finishes.
+        let afterReload;
+        for (let attempt = 1; !afterReload; attempt++) {
+          const again = `${base}/2?after=reload&attempt=${attempt}`;
+          await send(again);
+          afterReload = await done(again, 8000).catch((e) => {
+            if (attempt >= 5) throw e;
+          });
+        }
+        assert.strictEqual((await bodyOf(afterReload)).title, 'Mocked', 'the mock did not survive the reload');
+
+        // Throttling: Offline fails, Slow 3G is slower.
+        await c.request('network.setRules', { rules: [] });
+        await c.request('network.setProfile', { profile: 'offline' });
+        await send(`${base}/5?offline`);
+        assert.ok((await done(`${base}/5?offline`)).error, 'Offline did not fail it');
+        await c.request('network.setProfile', { profile: 'slow3g' });
+        await send(`${base}/5?select=title&slow`);
+        const slow = await done(`${base}/5?select=title&slow`);
+        assert.ok(slow.durationMillis >= 400, `Slow 3G took ${slow.durationMillis} ms`);
+        console.log(`      Slow 3G: ${slow.durationMillis} ms (no throttling: ${first.durationMillis} ms)`);
+
+        // Clear.
+        const cleared = new Promise((resolve) => { const o = c.on('network/cleared', () => { o.dispose(); resolve(); }); });
+        await c.request('network.clear', {});
+        await cleared;
+        assert.strictEqual((await c.request('network.list', {})).requests.length, 0);
+      } finally {
+        off.dispose();
+        await c.request('network.setProfile', { profile: 'none' }).catch(() => undefined);
+        await c.request('network.setRules', { rules: [] }).catch(() => undefined);
+        await c.request('events.unsubscribe', { topics: ['network/requests'] }).catch(() => undefined);
+      }
+    });
+
     check('attaches js-debug, stops at breakpoints and exceptions in the sources, and reattaches', async () => {
       const c = daemon.connection;
       const { execFileSync } = require('node:child_process');
