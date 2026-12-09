@@ -130,6 +130,33 @@ exports.run = async function () {
       assert.deepStrictEqual(await daemon.connection.request('run.reload', {}), { delivered: true });
     });
 
+    // Step 5 of the acceptance, Android only: adb reverse rules die with the adb server; Dockside puts them back.
+    check('keeps the bundler reachable on Android after the adb server restarts', async () => {
+      const device = await daemon.connection.request('device.list', {}).then((r) => r.devices.find((d) => d.id === e2eDevice));
+      if (device?.platform !== 'android') return console.log('      skipped: not an Android device');
+      const { execFileSync } = require('node:child_process');
+      const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || path.join(require('node:os').homedir(), 'Library/Android/sdk');
+      const adb = (...args) => execFileSync(path.join(sdk, 'platform-tools', 'adb'), args, { encoding: 'utf8' });
+      const { metro } = await daemon.connection.request('run.getState', {});
+      adb('kill-server');
+      const start = Date.now();
+      await waitFor('the reverse rule to come back', () => {
+        try {
+          return adb('reverse', '--list').includes(`tcp:${metro.port}`);
+        } catch {
+          return false; // the emulator is not back on the new adb server yet
+        }
+      }, 60000);
+      console.log(`      reverse tcp:${metro.port} back after ${((Date.now() - start) / 1000).toFixed(1)} s`);
+      let delivered = false;
+      for (const end = Date.now() + 60000; !delivered && Date.now() < end;) {
+        delivered = (await daemon.connection.request('run.reload', {})).delivered;
+        if (!delivered) await new Promise((r) => setTimeout(r, 2000));
+      }
+      assert.ok(delivered, 'Reload was not delivered after the adb restart');
+      console.log(`      Reload delivered ${((Date.now() - start) / 1000).toFixed(1)} s after the restart`);
+    });
+
     check('Rebuild and Run starts a build, and Stop ends it', async () => {
       events.length = 0;
       await vscode.commands.executeCommand('dockside.rebuildAndRun');
