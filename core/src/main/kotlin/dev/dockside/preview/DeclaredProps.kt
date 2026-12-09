@@ -13,12 +13,18 @@ object DeclaredProps {
     fun defaults(parameter: String): Map<String, JsonElement> {
         val pattern = parameter.substringBefore("}: ").substringBefore("}:")
         return Regex("""(\w+)\s*=\s*('[^']*'|"[^"]*"|-?\d+(?:\.\d+)?|true|false)""").findAll(pattern).associate { m ->
-            val raw = m.groupValues[2]
-            m.groupValues[1] to when {
-                raw.startsWith("'") || raw.startsWith("\"") -> JsonPrimitive(raw.substring(1, raw.length - 1))
-                raw == "true" || raw == "false" -> JsonPrimitive(raw.toBoolean())
-                else -> JsonPrimitive(raw.toDouble())
-            }
+            m.groupValues[1] to literal(m.groupValues[2])!!
+        }
+    }
+
+    /** The value of a default's source text when it is a string, number or boolean literal (else null). */
+    fun literal(text: String): JsonElement? {
+        val raw = text.trim()
+        return when {
+            raw.length >= 2 && (raw.first() == '\'' || raw.first() == '"') && raw.last() == raw.first() -> JsonPrimitive(raw.substring(1, raw.length - 1))
+            raw == "true" || raw == "false" -> JsonPrimitive(raw.toBoolean())
+            Regex("""-?\d+(?:\.\d+)?""").matches(raw) -> JsonPrimitive(raw.toDouble())
+            else -> null
         }
     }
 

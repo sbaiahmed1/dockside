@@ -24,9 +24,6 @@ import dev.dockside.inspector.InspectedComponent
 import dev.dockside.inspector.InspectorService
 import dev.dockside.overlay.LayoutOverlayService
 import dev.dockside.style.StyleService
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 
@@ -87,26 +84,21 @@ class InspectorDomain(private val context: () -> DocksideContext) : Domain {
         return TouchPoint(x, y)
     }
 
+    /**
+     * Each state as it is now, then its changes (a StateFlow sends no repeat). Not only the changes: the events start
+     * after `daemon.hello` is answered, so a request in between (Inspect turned on) would be the change missed.
+     */
     override fun start(ctx: DocksideContext, events: EventHub) {
         val inspector = InspectorService.getInstance(ctx)
-        inspector.mode.changes().onEach {
+        inspector.mode.onEach {
             // Out of Inspect, the Layout overlay's focus goes back to the Styles selection.
             if (!it) LayoutOverlayService.getInstance(ctx).hovered = null
             events.send(InspectorProtocol.mode, InspectMode(it))
         }.launchIn(ctx.scope)
-        inspector.shown.changes().onEach { events.send(InspectorProtocol.shown, Outline(it?.let(Rect::of))) }.launchIn(ctx.scope)
-        ComponentTreeService.getInstance(ctx).highlight.changes()
+        inspector.shown.onEach { events.send(InspectorProtocol.shown, Outline(it?.let(Rect::of))) }.launchIn(ctx.scope)
+        ComponentTreeService.getInstance(ctx).highlight
             .onEach { events.send(InspectorProtocol.highlight, Outline(it?.let(Rect::of))) }.launchIn(ctx.scope)
-        ElementLocator.getInstance(ctx).status.changes()
+        ElementLocator.getInstance(ctx).status
             .onEach { events.send(InspectorProtocol.followStatus, FollowStatus(it)) }.launchIn(ctx.scope)
-    }
-
-    /**
-     * The values after the one held now. Not drop(1): the collector starts later, and a change made by a request
-     * in between would be the value dropped.
-     */
-    private fun <T> StateFlow<T>.changes(): Flow<T> {
-        var last = value
-        return filter { v -> (v != last).also { last = v } }
     }
 }

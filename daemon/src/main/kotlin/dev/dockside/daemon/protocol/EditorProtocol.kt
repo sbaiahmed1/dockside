@@ -46,13 +46,17 @@ data class Count(val count: Int? = null)
 @Serializable
 data class FileLine(val path: String, val line: Int)
 
+/**
+ * A prop the component declares: [typeText] as the type checker writes it (the daemon makes the form's type and
+ * choices of it, as the JetBrains plugin does), [defaultText] the source text of its default in the destructured
+ * parameter (`size = 'md'` → `'md'`).
+ */
 @Serializable
 data class PropDeclaration(
     val name: String,
-    val type: String,
+    val typeText: String,
     val optional: Boolean,
-    val default: JsonElement? = null,
-    val choices: List<String> = emptyList(),
+    val defaultText: String? = null,
 )
 
 @Serializable

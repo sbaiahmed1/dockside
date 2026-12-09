@@ -50,17 +50,17 @@ class PreviewService(private val ctx: DocksideContext) {
     /** Shows the preview whose `preview(...)` call is at [file]:[line] (1-based). */
     suspend fun showAt(file: String, line: Int): PreviewResult {
         if (RuntimeBridge.getInstance(ctx).client == null) {
-            return PreviewResult.Failed("Start the app first (Run App in the Dockside tool window).")
+            return PreviewResult.Failed("Run the app first: previews are shown in the running app.")
         }
         val canonical = File(file).canonicalPath
         var previews = list()
-        var match = previews.firstOrNull { p -> p.location?.let { File(it.file).canonicalPath == canonical && kotlin.math.abs(it.line - line) <= 1 } == true }
+        var match = nearest(previews, canonical, line)
         if (match == null) {
             // The file may not have been loaded yet, or was just edited: reload once and look again.
             AppRunner.getInstance(ctx).reload().join()
             delay(2500)
             previews = list()
-            match = previews.firstOrNull { p -> p.location?.let { File(it.file).canonicalPath == canonical && kotlin.math.abs(it.line - line) <= 1 } == true }
+            match = nearest(previews, canonical, line)
         }
         if (match == null) {
             return PreviewResult.Failed(
@@ -133,6 +133,17 @@ class PreviewService(private val ctx: DocksideContext) {
             }.toSet()
             return byLocation.filter { it in keep }
         }
+
+        /**
+         * The preview whose call is on [line] of the file at [canonical], else one a line away (the app's line can be
+         * off by one). The nearest wins: previews are often one per line.
+         */
+        fun nearest(previews: List<RegisteredPreview>, canonical: String, line: Int): RegisteredPreview? =
+            previews.mapNotNull { p ->
+                val at = p.location ?: return@mapNotNull null
+                val distance = kotlin.math.abs(at.line - line)
+                if (distance <= 1 && File(at.file).canonicalPath == canonical) p to distance else null
+            }.minByOrNull { it.second }?.first
 
         fun merge(raw: kotlinx.serialization.json.JsonObject?, declared: List<dev.dockside.core.code.DeclaredProp>): List<Prop> {
             val byName = declared.associateBy { it.name }

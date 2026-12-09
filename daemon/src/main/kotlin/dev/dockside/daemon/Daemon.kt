@@ -23,6 +23,7 @@ import dev.dockside.daemon.domains.CrashDomain
 import dev.dockside.daemon.domains.RouterDomain
 import dev.dockside.daemon.domains.InspectorDomain
 import dev.dockside.daemon.domains.ComponentsDomain
+import dev.dockside.daemon.domains.PreviewDomain
 import dev.dockside.daemon.domains.StyleDomain
 import dev.dockside.daemon.domains.DeviceSettingsDomain
 import dev.dockside.daemon.domains.RunDomain
@@ -95,7 +96,7 @@ class Daemon(
         },
         setViewport = { w, h -> context?.let { DeviceManager.getInstance(it).setViewport(w, h) } },
     )
-    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext), DebuggerDomain(::requireContext), NetworkDomain(::requireContext), CrashDomain(::requireContext), RouterDomain(::requireContext), DeviceSettingsDomain(::requireContext), InspectorDomain(::requireContext), ComponentsDomain(::requireContext), StyleDomain(::requireContext))
+    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext), DebuggerDomain(::requireContext), NetworkDomain(::requireContext), CrashDomain(::requireContext), RouterDomain(::requireContext), DeviceSettingsDomain(::requireContext), InspectorDomain(::requireContext), ComponentsDomain(::requireContext), StyleDomain(::requireContext), PreviewDomain(::requireContext))
 
     init {
         // The iOS simulator's JPEG frames go to the webview as they came.

@@ -13,6 +13,12 @@ export interface Applied {
   applied: boolean;
 }
 
+export interface BaselineSaved {
+  saved: number;
+  dir?: string;
+  stopped?: boolean;
+}
+
 export interface BiometricScan {
   match: boolean;
 }
@@ -489,6 +495,10 @@ export interface OpenComponent {
   usage?: boolean;
 }
 
+export interface OpenPreview {
+  preview?: Preview;
+}
+
 export interface OpenRoute {
   target: string;
 }
@@ -536,6 +546,74 @@ export interface Position {
   character: number;
 }
 
+export interface Preview {
+  id: string;
+  title: string;
+  location?: SourceLocation;
+}
+
+export interface PreviewAt {
+  file: string;
+  line: number;
+}
+
+export interface PreviewComparison {
+  preview: string;
+  changedShare: number;
+  changed: boolean;
+  baselineMissing?: boolean;
+  problem?: string;
+  diffImage?: string;
+  id?: string;
+}
+
+export interface PreviewComparisons {
+  results: PreviewComparison[];
+  stopped?: boolean;
+}
+
+export interface PreviewId {
+  id: string;
+}
+
+export interface PreviewIds {
+  ids?: string[];
+}
+
+export interface PreviewMatrix {
+  image?: string;
+  shots?: string[];
+  stopped?: boolean;
+}
+
+export interface PreviewProp {
+  name: string;
+  type: string;
+  editable: boolean;
+  value: unknown;
+  set: boolean;
+  choices?: string[];
+}
+
+export interface PreviewProps {
+  props: PreviewProp[];
+}
+
+export interface PreviewShown {
+  shown: boolean;
+  message?: string;
+}
+
+export interface PreviewTask {
+  task?: string;
+  text?: string;
+}
+
+export interface Previews {
+  previews: Preview[];
+  note?: string;
+}
+
 export interface ProcessExited {
   id: string;
   exitCode?: number;
@@ -558,10 +636,9 @@ export interface ProcessStarted {
 
 export interface PropDeclaration {
   name: string;
-  type: string;
+  typeText: string;
   optional: boolean;
-  default?: unknown;
-  choices?: string[];
+  defaultText?: string;
 }
 
 export interface PropDeclarations {
@@ -756,6 +833,11 @@ export interface SetLoss {
 export interface SetPermission {
   permission: string;
   action: PermissionChange;
+}
+
+export interface SetPreviewProps {
+  id: string;
+  values: Record<string, unknown>;
 }
 
 export interface SetProfile {
@@ -971,6 +1053,19 @@ export interface Requests {
   "layout.getState": { params: Empty; result: LayoutState };
   "layout.setEnabled": { params: Following; result: LayoutState };
   "layout.boxModel": { params: ComponentId; result: MaybeBoxModel };
+  "preview.list": { params: Empty; result: Previews };
+  "preview.showAt": { params: PreviewAt; result: PreviewShown };
+  "preview.show": { params: PreviewId; result: PreviewShown };
+  "preview.close": { params: Empty; result: Empty };
+  "preview.getOpen": { params: Empty; result: OpenPreview };
+  "preview.props": { params: PreviewId; result: PreviewProps };
+  "preview.setProps": { params: SetPreviewProps; result: Applied };
+  "preview.matrix": { params: PreviewId; result: PreviewMatrix };
+  "preview.saveBaseline": { params: PreviewIds; result: BaselineSaved };
+  "preview.compare": { params: PreviewIds; result: PreviewComparisons };
+  "preview.results": { params: Empty; result: PreviewComparisons };
+  "preview.getTask": { params: Empty; result: PreviewTask };
+  "preview.stop": { params: Empty; result: Empty };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
@@ -1025,4 +1120,6 @@ export interface Events {
   "components/reveal": ComponentId;
   "style/target": StyleTarget;
   "layout/overlay": LayoutState;
+  "preview/open": OpenPreview;
+  "preview/task": PreviewTask;
 }

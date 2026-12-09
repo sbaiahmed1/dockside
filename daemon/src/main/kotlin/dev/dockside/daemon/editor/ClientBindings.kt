@@ -31,6 +31,7 @@ import dev.dockside.daemon.rpc.Method
 import dev.dockside.daemon.rpc.RpcConnection
 import dev.dockside.daemon.rpc.RpcErrors
 import dev.dockside.daemon.rpc.RpcException
+import dev.dockside.preview.DeclaredProps
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -107,7 +108,10 @@ class ClientCodeModel(private val calls: ClientEditorCalls) : CodeModel {
         calls.ask(EditorProtocol.previewCallCount, FilePath(path))?.count
 
     override suspend fun declaredProps(path: String, line: Int): List<DeclaredProp> =
-        calls.ask(EditorProtocol.declaredProps, FileLine(path, line - 1))?.props?.map { DeclaredProp(it.name, it.type, it.optional, it.default, it.choices) }
+        calls.ask(EditorProtocol.declaredProps, FileLine(path, line - 1))?.props?.map { p ->
+            val (type, choices) = DeclaredProps.classify(p.typeText)
+            DeclaredProp(p.name, type, p.optional, p.defaultText?.let(DeclaredProps::literal), choices)
+        }
             ?: NoCodeModel.declaredProps(path, line)
 
     override suspend fun spreadsProps(path: String, line: Int): Boolean =

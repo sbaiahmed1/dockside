@@ -95,11 +95,25 @@ class ClientBindingsTest {
 
     @Test
     fun `code questions go out with 0-based lines`() = runBlocking {
-        client.handle(EditorProtocol.declaredProps) { seen += it; PropDeclarations(listOf(PropDeclaration("title", "string", optional = false))) }
+        client.handle(EditorProtocol.declaredProps) {
+            seen += it
+            PropDeclarations(listOf(
+                PropDeclaration("title", "string", optional = false),
+                PropDeclaration("size", "\"sm\" | \"md\" | undefined", optional = true, defaultText = "'md'"),
+                PropDeclaration("count", "number | undefined", optional = true, defaultText = "2"),
+                PropDeclaration("onPress", "() => void", optional = true),
+            ))
+        }
         client.handle(EditorProtocol.spreadsProps) { seen += it; dev.dockside.daemon.protocol.Spreads(true) }
         client.handle(EditorProtocol.openLocation) { seen += it; Empty }
         val code = ClientCodeModel(calls)
-        assertEquals(listOf("title"), code.declaredProps("/a.tsx", 12).map { it.name })
+        val declared = code.declaredProps("/a.tsx", 12)
+        assertEquals(listOf("title", "size", "count", "onPress"), declared.map { it.name })
+        // Classified here, as the JetBrains plugin does it: the extension sends the type checker's text.
+        assertEquals(listOf("string", "string", "number", "function"), declared.map { it.type })
+        assertEquals(listOf("sm", "md"), declared[1].choices)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive("md"), declared[1].default)
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(2.0), declared[2].default)
         assertEquals(FileLine("/a.tsx", 11), seen.poll(5, TimeUnit.SECONDS))
         assertTrue(code.spreadsProps("/a.tsx", 3))
         assertEquals(FileLine("/a.tsx", 2), seen.poll(5, TimeUnit.SECONDS))

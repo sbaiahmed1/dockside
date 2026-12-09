@@ -61,11 +61,12 @@ class DaemonTest {
         if (System.getProperty("os.name").startsWith("Mac")) assertTrue(capabilities.toString(), "ios" in capabilities)
         assertNotNull(result["daemonVersion"])
 
+        // The events start once hello is answered: the answers are picked out from them.
         hello(2)
-        assertEquals(RpcErrors.INVALID_REQUEST, next()["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        assertEquals(RpcErrors.INVALID_REQUEST, reply(2)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
 
         client.write("""{"jsonrpc":"2.0","id":3,"method":"daemon.shutdown"}""")
-        assertEquals(3, next()["id"]!!.jsonPrimitive.int)
+        assertEquals(3, reply(3)["id"]!!.jsonPrimitive.int)
         assertEquals(0, exits.poll(10, TimeUnit.SECONDS))
     }
 
@@ -216,14 +217,19 @@ class DaemonTest {
         assertEquals(RpcErrors.INVALID_PARAMS, reply(6)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
     }
 
-    /** The answer to request [id] and the params of the first [event] sent around it, in whatever order they come. */
-    private fun replyAndEvent(id: Int, event: String): Pair<JsonObject, JsonObject> {
+    /**
+     * The answer to request [id] and the params of the first [event] sent around it that is [wanted], in whatever order
+     * they come (a state's events start with its value then, which may come first).
+     */
+    private fun replyAndEvent(id: Int, event: String, wanted: (JsonObject) -> Boolean = { true }): Pair<JsonObject, JsonObject> {
         var answer: JsonObject? = null
         var params: JsonObject? = null
         while (answer == null || params == null) {
             val message = next()
             if (message["id"]?.jsonPrimitive?.int == id) answer = message
-            else if (params == null && message["method"]?.jsonPrimitive?.content == event) params = message["params"]!!.jsonObject
+            else if (params == null && message["method"]?.jsonPrimitive?.content == event && wanted(message["params"]!!.jsonObject)) {
+                params = message["params"]!!.jsonObject
+            }
         }
         return answer to params
     }
@@ -233,7 +239,7 @@ class DaemonTest {
         hello(1)
         reply(1)
         client.write("""{"jsonrpc":"2.0","id":2,"method":"inspector.setMode","params":{"on":true}}""")
-        val (on, onEvent) = replyAndEvent(2, "inspector/mode")
+        val (on, onEvent) = replyAndEvent(2, "inspector/mode") { it["on"]!!.jsonPrimitive.boolean }
         assertEquals(true, on["result"]!!.jsonObject["on"]!!.jsonPrimitive.boolean)
         assertEquals(true, onEvent["on"]!!.jsonPrimitive.boolean)
         client.write("""{"jsonrpc":"2.0","id":3,"method":"inspector.getState","params":{}}""")
@@ -241,7 +247,7 @@ class DaemonTest {
         client.write("""{"jsonrpc":"2.0","id":4,"method":"inspector.inspectAt","params":{"x":1.5,"y":0.5}}""")
         assertEquals(RpcErrors.INVALID_PARAMS, reply(4)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
         client.write("""{"jsonrpc":"2.0","id":5,"method":"inspector.setMode","params":{"on":false}}""")
-        assertEquals(false, replyAndEvent(5, "inspector/mode").second["on"]!!.jsonPrimitive.boolean)
+        assertEquals(false, replyAndEvent(5, "inspector/mode") { !it["on"]!!.jsonPrimitive.boolean }.second["on"]!!.jsonPrimitive.boolean)
     }
 
     @Test
@@ -282,6 +288,30 @@ class DaemonTest {
         assertEquals(false, reply(8)["result"]!!.jsonObject["on"]!!.jsonPrimitive.boolean)
         client.write("""{"jsonrpc":"2.0","id":9,"method":"layout.boxModel","params":{"id":7}}""")
         assertEquals(null, reply(9)["result"]!!.jsonObject["box"])
+    }
+
+    @Test
+    fun `previews answer without an app, and an unknown preview is refused`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"preview.list","params":{}}""")
+        val list = reply(2)["result"]!!.jsonObject
+        assertEquals(0, list["previews"]!!.jsonArray.size)
+        assertTrue(list["note"]!!.jsonPrimitive.content.startsWith("The app is not running"))
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"preview.showAt","params":{"file":"/app/a.tsx","line":4}}""")
+        val shown = reply(3)["result"]!!.jsonObject
+        assertEquals(false, shown["shown"]!!.jsonPrimitive.boolean)
+        assertEquals("Run the app first: previews are shown in the running app.", shown["message"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"preview.show","params":{"id":"nope"}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(4)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"preview.getTask","params":{}}""")
+        assertEquals(null, reply(5)["result"]!!.jsonObject["task"])
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"preview.results","params":{}}""")
+        assertEquals(0, reply(6)["result"]!!.jsonObject["results"]!!.jsonArray.size)
+        client.write("""{"jsonrpc":"2.0","id":7,"method":"preview.stop","params":{}}""")
+        reply(7)
+        client.write("""{"jsonrpc":"2.0","id":8,"method":"preview.getOpen","params":{}}""")
+        assertEquals(null, reply(8)["result"]!!.jsonObject["preview"])
     }
 
     @Test

@@ -17,7 +17,7 @@ class ProtocolTypesTest {
         assertTrue(generated, "  selected?: Device;" in generated)
         assertTrue(generated, "export type Button = \"home\" | \"back\" | \"appSwitch\"" in generated)
         assertTrue(generated, "export type BuildMode = \"auto\" | \"expo\" | \"reactNativeCli\" | \"custom\";" in generated)
-        assertTrue(generated, "  default?: unknown;" in generated)
+        assertTrue(generated, "  value: unknown;" in generated)
         assertTrue(generated, "  metroEnv?: Record<string, string>;" in generated)
     }
 
