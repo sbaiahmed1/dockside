@@ -5,6 +5,7 @@ import dev.dockside.daemon.rpc.MessageWriter
 import dev.dockside.daemon.rpc.RpcErrors
 import dev.dockside.daemon.rpc.protocolJson
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -213,6 +214,34 @@ class DaemonTest {
         assertEquals(RpcErrors.INVALID_PARAMS, reply(5)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
         client.write("""{"jsonrpc":"2.0","id":6,"method":"deviceSettings.setLocation","params":{"latitude":120,"longitude":0}}""")
         assertEquals(RpcErrors.INVALID_PARAMS, reply(6)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+    }
+
+    /** The answer to request [id] and the params of the first [event] sent around it, in whatever order they come. */
+    private fun replyAndEvent(id: Int, event: String): Pair<JsonObject, JsonObject> {
+        var answer: JsonObject? = null
+        var params: JsonObject? = null
+        while (answer == null || params == null) {
+            val message = next()
+            if (message["id"]?.jsonPrimitive?.int == id) answer = message
+            else if (params == null && message["method"]?.jsonPrimitive?.content == event) params = message["params"]!!.jsonObject
+        }
+        return answer to params
+    }
+
+    @Test
+    fun `inspect mode is told as an event and a point off the screen is refused`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"inspector.setMode","params":{"on":true}}""")
+        val (on, onEvent) = replyAndEvent(2, "inspector/mode")
+        assertEquals(true, on["result"]!!.jsonObject["on"]!!.jsonPrimitive.boolean)
+        assertEquals(true, onEvent["on"]!!.jsonPrimitive.boolean)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"inspector.getState","params":{}}""")
+        assertEquals(true, reply(3)["result"]!!.jsonObject["on"]!!.jsonPrimitive.boolean)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"inspector.inspectAt","params":{"x":1.5,"y":0.5}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(4)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"inspector.setMode","params":{"on":false}}""")
+        assertEquals(false, replyAndEvent(5, "inspector/mode").second["on"]!!.jsonPrimitive.boolean)
     }
 
     @Test

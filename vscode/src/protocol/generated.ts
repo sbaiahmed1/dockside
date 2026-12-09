@@ -198,6 +198,14 @@ export interface FlavorState {
   selected?: string;
 }
 
+export interface FollowStatus {
+  text?: string;
+}
+
+export interface Following {
+  on: boolean;
+}
+
 export interface Frame {
   functionName: string;
   file: string;
@@ -242,6 +250,45 @@ export interface HelloResult {
   runtimePort?: number;
   mcpPort?: number;
   problems?: string[];
+}
+
+export interface Highlight {
+  highlight?: Rect;
+}
+
+export interface HoverPoint {
+  x?: number;
+  y?: number;
+}
+
+export interface InspectMode {
+  on: boolean;
+}
+
+export interface InspectPoint {
+  x: number;
+  y: number;
+  select?: boolean;
+}
+
+export interface InspectResult {
+  highlight?: Rect;
+  components?: InspectedItem[];
+  primary?: number;
+}
+
+export interface InspectedItem {
+  id?: number;
+  name: string;
+  host: boolean;
+  location?: SourceLocation;
+}
+
+export interface JsxTag {
+  file: string;
+  line: number;
+  column: number;
+  tagName: string;
 }
 
 export type Key = "enter" | "escape" | "backspace" | "tab" | "delete" | "arrowRight" | "arrowLeft" | "arrowDown" | "arrowUp";
@@ -339,8 +386,21 @@ export interface OpenRoute {
   target: string;
 }
 
+export interface OpenSource {
+  name: string;
+  location: SourceLocation;
+}
+
 export interface OpenUrl {
   url: string;
+}
+
+export interface Opened {
+  opened: boolean;
+}
+
+export interface Outline {
+  rect?: Rect;
 }
 
 export type OutputStream = "stdout" | "stderr" | "system";
@@ -404,6 +464,13 @@ export interface PropDeclarations {
 export interface Range {
   start: Position;
   end: Position;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 export interface Relaunched {
@@ -610,6 +677,12 @@ export interface SettingsUpdate {
   settings: SettingsParams;
 }
 
+export interface SourceLocation {
+  file: string;
+  line: number;
+  column: number;
+}
+
 export interface Spreads {
   spreads: boolean;
 }
@@ -709,6 +782,13 @@ export interface Requests {
   "deviceSettings.biometricScan": { params: BiometricScan; result: Empty };
   "deviceSettings.paste": { params: PasteText; result: Empty };
   "deviceSettings.openUrl": { params: OpenUrl; result: Empty };
+  "inspector.getState": { params: Empty; result: InspectMode };
+  "inspector.setMode": { params: InspectMode; result: InspectMode };
+  "inspector.inspectAt": { params: InspectPoint; result: InspectResult };
+  "inspector.hover": { params: HoverPoint; result: Highlight };
+  "inspector.open": { params: OpenSource; result: Opened };
+  "inspector.locateJsx": { params: JsxTag; result: Empty };
+  "inspector.setFollow": { params: Following; result: Empty };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
@@ -755,4 +835,8 @@ export interface Events {
   "network/lab": NetworkLab;
   "crash/changed": CrashList;
   "router/changed": RouterChanged;
+  "inspector/mode": InspectMode;
+  "inspector/shown": Outline;
+  "inspector/highlight": Outline;
+  "inspector/followStatus": FollowStatus;
 }
