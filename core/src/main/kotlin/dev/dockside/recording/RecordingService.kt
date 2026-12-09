@@ -9,6 +9,7 @@ import dev.dockside.device.ios.SimHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +58,8 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
     private var recordingDemand: AutoCloseable? = null
     private var recordingSize: AutoCloseable? = null
     private var lastFrameMicros = 0L
+    private var trailing: Pair<Frame, Long>? = null
+    private var trailingJob: kotlinx.coroutines.Job? = null
 
     // Before init, which starts the frame collector that uses them.
     private var lastRecordedMicros = 0L
@@ -81,7 +84,7 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
         }
     }
 
-    private fun onFrame(frame: Frame) {
+    internal fun onFrame(frame: Frame) {
         val micros = frame.timestampNanos / 1000
         val recording = synchronized(this) { recorderOut != null }
         if (recording && micros - lastRecordedMicros >= RECORDING_INTERVAL_MICROS) {
@@ -91,11 +94,35 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
                 recorderOut?.let { out -> runCatching { writeFrame(out, Encoded(micros, jpeg)) }.onFailure { docksideLog().info("Recording write failed", it) } }
             }
         }
-        if (micros - lastFrameMicros < REPLAY_INTERVAL_MICROS) return
+        val arrived = System.currentTimeMillis()
+        synchronized(replayEncoder) {
+            if (micros - lastFrameMicros < REPLAY_INTERVAL_MICROS) {
+                // Too soon: kept as the burst's last frame, stored after the interval unless a newer one is. A device that
+                // sends a frame only when its screen changes (the iOS simulator) would otherwise lose the screen it settles on.
+                trailing = frame to arrived
+                if (trailingJob?.isActive != true) trailingJob = scope.launch(Dispatchers.Default) {
+                    delay(REPLAY_INTERVAL_MICROS / 1000)
+                    synchronized(replayEncoder) {
+                        val (last, at) = trailing ?: return@launch
+                        trailing = null
+                        keepReplayFrame(last, at)
+                    }
+                }
+                return
+            }
+            trailing = null
+            keepReplayFrame(frame, arrived)
+        }
+    }
+
+    /** Encodes [frame] into the replay (under the encoder's lock: the encoder and its buffer are reused). */
+    private fun keepReplayFrame(frame: Frame, wallMillis: Long) {
+        val micros = frame.timestampNanos / 1000
+        if (micros <= lastFrameMicros) return
         lastFrameMicros = micros
         val jpeg = runCatching { replayEncoder.encode(frame, REPLAY_LONG_SIDE) }.getOrNull() ?: return
         synchronized(replay) {
-            replay.addLast(Encoded(micros, jpeg))
+            replay.addLast(Encoded(micros, jpeg, wallMillis))
             replayBytes += jpeg.size
             while (replay.isNotEmpty() && (micros - replay.first().timestampMicros > REPLAY_MICROS || replayBytes > MAX_REPLAY_BYTES)) {
                 replayBytes -= replay.removeFirst().jpeg.size
@@ -108,6 +135,10 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
 
     /** Forgets the instant replay (another device, the project closing, memory running low). */
     fun clearReplay() {
+        synchronized(replayEncoder) {
+            trailing = null
+            lastFrameMicros = 0L
+        }
         synchronized(replay) {
             replay.clear()
             replayBytes = 0
