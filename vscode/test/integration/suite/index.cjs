@@ -61,15 +61,17 @@ exports.run = async function () {
     assert.ok(typeof state === 'object');
   });
 
-  check('opens the Dockside panel beside the editor, once', async () => {
-    const panels = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs)
-      .filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('dockside.panel'));
-    // The first activation in a workspace opens it.
-    await waitFor('the panel', () => panels().length === 1, 10000);
+  // The panel is a view in the Secondary Side Bar, docked on the right as the JetBrains tool window is: never an
+  // editor tab.
+  const editorPanels = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs)
+    .filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('dockside.panel'));
+  check('docks the Dockside panel in the right side bar, in front the first time', async () => {
+    // The first activation in a workspace shows it.
+    await waitFor('the panel in front', () => api.panel().visible, 10000);
     await vscode.commands.executeCommand('dockside.showDevice');
     await vscode.commands.executeCommand('dockside.showMetroOutput');
-    assert.strictEqual(panels().length, 1);
-    assert.strictEqual(panels()[0].label, 'Dockside');
+    assert.ok(api.panel().visible);
+    assert.strictEqual(editorPanels().length, 0, 'the panel opened as an editor tab');
   });
 
   // Run App itself is not run here: it would relaunch (and maybe rebuild) the app on a simulator in use.
@@ -88,31 +90,29 @@ exports.run = async function () {
     await waitFor('both terminals', () => names().includes('Dockside: Metro') && names().includes('Dockside: Build'), 5000);
   });
 
-  check('opens a log link beside the Dockside panel, at its line', async () => {
+  check('opens a log link in the editor, at its line, with the panel still shown', async () => {
     const file = path.join(api.app.root, 'src', 'app', 'index.tsx');
     await vscode.commands.executeCommand('dockside.showDevice');
     await vscode.commands.executeCommand('dockside.openSource', file, 32, 2);
     const editor = await waitFor('the editor', () => vscode.window.visibleTextEditors.find((e) => e.document.uri.fsPath === file), 10000);
     assert.strictEqual(editor.selection.active.line, 31);
     assert.strictEqual(editor.selection.active.character, 2);
-    const panelGroup = vscode.window.tabGroups.all.find((g) => g.tabs.some((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('dockside.panel')));
-    assert.ok(panelGroup, 'the panel is not open');
-    assert.notStrictEqual(editor.viewColumn, panelGroup.viewColumn, 'the file opened over the Dockside panel');
+    assert.ok(api.panel().visible, 'the panel was hidden');
+    assert.strictEqual(editorPanels().length, 0);
   });
 
   // docs/vscode/run-debug/device.md, "StreamDemand": the panel's frame socket asks for the full rate only while
-  // the panel is in front of its editor group.
-  check('lowers the stream to 2 fps while the panel is hidden, and back when it is shown', async () => {
+  // the panel is in front in its side bar.
+  check('lowers the stream to 2 fps while the side bar is closed, and back when it is shown', async () => {
     const fullRate = async () => (await daemon.connection.request('device.getState', {})).fullRate;
     await vscode.commands.executeCommand('dockside.showDevice');
     await waitFor('the full rate with the panel shown', fullRate, 10000);
-    const panelGroup = vscode.window.tabGroups.all.find((g) => g.tabs.some((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('dockside.panel')));
-    const file = path.join(api.app.root, 'package.json');
-    await vscode.window.showTextDocument(vscode.Uri.file(file), { viewColumn: panelGroup.viewColumn, preview: false });
+    await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
+    await waitFor('the panel hidden', () => !api.panel().visible, 10000);
     await waitFor('2 fps with the panel hidden', async () => !(await fullRate()), 10000);
-    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     await vscode.commands.executeCommand('dockside.showDevice');
     await waitFor('the full rate again', fullRate, 10000);
+    assert.ok(api.panel().visible);
   });
 
   // docs/vscode/run-debug/router.md, acceptance 1 and 5: the routes come from Expo Router's files before the app runs,
