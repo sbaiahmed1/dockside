@@ -1206,6 +1206,70 @@ exports.run = async function () {
       }
     });
 
+    // docs/vscode/understand/storage.md, acceptance 1, 3, 4 and 5 on StorageLab's values: the stores and database
+    // found, a JSON value edited in an editor tab and saved back compact, a key added and removed, a SecureStore key
+    // looked up, and SQL. The tab's drawing is checked by hand.
+    check('finds StorageLab\'s stores, edits a value in an editor, and runs SQL on its database', async () => {
+      const c = daemon.connection;
+      await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+      const previews = await waitFor('StorageLab in the previews', async () => {
+        const r = await c.request('preview.list', {});
+        return r.previews.some((p) => p.title === 'StorageLab') ? r.previews : undefined;
+      }, 20000);
+      try {
+        const shown = await c.request('preview.show', { id: previews.find((p) => p.title === 'StorageLab').id });
+        assert.ok(shown.shown, shown.message);
+        const store = (r, kind, id) => r.stores.find((s) => s.kind === kind && (id === undefined || s.id === id));
+        const value = (r, kind, key, id) => store(r, kind, id)?.entries.find((e) => e.key === key)?.value;
+        // 1: Async Storage, the MMKV stores (the "cache" one found from the device's folder) and the lab's database.
+        const found = await waitFor('StorageLab\'s values', async () => {
+          const r = await c.request('storage.list', {});
+          return r.stores && value(r, 'asyncStorage', 'user') && store(r, 'mmkv', 'cache') && r.databases.includes('lab.db') ? r : undefined;
+        }, 30000);
+        console.log(`      ${found.stores.map((s) => `${s.label} (${s.entries.length})`).join('; ')}; databases ${found.databases.join(', ')}`);
+        assert.strictEqual(store(found, 'mmkv', 'mmkv.default').entries.find((e) => e.key === 'launches').type, 'number');
+        assert.strictEqual(value(found, 'mmkv', 'feed', 'cache'), '[1,2,3]');
+
+        // 3: the user opened in an editor tab, indented; a change saved goes back compact, as the app wrote it.
+        await c.request('storage.set', { kind: 'asyncStorage', key: 'user', value: JSON.stringify({ name: 'Ada', plan: 'pro' }) });
+        await vscode.commands.executeCommand('dockside.editStorageValue', { kind: 'asyncStorage', key: 'user', label: 'Async Storage' });
+        const doc = await waitFor('the value in an editor', () => vscode.workspace.textDocuments.find((d) => d.uri.scheme === 'dockside-storage'), 10000);
+        assert.strictEqual(doc.languageId, 'json');
+        assert.strictEqual(doc.getText(), '{\n  "name": "Ada",\n  "plan": "pro"\n}');
+        const edit = new vscode.WorkspaceEdit();
+        const at = doc.getText().indexOf('"pro"');
+        edit.replace(doc.uri, new vscode.Range(doc.positionAt(at), doc.positionAt(at + 5)), '"team"');
+        assert.ok(await vscode.workspace.applyEdit(edit));
+        assert.ok(await doc.save(), 'the value was not saved');
+        const saved = await c.request('storage.list', {});
+        assert.strictEqual(value(saved, 'asyncStorage', 'user'), '{"name":"Ada","plan":"team"}');
+        // JSON that no longer parses is refused.
+        await assert.rejects(() => vscode.workspace.fs.writeFile(doc.uri, Buffer.from('{"name":')), /no longer valid JSON/);
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+
+        // 4: a key added and removed; a SecureStore key the app stored, looked up by name.
+        assert.ok((await c.request('storage.set', { kind: 'asyncStorage', key: 'dockside.e2e', value: 'x' })).ok);
+        assert.strictEqual(value(await c.request('storage.list', {}), 'asyncStorage', 'dockside.e2e'), 'x');
+        assert.ok((await c.request('storage.set', { kind: 'asyncStorage', key: 'dockside.e2e' })).ok);
+        assert.strictEqual(value(await c.request('storage.list', {}), 'asyncStorage', 'dockside.e2e'), undefined);
+        assert.ok((await c.request('storage.watchSecureKey', { key: 'token' })).ok);
+        assert.strictEqual(value(await c.request('storage.list', {}), 'secureStore', 'token'), 'secret-123');
+
+        // 5: the database's tables, a table's rows, a write, and an error.
+        const tables = await c.request('storage.query', { db: 'lab.db', sql: "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name" });
+        assert.ok(tables.rows.some((r) => r[0] === 'notes'), JSON.stringify(tables));
+        const notes = await c.request('storage.query', { db: 'lab.db', sql: 'SELECT * FROM "notes" LIMIT 100' });
+        assert.deepStrictEqual(notes.columns, ['id', 'text']);
+        assert.strictEqual(notes.rows.length, 2);
+        const changed = await c.request('storage.query', { db: 'lab.db', sql: "UPDATE notes SET text = 'Buy oat milk' WHERE text = 'Buy milk'" });
+        assert.strictEqual(changed.changes, 1);
+        assert.match((await c.request('storage.query', { db: 'lab.db', sql: 'SELECT * FROM nope' })).error, /^SQL error: /);
+        console.log(`      user saved compact; token found; notes ${notes.rows.length} rows, 1 changed`);
+      } finally {
+        await c.request('preview.close', {}).catch(() => undefined);
+      }
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
