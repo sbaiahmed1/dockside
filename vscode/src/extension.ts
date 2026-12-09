@@ -1,6 +1,7 @@
 // Dockside for VS Code: finds the app, runs the daemon, and gives Dockside its views, commands and status bar
 // (docs/vscode/foundations/extension-shell.md).
 import * as vscode from 'vscode';
+import { A11yControl } from './a11y/A11yControl';
 import { DaemonClient, settingsOf, type DaemonState } from './daemon/DaemonClient';
 import { DebuggerControl } from './debugger/Debugger';
 import { bindEditorRequests, createCodeModel } from './editor/handlers';
@@ -95,8 +96,9 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const router = new RouterControl(() => daemon, () => found?.app.root);
   const inspector = new InspectorControl(() => daemon);
   const previews = new PreviewControl(() => daemon, (tab) => void showTool(tab), () => panel!.post({ type: 'event', event: 'view/previewsChanged', payload: {} }));
+  const a11y = new A11yControl(() => daemon, (tab) => void showTool(tab));
   const code = createCodeModel();
-  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, { dispose: () => code.dispose() });
+  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, { dispose: () => code.dispose() });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),
@@ -122,6 +124,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
       vscode.Disposable.from(
         bindEditorRequests(connection, context.secrets, showTool, code),
         previews.bind(connection),
+        a11y.bind(connection),
         connection.on('device/selected', ({ device }) => status.update({ selected: device })),
         connection.on('device/session', ({ session }) => status.update({ session })),
         connection.on('device/activity', ({ text }) => status.update({ activity: text })),
@@ -144,6 +147,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         network.daemonChanged(state.kind === 'running');
         router.daemonChanged(state.kind === 'running');
         inspector.daemonChanged(state.kind === 'running');
+        a11y.daemonChanged(state.kind === 'running');
         daemonChanged.fire(state);
         if (state.kind === 'running') status.update(await state.connection.request('device.getState', {}).catch(() => ({})));
       }),

@@ -3,6 +3,157 @@
 
 export const PROTOCOL_VERSION = 1;
 
+export interface A11yAudit {
+  scope?: string;
+  steps?: string[];
+}
+
+export interface A11yAudited {
+  result?: A11yResult;
+  stopped?: boolean;
+  message?: string;
+}
+
+export interface A11yBaselineSaved {
+  path?: string;
+}
+
+export interface A11yBox {
+  rect: Rect;
+  severity: string;
+}
+
+export interface A11yComparison {
+  savedAt: string;
+  new: number;
+  fixed: number;
+  open: number;
+}
+
+export interface A11yExport {
+  path: string;
+  format?: string;
+}
+
+export interface A11yExported {
+  path: string;
+  format: string;
+}
+
+export interface A11yFocusStop {
+  index: number;
+  order: number;
+  announcement: string;
+  component: string;
+  element: string;
+  frame?: Rect;
+}
+
+export interface A11yIssueItem {
+  index: number;
+  rule: string;
+  severity: string;
+  title: string;
+  message: string;
+  component: string;
+  element: string;
+  reference: string;
+  standard: string;
+  frame?: Rect;
+  screen?: string;
+  file?: string;
+  line?: number;
+  isNew?: boolean;
+}
+
+export interface A11yLocation {
+  file: string;
+  line: number;
+  index: number;
+  rule: string;
+  severity: string;
+  title: string;
+  message: string;
+  reference: string;
+}
+
+export interface A11yLocations {
+  locations: A11yLocation[];
+}
+
+export interface A11yNativeRow {
+  role: string;
+  text: string;
+  status: string;
+  frame?: Rect;
+}
+
+export interface A11yOpened {
+  opened: boolean;
+  message?: string;
+}
+
+export interface A11yOutline {
+  on: boolean;
+  boxes?: A11yBox[];
+}
+
+export interface A11yOutlined {
+  on: boolean;
+}
+
+export interface A11yReference {
+  rule: string;
+  short: string;
+  description: string;
+}
+
+export interface A11yReferences {
+  references: A11yReference[];
+}
+
+export interface A11yResult {
+  issues: A11yIssueItem[];
+  focus: A11yFocusStop[];
+  native?: A11yNativeRow[];
+  nativeOnly?: number;
+  checked: number;
+  platform: string;
+  screenReader: string;
+  full: boolean;
+  screenName?: string;
+  screens?: A11yScreen[];
+  comparison?: A11yComparison;
+}
+
+export interface A11yRules {
+  rules: string[];
+}
+
+export interface A11yScreen {
+  screen: string;
+  audited: boolean;
+  issues?: number;
+  note?: string;
+}
+
+export interface A11yState {
+  result?: A11yResult;
+  outlined?: boolean;
+  hasBaseline?: boolean;
+}
+
+export interface A11yTarget {
+  issue?: number;
+  stop?: number;
+  native?: number;
+}
+
+export interface A11yTask {
+  task?: string;
+  text?: string;
+}
+
 export interface Activity {
   text?: string;
 }
@@ -1066,6 +1217,17 @@ export interface Requests {
   "preview.results": { params: Empty; result: PreviewComparisons };
   "preview.getTask": { params: Empty; result: PreviewTask };
   "preview.stop": { params: Empty; result: Empty };
+  "a11y.get": { params: Empty; result: A11yState };
+  "a11y.audit": { params: A11yAudit; result: A11yAudited };
+  "a11y.cancel": { params: Empty; result: Empty };
+  "a11y.getTask": { params: Empty; result: A11yTask };
+  "a11y.show": { params: A11yTarget; result: Empty };
+  "a11y.open": { params: A11yTarget; result: A11yOpened };
+  "a11y.setOutlined": { params: A11yOutlined; result: Empty };
+  "a11y.saveBaseline": { params: Empty; result: A11yBaselineSaved };
+  "a11y.export": { params: A11yExport; result: A11yExported };
+  "a11y.locations": { params: Empty; result: A11yLocations };
+  "a11y.references": { params: A11yRules; result: A11yReferences };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
@@ -1122,4 +1284,8 @@ export interface Events {
   "layout/overlay": LayoutState;
   "preview/open": OpenPreview;
   "preview/task": PreviewTask;
+  "a11y/result": A11yState;
+  "a11y/locations": A11yLocations;
+  "a11y/outline": A11yOutline;
+  "a11y/task": A11yTask;
 }

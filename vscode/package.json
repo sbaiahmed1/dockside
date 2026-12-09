@@ -399,6 +399,52 @@
         "command": "dockside.inspect.followEditorCursor.toggle",
         "title": "Toggle Follow Editor Cursor on the Device",
         "category": "Dockside"
+      },
+      {
+        "command": "dockside.a11y.audit",
+        "title": "Accessibility: Run Audit",
+        "category": "Dockside",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dockside.a11y.fullAudit",
+        "title": "Accessibility: Run Full Audit",
+        "category": "Dockside",
+        "icon": "$(run-all)"
+      },
+      {
+        "command": "dockside.a11y.auditAllScreens",
+        "title": "Accessibility: Audit Every Screen",
+        "category": "Dockside",
+        "icon": "$(list-flat)"
+      },
+      {
+        "command": "dockside.a11y.cancel",
+        "title": "Accessibility: Cancel the Audit",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.a11y.saveBaseline",
+        "title": "Accessibility: Save as Baseline",
+        "category": "Dockside",
+        "icon": "$(save-all)"
+      },
+      {
+        "command": "dockside.a11y.export",
+        "title": "Accessibility: Export Report…",
+        "category": "Dockside",
+        "icon": "$(export)"
+      },
+      {
+        "command": "dockside.a11y.outline.toggle",
+        "title": "Accessibility: Outline Issues on Device",
+        "category": "Dockside",
+        "icon": "$(inspect)"
+      },
+      {
+        "command": "dockside.a11y.fixAllInFile",
+        "title": "Accessibility: Fix All Problems in This File",
+        "category": "Dockside"
       }
     ],
     "menus": {
@@ -634,6 +680,38 @@
         {
           "command": "dockside.inspect.toggle",
           "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.a11y.audit",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.a11y.fullAudit",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.a11y.auditAllScreens",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.a11y.cancel",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.a11y.saveBaseline",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.a11y.export",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.a11y.outline.toggle",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.a11y.fixAllInFile",
+          "when": "editorLangId =~ /^(typescript|javascript)(react)?$/"
         }
       ]
     },
@@ -742,6 +820,12 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "When the editor's cursor is in a JSX tag, select the element it created on the device: outlined on the screen, and shown in Styles and Components. Off: only a pick on the device selects.",
+          "scope": "window"
+        },
+        "dockside.accessibility.checkWhileTyping": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Check React Native elements for accessibility problems as you type (missing roles and labels, text that ignores the user's text size, fields named by their placeholder…), with quick fixes. The last audit's issues are shown on the elements either way.",
           "scope": "window"
         }
       }
