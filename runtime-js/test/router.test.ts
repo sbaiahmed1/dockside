@@ -78,6 +78,25 @@ describe("router", () => {
     expect((runtime.call("routerState") as any).current.names).toEqual(["index"]);
     expect(second.listeners.length).toBe(1);
   });
+
+  it("opens an Expo Router path once the app's navigation is mounted (just after a reload)", async () => {
+    const app = appWithNavigation();
+    let ready = false;
+    (app.navigation as any).isReady = () => ready;
+    const opened: string[] = [];
+    const router = { navigate: (path: string) => opened.push(path) };
+    const modules = new Map([[7, { verboseName: "node_modules/expo-router/build/imperative-api.js", isInitialized: true, publicModule: { exports: { router } } }]]);
+    app.global.__r = Object.assign(() => undefined, { getModules: () => modules });
+    app.global.setTimeout = setTimeout;
+    const runtime = createRuntime(app.global);
+    installRouter(runtime, app.global);
+    const result = runtime.call("routerOpenPath", { path: "/shop" }) as Promise<boolean>;
+    await new Promise<void>((r) => setTimeout(() => r(), 250));
+    expect(opened).toEqual([]);
+    ready = true;
+    expect(await result).toBe(true);
+    expect(opened).toEqual(["/shop"]);
+  });
 });
 
 describe("route paths", () => {

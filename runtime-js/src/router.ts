@@ -162,6 +162,12 @@ export function installRouter(runtime: Runtime, global: any) {
     return ref;
   }
 
+  /** The app's navigation container is mounted and can navigate. */
+  function navigationReady(): boolean {
+    const found = attach();
+    return !!found && (typeof (found as any).isReady !== "function" || !!(found as any).isReady());
+  }
+
   runtime.register("routerState", () => {
     if (!attach()) return null;
     const state = ref!.getRootState();
@@ -187,9 +193,11 @@ export function installRouter(runtime: Runtime, global: any) {
   // also work, but iOS asks the user before following one.
   // Returns false only when the app has no Expo Router (then a deep link is the way); a path no
   // navigator shows is handled (nothing happens) rather than sent as a deep link.
-  runtime.register("routerOpenPath", (args: { path: string }) => {
+  runtime.register("routerOpenPath", async (args: { path: string }) => {
     const router = expoRouterOnce();
     if (!router || typeof router.navigate !== "function") return false;
+    // Just after a reload the root layout is not mounted yet and navigate does nothing: wait for it (up to 5 s).
+    for (let i = 0; i < 50 && !navigationReady(); i++) await new Promise((r) => global.setTimeout(r, 100));
     try {
       router.navigate(args.path);
     } catch {
