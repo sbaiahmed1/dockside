@@ -5,7 +5,7 @@
 import * as vscode from 'vscode';
 import type { DaemonClient, DaemonState } from '../daemon/DaemonClient';
 import { ErrorCodes, RpcError } from '../rpc/connection';
-import type { ToExtension, ToWebview, ViewConfig } from '../webview-messages';
+import type { PanelVisible, ToExtension, ToWebview, ViewConfig } from '../webview-messages';
 import { page } from './page';
 
 export const PANEL_TYPE = 'dockside.panel';
@@ -66,6 +66,10 @@ export class DocksidePanel implements vscode.WebviewPanelSerializer, vscode.Disp
     else this.queue.push(message);
   }
 
+  private postVisible(): void {
+    if (this.panel) this.post({ type: 'event', event: 'view/visible', payload: { visible: this.panel.visible } satisfies PanelVisible });
+  }
+
   /** Shows the tab titled [tab] (any group). */
   showTab(tab: string, preserveFocus = false): void {
     this.show(preserveFocus);
@@ -86,6 +90,8 @@ export class DocksidePanel implements vscode.WebviewPanelSerializer, vscode.Disp
     panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', 'dockside.svg');
     this.panelDisposables.push(
       panel.webview.onDidReceiveMessage((m: ToExtension) => this.receive(m)),
+      // With the context retained, a page behind another editor tab still runs: it lowers the stream to 2 fps.
+      panel.onDidChangeViewState(() => this.postVisible()),
       panel.onDidDispose(() => {
         this.panel = undefined;
         this.unsubscribeAll();
@@ -129,6 +135,7 @@ export class DocksidePanel implements vscode.WebviewPanelSerializer, vscode.Disp
       case 'ready':
         this.ready = true;
         for (const m of this.queue.splice(0)) void this.panel?.webview.postMessage(m);
+        this.postVisible();
         return;
       case 'request': {
         try {

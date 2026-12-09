@@ -20,6 +20,11 @@ export type ToWebview =
   | { type: 'response'; id: number; result?: unknown; error?: { code: number; message: string } }
   | { type: 'event'; event: string; payload: unknown };
 
+/** `view/visible`: whether the panel is in front in its editor group. */
+export interface PanelVisible {
+  visible: boolean;
+}
+
 export type OutputKind = 'metro' | 'build' | 'nativeLog';
 
 /** `view.output`: what the Metro or Build tab shows so far; `view/output` events carry what comes next. */

@@ -47,7 +47,7 @@ button:focus-visible, canvas:focus-visible, .output-text:focus-visible { outline
 .toolbar-button:disabled { opacity: 0.4; cursor: default; }
 
 /* The device side. */
-.device { position: relative; height: 100%; display: flex; flex-direction: column; }
+.device { position: relative; height: 100%; display: flex; flex-direction: column; container-type: inline-size; }
 .device-header { display: flex; gap: 4px; padding: 6px 6px 2px; }
 .device-header .device-picker { flex: 1; min-width: 0; }
 .device-header .flavor-picker { flex: 0 1 auto; max-width: 40%; }
@@ -122,3 +122,13 @@ a.log-source:hover { text-decoration: underline; color: var(--vscode-textLink-ac
 .level-debug .log-text { color: var(--vscode-descriptionForeground); }
 .log-stack { padding: 0 0 2px 22px; }
 .log-frame { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* One screen, or the selected device and its mirror side by side (a column when the panel is narrow). */
+.device-screens { position: relative; flex: 1; min-height: 0; display: flex; gap: 6px; }
+.device-screen.mirror { display: flex; flex-direction: column; }
+.device-screen.mirror canvas { flex: 1; min-height: 0; height: auto; }
+.mirror-title { padding: 0 6px; color: var(--vscode-descriptionForeground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@container (max-width: 360px) { .device-screens { flex-direction: column; } }
+.badge {
+  align-self: center; margin-left: 4px; padding: 0 6px; border-radius: 8px;
+  color: var(--vscode-badge-foreground); background: var(--vscode-badge-background);
+}

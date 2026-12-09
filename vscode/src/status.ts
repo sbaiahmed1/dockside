@@ -34,6 +34,8 @@ export class DeviceStatus implements vscode.Disposable {
     if ('activity' in state) this.activity = state.activity;
     void vscode.commands.executeCommand('setContext', 'dockside.hasDevice', !!this.selected);
     void vscode.commands.executeCommand('setContext', 'dockside.platform', this.selected?.platform ?? '');
+    void vscode.commands.executeCommand('setContext', 'dockside.deviceRunning', !!this.selected?.running);
+    if ('mirror' in state) void vscode.commands.executeCommand('setContext', 'dockside.mirroring', !!state.mirror);
     this.render();
   }
 

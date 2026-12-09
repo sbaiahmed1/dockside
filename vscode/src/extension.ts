@@ -10,6 +10,7 @@ import { Runner } from './run/commands';
 import type { Device } from './protocol/generated';
 import { setFigmaToken } from './settings/figma';
 import { appRootProblem, settingsAction } from './settings/rules';
+import { registerDeviceCommands } from './device/commands';
 import { DeviceStatus } from './status';
 import { DocksidePanel, PANEL_TYPE, type Blocker } from './views/DocksidePanel';
 import type { OutputAppended, OutputKind } from './webview-messages';
@@ -73,6 +74,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
     vscode.commands.registerCommand('dockside.showDaemonLog', () => output.show(true)),
     vscode.commands.registerCommand('dockside.openSettings', () => openSettings()),
     vscode.commands.registerCommand('dockside.design.setFigmaToken', () => setFigmaToken(context.secrets)),
+    registerDeviceCommands(() => daemon),
   );
 
   const start = () => {
@@ -83,6 +85,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         connection.on('device/selected', ({ device }) => status.update({ selected: device })),
         connection.on('device/session', ({ session }) => status.update({ session })),
         connection.on('device/activity', ({ text }) => status.update({ activity: text })),
+        connection.on('device/mirror', ({ session }) => status.update({ mirror: session })),
         runner.bind(connection),
         flavors.bind(connection),
         debug.bind(connection),

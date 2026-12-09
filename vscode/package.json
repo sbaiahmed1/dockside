@@ -41,6 +41,72 @@
         "icon": "$(debug-stop)"
       },
       {
+        "command": "dockside.refreshDevices",
+        "title": "Refresh Devices",
+        "category": "Dockside",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dockside.startDevice",
+        "title": "Start Device",
+        "category": "Dockside",
+        "icon": "$(play-circle)"
+      },
+      {
+        "command": "dockside.pressHome",
+        "title": "Press Home",
+        "category": "Dockside",
+        "icon": "$(home)"
+      },
+      {
+        "command": "dockside.pressBack",
+        "title": "Press Back",
+        "category": "Dockside",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "dockside.pressAppSwitch",
+        "title": "Press Recent Apps",
+        "category": "Dockside",
+        "icon": "$(multiple-windows)"
+      },
+      {
+        "command": "dockside.pressLock",
+        "title": "Press Lock",
+        "category": "Dockside",
+        "icon": "$(lock)"
+      },
+      {
+        "command": "dockside.volumeUp",
+        "title": "Press Volume Up",
+        "category": "Dockside",
+        "icon": "$(unmute)"
+      },
+      {
+        "command": "dockside.volumeDown",
+        "title": "Press Volume Down",
+        "category": "Dockside",
+        "icon": "$(mute)"
+      },
+      {
+        "command": "dockside.rotateDevice",
+        "title": "Rotate Device",
+        "category": "Dockside",
+        "icon": "$(redo)"
+      },
+      {
+        "command": "dockside.mirrorToDevice",
+        "title": "Mirror to Another Device",
+        "category": "Dockside",
+        "icon": "$(split-horizontal)"
+      },
+      {
+        "command": "dockside.stopMirror",
+        "title": "Stop Mirroring",
+        "category": "Dockside",
+        "icon": "$(close)"
+      },
+      {
         "command": "dockside.showDevice",
         "title": "Show Dockside",
         "category": "Dockside",
@@ -179,6 +245,50 @@
         {
           "command": "dockside.shutdownDevice",
           "when": "dockside.hasDevice"
+        },
+        {
+          "command": "dockside.refreshDevices",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.startDevice",
+          "when": "dockside.hasDevice && !dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.pressHome",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.pressBack",
+          "when": "dockside.deviceRunning && dockside.platform == android"
+        },
+        {
+          "command": "dockside.pressAppSwitch",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.pressLock",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.volumeUp",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.volumeDown",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.rotateDevice",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.mirrorToDevice",
+          "when": "dockside.deviceRunning && !dockside.mirroring"
+        },
+        {
+          "command": "dockside.stopMirror",
+          "when": "dockside.mirroring"
         },
         {
           "command": "dockside.showDevice",
