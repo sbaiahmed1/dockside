@@ -76,10 +76,13 @@ class StorageService(private val ctx: DocksideContext) {
     }
 
     /** Sets [key] to [value] in [store], or removes it when [value] is null. */
-    suspend fun set(store: Store, key: String, value: String?): Boolean =
+    suspend fun set(store: Store, key: String, value: String?): Boolean = set(store.kind, store.id, key, value)
+
+    /** Sets [key] to [value] in the store of [kind] (and MMKV [id]), or removes it when [value] is null. */
+    suspend fun set(kind: String, id: String?, key: String, value: String?): Boolean =
         bridge.callAsync("storageSet", buildJsonObject {
-            put("kind", store.kind)
-            store.id?.let { put("id", it) }
+            put("kind", kind)
+            id?.let { put("id", it) }
             put("key", key)
             if (value == null) put("value", JsonNull) else put("value", value)
         }, timeoutMillis = 15_000) != null

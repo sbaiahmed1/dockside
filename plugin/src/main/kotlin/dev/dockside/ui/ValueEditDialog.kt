@@ -9,7 +9,6 @@ import com.intellij.ui.EditorTextField
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import java.awt.BorderLayout
 import javax.swing.JComponent
@@ -44,12 +43,7 @@ class ValueEditDialog(project: Project, title: String, private val original: Str
 
     /** The value to store. */
     val value: String
-        get() {
-            val text = editorField.text
-            if (parsed == null) return text
-            val now = JsonTree.parse(text) ?: return text
-            return if (wasCompact) Json.encodeToString(JsonElement.serializer(), now) else JsonTree.pretty(now)
-        }
+        get() = dev.dockside.storage.StorageValues.save(original, editorField.text)
 
     override fun createCenterPanel(): JComponent = JPanel(BorderLayout(0, JBUI.scale(6))).apply {
         add(editorField, BorderLayout.CENTER)
@@ -61,5 +55,5 @@ class ValueEditDialog(project: Project, title: String, private val original: Str
     override fun getPreferredFocusedComponent(): JComponent = editorField
 
     override fun doValidate(): ValidationInfo? =
-        if (parsed != null && JsonTree.parse(editorField.text) == null) ValidationInfo("This is no longer valid JSON", editorField) else null
+        dev.dockside.storage.StorageValues.check(original, editorField.text)?.let { ValidationInfo(it, editorField) }
 }
