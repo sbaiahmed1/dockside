@@ -43,6 +43,10 @@ enum class AppPermission(val label: String, val iosService: String?, val android
 
 enum class PermissionAction { GRANT, REVOKE, RESET }
 
+/** A place the device's location can be set to in one click (the popup's presets, shared with the editors). */
+data class LocationPreset(val name: String, val latitude: Double, val longitude: Double)
+
+
 /** Changes simulator and emulator settings through `simctl` and `adb`. */
 class DeviceSettingsService(private val ctx: DocksideContext) {
     private val scope: kotlinx.coroutines.CoroutineScope get() = ctx.scope
@@ -472,6 +476,12 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
     }
 
     companion object : ServiceKey<DeviceSettingsService>(::DeviceSettingsService) {
+        val LOCATION_PRESETS = listOf(
+            LocationPreset("Paris", 48.8566, 2.3522),
+            LocationPreset("New York", 40.7128, -74.0060),
+            LocationPreset("Tokyo", 35.6762, 139.6503),
+            LocationPreset("San Francisco", 37.7749, -122.4194),
+        )
 
         private val ANIMATION_SCALES = listOf("animator_duration_scale", "transition_animation_scale", "window_animation_scale")
     }

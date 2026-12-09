@@ -81,13 +81,10 @@ object DeviceSettingsPopup {
                     button("Apply") { apply("the language") { settings.setLocale(field.component.text.trim()) } }
                 }
                 row("Location:") {
-                    val presets = linkedMapOf(
-                        "Paris" to (48.8566 to 2.3522), "New York" to (40.7128 to -74.0060),
-                        "Tokyo" to (35.6762 to 139.6503), "San Francisco" to (37.7749 to -122.4194),
-                    )
-                    comboBox(presets.keys.toList()).whenItemSelectedFromUi { name ->
-                        val (lat, lon) = presets.getValue(name)
-                        apply("the location") { settings.setLocation(lat, lon) }
+                    val presets = DeviceSettingsService.LOCATION_PRESETS
+                    comboBox(presets.map { it.name }).whenItemSelectedFromUi { name ->
+                        val preset = presets.first { it.name == name }
+                        apply("the location") { settings.setLocation(preset.latitude, preset.longitude) }
                     }
                 }
             }
