@@ -43,7 +43,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const forwardOutput = (kind: OutputKind) => runner.terminals.of(kind).onDidWrite((text) =>
     panel!.post({ type: 'event', event: 'view/output', payload: { kind, text } satisfies OutputAppended }));
   context.subscriptions.push(
-    output, daemonChanged, blockerChanged, status, runner, flavors, panel, forwardOutput('metro'), forwardOutput('build'),
+    output, daemonChanged, blockerChanged, status, runner, flavors, panel, forwardOutput('metro'), forwardOutput('build'), forwardOutput('nativeLog'),
     vscode.window.registerWebviewPanelSerializer(PANEL_TYPE, panel),
   );
 
@@ -54,6 +54,12 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
     vscode.commands.registerCommand('dockside.shutdownDevice', () => daemon?.connection.request('device.shutdown', {})),
     vscode.commands.registerCommand('dockside.showDevice', () => panel!.show()),
     vscode.commands.registerCommand('dockside.showTool', (tab: string) => showTool(tab)),
+    vscode.commands.registerCommand('dockside.showLogs', () => showTool('Logs')),
+    vscode.commands.registerCommand('dockside.showNativeLogs', () => showTool('Native Logs')),
+    vscode.commands.registerCommand('dockside.clearLogs', async () => {
+      if (daemon?.state.kind === 'running') await daemon.state.connection.request('log.clear', {});
+    }),
+    vscode.commands.registerCommand('dockside.openSource', (file: string, line: number, column?: number) => openSource(file, line, column)),
     vscode.commands.registerCommand('dockside.restartDaemon', () => daemon?.restart()),
     vscode.commands.registerCommand('dockside.showDaemonLog', () => output.show(true)),
     vscode.commands.registerCommand('dockside.openSettings', () => vscode.commands.executeCommand('workbench.action.openSettings', '@ext:dockside.dockside')),
@@ -119,6 +125,22 @@ function findApp(): { folder: vscode.WorkspaceFolder; app: DetectedApp } | undef
     if (app) return { folder, app };
   }
   return undefined;
+}
+
+/**
+ * Opens [file] at [line] (1-based, as Metro reports it) and [column] (0-based), in an editor group that does not
+ * hold the Dockside panel: a link clicked in the panel would otherwise cover it.
+ */
+async function openSource(file: string, line: number, column = 0): Promise<void> {
+  const holdsPanel = (g: vscode.TabGroup) => g.tabs.some((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith(PANEL_TYPE));
+  const groups = vscode.window.tabGroups.all;
+  const other = groups.find((g) => g.isActive && !holdsPanel(g)) ?? groups.find((g) => !holdsPanel(g));
+  const position = new vscode.Position(Math.max(0, line - 1), Math.max(0, column));
+  await vscode.window.showTextDocument(vscode.Uri.file(file), {
+    selection: new vscode.Range(position, position),
+    viewColumn: other?.viewColumn ?? vscode.ViewColumn.Beside,
+    preview: true,
+  });
 }
 
 async function selectDevice(): Promise<void> {

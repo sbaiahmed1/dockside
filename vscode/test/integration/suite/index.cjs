@@ -88,6 +88,18 @@ exports.run = async function () {
     await waitFor('both terminals', () => names().includes('Dockside: Metro') && names().includes('Dockside: Build'), 5000);
   });
 
+  check('opens a log link beside the Dockside panel, at its line', async () => {
+    const file = path.join(api.app.root, 'src', 'app', 'index.tsx');
+    await vscode.commands.executeCommand('dockside.showDevice');
+    await vscode.commands.executeCommand('dockside.openSource', file, 32, 2);
+    const editor = await waitFor('the editor', () => vscode.window.visibleTextEditors.find((e) => e.document.uri.fsPath === file), 10000);
+    assert.strictEqual(editor.selection.active.line, 31);
+    assert.strictEqual(editor.selection.active.character, 2);
+    const panelGroup = vscode.window.tabGroups.all.find((g) => g.tabs.some((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('dockside.panel')));
+    assert.ok(panelGroup, 'the panel is not open');
+    assert.notStrictEqual(editor.viewColumn, panelGroup.viewColumn, 'the file opened over the Dockside panel');
+  });
+
   // docs/vscode/run-debug/flavours.md, acceptance 1, 2 and the remembered choice. The example app has no flavours:
   // two scripts are added to its package.json for the check, and the file is put back after it.
   check('finds flavours when they appear, remembers the choice, and drops them when they go', async () => {
@@ -166,6 +178,54 @@ exports.run = async function () {
     check('reloads and opens the dev menu through the bundler', async () => {
       await new Promise((r) => setTimeout(r, 5000));
       assert.deepStrictEqual(await daemon.connection.request('run.reload', {}), { delivered: true });
+    });
+
+    // docs/vscode/run-debug/logs.md, acceptance 1, 2, 3 and 5.
+    check('follows the native log and the JavaScript console, with links to the project', async () => {
+      const c = daemon.connection;
+      const { processes } = await c.request('run.getState', {});
+      const native = processes.find((p) => p.kind === 'nativeLog');
+      assert.ok(native, `no native log process; alive: ${processes.map((p) => p.kind).join(', ')}`);
+      console.log(`      native log: ${native.commandLine.slice(0, 100)}`);
+      const nativeLines = events.filter((e) => e.event === 'process/output' && e.payload.id === native.id).length;
+      console.log(`      native log output messages so far: ${nativeLines}`);
+
+      await c.request('events.subscribe', { topics: ['log/entries'] });
+      const lines = () => events.filter((e) => e.event === 'log/entries').flatMap((e) => e.payload);
+      const file = path.join(api.app.root, 'src', 'app', 'index.tsx');
+      const original = fs.readFileSync(file, 'utf8');
+      const marker = `dockside check ${Date.now()}`;
+      const at = original.split('\n').findIndex((l) => l.startsWith('export default function HomeScreen')) + 2; // 1-based line of the new statement
+      try {
+        const changed = original.split('\n');
+        changed.splice(at - 1, 0, `  console.warn('${marker}');`);
+        fs.writeFileSync(file, changed.join('\n'));
+        const warn = await waitFor('the warning', () => lines().find((l) => l.text.includes(marker)), 60000);
+        assert.strictEqual(warn.level, 'warn');
+        assert.ok(warn.location, 'the warning has no location');
+        assert.strictEqual(path.basename(warn.location.file), 'index.tsx', warn.location.file);
+        assert.strictEqual(warn.location.line, at, `line ${warn.location.line}, expected ${at}`);
+        console.log(`      warning at ${path.basename(warn.location.file)}:${warn.location.line}`);
+      } finally {
+        fs.writeFileSync(file, original);
+      }
+
+      const { execFileSync } = require('node:child_process');
+      const device = (await c.request('device.list', {})).devices.find((d) => d.id === e2eDevice);
+      const url = 'expoapp://shop/crash';
+      if (device.platform === 'ios') execFileSync('xcrun', ['simctl', 'openurl', e2eDevice, url]);
+      else {
+        const sdk = process.env.ANDROID_HOME || path.join(require('node:os').homedir(), 'Library/Android/sdk');
+        execFileSync(path.join(sdk, 'platform-tools', 'adb'), ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url]);
+      }
+      const crash = await waitFor('the render error', () => lines().find((l) => l.level === 'error' && l.stack.some((f) => f.file.endsWith(path.join('shop', 'crash.tsx')))), 60000)
+        .catch((e) => {
+          const errors = lines().filter((l) => l.level === 'error').map((l) => `${l.text.slice(0, 80)} [${l.stack.slice(0, 3).map((f) => path.basename(f.file)).join(', ')}]`);
+          throw new Error(`${e.message}; errors seen: ${errors.join(' | ') || 'none'}`);
+        });
+      const frames = crash.stack.filter((f) => f.projectSource).slice(0, 3).map((f) => `${path.basename(f.file)}:${f.line}`);
+      console.log(`      render error: ${crash.text.split('\n')[0].slice(0, 80)}; project frames ${frames.join(', ')}`);
+      await c.request('events.unsubscribe', { topics: ['log/entries'] });
     });
 
     // Step 5 of the acceptance, Android only: adb reverse rules die with the adb server; Dockside puts them back.

@@ -52,9 +52,11 @@ export function OutputView({ kind }: { kind: OutputKind }) {
   return (
     <div className="output">
       <div className="output-toolbar">
-        <button className="toolbar-button" title="Open Log File" aria-label="Open Log File" onClick={() => command('dockside.openRunLog', kind)}>
-          <Icon name="go-to-file" />
-        </button>
+        {kind !== 'nativeLog' && (
+          <button className="toolbar-button" title="Open Log File" aria-label="Open Log File" onClick={() => command('dockside.openRunLog', kind)}>
+            <Icon name="go-to-file" />
+          </button>
+        )}
         <button className="toolbar-button" title="Show in a Terminal" aria-label="Show in a Terminal" onClick={() => command('dockside.openOutputInTerminal', kind)}>
           <Icon name="terminal" />
         </button>

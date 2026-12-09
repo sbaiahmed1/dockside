@@ -94,3 +94,31 @@ button:focus-visible, canvas:focus-visible, .output-text:focus-visible { outline
   color: var(--vscode-terminal-foreground, var(--vscode-foreground));
 }
 .output-line { white-space: pre-wrap; word-break: break-all; line-height: 1.4; }
+
+/* The Logs tab. */
+.logs { height: 100%; display: flex; flex-direction: column; }
+.logs-toolbar { display: flex; align-items: center; gap: 4px; padding: 2px 6px; }
+.toolbar-button.checked { background: var(--vscode-inputOption-activeBackground); outline: 1px solid var(--vscode-inputOption-activeBorder, transparent); }
+.logs-level, .logs-filter {
+  height: 22px; color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background);
+  border: 1px solid var(--vscode-dropdown-border, transparent); border-radius: 2px;
+}
+.logs-filter { flex: 1; min-width: 60px; padding: 0 6px; color: var(--vscode-input-foreground); background: var(--vscode-input-background); border-color: var(--vscode-input-border, transparent); }
+.logs-filter:focus, .logs-level:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.logs-list { flex: 1; min-height: 0; overflow: auto; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); }
+.log-entry { padding: 1px 6px; border-bottom: 1px solid var(--vscode-panel-border, transparent); content-visibility: auto; contain-intrinsic-size: auto 20px; }
+.log-line { display: flex; align-items: baseline; gap: 6px; }
+.log-line .codicon { flex: none; position: relative; top: 2px; }
+.log-time { flex: none; color: var(--vscode-descriptionForeground); }
+.log-text { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
+.log-source { flex: none; white-space: nowrap; }
+a.log-source { color: var(--vscode-textLink-foreground); text-decoration: none; }
+a.log-source:hover { text-decoration: underline; color: var(--vscode-textLink-activeForeground); }
+.level-warn { background: var(--vscode-inputValidation-warningBackground, transparent); }
+.level-warn .codicon { color: var(--vscode-editorWarning-foreground); }
+.level-error { background: var(--vscode-inputValidation-errorBackground, transparent); }
+.level-error .codicon { color: var(--vscode-editorError-foreground); }
+.level-info .codicon { color: var(--vscode-editorInfo-foreground); }
+.level-debug .log-text { color: var(--vscode-descriptionForeground); }
+.log-stack { padding: 0 0 2px 22px; }
+.log-frame { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { TOOL_GROUPS, type ToolGroupName } from '../src/webview-messages';
 import { onRaw, pageState, savePageState } from './bus';
+import { LogsView } from './logs/LogsView';
 import { OutputView } from './output/OutputView';
 
 const GROUPS = Object.keys(TOOL_GROUPS) as ToolGroupName[];
@@ -58,6 +59,7 @@ export function ToolTabs() {
 function Tool({ name }: { name: string }) {
   if (name === 'Metro') return <OutputView kind="metro" />;
   if (name === 'Build') return <OutputView kind="build" />;
-  if (name === 'Native Logs') return <p className="muted">The app's native log comes with the Logs feature.</p>;
+  if (name === 'Native Logs') return <OutputView kind="nativeLog" />;
+  if (name === 'Logs') return <LogsView />;
   return <p className="muted">{name} is not in the VS Code extension yet.</p>;
 }

@@ -167,6 +167,7 @@ export interface LogLine {
 
 export interface LogLines {
   entries: LogLine[];
+  nativeNote?: string;
 }
 
 export type MetroPhase = "stopped" | "starting" | "running" | "failed";
@@ -177,6 +178,10 @@ export interface MetroStatus {
   external?: boolean;
   note?: string;
   message?: string;
+}
+
+export interface NativeNote {
+  text?: string;
 }
 
 export interface Notice {
@@ -222,7 +227,7 @@ export interface ProcessExited {
   exitCode?: number;
 }
 
-export type ProcessKind = "metro" | "build";
+export type ProcessKind = "metro" | "build" | "nativeLog";
 
 export interface ProcessOutput {
   id: string;
@@ -234,7 +239,7 @@ export interface ProcessStarted {
   id: string;
   kind: ProcessKind;
   commandLine: string;
-  logFile: string;
+  logFile?: string;
 }
 
 export interface PropDeclaration {
@@ -410,6 +415,7 @@ export interface Events {
   "device/activity": Activity;
   "log/entries": LogLine[];
   "log/cleared": Empty;
+  "log/nativeNote": NativeNote;
   "run/state": RunStatus;
   "run/buildNote": BuildNote;
   "metro/state": MetroStatus;

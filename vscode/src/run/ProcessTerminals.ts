@@ -1,13 +1,15 @@
-// The Metro and Build terminals: pseudoterminals that show the daemon's processes, ANSI colours included
+// The Metro, Build and Native Logs terminals: pseudoterminals that show the daemon's processes, ANSI colours included
 // (docs/vscode/run-debug/run.md, "Build and Metro output").
 import * as vscode from 'vscode';
 import type { MetroStatus, ProcessExited, ProcessKind, ProcessOutput, ProcessStarted } from '../protocol/generated';
 import { DIM, OutputBuffer, RESET } from './OutputBuffer';
 
-const NAMES: Record<ProcessKind, string> = { metro: 'Dockside: Metro', build: 'Dockside: Build' };
+const NAMES: Record<ProcessKind, string> = { metro: 'Dockside: Metro', build: 'Dockside: Build', nativeLog: 'Dockside: Native Logs' };
+const ICONS: Record<ProcessKind, string> = { metro: 'server-process', build: 'tools', nativeLog: 'output' };
 const EMPTY: Record<ProcessKind, string> = {
   metro: 'The bundler Dockside starts shows its output here. Run the app to start it.\n',
   build: 'Native builds show their output here. Run the app to build it.\n',
+  nativeLog: 'The app\'s native log (unified log on iOS, logcat on Android) shows here once the app is launched.\n',
 };
 
 /**
@@ -63,7 +65,7 @@ export class ProcessTerminal implements vscode.Disposable {
       const writer = (this.writer = new vscode.EventEmitter<string>());
       this.terminal = vscode.window.createTerminal({
         name: NAMES[this.kind],
-        iconPath: new vscode.ThemeIcon(this.kind === 'metro' ? 'server-process' : 'tools'),
+        iconPath: new vscode.ThemeIcon(ICONS[this.kind]),
         isTransient: true,
         pty: {
           onDidWrite: writer.event,
@@ -109,12 +111,14 @@ export class ProcessTerminal implements vscode.Disposable {
 export class ProcessTerminals implements vscode.Disposable {
   readonly metro = new ProcessTerminal('metro');
   readonly build = new ProcessTerminal('build');
+  readonly nativeLog = new ProcessTerminal('nativeLog');
+  private readonly all = [this.metro, this.build, this.nativeLog];
   private readonly closeListener = vscode.window.onDidCloseTerminal((t) => {
-    for (const term of [this.metro, this.build]) if (term.owns(t)) term.closed();
+    for (const term of this.all) if (term.owns(t)) term.closed();
   });
 
   of(kind: ProcessKind): ProcessTerminal {
-    return kind === 'metro' ? this.metro : this.build;
+    return kind === 'metro' ? this.metro : kind === 'build' ? this.build : this.nativeLog;
   }
 
   started(p: ProcessStarted): void {
@@ -122,20 +126,24 @@ export class ProcessTerminals implements vscode.Disposable {
   }
 
   output(p: ProcessOutput): void {
-    for (const t of [this.metro, this.build]) t.output(p);
+    for (const t of this.all) t.output(p);
   }
 
   exited(p: ProcessExited): void {
-    for (const t of [this.metro, this.build]) t.exited(p);
+    for (const t of this.all) t.exited(p);
   }
 
   metroChanged(status: MetroStatus): void {
     if (status.external && status.note) this.metro.note(status.note);
   }
 
+  /** Why the app has no native log (a physical iPhone…); shown in place of it. */
+  nativeNote(text: string | null | undefined): void {
+    if (text) this.nativeLog.note(text);
+  }
+
   dispose(): void {
     this.closeListener.dispose();
-    this.metro.dispose();
-    this.build.dispose();
+    this.all.forEach((t) => t.dispose());
   }
 }

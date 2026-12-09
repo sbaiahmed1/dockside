@@ -76,6 +76,8 @@ export interface PageState {
   split?: number;
   group?: string;
   tabs?: Record<string, string>;
+  /** The Logs tab's level and timestamps. */
+  logs?: { min: import('../src/protocol/generated').LogLevel; timestamps: boolean };
 }
 
 export function pageState(): PageState {

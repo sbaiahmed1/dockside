@@ -20,7 +20,7 @@ export type ToWebview =
   | { type: 'response'; id: number; result?: unknown; error?: { code: number; message: string } }
   | { type: 'event'; event: string; payload: unknown };
 
-export type OutputKind = 'metro' | 'build';
+export type OutputKind = 'metro' | 'build' | 'nativeLog';
 
 /** `view.output`: what the Metro or Build tab shows so far; `view/output` events carry what comes next. */
 export interface OutputSnapshot {

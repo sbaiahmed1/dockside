@@ -55,6 +55,7 @@ export class Runner implements vscode.Disposable {
       connection.on('process/started', (p) => this.terminals.started(p)),
       connection.on('process/output', (p) => this.terminals.output(p)),
       connection.on('process/exited', (p) => this.terminals.exited(p)),
+      connection.on('log/nativeNote', ({ text }) => this.terminals.nativeNote(text)),
     );
   }
 
@@ -108,7 +109,7 @@ export class Runner implements vscode.Disposable {
     if (!chosen) return;
     const file = this.terminals.of(chosen).logFile;
     if (!file) {
-      void vscode.window.showInformationMessage(`No ${chosen} log yet: run the app first.`);
+      void vscode.window.showInformationMessage(chosen === 'nativeLog' ? 'The native log is not written to a file: it is the system\'s own log.' : `No ${chosen} log yet: run the app first.`);
       return;
     }
     await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: true });
@@ -125,5 +126,6 @@ async function pickKind(placeHolder: string): Promise<ProcessKind | undefined> {
   return (await vscode.window.showQuickPick([
     { label: 'Metro', process: 'metro' as const },
     { label: 'Build', process: 'build' as const },
+    { label: 'Native Logs', process: 'nativeLog' as const },
   ], { placeHolder }))?.process;
 }

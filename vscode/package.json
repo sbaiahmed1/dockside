@@ -133,6 +133,24 @@
         "title": "Select Flavour",
         "category": "Dockside",
         "icon": "$(layers)"
+      },
+      {
+        "command": "dockside.showLogs",
+        "title": "Show Logs",
+        "category": "Dockside",
+        "icon": "$(output)"
+      },
+      {
+        "command": "dockside.clearLogs",
+        "title": "Clear Logs",
+        "category": "Dockside",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "dockside.showNativeLogs",
+        "title": "Show Native Logs",
+        "category": "Dockside",
+        "icon": "$(output)"
       }
     ],
     "menus": {
@@ -208,6 +226,10 @@
         {
           "command": "dockside.selectFlavor",
           "when": "dockside.daemonRunning && dockside.hasFlavors"
+        },
+        {
+          "command": "dockside.clearLogs",
+          "when": "dockside.daemonRunning"
         }
       ]
     },
