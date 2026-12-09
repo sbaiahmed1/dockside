@@ -1,6 +1,6 @@
 # Webview UI kit
 
-**Phase:** P0 · **Status:** not started
+**Phase:** P0 · **Status:** in progress (shell, message bus, tabs and the device canvas, in `vscode/webview/`)
 
 ## Goal
 
@@ -77,19 +77,21 @@ frame socket directly.
 
 ## Sub-features
 
-- [ ] **Shell and build**: HTML shell, CSP with nonce, esbuild for the webview bundle, `asWebviewUri`.
+- [x] **Shell and build**: HTML shell, CSP with nonce, esbuild for the webview bundle, `asWebviewUri`. One bundle
+  for every view (227 KB minified with React); the view's config goes in a JSON script tag.
   - core: none.
   - protocol: none.
   - extension: `vscode/src/webview/host.ts` (shell), `vscode/webview/` (React sources).
   - test: a view loads with no CSP violation in the webview developer tools.
-- [ ] **Message bus**: typed `rpc.request`, `rpc.on`, subscriptions, forwarding to the daemon.
+- [ ] **Message bus**: typed `rpc.request`, `rpc.on`, subscriptions, forwarding to the daemon. Done
+  (`webview/bus.ts`, `src/views/DocksideView.ts`); its unit tests with a fake `postMessage` are still to write.
   - core: none.
   - protocol: `events.subscribe` / `events.unsubscribe` when a view is shown or hidden.
   - extension: a router per view; requests time out after 30 s with a visible error.
   - test: unit tests with a fake `postMessage` on both sides.
 - [ ] **Theme**: a base stylesheet on `--vscode-*` variables, density matching VS Code's lists.
   - test: screenshots of one panel in Light+, Dark+ and High Contrast.
-- [ ] **Tabs** (from `ToolTabs.kt`): a tab strip per group, lazy panels, last tab in view state.
+- [x] **Tabs** (from `ToolTabs.kt`): a tab strip per group, lazy panels, last tab in view state (`webview/ToolGroup.tsx`; `editor.showTab` selects one).
   - test: switching tabs does not rebuild the hidden ones until shown.
 - [ ] **Virtualized table**: sortable, filterable, resizable columns, thousands of rows (logs, network,
   timeline, storage).
@@ -97,7 +99,8 @@ frame socket directly.
 - [ ] **JSON tree** (from `JsonTree.kt`): folding kept between values, long lists cut with "show more", Raw
   view, copy value or path, "JSON string" decoding.
   - test: the cases of `JsonTreeTest.kt`, ported.
-- [ ] **Device canvas** (from `DeviceScreen.kt`): frames from the socket decoded with `createImageBitmap`,
+- [x] **Device canvas** (from `DeviceScreen.kt`; checked by hand in VS Code 1.149 on the iPhone 18 Pro Max
+  simulator: stream, tap, Home; frame rate and latency not measured yet): frames from the socket decoded with `createImageBitmap`,
   drawn on a `<canvas>` with rotation; pointer events to touch (Alt/Option while dragging makes a two-finger pinch mirrored around the screen
   centre, as in the plugin),
   keyboard focus, size reported as the viewport; visibility reported for `StreamDemand`.

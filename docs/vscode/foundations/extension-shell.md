@@ -1,6 +1,8 @@
 # Extension shell
 
-**Phase:** P0 · **Status:** not started
+**Phase:** P0 · **Status:** in progress (`vscode/` on `feature/vscode-extension-shell`: activation, app
+detection, the daemon's lifecycle, the four views, the device status bar item, the `editor.*` answers and
+workspace trust; the device view streams and takes touches, buttons and keys)
 
 ## Goal
 
@@ -79,19 +81,22 @@ Nothing new in `core`. The daemon needs:
 
 ## Sub-features
 
-- [ ] **Scaffold**: `vscode/` package with TypeScript, esbuild, ESLint, the `package.json` above.
+- [x] **Scaffold**: `vscode/` package with TypeScript, esbuild, ESLint, the `package.json` above. ESLint is not
+  set up yet (none of the repository's npm packages uses it); `npm run typecheck` runs on both bundles.
   - core: none.
   - protocol: none.
   - extension: `src/extension.ts` with `activate` / `deactivate`; build in
     [build-ci-release.md](build-ci-release.md).
   - test: the extension activates in the test host on `examples/expo-app` ([testing.md](testing.md)).
-- [ ] **App detection**: the rules of `RnProjectDetector` in TypeScript, for each workspace folder, honouring
+- [x] **App detection**: the rules of `RnProjectDetector` in TypeScript, for each workspace folder, honouring
   `dockside.app.root`.
   - core: `project.detect` stays the reference; the extension's copy is only for activation and context keys.
   - protocol: `project.detect` to confirm once the daemon runs.
   - extension: sets `dockside.hasApp`; a multi-root workspace gets one entry per app.
   - test: fixtures for an app at the root, one level down, two levels down, and none.
-- [ ] **Daemon lifecycle**: start, handshake, restart, stop.
+- [x] **Daemon lifecycle**: start, handshake, restart, stop. Restarts after 1, 3 and 9 s; a daemon that ran a
+  minute counts as healthy again. Exit code 3 (protocol mismatch) is not retried. For development the
+  settings `dockside.daemon.path` and `dockside.daemon.javaHome` (new) pick the launcher and the JDK.
   - core: none.
   - protocol: `daemon.hello`, `daemon.shutdown`, exit on stdin close.
   - extension: `DaemonClient` spawns the daemon ([daemon-packaging.md](daemon-packaging.md)) with the
@@ -100,23 +105,27 @@ Nothing new in `core`. The daemon needs:
     restarts up to three times with a growing delay, then shows an error with "Restart" and "Show Log".
     `deactivate` sends `daemon.shutdown` and kills the process after 3 s.
   - test: kill the daemon by PID; it comes back and the device view reconnects.
-- [ ] **Views container and lazy views**: the four views above, each loading its webview only when shown.
+- [x] **Views container and lazy views**: the four views above, each loading its webview only when shown. The last
+  tab of a group is kept in the webview's state (`setState`), which VS Code keeps per view.
   - core: none.
   - protocol: none.
   - extension: one `WebviewViewProvider` per view ([webview-ui.md](webview-ui.md)); the last tab of each
     group remembered in `workspaceState` (as `ToolTabs.kt` remembers it).
   - test: opening the container creates only the visible views.
-- [ ] **Commands, menus and keybindings** listed above.
+- [ ] **Commands, menus and keybindings** listed above. Done: `selectDevice`, `shutdownDevice` (new), `showDevice`,
+  `showTool`, `restartDaemon`, `showDaemonLog`, `openSettings`; the others come with run, flavours, Claude and
+  health.
   - core: none.
   - protocol: each command calls one daemon method (defined in its feature document).
   - extension: `registerCommand` for each; disabled through context keys when not applicable.
   - test: every contributed command is registered at activation (a test reads `package.json`).
-- [ ] **Status bar items**: device, flavour, bundler.
+- [ ] **Status bar items**: device, flavour, bundler. Done: device (the QuickPick lists iOS and Android apart,
+  running devices filled, and refreshes while open).
   - core: none.
   - protocol: `device/selected`, `flavor/selected`, `metro/state` events.
   - extension: three `StatusBarItem`s updated from those events.
   - test: selecting a device in the QuickPick updates the item.
-- [ ] **Notifications and "show tab" requests** from the daemon.
+- [x] **Notifications and "show tab" requests** from the daemon.
   - core: `Notifier`, `UiRequests` ([core-extraction.md](core-extraction.md)).
   - protocol: `editor.notify`, `editor.showTab`.
   - extension: `showInformationMessage` / `showWarningMessage` / `showErrorMessage` with the action labels;
@@ -127,7 +136,7 @@ Nothing new in `core`. The daemon needs:
   - protocol: none.
   - extension: none.
   - test: `DataFolderMigrationTest` moves to `core`.
-- [ ] **Workspace trust**: Run and every build command execute the project's code; nothing runs before the
+- [x] **Workspace trust**: Run and every build command execute the project's code; nothing runs before the
   workspace is trusted.
   - core: none.
   - protocol: none.

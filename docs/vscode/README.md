@@ -94,8 +94,8 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Core extraction | [foundations/core-extraction.md](foundations/core-extraction.md) | P0 | all pure packages | — | in progress |
 | Daemon protocol | [foundations/daemon-protocol.md](foundations/daemon-protocol.md) | P0 | new `daemon` module | — | in progress |
 | Daemon packaging | [foundations/daemon-packaging.md](foundations/daemon-packaging.md) | P0 | — | — | in progress |
-| Extension shell | [foundations/extension-shell.md](foundations/extension-shell.md) | P0 | — | activation, views, status bar | not started |
-| Webview UI kit | [foundations/webview-ui.md](foundations/webview-ui.md) | P0 | — | webviews | not started |
+| Extension shell | [foundations/extension-shell.md](foundations/extension-shell.md) | P0 | — | activation, views, status bar | in progress |
+| Webview UI kit | [foundations/webview-ui.md](foundations/webview-ui.md) | P0 | — | webviews | in progress |
 | Editor integration | [foundations/editor-integration.md](foundations/editor-integration.md) | P0 | — | TS compiler API, Diagnostics, CodeLens, CodeActions | not started |
 | Settings | [foundations/settings.md](foundations/settings.md) | P1 | `DocksideSettings` | `contributes.configuration` | not started |
 | Build, CI and release | [foundations/build-ci-release.md](foundations/build-ci-release.md) | P0 | — | — | not started |
