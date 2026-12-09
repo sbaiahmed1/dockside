@@ -1,6 +1,6 @@
 # Settings
 
-**Phase:** P1 · **Status:** not started
+**Phase:** P1 · **Status:** done
 
 ## Goal
 
@@ -34,13 +34,16 @@ automatic Metro port, chosen flavour, history) out of `settings.json`.
 - `SettingsStore` in `core` holds the settings as one data class ([core-extraction.md](core-extraction.md)).
   `DebugService.autoAttach`, `MetroService`, `AppRunner` and `RnProjectDetector` read it instead of
   `DocksideSettings.getInstance(project).state`.
-- `autoMetroPort`, `flavor` and `settingsVersion` move from the settings to `KeyValueStore`: they are state, not
-  choices.
+- `autoMetroPort` and `flavor` move from the settings to `KeyValueStore` (core's `Remembered`, keys
+  `dockside.flavor` and `dockside.metro.autoPort`): they are state, not choices. A value an older version saved in
+  the settings is moved to the store the first time it is read, in both IDEs. `settingsVersion` stays: it is the
+  format of the JetBrains workspace file, and the daemon does not migrate VS Code's settings.
 
 | Daemon method or event | Kind | Params → result / payload |
 |---|---|---|
-| `settings.update` | request | `{ settings: DocksideSettings }` → `{}` (whole object; sent at `daemon.hello` and on every change) |
-| `settings/problem` | event | `{ key, message }` (for example an app folder without a React Native `package.json`) |
+| `daemon.hello` | request | carries `settings: SettingsParams` (every setting, plus `flavor` from an older extension's `workspaceState`, used while the daemon remembers none) |
+| `settings.update` | request | `{ settings: SettingsParams }` → `{}` (every setting on each change; a field left out keeps its value) |
+| `settings.get` | request | `{}` → `SettingsParams` (what the daemon uses now; no `flavor`) |
 
 ## VS Code surface
 
@@ -87,36 +90,51 @@ description; VS Code settings cannot hide each other).
 
 ## Sub-features
 
-- [ ] **Configuration schema**: every row of the table above in `package.json`, with descriptions taken from
+- [x] **Configuration schema**: every row of the table above in `package.json`, with descriptions taken from
   the plugin's comments.
   - core: none.
   - protocol: none.
   - extension: `contributes.configuration`.
   - test: a test checks every `DocksideSettings.State` field is either a setting or listed under "Not
     settings".
-- [ ] **Sync to the daemon**: the whole object at start and on change.
+  - done: `vscode/test/unit/settings.test.ts` reads core's `ProjectSettings.kt` and `package.json`. The rows
+    `dockside.inspector.followEditorCursor` and `dockside.diagnostics.*` are left for the features that use them
+    (element inspector, accessibility, translations, health, new architecture): a setting that does nothing yet
+    would mislead.
+- [x] **Sync to the daemon**: the whole object at start and on change.
   - core: `SettingsStore` with a change flow; Metro, the runner and the debugger react as when the settings
     page is saved.
   - protocol: `settings.update`, `settings/problem`.
   - extension: `workspace.getConfiguration("dockside", folderUri)` per app folder;
     `onDidChangeConfiguration` with `affectsConfiguration("dockside", folderUri)`.
   - test: changing `dockside.metro.port` while Metro runs takes effect at the next Run, as in the plugin.
-- [ ] **Remembered values** moved to `KeyValueStore`.
+  - done: no change flow was needed: Metro, the runner and the debugger read `SettingsStore` at each use. The
+    extension sends `settings.update` for every `dockside.*` change except `dockside.daemon.*` (asks to restart the
+    daemon) and `dockside.app.root` (asks to reload the window: the extension finds the app at activation). The Node
+    path is read at each use too.
+- [x] **Remembered values** moved to `KeyValueStore`.
   - core: `autoMetroPort`, `flavor` read and written there.
   - protocol: none.
   - extension: none.
   - test: the flavour chosen in the status bar survives a window reload without touching `settings.json`.
-- [ ] **App folder hint**: the detected folder shown when `dockside.app.root` is empty.
+  - done: the extension no longer writes the flavour to `workspaceState`; the flavour check survives a daemon
+    restart through the daemon's store.
+- [x] **App folder hint**: the detected folder shown when `dockside.app.root` is empty.
   - core: `project.detect`.
   - protocol: as above.
   - extension: a `settings/problem` warning, and the detected folder shown in the device view when nothing is
     configured.
   - test: a wrong folder gives a warning with "Open Settings".
-- [ ] **Figma token** in `SecretStorage`.
+  - done differently: with a wrong `dockside.app.root` the extension finds no app and starts no daemon, so the
+    warning comes from the extension (`appRootProblem`), with "Open Settings" on that setting, and the panel says
+    the same. No `settings/problem` event. The detected folder is printed in the Dockside output.
+- [x] **Figma token** in `SecretStorage`.
   - core: `SecretStore`.
   - protocol: `editor.secret`.
   - extension: `dockside.design.setFigmaToken` (password input box).
   - test: the token is never written to `settings.json` or logs.
+  - done: `dockside.design.setFigmaToken` stores it under the name core's design overlay reads through
+    `editor.secret`; an empty answer removes it. Checked by hand only: the design overlay is a P3 feature.
 
 ## Depends on
 
@@ -127,10 +145,22 @@ description; VS Code settings cannot hide each other).
 
 On `examples/expo-app`:
 
-- Set `dockside.metro.port` to 8090: Run starts Metro on 8090 and the app connects.
-- Set `dockside.build.mode` to `custom` with an iOS command that prints an `.app` path: Run installs that app.
-- Turn `dockside.debugger.autoAttach` off: the next app start does not open a debug session.
-- Turn `dockside.diagnostics.accessibility` off: the accessibility warnings leave the Problems view.
+- [x] Set `dockside.metro.port` to 8090: Run starts Metro on 8090 and the app connects.
+- [x] Set `dockside.build.mode` to `custom` with an iOS command that prints an `.app` path: Run installs that app.
+- [x] Turn `dockside.debugger.autoAttach` off: the next app start does not open a debug session.
+- [ ] Turn `dockside.diagnostics.accessibility` off: the accessibility warnings leave the Problems view. Waits for
+  the accessibility diagnostics (P3).
+
+Results (`vscode/test/integration/suite/index.cjs`):
+
+- "applies settings without restarting the daemon, and keeps the flavour out of them": port, auto-attach and
+  bundler variables reach the daemon (`settings.get`) and go back to their defaults, with the same daemon process.
+- "starts Metro on the port set in the settings": Metro on 8090, app launched.
+- "runs a custom build command and installs the app it prints": the command prints the path of a copy of the app
+  (`.app` on the simulator, `.apk` pulled from the emulator); Rebuild and Run builds, installs and launches it.
+  It found a bug shared with the JetBrains plugin: in custom mode the bundler was started with the React Native
+  CLI's `start`, which an Expo app does not have. The bundler now follows the project (`MetroService.bundlerMode`).
+- Auto-attach off is covered by the debugger check (docs/vscode/run-debug/debugger.md).
 
 ## Gaps, risks, open questions
 
@@ -148,3 +178,10 @@ On `examples/expo-app`:
 - Started with the Debugger feature (`feature/vscode-debugger`): `settings.update` exists in the daemon (`{ settings:
   SettingsParams }`, only the fields given change) and the extension sends `dockside.debugger.autoAttach` through it
   when it changes, without a restart. The other `dockside.*` settings still ask to restart the daemon.
+
+- Done on `feature/vscode-settings`:
+  - Fixed: the daemon ran the JetBrains format migration on VS Code's settings, which took `dockside.metro.port`
+    for the automatic port, so a port set in VS Code was ignored. It no longer migrates them.
+  - `settings.update` carries every setting, so putting one back to its default reaches the daemon; `metroPort` 0
+    is sent as 0, not left out.
+  - Acceptance results are under "Acceptance".

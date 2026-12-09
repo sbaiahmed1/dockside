@@ -97,7 +97,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Extension shell | [foundations/extension-shell.md](foundations/extension-shell.md) | P0 | — | activation, views, status bar | in progress |
 | Webview UI kit | [foundations/webview-ui.md](foundations/webview-ui.md) | P0 | — | webviews | in progress |
 | Editor integration | [foundations/editor-integration.md](foundations/editor-integration.md) | P0 | — | TS compiler API, Diagnostics, CodeLens, CodeActions | not started |
-| Settings | [foundations/settings.md](foundations/settings.md) | P1 | `DocksideSettings` | `contributes.configuration` | not started |
+| Settings | [foundations/settings.md](foundations/settings.md) | P1 | `DocksideSettings` | `contributes.configuration` | done |
 | Build, CI and release | [foundations/build-ci-release.md](foundations/build-ci-release.md) | P0 | — | — | not started |
 | Testing | [foundations/testing.md](foundations/testing.md) | P0 | — | `@vscode/test-electron` | not started |
 | Device | [run-debug/device.md](run-debug/device.md) | P1 | `device/**` | webview | not started |
