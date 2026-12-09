@@ -32,6 +32,32 @@ export interface Count {
   count?: number;
 }
 
+export interface DebugSession {
+  sessionId?: string;
+}
+
+export interface DebugSessionId {
+  sessionId: string;
+}
+
+export interface DebugTarget {
+  webSocketUrl: string;
+  port: number;
+  title: string;
+  appRoot: string;
+}
+
+export interface DebuggerState {
+  attached: boolean;
+  canAttach: boolean;
+}
+
+export interface DebuggerStatus {
+  port?: number;
+  pausedEvents?: number;
+  recentCommands?: string[];
+}
+
 export interface Delivered {
   delivered: boolean;
 }
@@ -337,6 +363,10 @@ export interface SettingsParams {
   nodePath?: string;
 }
 
+export interface SettingsUpdate {
+  settings: SettingsParams;
+}
+
 export interface Spreads {
   spreads: boolean;
 }
@@ -391,6 +421,12 @@ export interface Requests {
   "run.closePreview": { params: Empty; result: Empty };
   "flavor.list": { params: FlavorList; result: FlavorState };
   "flavor.select": { params: FlavorSelect; result: FlavorState };
+  "settings.update": { params: SettingsUpdate; result: Empty };
+  "debugger.attach": { params: Empty; result: Empty };
+  "debugger.detach": { params: Empty; result: Empty };
+  "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
+  "debugger.getState": { params: Empty; result: DebuggerState };
+  "debugger.status": { params: Empty; result: DebuggerStatus };
 }
 
 /** Requests the daemon sends and the extension answers. */
@@ -405,6 +441,8 @@ export interface ReverseRequests {
   "editor.notify": { params: Notice; result: NoticeAnswer };
   "editor.secret": { params: SecretKey; result: SecretValue };
   "editor.storeSecret": { params: StoredSecret; result: Empty };
+  "editor.startDebugging": { params: DebugTarget; result: DebugSession };
+  "editor.stopDebugging": { params: DebugSessionId; result: Empty };
 }
 
 /** Notifications the daemon sends. */
@@ -423,4 +461,5 @@ export interface Events {
   "process/output": ProcessOutput;
   "process/exited": ProcessExited;
   "flavor/changed": FlavorState;
+  "debugger/state": DebuggerState;
 }

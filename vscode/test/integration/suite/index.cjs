@@ -9,7 +9,7 @@ const ID = 'dockside.dockside';
 async function waitFor(what, read, timeoutMs = 60000) {
   const end = Date.now() + timeoutMs;
   for (;;) {
-    const value = read();
+    const value = await read();
     if (value) return value;
     if (Date.now() > end) throw new Error(`Timed out waiting for ${what}`);
     await new Promise((r) => setTimeout(r, 200));
@@ -143,6 +143,14 @@ exports.run = async function () {
   const e2eDevice = process.env.DOCKSIDE_E2E_DEVICE;
   if (e2eDevice) {
     const events = [];
+    // Debug adapter trackers only attach to sessions that start after they are registered: register it before the
+    // app runs, so the sessions the debugger check uses are covered.
+    const stops = [];
+    vscode.debug.registerDebugAdapterTrackerFactory('*', {
+      createDebugAdapterTracker: (session) => ({
+        onDidSendMessage: (m) => { if (m.type === 'event' && m.event === 'stopped') stops.push({ session, body: m.body }); },
+      }),
+    });
     const waitRun = (what, test, timeoutMs) => waitFor(what, () => {
       const failed = events.find((e) => e.event === 'run/state' && e.payload.state === 'failed');
       if (failed) assert.fail(`run failed: ${failed.payload.message}`);
@@ -176,16 +184,24 @@ exports.run = async function () {
     });
 
     check('reloads and opens the dev menu through the bundler', async () => {
-      await new Promise((r) => setTimeout(r, 5000));
-      assert.deepStrictEqual(await daemon.connection.request('run.reload', {}), { delivered: true });
+      // Right after a launch the app may not be connected to the bundler's message socket yet.
+      let delivered = false;
+      for (const end = Date.now() + 30000; !delivered && Date.now() < end;) {
+        delivered = (await daemon.connection.request('run.reload', {})).delivered;
+        if (!delivered) await new Promise((r) => setTimeout(r, 1000));
+      }
+      assert.ok(delivered, 'Reload was not delivered');
     });
 
     // docs/vscode/run-debug/logs.md, acceptance 1, 2, 3 and 5.
     check('follows the native log and the JavaScript console, with links to the project', async () => {
       const c = daemon.connection;
-      const { processes } = await c.request('run.getState', {});
-      const native = processes.find((p) => p.kind === 'nativeLog');
-      assert.ok(native, `no native log process; alive: ${processes.map((p) => p.kind).join(', ')}`);
+      // It starts once the app's process is found, a moment after the launch.
+      let processes = [];
+      const native = await waitFor('the native log process', async () => {
+        processes = (await c.request('run.getState', {})).processes;
+        return processes.find((p) => p.kind === 'nativeLog');
+      }, 20000).catch((e) => assert.fail(`${e.message}; alive: ${processes.map((p) => p.kind).join(', ')}`));
       console.log(`      native log: ${native.commandLine.slice(0, 100)}`);
       const nativeLines = events.filter((e) => e.event === 'process/output' && e.payload.id === native.id).length;
       console.log(`      native log output messages so far: ${nativeLines}`);
@@ -226,6 +242,159 @@ exports.run = async function () {
       const frames = crash.stack.filter((f) => f.projectSource).slice(0, 3).map((f) => `${path.basename(f.file)}:${f.line}`);
       console.log(`      render error: ${crash.text.split('\n')[0].slice(0, 80)}; project frames ${frames.join(', ')}`);
       await c.request('events.unsubscribe', { topics: ['log/entries'] });
+    });
+
+    // docs/vscode/run-debug/debugger.md, acceptance 1 to 5.
+    check('attaches js-debug, stops at breakpoints and exceptions in the sources, and reattaches', async () => {
+      const c = daemon.connection;
+      const { execFileSync } = require('node:child_process');
+      const device = (await c.request('device.list', {})).devices.find((d) => d.id === e2eDevice);
+      const openUrl = (url) => {
+        if (device.platform === 'ios') execFileSync('xcrun', ['simctl', 'openurl', e2eDevice, url]);
+        else {
+          const sdk = process.env.ANDROID_HOME || path.join(require('node:os').homedir(), 'Library/Android/sdk');
+          execFileSync(path.join(sdk, 'platform-tools', 'adb'), ['shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url]);
+        }
+      };
+      const ours = (s) => s && s.configuration.__docksideSession;
+      const started = [];
+      const ended = [];
+      const subs = [
+        vscode.debug.onDidStartDebugSession((s) => ours(s) && started.push(s)),
+        vscode.debug.onDidTerminateDebugSession((s) => ours(s) && ended.push(s)),
+      ];
+      const topFrame = async (stop) => {
+        const { stackFrames } = await stop.session.customRequest('stackTrace', { threadId: stop.body.threadId, levels: 5 });
+        return stackFrames[0];
+      };
+      const resume = (stop) => stop.session.customRequest('continue', { threadId: stop.body.threadId });
+      const nextStop = async (what, from, timeoutMs = 60000) => {
+        await waitFor(what, () => stops.length > from, timeoutMs).catch(async (e) => {
+          const status = await c.request('debugger.status', {});
+          throw new Error(`${e.message}; ${status.pausedEvents} pauses; proxy saw:\n        ${status.recentCommands.slice(-30).join('\n        ')}`);
+        });
+        return stops[from];
+      };
+      const product = path.join(api.app.root, 'src', 'app', 'shop', '[id].tsx');
+      const bp = new vscode.SourceBreakpoint(new vscode.Location(vscode.Uri.file(product), new vscode.Position(12, 0)));
+      const line12 = new vscode.SourceBreakpoint(new vscode.Location(vscode.Uri.file(product), new vscode.Position(11, 0)));
+      try {
+        // 1. A session starts on its own when the app connects. Relaunched, the app also starts from the home screen:
+        // the check before this one leaves it on the crash screen, where a deep link does not navigate, and on
+        // Android a JS reload would open that screen again (the Activity keeps the last deep link).
+        const first = started.length;
+        await c.request('run.relaunch', {});
+        const session = await waitFor('the debug session', () => started[first], 60000).catch(async (e) => {
+          const jsDebug = vscode.extensions.getExtension('ms-vscode.js-debug');
+          throw new Error(`${e.message}; js-debug ${jsDebug ? (jsDebug.isActive ? 'active' : 'present') : 'missing'}; daemon ${JSON.stringify(await c.request('debugger.getState', {}))}`);
+        });
+        console.log(`      session "${session.name}"`);
+        assert.ok(session.name.startsWith('React Native: '), session.name);
+
+        // 2. A breakpoint in the sources stops there; the frame evaluates.
+        await new Promise((r) => setTimeout(r, 5000));
+        vscode.debug.addBreakpoints([bp]);
+        await new Promise((r) => setTimeout(r, 2000));
+        let from = stops.length;
+        openUrl('expoapp://shop/3');
+        const stop = await nextStop('the breakpoint', from);
+        const frame = await topFrame(stop);
+        console.log(`      stopped (${stop.body.reason}) at ${frame.source?.path ? path.basename(frame.source.path) : frame.source?.name}:${frame.line}`);
+        assert.strictEqual(frame.source?.path, product, `paused in ${frame.source?.path ?? frame.source?.name}`);
+        assert.strictEqual(frame.line, 13);
+        const value = await stop.session.customRequest('evaluate', { expression: 'id', frameId: frame.id, context: 'repl' });
+        assert.strictEqual(value.result, "'3'", `id evaluated to ${value.result}`);
+        // Dockside's own connection keeps answering while the app is paused.
+        const { entries } = await Promise.race([
+          c.request('log.get', {}),
+          new Promise((_, reject) => setTimeout(() => reject(new Error('log.get did not answer while paused')), 5000)),
+        ]);
+        // Step Over goes to the next line.
+        vscode.debug.removeBreakpoints([bp]);
+        const stepFrom = stops.length;
+        await stop.session.customRequest('next', { threadId: stop.body.threadId });
+        const stepped = await nextStop('the step', stepFrom, 15000);
+        const steppedFrame = await topFrame(stepped);
+        console.log(`      paused: log.get gave ${entries.length} entries; Step Over stopped (${stepped.body.reason}) at ${path.basename(steppedFrame.source?.path ?? '?')}:${steppedFrame.line}`);
+        assert.strictEqual(steppedFrame.source?.path, product);
+        assert.strictEqual(steppedFrame.line, 14);
+        await resume(stepped);
+        for (const s of stops.slice(from + 1)) await resume(s).catch(() => undefined);
+
+        // 3. Pausing on caught exceptions stops in the screen that throws.
+        from = stops.length;
+        await stop.session.customRequest('setExceptionBreakpoints', { filters: ['all'] });
+        openUrl('expoapp://shop/crash');
+        let thrown;
+        for (let i = 0; i < 30 && !thrown; i++) {
+          const s = await nextStop('an exception pause', from + i);
+          const f = await topFrame(s);
+          if (f.source?.path?.endsWith(path.join('shop', 'crash.tsx'))) thrown = { s, f };
+          else await resume(s);
+        }
+        assert.ok(thrown, 'no pause in crash.tsx');
+        console.log(`      stopped (${thrown.s.body.reason}) at crash.tsx:${thrown.f.line}`);
+        await thrown.s.session.customRequest('setExceptionBreakpoints', { filters: [] });
+        await resume(thrown.s);
+        await new Promise((r) => setTimeout(r, 1000));
+        for (const s of stops.slice(stops.indexOf(thrown.s) + 1)) await resume(s).catch(() => undefined);
+        openUrl('expoapp://');
+
+        // 5. Detach: the app stays connected; Attach Debugger starts a new session.
+        const before = started.length;
+        await vscode.debug.stopDebugging(session);
+        await waitFor('the session to end', () => ended.includes(session), 15000);
+        const state = await waitFor('the detached state', async () => {
+          const s = await c.request('debugger.getState', {});
+          return !s.attached && s;
+        }, 15000);
+        assert.ok(state.canAttach, 'the app disconnected when the debugger was stopped');
+        await new Promise((r) => setTimeout(r, 2000));
+        assert.strictEqual(started.length, before, 'a session came back on its own after Stop');
+        await vscode.commands.executeCommand('dockside.attachDebugger');
+        const again = await waitFor('the new session', () => started[before], 30000);
+        console.log(`      reattached: "${again.name}"`);
+
+        // 4. Reload: the app's DevTools connection survives it, so the session goes on (no new one piles up), and a
+        // breakpoint on a line Hermes cannot place (the destructuring on line 12) is placed on the next line.
+        vscode.debug.addBreakpoints([line12]);
+        assert.ok((await c.request('run.reload', {})).delivered, 'Reload was not delivered');
+        await new Promise((r) => setTimeout(r, 6000));
+        from = stops.length;
+        openUrl('expoapp://shop/4');
+        const after = await nextStop('the breakpoint after the reload', from);
+        const afterFrame = await topFrame(after);
+        console.log(`      after reload: stopped (${after.body.reason}) at ${path.basename(afterFrame.source?.path ?? '?')}:${afterFrame.line}`);
+        assert.strictEqual(afterFrame.source?.path, product);
+        assert.ok(afterFrame.line === 12 || afterFrame.line === 13, `line ${afterFrame.line}`);
+        vscode.debug.removeBreakpoints([line12]);
+        await resume(after);
+        for (const s of stops.slice(from + 1)) await resume(s).catch(() => undefined);
+        const live = started.filter((s) => !ended.includes(s));
+        assert.deepStrictEqual(live.map((s) => s.id), [again.id], `${live.length} sessions running`);
+
+        // 7. With dockside.debugger.autoAttach off, the relaunched app gets no session (the daemon reads the change
+        // without a restart).
+        const config = vscode.workspace.getConfiguration('dockside');
+        await config.update('debugger.autoAttach', false, vscode.ConfigurationTarget.Global);
+        try {
+          await new Promise((r) => setTimeout(r, 1000));
+          await vscode.commands.executeCommand('dockside.detachDebugger');
+          await waitFor('the session to end', () => ended.includes(again), 15000);
+          const count = started.length;
+          await c.request('run.relaunch', {});
+          await new Promise((r) => setTimeout(r, 15000));
+          const state = await c.request('debugger.getState', {});
+          assert.ok(state.canAttach, 'the relaunched app did not connect');
+          assert.ok(!state.attached && started.length === count, 'a session started with autoAttach off');
+          console.log('      autoAttach off: the relaunched app connected, no session');
+        } finally {
+          await config.update('debugger.autoAttach', undefined, vscode.ConfigurationTarget.Global);
+        }
+      } finally {
+        vscode.debug.removeBreakpoints([bp, line12]);
+        subs.forEach((s) => s.dispose());
+      }
     });
 
     // Step 5 of the acceptance, Android only: adb reverse rules die with the adb server; Dockside puts them back.
@@ -326,7 +495,13 @@ exports.run = async function () {
   });
 
   let failed = 0;
+  // DOCKSIDE_E2E_SKIP=<regex>: leave out the checks whose name matches (to shorten a rerun).
+  const skip = process.env.DOCKSIDE_E2E_SKIP && new RegExp(process.env.DOCKSIDE_E2E_SKIP);
   for (const [name, f] of checks) {
+    if (skip && skip.test(name)) {
+      console.log(`  - ${name} (skipped)`);
+      continue;
+    }
     const start = Date.now();
     try {
       await f();

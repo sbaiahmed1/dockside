@@ -21,11 +21,13 @@ try {
     cachePath: process.env.VSCODE_TEST_CACHE || path.join(extension, '.vscode-test'),
     extensionDevelopmentPath: extension,
     extensionTestsPath: path.join(here, 'suite', 'index.cjs'),
-    launchArgs: [workspace, '--user-data-dir', userData, '--disable-extensions', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes'],
+    launchArgs: [workspace, '--user-data-dir', userData, '--extensions-dir', path.join(userData, 'extensions'), '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes'],
   });
 } catch (e) {
   console.error('Integration tests failed', e);
   process.exitCode = 1;
 } finally {
-  fs.rmSync(userData, { recursive: true, force: true });
+  // A failed run keeps VS Code's logs (the Dockside output channel is under logs/) for a look.
+  if (process.exitCode) console.error(`VS Code's data and logs: ${userData}`);
+  else fs.rmSync(userData, { recursive: true, force: true });
 }

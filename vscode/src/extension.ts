@@ -2,6 +2,7 @@
 // (docs/vscode/foundations/extension-shell.md).
 import * as vscode from 'vscode';
 import { DaemonClient, type DaemonState } from './daemon/DaemonClient';
+import { DebuggerControl } from './debugger/Debugger';
 import { bindEditorRequests } from './editor/handlers';
 import { FlavorPicker } from './flavors/Flavors';
 import { detectApp, type DetectedApp } from './project/detect';
@@ -12,6 +13,9 @@ import { DocksidePanel, PANEL_TYPE, type Blocker } from './views/DocksidePanel';
 import type { OutputAppended, OutputKind } from './webview-messages';
 
 let daemon: DaemonClient | undefined;
+
+/** Settings read when the daemon starts. */
+const RESTART_KEYS = ['dockside.app', 'dockside.build', 'dockside.metro', 'dockside.node', 'dockside.daemon'];
 
 /** What the integration tests read. */
 export interface DocksideApi {
@@ -37,13 +41,14 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const status = new DeviceStatus();
   const runner = new Runner(() => daemon, (tab) => panel?.showTab(tab));
   const flavors = new FlavorPicker(context.workspaceState, () => daemon, found?.app.root);
+  const debug = new DebuggerControl(() => daemon);
   panel = new DocksidePanel(context.extensionUri, () => daemon, blocker, daemonChanged.event, {
     'view.output': (params) => ({ text: runner.terminals.of((params as { kind: OutputKind }).kind).text() }),
   });
   const forwardOutput = (kind: OutputKind) => runner.terminals.of(kind).onDidWrite((text) =>
     panel!.post({ type: 'event', event: 'view/output', payload: { kind, text } satisfies OutputAppended }));
   context.subscriptions.push(
-    output, daemonChanged, blockerChanged, status, runner, flavors, panel, forwardOutput('metro'), forwardOutput('build'), forwardOutput('nativeLog'),
+    output, daemonChanged, blockerChanged, status, runner, flavors, debug, panel, forwardOutput('metro'), forwardOutput('build'), forwardOutput('nativeLog'),
     vscode.window.registerWebviewPanelSerializer(PANEL_TYPE, panel),
   );
 
@@ -75,6 +80,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         connection.on('device/activity', ({ text }) => status.update({ activity: text })),
         runner.bind(connection),
         flavors.bind(connection),
+        debug.bind(connection),
       ),
     );
     context.subscriptions.push(
@@ -83,6 +89,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         status.daemonChanged(state);
         runner.daemonChanged(state.kind === 'running');
         flavors.daemonChanged(state.kind === 'running');
+        debug.daemonChanged(state.kind === 'running');
         daemonChanged.fire(state);
         if (state.kind === 'running') status.update(await state.connection.request('device.getState', {}).catch(() => ({})));
       }),
@@ -97,6 +104,13 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
     }),
     vscode.workspace.onDidChangeConfiguration(async (e) => {
       if (!daemon || !e.affectsConfiguration('dockside', found?.folder)) return;
+      // Settings the daemon applies as they change; the others need a restart.
+      const live = ['dockside.debugger.autoAttach'];
+      if (live.some((k) => e.affectsConfiguration(k, found?.folder)) && daemon.state.kind === 'running') {
+        const config = vscode.workspace.getConfiguration('dockside', found?.folder);
+        await daemon.state.connection.request('settings.update', { settings: { autoAttachDebugger: config.get<boolean>('debugger.autoAttach', true) } }).catch(() => undefined);
+      }
+      if (!RESTART_KEYS.some((k) => e.affectsConfiguration(k, found?.folder))) return;
       const choice = await vscode.window.showInformationMessage('Restart Dockside to use the new settings?', 'Restart');
       if (choice === 'Restart') await daemon.restart();
     }),

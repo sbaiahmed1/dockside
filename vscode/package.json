@@ -151,6 +151,18 @@
         "title": "Show Native Logs",
         "category": "Dockside",
         "icon": "$(output)"
+      },
+      {
+        "command": "dockside.attachDebugger",
+        "title": "Attach Debugger",
+        "category": "Dockside",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "dockside.detachDebugger",
+        "title": "Detach Debugger",
+        "category": "Dockside",
+        "icon": "$(debug-disconnect)"
       }
     ],
     "menus": {
@@ -230,6 +242,14 @@
         {
           "command": "dockside.clearLogs",
           "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.attachDebugger",
+          "when": "dockside.appConnected && !dockside.debuggerAttached"
+        },
+        {
+          "command": "dockside.detachDebugger",
+          "when": "dockside.debuggerAttached"
         }
       ]
     },
