@@ -357,3 +357,27 @@ i.download.failed { background: var(--vscode-errorForeground); }
 .layout-gap { fill: rgba(176, 124, 240, 0.5); }
 .layout-frame { fill: none; stroke: #1f6feb; stroke-width: 1.2; }
 .layout-label { font-size: 10px; fill: #fff; paint-order: stroke; stroke: #1f6feb; stroke-width: 3px; stroke-linejoin: round; }
+
+/* The Previews tab: the list, the props form, the comparison, and a picture (matrix, changes) over the tab. */
+.previews { position: relative; }
+.preview-status { padding: 2px 8px; font-size: 0.92em; color: var(--vscode-descriptionForeground); }
+.preview-list { padding: 2px 0; }
+.preview-empty { padding: 4px 8px; }
+.preview-row { display: flex; align-items: center; gap: 8px; height: 22px; padding: 0 8px; white-space: nowrap; cursor: default; }
+.preview-row:hover { background: var(--vscode-list-hoverBackground); }
+.preview-row.selected { background: var(--vscode-list-inactiveSelectionBackground); }
+.preview-list:focus .preview-row.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.preview-badge { font-size: 0.85em; padding: 0 5px; border-radius: 8px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
+.preview-details { display: flex; flex-direction: column; gap: 6px; }
+.preview-props select, .preview-value { width: 100%; box-sizing: border-box; margin-left: 0; }
+.preview-props select { background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border, transparent); }
+.preview-results { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent)); }
+.preview-result { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.preview-result.changed { font-weight: 600; }
+.preview-results-empty { padding-top: 4px; }
+.preview-image { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--vscode-editor-background); }
+.preview-image-bar { display: flex; align-items: center; gap: 8px; padding: 2px 4px 2px 8px; border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent)); }
+.preview-image-bar .muted-inline { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview-image-body { flex: 1; overflow: auto; padding: 8px; }
+.preview-image-body img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+.device-preview { display: flex; align-items: center; gap: 6px; padding: 2px 8px; font-size: 0.92em; background: var(--vscode-editorInfo-background, transparent); }

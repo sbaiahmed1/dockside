@@ -3,7 +3,8 @@
 import * as vscode from 'vscode';
 import { DaemonClient, settingsOf, type DaemonState } from './daemon/DaemonClient';
 import { DebuggerControl } from './debugger/Debugger';
-import { bindEditorRequests } from './editor/handlers';
+import { bindEditorRequests, createCodeModel } from './editor/handlers';
+import { PreviewControl, previewImage } from './preview/PreviewControl';
 import { FlavorPicker } from './flavors/Flavors';
 import { detectApp, type DetectedApp } from './project/detect';
 import { Runner } from './run/commands';
@@ -74,6 +75,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
       await vscode.commands.executeCommand('dockside.inspect.followEditorCursor.toggle');
       return {};
     },
+    'view.image': (params) => previewImage(String((params as { path: string }).path)),
     'view.writeStyle': (params) => {
       const p = params as { location: SourceLocation; overrides: Record<string, unknown> };
       return writeStyleToCode(p.location, p.overrides);
@@ -92,7 +94,9 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   context.subscriptions.push(...registerCrashCommands(() => daemon, (tab) => void showTool(tab)));
   const router = new RouterControl(() => daemon, () => found?.app.root);
   const inspector = new InspectorControl(() => daemon);
-  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector);
+  const previews = new PreviewControl(() => daemon, (tab) => void showTool(tab), () => panel!.post({ type: 'event', event: 'view/previewsChanged', payload: {} }));
+  const code = createCodeModel();
+  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, { dispose: () => code.dispose() });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),
@@ -116,7 +120,8 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
     if (!found || daemon || !vscode.workspace.isTrusted) return;
     daemon = new DaemonClient(context, found.folder, output, (connection) =>
       vscode.Disposable.from(
-        bindEditorRequests(connection, context.secrets, showTool),
+        bindEditorRequests(connection, context.secrets, showTool, code),
+        previews.bind(connection),
         connection.on('device/selected', ({ device }) => status.update({ selected: device })),
         connection.on('device/session', ({ session }) => status.update({ session })),
         connection.on('device/activity', ({ text }) => status.update({ activity: text })),

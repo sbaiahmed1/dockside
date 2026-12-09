@@ -1,15 +1,48 @@
 // The extension's answers to the daemon's `editor.*` requests (docs/vscode/foundations/daemon-protocol.md,
-// "Reverse requests"). The code questions (previewCallCount, declaredProps, spreadsProps) wait for the TypeScript
-// service (docs/vscode/foundations/editor-integration.md): unanswered, the daemon uses core's defaults.
+// "Reverse requests"). The code questions (previewCallCount, declaredProps, spreadsProps) are answered with the
+// TypeScript compiler API (codeModel.ts, docs/vscode/foundations/editor-integration.md).
+import * as fs from 'fs';
 import * as vscode from 'vscode';
 import type { RpcConnection } from '../rpc/connection';
+import { CodeModel, libDirsFor, type SourceText } from './codeModel';
+
+/** The text of a file as the editor has it (unsaved edits included), else as on disk. */
+export const editorText: SourceText = {
+  text: (file) => {
+    const open = vscode.workspace.textDocuments.find((d) => d.uri.scheme === 'file' && d.uri.fsPath === file);
+    if (open) return open.getText();
+    try {
+      return fs.readFileSync(file, 'utf8');
+    } catch {
+      return undefined;
+    }
+  },
+  version: (file) => {
+    const open = vscode.workspace.textDocuments.find((d) => d.uri.scheme === 'file' && d.uri.fsPath === file);
+    if (open) return `editor-${open.version}`;
+    try {
+      return String(fs.statSync(file).mtimeMs);
+    } catch {
+      return '0';
+    }
+  },
+};
+
+/** The code model of the window: one per extension, its type checkers kept while it runs. */
+export function createCodeModel(): CodeModel {
+  return new CodeModel(editorText, libDirsFor(vscode.env.appRoot));
+}
 
 export function bindEditorRequests(
   connection: RpcConnection,
   secrets: vscode.SecretStorage,
   showTab: (tab: string) => Thenable<unknown>,
+  code: CodeModel,
 ): vscode.Disposable {
   const subscriptions = [
+    connection.onRequest('editor.previewCallCount', ({ path }) => ({ count: code.previewCallCount(path) })),
+    connection.onRequest('editor.declaredProps', ({ path, line }) => ({ props: code.declaredProps(path, line) })),
+    connection.onRequest('editor.spreadsProps', ({ path, line }) => ({ spreads: code.spreadsProps(path, line) })),
     connection.onRequest('editor.unsavedDocuments', ({ paths }) => {
       const wanted = new Set(paths ?? []);
       const documents = vscode.workspace.textDocuments

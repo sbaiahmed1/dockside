@@ -159,6 +159,31 @@
         "category": "Dockside"
       },
       {
+        "command": "dockside.preview.showAt",
+        "title": "Show Preview",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.preview.close",
+        "title": "Close Preview (Back to App)",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.preview.saveBaseline",
+        "title": "Previews: Save Baseline",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.preview.compareBaseline",
+        "title": "Previews: Compare with Baseline",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.preview.stop",
+        "title": "Previews: Stop Capturing",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.run",
         "title": "Run App",
         "category": "Dockside",
@@ -378,6 +403,26 @@
     ],
     "menus": {
       "commandPalette": [
+        {
+          "command": "dockside.preview.showAt",
+          "when": "false"
+        },
+        {
+          "command": "dockside.preview.close",
+          "when": "dockside.previewOpen"
+        },
+        {
+          "command": "dockside.preview.saveBaseline",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.preview.compareBaseline",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.preview.stop",
+          "when": "dockside.daemonRunning"
+        },
         {
           "command": "dockside.selectDevice",
           "when": "dockside.daemonRunning"

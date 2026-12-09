@@ -5,6 +5,7 @@ import { TOOL_GROUPS, type ToolGroupName } from '../src/webview-messages';
 import { onRaw, pageState, savePageState } from './bus';
 import { ComponentsView } from './components/ComponentsView';
 import { StylesView } from './style/StylesView';
+import { PreviewsView } from './preview/PreviewsView';
 import { CrashesView } from './crashes/CrashesView';
 import { LogsView } from './logs/LogsView';
 import { NetworkView } from './network/NetworkView';
@@ -63,6 +64,7 @@ export function ToolTabs() {
 function Tool({ name, active }: { name: string; active: boolean }) {
   if (name === 'Components') return <ComponentsView active={active} />;
   if (name === 'Styles') return <StylesView active={active} />;
+  if (name === 'Previews') return <PreviewsView active={active} />;
   if (name === 'Metro') return <OutputView kind="metro" />;
   if (name === 'Build') return <OutputView kind="build" />;
   if (name === 'Native Logs') return <OutputView kind="nativeLog" />;

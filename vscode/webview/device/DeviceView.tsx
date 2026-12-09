@@ -49,6 +49,7 @@ export function DeviceView() {
   const [note, setNote] = useState<string | undefined>();
   /** The Layout overlay: on, and what it shows. */
   const [layout, setLayout] = useState<{ on: boolean; overlay?: LayoutOverlay }>({ on: false });
+  const [preview, setPreview] = useState<string>();
   const [menu, setMenu] = useState<{ x: number; y: number; result: InspectResult } | undefined>();
   const inspectingNow = useRef(false);
   const hover = useRef(new Latest<{ x: number; y: number } | null>((p) =>
@@ -77,7 +78,9 @@ export function DeviceView() {
       on('inspector/shown', (e) => setShownRect(e.rect ?? undefined)),
       on('inspector/highlight', (e) => setSelectedRect(e.rect ?? undefined)),
       on('layout/overlay', (e) => setLayout({ on: e.on, overlay: e.overlay ?? undefined })),
+      on('preview/open', (e) => setPreview(e.preview?.title)),
     ];
+    void request('preview.getOpen', {}).then((e) => setPreview(e.preview?.title), () => undefined);
     void request('layout.getState', {}).then((e) => setLayout({ on: e.on, overlay: e.overlay ?? undefined }), () => undefined);
     void request('inspector.getState', {}).then((s) => modeChanged(s.on), () => undefined);
     void request('flavor.list', {}).then(setFlavor, () => undefined);
@@ -227,6 +230,12 @@ export function DeviceView() {
         </div>
       )}
       </div>
+      {preview && (
+        <div className="device-preview" role="status">
+          <span>Preview: <b>{preview}</b></span>
+          <button className="link-button" onClick={() => void request('preview.close', {}).catch(() => undefined)}>Back to App</button>
+        </div>
+      )}
       <div className={run.state === 'failed' ? 'device-status error' : 'device-status'} title={status}>
         {working && <Icon name="loading" spin />}
         {status}
