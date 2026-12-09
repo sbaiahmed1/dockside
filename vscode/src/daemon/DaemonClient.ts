@@ -188,5 +188,6 @@ export function settingsOf(config: vscode.WorkspaceConfiguration): SettingsParam
     customFingerprint: config.get<string>('build.fingerprintCommand', ''),
     metroEnv: config.get<Record<string, string>>('metro.env', {}),
     autoAttachDebugger: config.get<boolean>('debugger.autoAttach', true),
+    nodePath: config.get<string>('node.path', ''),
   };
 }

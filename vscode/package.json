@@ -351,6 +351,12 @@
           "scope": "resource",
           "description": "Environment variables for the bundler."
         },
+        "dockside.node.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "The Node.js executable that runs the project's CLIs (Expo, React Native). Empty: the first `node` on the `PATH` VS Code was started with."
+        },
         "dockside.debugger.autoAttach": {
           "type": "boolean",
           "default": true,

@@ -32,6 +32,8 @@ data class SettingsParams(
     val metroEnv: Map<String, String>? = null,
     val flavor: String? = null,
     val autoAttachDebugger: Boolean? = null,
+    /** The Node interpreter to run the project's CLIs with; empty or absent: the first `node` on PATH. */
+    val nodePath: String? = null,
 ) {
     fun applyTo(settings: ProjectSettings): ProjectSettings = settings.apply {
         this@SettingsParams.appRoot?.let { appRoot = it }

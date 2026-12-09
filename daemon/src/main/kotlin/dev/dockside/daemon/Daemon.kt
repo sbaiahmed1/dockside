@@ -1,6 +1,8 @@
 package dev.dockside.daemon
 
 import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.NodeLocator
+import dev.dockside.core.host.PathNode
 import dev.dockside.core.host.Os
 import dev.dockside.core.host.docksideLogger
 import dev.dockside.core.settings.InMemorySettingsStore
@@ -137,6 +139,7 @@ class Daemon(
             ui = ClientUi(editorCalls, scope),
             key = key,
             settings = InMemorySettingsStore(params.settings.applyTo(ProjectSettings()).migrated()),
+            node = params.settings.nodePath?.takeIf { it.isNotBlank() }?.let { path -> object : NodeLocator { override fun configuredNode() = path } } ?: PathNode,
             // Its own child of the daemon's scope: closing the project leaves the connection running.
             scope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + CoroutineName("Dockside ${root.name}")),
         )

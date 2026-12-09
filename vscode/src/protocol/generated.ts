@@ -308,6 +308,7 @@ export interface SettingsParams {
   metroEnv?: Record<string, string>;
   flavor?: string;
   autoAttachDebugger?: boolean;
+  nodePath?: string;
 }
 
 export interface Spreads {
