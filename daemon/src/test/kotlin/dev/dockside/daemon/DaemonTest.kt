@@ -245,6 +245,22 @@ class DaemonTest {
     }
 
     @Test
+    fun `the component tree is absent without an app, and bad requests are refused`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"components.getTree","params":{}}""")
+        val state = reply(2)["result"]!!.jsonObject
+        assertEquals(null, state["tree"])
+        assertEquals(false, state["includeHost"]!!.jsonPrimitive.boolean)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"components.watch","params":{"owner":"","on":true}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(3)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"components.edit","params":{"id":1,"kind":"hook","path":[],"value":1}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(4)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"components.watch","params":{"owner":"panel","on":true}}""")
+        assertEquals(true, reply(5)["result"]!!.jsonObject["watching"]!!.jsonPrimitive.boolean)
+    }
+
+    @Test
     fun `the project key is stable and safe as a folder name`() {
         val key = Daemon.projectKey(File("/Users/me/My App"))
         assertEquals(key, Daemon.projectKey(File("/Users/me/My App")))

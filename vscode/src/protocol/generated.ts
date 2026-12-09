@@ -39,6 +39,36 @@ export interface ClientInfo {
   version?: string;
 }
 
+export interface Component {
+  id: number;
+  name: string;
+  key?: string;
+  host: boolean;
+  children?: Component[];
+}
+
+export interface ComponentDetailsResult {
+  id: number;
+  name: string;
+  key?: string;
+  host: boolean;
+  props?: Value[];
+  hooks?: Hook[];
+  state?: Value[];
+  owners?: ComponentRef[];
+  definition?: SourceLocation;
+  usage?: SourceLocation;
+}
+
+export interface ComponentId {
+  id: number;
+}
+
+export interface ComponentRef {
+  id: number;
+  name: string;
+}
+
 export interface Count {
   count?: number;
 }
@@ -161,6 +191,20 @@ export interface Edit {
   newText: string;
 }
 
+export type EditKind = "prop" | "hook" | "classState";
+
+export interface EditResult {
+  applied: boolean;
+}
+
+export interface EditValue {
+  id: number;
+  kind: EditKind;
+  index?: number;
+  path: unknown[];
+  value: unknown;
+}
+
 export interface Edits {
   label: string;
   edits: Edit[];
@@ -256,6 +300,12 @@ export interface Highlight {
   highlight?: Rect;
 }
 
+export interface Hook {
+  index: number;
+  kind: string;
+  value: Value;
+}
+
 export interface HoverPoint {
   x?: number;
   y?: number;
@@ -329,6 +379,10 @@ export interface LogLines {
   nativeNote?: string;
 }
 
+export interface MaybeDetails {
+  details?: ComponentDetailsResult;
+}
+
 export type MetroPhase = "stopped" | "starting" | "running" | "failed";
 
 export interface MetroStatus {
@@ -381,6 +435,11 @@ export interface NoticeAnswer {
 }
 
 export type NoticeLevel = "info" | "warning" | "error";
+
+export interface OpenComponent {
+  id: number;
+  usage?: boolean;
+}
 
 export interface OpenRoute {
   target: string;
@@ -709,9 +768,37 @@ export interface Touch {
   points: Point[];
 }
 
+export interface Tree {
+  roots: Component[];
+  truncated?: boolean;
+}
+
+export interface TreeState {
+  tree?: Tree;
+  includeHost?: boolean;
+}
+
+export interface Value {
+  name: string;
+  kind: string;
+  preview: string;
+  path?: unknown[];
+  editable?: boolean;
+  children?: Value[];
+}
+
 export interface Viewport {
   width: number;
   height: number;
+}
+
+export interface Watch {
+  owner: string;
+  on: boolean;
+}
+
+export interface Watching {
+  watching: boolean;
 }
 
 export interface WsMessage {
@@ -789,6 +876,14 @@ export interface Requests {
   "inspector.open": { params: OpenSource; result: Opened };
   "inspector.locateJsx": { params: JsxTag; result: Empty };
   "inspector.setFollow": { params: Following; result: Empty };
+  "components.getTree": { params: Empty; result: TreeState };
+  "components.watch": { params: Watch; result: Watching };
+  "components.setIncludeHost": { params: Following; result: Empty };
+  "components.refresh": { params: Empty; result: Empty };
+  "components.details": { params: ComponentId; result: MaybeDetails };
+  "components.select": { params: ComponentId; result: Empty };
+  "components.edit": { params: EditValue; result: EditResult };
+  "components.open": { params: OpenComponent; result: Opened };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
@@ -839,4 +934,6 @@ export interface Events {
   "inspector/shown": Outline;
   "inspector/highlight": Outline;
   "inspector/followStatus": FollowStatus;
+  "components/tree": TreeState;
+  "components/reveal": ComponentId;
 }

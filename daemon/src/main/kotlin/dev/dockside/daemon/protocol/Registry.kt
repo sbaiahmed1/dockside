@@ -26,6 +26,7 @@ object Registry {
         RouterProtocol.state, RouterProtocol.open, RouterProtocol.back, RouterProtocol.refreshRoutes,
         *DeviceSettingsProtocol.all.toTypedArray(),
         *InspectorProtocol.all.toTypedArray(),
+        *ComponentsProtocol.all.toTypedArray(),
         DebuggerProtocol.attach, DebuggerProtocol.detach, DebuggerProtocol.sessionEnded, DebuggerProtocol.getState, DebuggerProtocol.status,
     )
 
@@ -48,5 +49,6 @@ object Registry {
         CrashProtocol.changed,
         RouterProtocol.changed,
         *InspectorProtocol.events.toTypedArray(),
+        *ComponentsProtocol.events.toTypedArray(),
     )
 }
