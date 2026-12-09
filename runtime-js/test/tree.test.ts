@@ -177,6 +177,26 @@ describe("element sites", () => {
     // Fibers without a creation site (the root view, App here) are left out.
     expect(byName.App).toBeUndefined();
   });
+
+  it("leaves out what a screen kept mounted but not shown holds", () => {
+    const { global, counter, hostView } = app();
+    hostView._debugSource = { fileName: "/app/Counter.tsx", lineNumber: 7, columnNumber: 4 };
+    expect(elementSites(global).some((s) => s.name === "View")).toBe(true);
+    // The counter now sits in an inactive tab screen (react-native-screens' RNSScreen, activityState 0).
+    const screen: any = { tag: 5, type: "RNSScreen", memoizedProps: { activityState: 0 }, return: counter.return, child: counter, sibling: counter.sibling };
+    const parent: any = counter.return;
+    if (parent.child === counter) parent.child = screen;
+    else {
+      let c = parent.child;
+      while (c.sibling !== counter) c = c.sibling;
+      c.sibling = screen;
+    }
+    counter.return = screen;
+    counter.sibling = null;
+    const names = elementSites(global).map((s) => s.name);
+    expect(names).not.toContain("View");
+    expect(names).not.toContain("Counter");
+  });
 });
 
 describe("ancestorAmong", () => {

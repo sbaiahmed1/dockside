@@ -10,8 +10,10 @@ import {
   ownerChain,
   publicInstance,
   renderers,
+  hostBox,
   type CreationSite,
 } from "./fiber";
+import { isDevOverlay, isInactiveScreen, selectedTabOf } from "./a11y";
 
 export interface Rect {
   x: number;
@@ -200,6 +202,76 @@ export function describeChain(closest: Fiber): InspectedItem[] {
   }));
 }
 
+/**
+ * Whether [fiber] is inside a screen that stays mounted but is not shown: an inactive tab or a stack
+ * screen below the current one. Fabric's hit test still finds their views, which keep their frames.
+ */
+export function inHiddenScreen(fiber: Fiber): boolean {
+  const path: Fiber[] = [];
+  for (let f: Fiber | null = fiber; f; f = f.return) path.unshift(f);
+  let tab: string | null = null;
+  for (const f of path) {
+    tab = selectedTabOf(f as any) ?? tab;
+    if (isInactiveScreen(f as any, tab)) return true;
+  }
+  return false;
+}
+
+function rootFiberOf(global: any, root: any): Fiber | null {
+  for (const r of fiberRoots(global)) {
+    const host = firstHostFiber(r.current);
+    if (host && publicInstance(host) === root) return r.current;
+  }
+  return null;
+}
+
+/**
+ * The topmost host view of the screen shown now under ([x], [y]) (in [root]'s coordinates), and its
+ * frame there: a hit test in JavaScript that skips hidden screens and LogBox, for when the renderer's
+ * finds a view of one. Later siblings and children are drawn over earlier ones; a view is entered only
+ * when the point is in it.
+ */
+export function shownHostAt(global: any, root: any, x: number, y: number): { fiber: Fiber; frame: Rect } | null {
+  const rootFiber = rootFiberOf(global, root);
+  const rootHost = rootFiber && firstHostFiber(rootFiber);
+  if (!rootFiber || !rootHost) return null;
+  const origin = hostBox(global, rootHost) ?? { x: 0, y: 0, width: 0, height: 0 };
+  const px = origin.x + x;
+  const py = origin.y + y;
+  let best: { fiber: Fiber; frame: Rect } | null = null;
+  const visit = (first: Fiber | null, tab: string | null) => {
+    for (let node = first; node; node = node.sibling) {
+      if (isInactiveScreen(node as any, tab) || isDevOverlay(node as any)) continue;
+      const selected = selectedTabOf(node as any) ?? tab;
+      if (node.tag === 5) {
+        // As the native hit test: views that take no touches (React Native's DebuggingOverlay over the
+        // whole app) are not found, nor what is in them for "none".
+        const events = pointerEventsOf(node);
+        if (events === "none") continue;
+        const box = hostBox(global, node);
+        if (!box || px < box.x || py < box.y || px > box.x + box.width || py > box.y + box.height) continue;
+        if (events !== "box-none") best = { fiber: node, frame: { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height } };
+        if (events === "box-only") continue;
+      }
+      visit(node.child, selected);
+    }
+  };
+  visit(rootFiber.child, null);
+  return best;
+}
+
+/** A host view's pointerEvents, from its prop or its style (the style wins, as in React Native). */
+export function pointerEventsOf(fiber: Fiber): string | undefined {
+  const props: any = (fiber as any).memoizedProps ?? {};
+  let fromStyle: string | undefined;
+  const read = (style: any) => {
+    if (Array.isArray(style)) style.forEach(read);
+    else if (style && typeof style === "object" && typeof style.pointerEvents === "string") fromStyle = style.pointerEvents;
+  };
+  read(props.style);
+  return fromStyle ?? (typeof props.pointerEvents === "string" ? props.pointerEvents : undefined);
+}
+
 export async function inspectAt(global: any, nx: number, ny: number): Promise<InspectResult> {
   let empty: InspectResult | null = null;
   // The best root first; another one (a second surface) when nothing is found there.
@@ -208,7 +280,14 @@ export async function inspectAt(global: any, nx: number, ny: number): Promise<In
     if (!size || size.width === 0) continue;
     if (!empty) empty = { frame: null, root: size, items: [] };
     const data = await viewDataAt(global, root, nx * size.width, ny * size.height);
-    if (data) return resultOf(data, size);
+    if (data) {
+      // Fabric found a view of a tab or screen that is mounted but not shown: look again, without them.
+      if (data.closestInstance && inHiddenScreen(data.closestInstance)) {
+        const shown = shownHostAt(global, root, nx * size.width, ny * size.height);
+        if (shown) return { frame: shown.frame, root: size, items: describeChain(shown.fiber) };
+      }
+      return resultOf(data, size);
+    }
   }
   return empty ?? { frame: null, root: { width: 0, height: 0 }, items: [] };
 }

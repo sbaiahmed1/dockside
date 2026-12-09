@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inspectAt, rootHostInstance } from "../src/inspector";
+import { inHiddenScreen, inspectAt, rootHostInstance } from "../src/inspector";
 import type { Fiber } from "../src/fiber";
 
 function fiber(partial: Partial<Fiber>): Fiber {
@@ -106,5 +106,49 @@ describe("inspector", () => {
   it("returns nothing without a DevTools hook", async () => {
     const result = await inspectAt({}, 0.5, 0.5);
     expect(result.items).toEqual([]);
+  });
+
+  it("looks again without hidden tabs when Fabric finds a view of one", async () => {
+    // Two tabs over the same area: Home (shown) then Shop (mounted, inactive), drawn after it.
+    const box = (x: number, y: number, width: number, height: number) => ({ getBoundingClientRect: () => ({ x, y, width, height }) });
+    const host = (type: string, instance: any, props: any = {}, partial: Partial<Fiber> = {}) =>
+      fiber({ tag: 5, type, memoizedProps: props, stateNode: { node: {}, canonical: { publicInstance: instance } }, ...partial } as any);
+    const link = (parent: Fiber, ...children: Fiber[]) => {
+      parent.child = children[0] ?? null;
+      children.forEach((c, i) => {
+        c.return = parent;
+        c.sibling = children[i + 1] ?? null;
+      });
+    };
+    const rootView = box(0, 0, 400, 800);
+    const app = fiber({ tag: 0, type: function App() {} });
+    const rootHost = host("RCTView", rootView);
+    (rootView as any).__internalInstanceHandle = rootHost;
+    const home = host("RNSScreen", box(0, 0, 400, 800), { activityState: 2 });
+    const title = fiber({ tag: 0, type: { displayName: "Title" }, _debugOwner: app } as any);
+    const titleText = host("RCTText", box(20, 100, 200, 40), {}, { _debugOwner: title } as any);
+    const shop = host("RNSScreen", box(0, 0, 400, 800), { activityState: 0 });
+    const price = host("RCTText", box(10, 90, 300, 60));
+    // React Native's DebuggingOverlay: over the whole app, drawn last, takes no touches.
+    const overlay = host("DebuggingOverlay", box(0, 0, 400, 800), { style: [{ position: "absolute" }, { pointerEvents: "none" }] });
+    const rootFiber = fiber({ tag: 3 });
+    link(rootFiber, app);
+    link(app, rootHost);
+    link(rootHost, home, shop, overlay);
+    link(home, title);
+    link(title, titleText);
+    link(shop, price);
+    const hook = {
+      renderers: new Map([[1, { rendererConfig: {
+        getInspectorDataForViewAtPoint: (_r: any, _x: number, _y: number, cb: (d: any) => void) =>
+          cb({ hierarchy: [{ name: "Price" }], frame: { left: 10, top: 90, width: 300, height: 60 }, closestInstance: price }),
+      } }]]),
+      getFiberRoots: () => new Set([{ current: rootFiber }]),
+    };
+    expect(inHiddenScreen(price)).toBe(true);
+    expect(inHiddenScreen(titleText)).toBe(false);
+    const result = await inspectAt({ __REACT_DEVTOOLS_GLOBAL_HOOK__: hook }, 0.25, 0.15);
+    expect(result.frame).toEqual({ x: 20, y: 100, width: 200, height: 40 });
+    expect(result.items.map((i) => i.name)).toEqual(["RCTText", "Title", "App"]);
   });
 });

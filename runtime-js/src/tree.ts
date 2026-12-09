@@ -10,6 +10,7 @@ import {
   renderers,
 } from "./fiber";
 import { rootHostInstance } from "./inspector";
+import { isDevOverlay, isInactiveScreen, selectedTabOf } from "./a11y";
 
 /** React work tags shown as components (function, class, forwardRef, memo). */
 const FUNCTION_COMPONENT = 0;
@@ -116,15 +117,20 @@ export interface ElementSite {
   source?: { file: string; line: number; column: number };
 }
 
-/** Every component and native view on screen with where its JSX element was created. */
+/**
+ * Every component and native view on screen with where its JSX element was created. Screens kept
+ * mounted but not shown (inactive tabs, stack screens below) and LogBox are left out: what they hold
+ * is not on the device's screen.
+ */
 export function elementSites(global: any, limit = 4000): ElementSite[] {
   const out: ElementSite[] = [];
-  const stack: AnyFiber[] = [];
-  for (const root of fiberRoots(global)) if (root.current?.child) stack.push(root.current.child as AnyFiber);
+  const stack: { fiber: AnyFiber; tab: string | null }[] = [];
+  for (const root of fiberRoots(global)) if (root.current?.child) stack.push({ fiber: root.current.child as AnyFiber, tab: null });
   while (stack.length > 0 && out.length < limit) {
-    const fiber = stack.pop()!;
-    if (fiber.sibling) stack.push(fiber.sibling as AnyFiber);
-    if (fiber.child) stack.push(fiber.child as AnyFiber);
+    const { fiber, tab } = stack.pop()!;
+    if (fiber.sibling) stack.push({ fiber: fiber.sibling as AnyFiber, tab });
+    if (isInactiveScreen(fiber, tab) || isDevOverlay(fiber)) continue;
+    if (fiber.child) stack.push({ fiber: fiber.child as AnyFiber, tab: selectedTabOf(fiber) ?? tab });
     if (!COMPONENT_TAGS.has(fiber.tag) && fiber.tag !== HOST_COMPONENT) continue;
     const site = creationSite(fiber);
     if (!site.stack && !site.source) continue;
