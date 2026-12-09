@@ -247,13 +247,8 @@ class TimelinePanel(private val project: Project, parent: Disposable) : SimpleTo
         val target = FileChooserFactory.getInstance().createSaveFileDialog(descriptor, project)
             .save(project.basePath?.let { java.nio.file.Path.of(it) }, BugReport.defaultName(c)) ?: return
         uiScope.launch {
-            val network = NetworkService.getInstance(project)
-            val requests = network.all().associateBy { it.id }
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    BugReport.write(c, target.file) { id -> requests[id]?.let { r -> requestDetail(r, network) } }
-                }
-            }
+            val requests = NetworkService.getInstance(project).all()
+            val result = withContext(Dispatchers.IO) { runCatching { BugReport.export(c, target.file, requests) } }
             status.text = result.fold({ "Saved ${target.file.path}" }, { "Could not save: ${it.message}" })
             if (result.isSuccess) com.intellij.ide.actions.RevealFileAction.openFile(target.file)
         }
@@ -261,11 +256,6 @@ class TimelinePanel(private val project: Project, parent: Disposable) : SimpleTo
 
     override fun dispose() {
         uiScope.cancel()
-    }
-
-    companion object {
-        /** A request's headers and bodies for the report (bodies cut to stay readable). */
-        fun requestDetail(r: dev.dockside.network.NetworkRequest, network: NetworkService): String = dev.dockside.timeline.BugReport.requestDetail(r)
     }
 
     /** The replay frame at the cursor, scaled to fit. */

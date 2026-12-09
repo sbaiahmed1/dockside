@@ -34,6 +34,12 @@ object BugReport {
         file.writeText(html(capture, note, requests))
     }
 
+    /** Writes [capture] to [file] with the details of the [network] requests it shows (the plugin and the daemon). */
+    fun export(capture: TimelineCapture, file: File, network: List<dev.dockside.network.NetworkRequest>, note: String = "") {
+        val byId = network.associateBy { it.id }
+        write(capture, file, note) { id -> byId[id]?.let(::requestDetail) }
+    }
+
     fun html(capture: TimelineCapture, note: String = "", requests: (String) -> String? = { null }): String {
         val frames = buildJsonArray {
             var last: Long? = null
