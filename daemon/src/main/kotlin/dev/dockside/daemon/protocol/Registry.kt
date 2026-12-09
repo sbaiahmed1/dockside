@@ -17,6 +17,8 @@ object Registry {
         RunProtocol.getState, RunProtocol.start, RunProtocol.stop, RunProtocol.reload, RunProtocol.openDevMenu,
         RunProtocol.relaunch, RunProtocol.closePreview,
         FlavorProtocol.list, FlavorProtocol.select,
+        DaemonMethods.updateSettings,
+        DebuggerProtocol.attach, DebuggerProtocol.detach, DebuggerProtocol.sessionEnded, DebuggerProtocol.getState, DebuggerProtocol.status,
     )
 
     /** Requests the daemon sends and the extension answers. */
@@ -24,6 +26,7 @@ object Registry {
         EditorProtocol.unsavedDocuments, EditorProtocol.applyEdits, EditorProtocol.previewCallCount, EditorProtocol.declaredProps,
         EditorProtocol.spreadsProps, EditorProtocol.openLocation, EditorProtocol.showTab, EditorProtocol.notify,
         EditorProtocol.secret, EditorProtocol.storeSecret,
+        DebuggerProtocol.startDebugging, DebuggerProtocol.stopDebugging,
     )
 
     val events: List<Event<*>> = listOf(
@@ -32,5 +35,6 @@ object Registry {
         RunProtocol.state, RunProtocol.buildNote, RunProtocol.metroState, RunProtocol.processStarted,
         RunProtocol.processOutput, RunProtocol.processExited,
         FlavorProtocol.changed,
+        DebuggerProtocol.state,
     )
 }

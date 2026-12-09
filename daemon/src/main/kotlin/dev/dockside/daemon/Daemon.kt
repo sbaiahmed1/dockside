@@ -7,7 +7,9 @@ import dev.dockside.core.host.Os
 import dev.dockside.core.host.docksideLogger
 import dev.dockside.core.settings.InMemorySettingsStore
 import dev.dockside.core.settings.ProjectSettings
+import dev.dockside.daemon.domains.DebuggerDomain
 import dev.dockside.daemon.domains.DeviceDomain
+import dev.dockside.daemon.editor.ClientDebugger
 import dev.dockside.daemon.editor.ClientCodeModel
 import dev.dockside.daemon.editor.ClientEditorCalls
 import dev.dockside.daemon.editor.ClientEditors
@@ -82,7 +84,7 @@ class Daemon(
         },
         setViewport = { w, h -> context?.let { DeviceManager.getInstance(it).setViewport(w, h) } },
     )
-    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext))
+    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext), DebuggerDomain(::requireContext))
 
     init {
         // The iOS simulator's JPEG frames go to the webview as they came.
@@ -97,6 +99,10 @@ class Daemon(
             Empty
         }
         domains.forEach { it.register(connection) }
+        connection.handle(DaemonMethods.updateSettings) {
+            it.settings.applyTo(requireContext().settings.state)
+            Empty
+        }
         connection.handle(DaemonMethods.shutdown) {
             // Answered first; the process ends right after.
             scope.launch {
@@ -138,6 +144,7 @@ class Daemon(
             editors = ClientEditors(editorCalls),
             notifier = ClientNotifier(editorCalls, scope),
             ui = ClientUi(editorCalls, scope),
+            debugger = ClientDebugger(editorCalls, root, scope),
             key = key,
             settings = InMemorySettingsStore(params.settings.applyTo(ProjectSettings()).migrated()),
             node = params.settings.nodePath?.takeIf { it.isNotBlank() }?.let { path -> object : NodeLocator { override fun configuredNode() = path } } ?: PathNode,

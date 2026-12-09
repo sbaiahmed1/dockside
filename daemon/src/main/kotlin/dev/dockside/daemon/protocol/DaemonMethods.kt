@@ -60,6 +60,9 @@ data class HelloParams(
 )
 
 @Serializable
+data class SettingsUpdate(val settings: SettingsParams)
+
+@Serializable
 data class FrameSocket(val port: Int, val key: String)
 
 @Serializable
@@ -78,4 +81,6 @@ data class HelloResult(
 object DaemonMethods {
     val hello = Method("daemon.hello", HelloParams.serializer(), HelloResult.serializer())
     val shutdown = Method("daemon.shutdown", EMPTY, EMPTY)
+    /** Settings changed in VS Code; only the fields given change. */
+    val updateSettings = Method("settings.update", SettingsUpdate.serializer(), EMPTY)
 }
