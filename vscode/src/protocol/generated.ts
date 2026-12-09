@@ -32,6 +32,34 @@ export interface Count {
   count?: number;
 }
 
+export interface CrashFrame {
+  text: string;
+  file?: string;
+  line?: number;
+  ours: boolean;
+}
+
+export interface CrashId {
+  id: string;
+}
+
+export interface CrashList {
+  crashes: CrashSummary[];
+}
+
+export interface CrashReport {
+  raw: string;
+}
+
+export interface CrashSummary {
+  id: string;
+  time: string;
+  platform: string;
+  title: string;
+  reason?: string;
+  frames: CrashFrame[];
+}
+
 export interface CurlCommand {
   command: string;
 }
@@ -198,6 +226,10 @@ export type Key = "enter" | "escape" | "backspace" | "tab" | "delete" | "arrowRi
 export interface KeyPress {
   key?: Key;
   text?: string;
+}
+
+export interface ListCrashes {
+  refresh?: boolean;
 }
 
 export interface Location {
@@ -564,6 +596,8 @@ export interface Requests {
   "network.draft": { params: RequestId; result: DraftOf };
   "network.curl": { params: DraftOf; result: CurlCommand };
   "network.resend": { params: DraftOf; result: ResendResult };
+  "crash.list": { params: ListCrashes; result: CrashList };
+  "crash.report": { params: CrashId; result: CrashReport };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
@@ -608,4 +642,5 @@ export interface Events {
   "network/requests": RequestSummary[];
   "network/cleared": Empty;
   "network/lab": NetworkLab;
+  "crash/changed": CrashList;
 }

@@ -164,6 +164,18 @@ class DaemonTest {
     }
 
     @Test
+    fun `crashes are listed and a missing report is refused`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"crash.list","params":{}}""")
+        assertEquals(0, reply(2)["result"]!!.jsonObject["crashes"]!!.jsonArray.size)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"crash.report","params":{"id":"2026-12-09 10:00:00 data_app_crash"}}""")
+        val error = reply(3)["error"]!!.jsonObject
+        assertEquals(RpcErrors.INVALID_PARAMS, error["code"]!!.jsonPrimitive.int)
+        assertTrue(error.toString(), "refresh the list" in error["message"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun `the project key is stable and safe as a folder name`() {
         val key = Daemon.projectKey(File("/Users/me/My App"))
         assertEquals(key, Daemon.projectKey(File("/Users/me/My App")))
