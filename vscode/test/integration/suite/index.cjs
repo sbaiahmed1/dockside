@@ -574,6 +574,91 @@ exports.run = async function () {
       }
     });
 
+    // docs/vscode/inspect/styles.md, acceptance 1 to 4, 6 and 7. The file Write to Code edits is put back after.
+    check('edits an element\'s style live, shows its box model and layout, and writes it to the code', async () => {
+      const c = daemon.connection;
+      const targets = [];
+      const overlays = [];
+      const subs = [c.on('style/target', (e) => targets.push(e)), c.on('layout/overlay', (e) => overlays.push(e))];
+      let restore;
+      try {
+        await c.request('router.open', { target: '/' });
+        await waitFor('the home screen', async () => (await c.request('router.state', {})).current?.display === '/', 20000);
+        // 1: a pick on the device selects the host view under it; its style says where its JSX is.
+        let picked;
+        for (const [x, y] of [[0.5, 0.72], [0.5, 0.8], [0.5, 0.6], [0.3, 0.75], [0.5, 0.5]]) {
+          const result = await c.request('inspector.inspectAt', { x, y, select: true });
+          if (!result.components?.length) continue;
+          const { id } = await c.request('style.getTarget', {});
+          const styles = id !== undefined && id !== null ? (await c.request('style.get', { id })).styles : undefined;
+          if (styles?.location) {
+            picked = { id, styles };
+            break;
+          }
+        }
+        assert.ok(picked, 'no element with a project location under the points tried');
+        await waitFor('the pick in style/target', async () => targets.find((t) => t.id === picked.id), 5000);
+        const host = picked.styles.hostId;
+        const before = (await c.request('layout.boxModel', { id: host })).box;
+        assert.ok(before && before.width > 0, `box model ${JSON.stringify(before)}`);
+        // 2: a value changed on the device is an override, and the layout follows it.
+        // paddingTop: a `padding` would lose to a paddingTop or paddingVertical the app sets.
+        assert.strictEqual((await c.request('style.set', { id: host, prop: 'paddingTop', value: '24' })).applied, true);
+        let last;
+        const changed = await waitFor('paddingTop 24 in the box model', async () => {
+          last = (await c.request('layout.boxModel', { id: host })).box;
+          return last && last.padding.top === 24 ? last : undefined;
+        }, 5000).catch((e) => { throw new Error(`${e.message}: ${JSON.stringify(last?.padding)}`); });
+        assert.strictEqual((await c.request('style.get', { id: host })).styles.overrides.paddingTop, 24);
+        // 6: the Layout overlay outlines the views and focuses the selection.
+        const on = await c.request('layout.setEnabled', { on: true });
+        assert.strictEqual(on.on, true);
+        const overlay = await waitFor('an overlay with the focus', async () => overlays.find((o) => o.overlay?.focus?.id === host)?.overlay ?? (on.overlay?.focus?.id === host ? on.overlay : undefined), 5000);
+        assert.ok(overlay.boxes.length > 3, `${overlay.boxes.length} boxes`);
+        assert.strictEqual((await c.request('layout.setEnabled', { on: false })).on, false);
+        // 4: Write to Code edits the JSX (or the style sheet it uses) and saves it.
+        const file = picked.styles.location.file;
+        const fs = require('node:fs');
+        // Every source file of the app, as the style sheet may be imported from another folder.
+        const files = new Map();
+        const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach((d) => {
+          const full = path.join(dir, d.name);
+          if (d.isDirectory() && d.name !== 'node_modules' && !d.name.startsWith('.')) walk(full);
+          else if (/\.[jt]sx?$/.test(d.name)) files.set(full, fs.readFileSync(full, 'utf8'));
+        });
+        walk(path.join(api.app.root, 'src'));
+        assert.ok(files.has(file), `${file} is not under src`);
+        restore = async () => {
+          for (const [f, text] of files) if (fs.readFileSync(f, 'utf8') !== text) fs.writeFileSync(f, text);
+          await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor').then(undefined, () => undefined);
+        };
+        const written = await api.writeStyle(picked.styles.location, (await c.request('style.get', { id: host })).styles.overrides);
+        assert.ok(written.written, written.message);
+        const edited = [...files.keys()].find((f) => fs.readFileSync(f, 'utf8') !== files.get(f));
+        assert.ok(edited && /paddingTop: 24/.test(fs.readFileSync(edited, 'utf8')), `nothing written (${written.message})`);
+        // 3: Reset puts back the app's own value.
+        assert.strictEqual((await c.request('style.reset', { id: host })).applied, true);
+        assert.deepStrictEqual((await c.request('style.get', { id: host })).styles.overrides ?? {}, {});
+        await restore();
+        restore = undefined;
+        // 7: an element that is gone is dropped, with the reason, when the screen changes (an unchanged tree is not sent
+        // again, so the check runs on a real change).
+        await c.request('style.select', { id: 987654 });
+        await c.request('components.watch', { owner: 'e2e-styles', on: true });
+        await c.request('router.open', { target: '/explore' });
+        const dropped = await waitFor('the selection dropped', async () => targets.find((t) => (t.id === undefined || t.id === null) && t.reason), 15000);
+        console.log(`      ${picked.styles.owner ?? ''} › ${picked.styles.element} at ${path.basename(file)}:${picked.styles.location.line}; padding ${before.padding.top ?? 'auto'} → ${changed.padding.top}; ${overlay.boxes.length} boxes; ${written.message}; "${dropped.reason}"`);
+      } finally {
+        subs.forEach((s) => s.dispose());
+        if (restore) await restore();
+        await c.request('layout.setEnabled', { on: false }).catch(() => undefined);
+        await c.request('components.watch', { owner: 'e2e-styles', on: false }).catch(() => undefined);
+        await c.request('style.select', {}).catch(() => undefined);
+        await c.request('router.open', { target: '/' }).catch(() => undefined);
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      }
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
