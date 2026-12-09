@@ -90,7 +90,7 @@ class CpuProfile(
          */
         fun parse(profile: JsonObject, file: File?, map: (CpuFrame) -> CpuFrame = { it }): CpuProfile {
             data class Raw(val id: Int, val frame: CpuFrame, val children: List<Int>, val hits: Int)
-            val nodes = (profile["nodes"] as? JsonArray).orEmpty().mapNotNull { element ->
+            val parsed = (profile["nodes"] as? JsonArray).orEmpty().mapNotNull { element ->
                 val o = element as? JsonObject ?: return@mapNotNull null
                 val call = o["callFrame"] as? JsonObject ?: return@mapNotNull null
                 Raw(
@@ -100,6 +100,14 @@ class CpuProfile(
                     hits = o.int("hitCount") ?: 0,
                 )
             }.associateBy { it.id }
+            // Hermes gives the line that was running, not the function's: a named function is one frame, at the first
+            // line sampled (anonymous ones keep their line, or every callback of a file would be one).
+            val first = HashMap<Pair<String, String>, CpuFrame>()
+            parsed.values.forEach { r ->
+                val f = r.frame
+                if (f.name.isNotEmpty() && !f.synthetic) first.merge(f.name to f.file, f) { a, b -> if (b.line < a.line || b.line == a.line && b.column < a.column) b else a }
+            }
+            val nodes = parsed.mapValues { (_, r) -> first[r.frame.name to r.frame.file]?.let { r.copy(frame = it) } ?: r }
             // Self time of each node: the time of its samples (each sample lasts until the next one).
             val self = HashMap<Int, Double>()
             val samples = (profile["samples"] as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.intOrNull }
@@ -350,7 +358,10 @@ class CpuProfiler(private val ctx: DocksideContext) {
             _error.value = "${file.name} is not a CPU profile."
             return@withContext null
         }
-        analyze(raw, emptyMap(), save = false, file = file).also { _profile.value = it }
+        analyze(raw, emptyMap(), save = false, file = file).also {
+            _profile.value = it
+            _error.value = null
+        }
     }
 
     private suspend fun analyze(raw: JsonObject, scripts: Map<Int, String>, save: Boolean = true, file: File? = null): CpuProfile {
@@ -405,8 +416,7 @@ class CpuProfiler(private val ctx: DocksideContext) {
 
     private fun save(raw: JsonObject): File? = runCatching {
         val dir = File(Dockside.host.systemDir, "dockside/cpu-profiles/${ctx.key}").apply { mkdirs() }
-        // Only the latest few are kept.
-        dir.listFiles { f -> f.extension == "cpuprofile" }?.sortedByDescending { it.lastModified() }?.drop(KEPT - 1)?.forEach { it.delete() }
+        prune(dir, KEPT - 1)
         File(dir, "Profile ${SimpleDateFormat("yyyy-MM-dd HH.mm.ss").format(Date())}.cpuprofile").apply { writeText(raw.toString()) }
     }.onFailure { LOG.info("Could not save the CPU profile", it) }.getOrNull()
 
@@ -415,6 +425,11 @@ class CpuProfiler(private val ctx: DocksideContext) {
         private const val SAMPLING_MICROS = 1000
         private const val MAX_MAPPED = 8000
         private const val KEPT = 20
+
+        /** Deletes all but the [kept] newest `.cpuprofile` files in [dir], before a new one is saved there. */
+        internal fun prune(dir: File, kept: Int) {
+            dir.listFiles { f -> f.extension == "cpuprofile" }?.sortedByDescending { it.lastModified() }?.drop(kept)?.forEach { it.delete() }
+        }
 
         /** The profile as text for an agent: the busiest functions, by self and by total time, and the hottest paths. */
         fun describe(profile: CpuProfile, limit: Int = 25): String = buildString {

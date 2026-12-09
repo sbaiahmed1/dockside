@@ -62,6 +62,50 @@ class CpuProfileTest {
     }
 
     @Test
+    fun `a function sampled at several lines is one function, at its first line`() {
+        // Hermes: (root) → busy at line 12 and busy at line 10 (spinning in Date.now), and an anonymous callback at two lines.
+        val hermes = """{
+            "nodes":[${node(1, "(root)", -1, 2, 3, 5, 6)},${node(2, "busy", 11)},${node(3, "busy", 9, 4)},${node(4, "[Native] dateNow", -1)},${node(5, "", 30)},${node(6, "", 40)}],
+            "startTime":0,"endTime":60000,
+            "samples":[2,4,4,3,5,6],
+            "timeDeltas":[0,10000,10000,10000,10000,10000]
+        }"""
+        val parsed = CpuProfile.parse(Json.parseToJsonElement(hermes) as JsonObject, null)
+        val busy = parsed.functions.single { it.frame.name == "busy" }
+        assertEquals(10, busy.frame.line)
+        assertEquals(40.0, busy.totalMs, 0.001)
+        assertEquals("busy", parsed.root.children.first().frame.name)
+        assertEquals(1, parsed.root.children.count { it.frame.name == "busy" })
+        assertEquals(2, parsed.functions.count { it.frame.name == "" })
+    }
+
+    @Test
+    fun `each frame's kind gives its colour`() {
+        fun kind(name: String, file: String) = CpuFrame(name, file, 1, 0).kind
+        assertEquals("ours", kind("Row", "/app/src/x.tsx"))
+        assertEquals("react-native", kind("render", "/app/node_modules/react-native/Libraries/Lists/FlatList.js"))
+        assertEquals("react-native", kind("x", "/app/node_modules/@react-native/virtualized-lists/Lists/VirtualizedList.js"))
+        assertEquals("react", kind("beginWork", "/app/node_modules/react/cjs/react.development.js"))
+        assertEquals("react", kind("workLoop", "/app/node_modules/scheduler/index.js"))
+        assertEquals("library", kind("x", "/app/node_modules/@shopify/flash-list/dist/index.js"))
+        assertEquals("gc", kind("(garbage collector)", ""))
+        assertEquals("engine", kind("(program)", ""))
+        assertEquals("other", kind("x", "http://localhost:8081/index.bundle"))
+    }
+
+    @Test
+    fun `only the newest profiles are kept`() {
+        val dir = java.nio.file.Files.createTempDirectory("profiles").toFile()
+        repeat(25) { i -> java.io.File(dir, "p$i.cpuprofile").apply { writeText("{}"); setLastModified(1_000_000L + i * 1000) } }
+        java.io.File(dir, "notes.txt").writeText("kept")
+        CpuProfiler.prune(dir, 19)
+        val left = dir.listFiles { f -> f.extension == "cpuprofile" }!!.map { it.name }.toSet()
+        assertEquals((6..24).map { "p$it.cpuprofile" }.toSet(), left)
+        assertTrue(java.io.File(dir, "notes.txt").exists())
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun `a Hermes profile, with idle time on its root, natives in brackets and a start at 0`() {
         val hermes = """{
             "nodes":[
