@@ -1,6 +1,6 @@
 # Debugger
 
-**Phase:** P1 · **Status:** not started
+**Phase:** P1 · **Status:** done
 
 ## Goal
 
@@ -89,12 +89,12 @@ js-debug attach options used above were checked against the js-debug options ref
 
 ## Sub-features
 
-- [ ] **Proxy on connect**: a `CdpProxy` per app connection, announced to the extension.
+- [x] **Proxy on connect**: a `CdpProxy` per app connection, announced to the extension.
   - core: `CdpProxy` unchanged; the proxy half of `DebugService`.
   - protocol: `debugger/proxyReady`, `debugger/proxyClosed`, `debugger.openProxy`, `debugger.closeProxy`.
   - extension: keeps the last proxy URL in the extension's state.
   - test: `CdpProxyTest` on `core`; contract test that `debugger/proxyReady` follows a connected fake runtime.
-- [ ] **Auto-attach**: js-debug attaches when the app connects, once; a reload of the app reattaches without piling
+- [x] **Auto-attach**: js-debug attaches when the app connects, once; a reload of the app reattaches without piling
   up sessions.
   - core: none beyond the proxy.
   - protocol: as above.
@@ -102,7 +102,7 @@ js-debug attach options used above were checked against the js-debug options ref
     `__docksideProxy` sessions that are still running.
   - test: e2e with `@vscode/test-electron`: run the example app, wait for `vscode.debug.activeDebugSession` named
     "React Native: …".
-- [ ] **Breakpoints through source maps**: a breakpoint in `examples/expo-app/src/app/index.tsx` stops there; the
+- [x] **Breakpoints through source maps**: a breakpoint in `examples/expo-app/src/app/index.tsx` stops there; the
   paused location shows in the TS file, not the bundle.
   - core: `CdpProxy.withAbsoluteSourcePaths` is required (spike verified). `withExactUrl` is harmless but not needed
     for js-debug: after the source map loads, js-debug sends `setBreakpointByUrl` again with the exact bundle URL.
@@ -114,7 +114,7 @@ js-debug attach options used above were checked against the js-debug options ref
   - protocol: none.
   - extension: the attach configuration's source map options (to tune in this step).
   - test: `DebuggerIntegrationTest` adapted to drive js-debug through the CDP proxy; manual on both platforms.
-- [ ] **Pause on exceptions, stepping, evaluate**: the debug console evaluates in the paused frame; Step Over/Into/Out;
+- [x] **Pause on exceptions, stepping, evaluate**: the debug console evaluates in the paused frame; Step Over/Into/Out;
   caught/uncaught exception breakpoints.
   - core: blackbox pattern filtering keeps the bundle from being skipped as a whole (Expo serves the app from
     `/node_modules/expo-router/entry.bundle`). This does not cover js-debug's `skipFiles`, which js-debug applies
@@ -123,19 +123,19 @@ js-debug attach options used above were checked against the js-debug options ref
   - protocol: none.
   - extension: none.
   - test: manual with `examples/expo-app/src/app/shop/crash.tsx` (throws while rendering).
-- [ ] **Detach and reattach**: stopping the session closes the proxy and leaves the app running; the app reloading
+- [x] **Detach and reattach**: stopping the session closes the proxy and leaves the app running; the app reloading
   or relaunching ends the session and a new one starts.
   - core: proxy closes on `Disconnected`.
   - protocol: `debugger/proxyClosed`.
   - extension: `onDidTerminateDebugSession`; `dockside.attachDebugger` reattaches after a manual stop;
     `dockside.detachDebugger` stops it.
   - test: e2e: reload JS, a new session appears and the old one is gone.
-- [ ] **Setting toggle**: `dockside.debugger.autoAttach` off means no automatic session; the command still attaches.
+- [x] **Setting toggle**: `dockside.debugger.autoAttach` off means no automatic session; the command still attaches.
   - core: none.
   - protocol: none (the extension decides).
   - extension: read with `getConfiguration("dockside.debugger")`, react to `onDidChangeConfiguration`.
   - test: unit test of the extension's attach decision.
-- [ ] **Dockside keeps working while paused**: logs, network and the inspector still use the shared connection;
+- [x] **Dockside keeps working while paused**: logs, network and the inspector still use the shared connection;
   domains Dockside relies on are not disabled by the debugger.
   - core: `swallowed` set in `CdpProxy` unchanged.
   - protocol: none.
@@ -197,3 +197,53 @@ On `examples/expo-app`:
   today. Not chosen: Dockside needs the connection whether or not a debugger runs.
 - A `launch.json` entry (`"type": "dockside"`, F5 to Run and attach) would need a `DebugConfigurationProvider` and
   `debuggers` contribution; decide in P1 whether it is worth it.
+- Settled: the daemon decides when to attach, as in the JetBrains plugin: core's `DebugService` keeps a `CdpProxy`
+  per app connection and, when `autoAttachDebugger` is on, asks the extension to start js-debug with the reverse
+  request `editor.startDebugging` (`{ webSocketUrl, port, title, appRoot }` → `{ sessionId }`). The extension tells
+  it when a session ends (`debugger.sessionEnded`), and the daemon stops one with `editor.stopDebugging`. The
+  protocol is `debugger.attach`, `debugger.detach`, `debugger.getState`, `debugger.status` (the proxy's recent
+  commands and pause count, for diagnosis) and the event `debugger/state` (`{ attached, canAttach }`), in place of
+  the `openProxy` / `proxyReady` design above.
+- Settled: `settings.update` (`{ settings }`, only the fields given change) carries settings the daemon applies
+  without a restart; `dockside.debugger.autoAttach` is the first. Changes to other `dockside.*` settings still ask
+  to restart the daemon.
+- Settled: a JS reload does not end the session. The app's DevTools connection survives a reload (on both
+  platforms), so js-debug stays attached and binds its breakpoints in the new bundle; a relaunch ends the session
+  and the reconnected app gets a new one. The acceptance's step 4 is checked that way.
+- Settled: no `launch.json` type for now: the session starts on its own, and *Dockside: Attach Debugger* attaches
+  after a manual stop.
+- Hermes aborts the app (`std::stoull` in `DebuggerDomainAgent::removeBreakpoint`) on a breakpoint id that is not a
+  number. The proxy makes up ids (`dockside-unresolved-N`) for `urlRegex` breakpoints it cannot place yet, and
+  js-debug removes them later: the proxy now answers `removeBreakpoint` for such ids itself. Found by the device
+  check; it affected the JetBrains plugin too.
+- Integration runs: a `--disable-extensions` VS Code has no js-debug (it is a built-in extension), so the suite now
+  starts VS Code with an empty `--extensions-dir` instead.
+
+## Progress notes
+
+Done on `feature/vscode-debugger`:
+
+- core: `CdpProxy` tries a breakpoint Hermes cannot place (no `locations`) on the next lines, up to 3, answers with
+  the first that resolves and removes the others; fills `hitBreakpoints` in `Debugger.paused` from the locations
+  its breakpoints resolved to (js-debug then says "Paused on breakpoint"); answers `removeBreakpoint` for ids that
+  are not Hermes's. `CdpClient` keeps reading when its raw listener throws. `CdpProxyTest` covers the retry, the
+  hit breakpoints and the local `removeBreakpoint`. The JetBrains plugin gets all of it.
+- daemon: `DebuggerDomain`, `ClientDebugger` (core's `JsDebugger` through `editor.startDebugging`), and
+  `settings.update`.
+- extension: `src/debugger/Debugger.ts` (starts and stops the sessions, marks them with `__docksideSession`, the
+  `dockside.debuggerAttached` and `dockside.appConnected` contexts), `src/debugger/config.ts` (the attach
+  configuration, unit tested), the commands *Dockside: Attach Debugger* and *Dockside: Detach Debugger*.
+- Integration check, opt-in on a device: after a relaunch a session "React Native: …" starts on its own; a
+  breakpoint on `src/app/shop/[id].tsx:13` stops there when `expoapp://shop/3` opens, reported as a breakpoint, and
+  `id` evaluates to `'3'` in the frame; while it is paused the daemon still answers `log.get`, and Step Over stops
+  on line 14; with caught exceptions on, opening `expoapp://shop/crash` stops in
+  `crash.tsx:7`; stopping the session leaves the app connected, and Attach Debugger starts a new one; after a JS
+  reload, a breakpoint on line 12 (the destructuring the spike could not bind) stops on line 12, and one session is
+  running; with `dockside.debugger.autoAttach` off, the relaunched app connects and no session starts.
+- Acceptance, 2026-12-09: the device check passed on the iPhone 17 simulator and the Android emulator (API 37),
+  in the same suite as the Logs check.
+
+Not done: Step Into and Step Out were not checked on their own (Step Over was). js-debug asks for
+`Debugger.getPossibleBreakpoints`, which Hermes does not have, to offer step targets; it falls back to plain steps.
+Not checked: whether new log entries arrive in the Logs tab while the app is paused (the JavaScript thread is
+stopped, so none are logged), only that the daemon keeps answering.

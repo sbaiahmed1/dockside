@@ -142,3 +142,9 @@ On `examples/expo-app`:
 - Importing a user's JetBrains settings (from `.idea/workspace.xml`, component `DocksideSettings`) is possible
   but not planned.
 - Multi-root workspaces: settings are read per app folder; one daemon per folder ([architecture.md](architecture.md)).
+
+## Progress notes
+
+- Started with the Debugger feature (`feature/vscode-debugger`): `settings.update` exists in the daemon (`{ settings:
+  SettingsParams }`, only the fields given change) and the extension sends `dockside.debugger.autoAttach` through it
+  when it changes, without a restart. The other `dockside.*` settings still ask to restart the daemon.
