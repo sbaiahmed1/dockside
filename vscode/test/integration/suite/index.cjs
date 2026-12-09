@@ -439,6 +439,51 @@ exports.run = async function () {
       console.log(`      routes: ${(await c.request('router.state', {})).routes.length}; ended at ${(await route()).display}`);
     });
 
+    // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
+    // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
+    check('changes the device settings through the commands, and puts them back', async () => {
+      const c = daemon.connection;
+      const { execFileSync } = require('node:child_process');
+      const device = await c.request('device.list', {}).then((r) => r.devices.find((d) => d.id === e2eDevice));
+      const caps = await c.request('deviceSettings.capabilities', {});
+      assert.strictEqual(caps.platform, device.platform);
+      assert.strictEqual(caps.physicalIos, false);
+      assert.strictEqual(caps.biometricName, device.platform === 'ios' ? 'Face ID' : 'Fingerprint');
+      const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || path.join(require('node:os').homedir(), 'Library/Android/sdk');
+      const adb = (...args) => execFileSync(path.join(sdk, 'platform-tools', 'adb'), args, { encoding: 'utf8' });
+      const dark = () => (device.platform === 'ios'
+        ? execFileSync('xcrun', ['simctl', 'ui', e2eDevice, 'appearance'], { encoding: 'utf8' }).trim() === 'dark'
+        : /yes/.test(adb('shell', 'cmd', 'uimode', 'night')));
+      const wasDark = dark();
+      // A failure would show a warning and leave the setting as it was: the reads below catch that.
+      await vscode.commands.executeCommand('dockside.setAppearance', wasDark ? 'LIGHT' : 'DARK');
+      await waitFor('the other appearance', () => dark() !== wasDark, 10000);
+      await vscode.commands.executeCommand('dockside.setAppearance', wasDark ? 'DARK' : 'LIGHT');
+      await waitFor('the appearance back', () => dark() === wasDark, 10000);
+      await c.request('deviceSettings.setCleanStatusBar', { on: true });
+      await c.request('deviceSettings.setCleanStatusBar', { on: false });
+      if (device.platform === 'ios') await c.request('deviceSettings.setIncreaseContrast', { on: false });
+      await c.request('deviceSettings.setLocation', caps.locationPresets.find((p) => p.name === 'Tokyo'));
+      await c.request('deviceSettings.paste', { text: 'Dockside clipboard' });
+      await assert.rejects(c.request('deviceSettings.setLocale', { locale: 'french please' }), /language tag/);
+      if (device.platform === 'android') {
+        // On iOS a link to another scheme asks for confirmation first.
+        await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+        await vscode.commands.executeCommand('dockside.openUrlOnDevice', 'expoapp://explore');
+        await waitFor('the app at /explore', async () => (await c.request('router.state', {})).current?.display === '/explore', 20000);
+        await c.request('router.open', { target: '/' });
+      }
+      // Last: a permission change ends the app's process on both platforms, so the app is run again after.
+      await c.request('deviceSettings.setPermission', { permission: 'CAMERA', action: 'GRANT' });
+      if (device.platform === 'android') {
+        const { run } = await c.request('run.getState', {});
+        assert.match(adb('shell', 'dumpsys', 'package', run.appId), /android\.permission\.CAMERA: granted=true/);
+      }
+      await c.request('deviceSettings.setPermission', { permission: 'CAMERA', action: 'RESET' });
+      await c.request('run.relaunch', {});
+      await waitFor('the app to connect again', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+    });
+
     // docs/vscode/run-debug/crashes.md, acceptance 1 to 4. The app is crashed by hand (a signal on iOS, `am crash` on
     // Android), then run again so the next checks have it.
     check('finds a native crash of the app, with its report, and runs it again', async () => {
