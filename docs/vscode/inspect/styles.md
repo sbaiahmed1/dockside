@@ -1,6 +1,6 @@
 # Styles
 
-**Phase:** P2 · **Status:** not started
+**Phase:** P2 · **Status:** done
 
 ## Goal
 
@@ -77,82 +77,113 @@ mainGap? }`.
 
 ## Sub-features
 
-- [ ] **Element tree**: elements on screen, search, selection outlines on device.
+- [x] **Element tree**: elements on screen, search, selection outlines on device.
+  - done: the Components tree list reused (`TreeList`), watched as owner `panel-styles`; selecting calls `components.select` (outline + Styles); type in the search field to filter.
   - core: reuses `ComponentTreeService` (watched while the view is visible).
   - protocol: `components.watch`, `components/tree`, `components.highlight`, `style.select`.
   - extension: tree in the Styles webview with type-to-filter; selection sends `style.select` + highlight.
   - test: webview unit test on a recorded tree.
-- [ ] **Pick on Device**: Inspect a host element and show its style.
+- [x] **Pick on Device**: Inspect a host element and show its style.
+  - done: the toolbar turns Inspect on; a pick selects the host view under the point (`inspector.inspectAt` with `select`).
   - core: device pick selects the first host component with an id (as `DevicePanel`).
   - protocol: `inspector.setMode`, `style/target`.
   - extension: command focuses the device view and turns on Inspect.
   - test: e2e on both platforms.
-- [ ] **Follow Editor Cursor**: see [element-inspector.md](element-inspector.md); status line shown in the header.
+- [x] **Follow Editor Cursor**: see [element-inspector.md](element-inspector.md); status line shown in the header.
+  - done: toolbar toggle runs `dockside.inspect.followEditorCursor.toggle`; `inspector/followStatus` shown under the title.
   - core / protocol / extension / test: as there.
-- [ ] **Computed style table**: properties with the live overrides marked.
+- [x] **Computed style table**: properties with the live overrides marked.
+  - done: `style.get`; changed rows bold; "No style" when empty; reloaded on `style/target` and on each new tree.
   - core: `get` (`styleGet`).
   - protocol: `style.get`.
   - extension: table; overridden rows bold; "No style" empty state; refresh when `style/target` changes.
   - test: contract test with the fake runtime.
-- [ ] **Live edit**: change a value on the device.
+- [x] **Live edit**: change a value on the device.
+  - done: double-click or Enter on a value; an empty value puts back the app's; a refused value says so.
   - core: `set` (`styleSet`, `parseStyleValue` on the runtime side).
   - protocol: `style.set`.
   - extension: edit cell → `style.set`; failure reverts the cell.
   - test: e2e: set `padding` on a card of `src/app/index.tsx`, assert the box model changed.
-- [ ] **Add Property**: name + value prompts.
+- [x] **Add Property**: name + value prompts.
+  - done: an inline row (name, then value) instead of two input boxes.
   - core: `set`.
   - protocol: `style.set`.
   - extension: `dockside.style.addProperty` with two input boxes.
   - test: extension unit test of the command flow with stubbed `showInputBox`.
-- [ ] **Reset**: put back the app's own style for every overridden property.
+- [x] **Reset**: put back the app's own style for every overridden property.
+  - done: `style.reset` puts back every override in the daemon.
   - core: `set(id, prop, null)` per override.
   - protocol: `style.set` with `value: null`.
   - extension: action enabled when overrides exist.
   - test: contract test.
-- [ ] **Element gone**: clear the selection when the screen changes.
+- [x] **Element gone**: clear the selection when the screen changes.
+  - done: the daemon drops the selection on a tree or route change when `style.get` finds nothing, and `style/target` carries the reason.
   - core: `dropIfGone` logic (route change or tree change → `get` returns null → clear with reason).
   - protocol: `style/target { id: null, reason }`.
   - extension: show the reason in the header.
   - test: e2e: select, navigate, assert the message.
-- [ ] **Box model**: diagram of margin, border, padding, size and flex.
+- [x] **Box model**: diagram of margin, border, padding, size and flex.
+  - done: HTML diagram with the BoxModelView colours, sides as `points()`, tooltip with the flex layout (`webview/style/boxModel.ts`).
   - core: `LayoutOverlayService.boxModel` (`boxModel` runtime handler).
   - protocol: `layout.boxModel`.
   - extension: SVG diagram like `BoxModelView` (`auto` for unset sides, points formatted like `points()`),
     tooltip with flex details.
   - test: webview snapshot test using `OverlaysTest` values.
-- [ ] **Layout overlay**: outlines of every view, margin and padding of the focus, following the app.
+- [x] **Layout overlay**: outlines of every view, margin and padding of the focus, following the app.
+  - done: `layout.setEnabled`, `layout/overlay`; an SVG layer over the screen (`LayoutLayer.tsx`), toggled from the device toolbar or the Styles toolbar.
   - core: `setEnabled` polling, focus = hovered element (Inspect) else Styles target.
   - protocol: `layout.setEnabled`, `layout/overlay`.
   - extension: device view paints outlines for every box and the focus's margin, border, padding, content
     and flex gap in the browser devtools colours `OverlayPainters` uses (copied as CSS constants).
   - test: `runtime-js/test/overlays.test.ts` remains; e2e toggles the overlay and checks events arrive while
     scrolling.
-- [ ] **Write to Code: inline object**: replace, add and remove properties in `style={{ … }}`.
+- [x] **Write to Code: inline object**: replace, add and remove properties in `style={{ … }}`.
+  - done: `src/style/styleWriter.ts` (`planStyleEdit`), unit tests in `test/unit/styleWriter.test.ts`.
   - core: `location` (the element's project source frame).
   - protocol: `style.get` → `location`; changes are the overrides held by the extension.
   - extension: find the `JsxAttribute` `style`, its `ObjectLiteralExpression`; replace initializer text of
     existing `PropertyAssignment`s, delete removed ones with their comma and following whitespace, insert
     missing ones after the last property (or inside an empty `{}`); values through the `jsValue` port.
   - test: shared fixtures (see Core work) run by `vitest`/`mocha` in `vscode/` and by the Kotlin suite.
-- [ ] **Write to Code: StyleSheet entry**: `style={styles.card}` edits `card` in `StyleSheet.create`.
+- [x] **Write to Code: StyleSheet entry**: `style={styles.card}` edits `card` in `StyleSheet.create`.
+  - done: same file, or a named import resolved with `ts.resolveModuleName` and the app's tsconfig (so `@/` aliases work).
   - core: none.
   - protocol: none.
   - extension: resolve `styles` to a `VariableDeclaration` whose initializer is a call with an object
     argument (same file first; through the type checker for imports), then the `card` property's object.
   - test: fixtures with same-file and imported style sheets; label "StyleSheet entry styles.card".
-- [ ] **Write to Code: arrays and new styles**: last object of `[a, {…}]`; append `{…}` to an array without an
+- [x] **Write to Code: arrays and new styles**: last object of `[a, {…}]`; append `{…}` to an array without an
+  - done: every branch of `StyleCodeWriter.edit`, each with a unit test.
   object; wrap another expression as `[expr, {…}]`; insert `style={{…}}` after the tag name when there is none.
   - core: none.
   - protocol: none.
   - extension: as above; result labels "style array" / "new style".
   - test: fixtures for each branch of `StyleService.edit`.
-- [ ] **Write to Code: feedback**: "Written to file:line (what)"; not in the project; style not editable.
+- [x] **Write to Code: feedback**: "Written to file:line (what)"; not in the project; style not editable.
+  - done: the plugin's messages; one `WorkspaceEdit`, then the files are saved; a file with unsaved changes is refused.
   - core: `location` returns null outside project source.
   - protocol: none.
   - extension: info messages identical to `StylePanel`; the written file is saved and Fast Refresh applies it;
     overrides cleared after a successful write.
   - test: e2e on both platforms: change `padding`, Write to Code, assert the file diff and that the device keeps
     the new value after Fast Refresh.
+
+## Settled during the work
+
+- Styles is a tab of the Dockside panel webview (Inspect → Styles), with its toolbar in the page: no
+  `dockside.styles` view and no view-title commands.
+- Protocol as built: `style.getTarget`, `style.select { id? }`, `style.get { id }` → `{ styles? }` (the location is
+  resolved by the daemon), `style.set { id, prop, value? }` → `{ applied }`, `style.reset { id }`, event
+  `style/target { id?, reason? }`; `layout.getState`, `layout.setEnabled { on }` → `{ on, overlay? }`,
+  `layout.boxModel { id }` → `{ box? }`, event `layout/overlay { on, overlay? }`. No `style.jsValue`: the extension
+  ports `jsValue`.
+- Selecting in the element tree uses `components.select`, as the Components tab does.
+- Write to Code is the webview's local request `view.writeStyle`, answered by the extension
+  (`src/style/writeToCode.ts`); the overrides stay on the device after a write, as in the plugin.
+- A removed property takes its comma but not the space after it, as the plugin's writer does; the unit test pins it.
+- The shared Kotlin/TS fixture set was not built: the TS writer has its own unit tests, one per branch of
+  `StyleCodeWriter.edit`.
+- A file with unsaved changes is refused ("Save it first"), since the running app's lines come from the saved file.
 
 ## Depends on
 
@@ -175,6 +206,18 @@ On `examples/expo-app`, on the iOS simulator and the Android emulator:
 5. Pick an element with no `style` attribute and write a change: `style={{ … }}` is inserted.
 6. Turn on the Layout overlay and scroll: outlines follow; the focus shows margin and padding.
 7. Navigate to another screen: "The device's screen changed: choose an element again."
+
+## Acceptance results
+
+- Integration check "edits an element's style live, shows its box model and layout, and writes it to the code":
+  - iOS (iPhone 17): ThemedView › RCTView at themed-view.tsx:15; paddingTop 2 → 24 in the box model; overlay
+    with the focus and 51 boxes; "Written to themed-view.tsx:15 (style array)"; after navigating to /explore:
+    "The device's screen changed: choose an element again."
+  - Android (Medium_Phone_API_37.0): same results, 50 boxes.
+- By hand (iOS): Pick on Device on "Fresh start" selected ThemedText › RCTText and showed the box model
+  (72 × 28.3) and the property table; editing fontSize to 24 resized the text at once and the title read
+  "changed on the device: fontSize"; the Layout overlay outlined every view with the focus labelled
+  "ThemedText › Text 114 × 28.3"; Reset put fontSize back to 14.
 
 ## Gaps, risks, open questions
 

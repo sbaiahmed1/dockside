@@ -112,7 +112,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Mirror and test recording | [run-debug/mirror-and-test-recording.md](run-debug/mirror-and-test-recording.md) | P3 | `testing/` | webview | not started |
 | Element inspector | [inspect/element-inspector.md](inspect/element-inspector.md) | P2 | `inspector/` | selection events, TS AST | done |
 | Components tree | [inspect/components-tree.md](inspect/components-tree.md) | P2 | `components/` | webview | done |
-| Styles | [inspect/styles.md](inspect/styles.md) | P2 | `style/`, `overlay/LayoutOverlayService.kt` | TS AST, `WorkspaceEdit` | not started |
+| Styles | [inspect/styles.md](inspect/styles.md) | P2 | `style/`, `overlay/LayoutOverlayService.kt` | TS AST, `WorkspaceEdit` | done |
 | Component previews | [inspect/component-previews.md](inspect/component-previews.md) | P3 | `preview/` | CodeLens, TS types | not started |
 | Accessibility | [inspect/accessibility.md](inspect/accessibility.md) | P3 | `a11y/` | Diagnostics, CodeActions | not started |
 | Design overlay | [inspect/design-overlay.md](inspect/design-overlay.md) | P3 | `overlay/DesignOverlayService.kt` | webview | not started |
