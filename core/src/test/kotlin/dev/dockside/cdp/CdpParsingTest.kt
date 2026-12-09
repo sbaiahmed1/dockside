@@ -98,6 +98,34 @@ class CdpParsingTest {
     }
 
     @Test
+    fun `reads the frames of a logged error's stack`() {
+        val stack = """
+            TypeError: Cannot read property 'lines' of undefined
+                at ReceiptView (http://localhost:8081/index.bundle?platform=ios&dev=true:1234:56)
+                at anonymous (address at /data/app.bundle:1:999)
+                at apply (native)
+                at http://localhost:8081/index.bundle?platform=ios:20:1
+        """.trimIndent()
+        val frames = LogService.parseJsStack(stack)
+        assertEquals(2, frames.size)
+        assertEquals("ReceiptView", frames[0].functionName)
+        assertEquals("http://localhost:8081/index.bundle?platform=ios&dev=true", frames[0].file)
+        assertEquals(1234, frames[0].line)
+        assertEquals(55, frames[0].column)
+        assertEquals("<anonymous>", frames[1].functionName)
+        assertEquals(20, frames[1].line)
+    }
+
+    @Test
+    fun `recognizes logged errors`() {
+        fun o(json: String) = CdpClient.json.parseToJsonElement(json).jsonObject
+        assertTrue(LogService.isErrorLike(o("""{"type":"object","subtype":"error","description":"Error: x"}""")))
+        assertTrue(LogService.isErrorLike(o("""{"type":"object","preview":{"properties":[{"name":"message","type":"string","value":"m"},{"name":"stack","type":"string","value":"s"}]}}""")))
+        assertFalse(LogService.isErrorLike(o("""{"type":"object","preview":{"properties":[{"name":"a","type":"number","value":"1"}]}}""")))
+        assertFalse(LogService.isErrorLike(o("""{"type":"string","value":"stack"}""")))
+    }
+
+    @Test
     fun `strips terminal colors from log text`() {
         assertEquals("Debugger integration: iOS", LogService.stripAnsi("\u001B[48;2;253;247;231m\u001B[30mDebugger integration: iOS\u001B[0m"))
         assertEquals("Debugger integration: iOS", LogService.stripAnsi("[48;2;253;247;231m[30mDebugger integration: iOS[0m"))

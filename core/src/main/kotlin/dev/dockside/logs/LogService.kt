@@ -83,12 +83,24 @@ class LogService(private val ctx: DocksideContext) {
                 "error", "assert" -> LogLevel.ERROR
                 else -> LogLevel.LOG
             }
-            val args = (params["args"] as? JsonArray).orEmpty().map { formatRemoteObject(it.jsonObject) }
+            val argObjects = (params["args"] as? JsonArray).orEmpty().map { it.jsonObject }
+            val args = argObjects.map(::formatRemoteObject)
             val frames = Symbolicator.fromCdp(params["stackTrace"] as? JsonObject).take(MAX_STACK)
+            val client = RuntimeBridge.getInstance(ctx).client
             stripAnsi(capped(args.joinToString(" "))).takeUnless(::isDebuggerNotice)?.let { text ->
                 suspend {
-                    val stack = resolve(frames, symbolicator)
-                    LogEntry(level, text, stack.firstOrNull { f -> f.isProjectSource }, stack)
+                    // An error logged (React's render errors come through console.error from ExceptionsManager):
+                    // its own stack says where it was thrown; the console call's says only who logged it.
+                    val thrown = argObjects.indexOfFirst(::isErrorLike).takeIf { it >= 0 }?.let { i ->
+                        client?.let { errorStack(it, argObjects[i]) }?.let { i to it }
+                    }
+                    val shownText = thrown?.let { (i, stack) ->
+                        val first = stack.lineSequence().first().trim()
+                        stripAnsi(capped(args.mapIndexed { j, a -> if (j == i) first else a }.joinToString(" ")))
+                    } ?: text
+                    val thrownFrames = thrown?.let { parseJsStack(it.second).take(MAX_STACK) }.orEmpty()
+                    val stack = resolve(thrownFrames.ifEmpty { frames }, symbolicator)
+                    LogEntry(level, shownText, stack.firstOrNull { f -> f.isProjectSource }, stack)
                 }
             }
         }
@@ -116,6 +128,17 @@ class LogService(private val ctx: DocksideContext) {
         else -> null
     }
 
+    /** The full `stack` string of a logged error object (its preview holds only the start of it). */
+    private suspend fun errorStack(client: dev.dockside.cdp.CdpClient, o: JsonObject): String? = runCatching {
+        val id = o["objectId"].str() ?: return null
+        val result = client.send("Runtime.getProperties", kotlinx.serialization.json.buildJsonObject {
+            put("objectId", JsonPrimitive(id))
+            put("ownProperties", JsonPrimitive(true))
+        }, timeoutSeconds = 3)
+        (result["result"] as? JsonArray).orEmpty().map { it.jsonObject }
+            .firstOrNull { it["name"].str() == "stack" }?.get("value")?.jsonObject?.get("value").str()
+    }.getOrNull()
+
     private suspend fun resolve(frames: List<StackFrame>, symbolicator: Symbolicator?): List<StackFrame> =
         if (frames.isEmpty() || symbolicator == null) frames else symbolicator.symbolicate(frames)
 
@@ -125,6 +148,25 @@ class LogService(private val ctx: DocksideContext) {
         const val MAX_TEXT = 16 * 1024
         /** Stack frames kept per entry. */
         const val MAX_STACK = 30
+
+        /** An `Error`, or an object shaped like one (`message` and `stack`), as a CDP `RemoteObject`. */
+        fun isErrorLike(o: JsonObject): Boolean {
+            if (o["type"].str() != "object") return false
+            if (o["subtype"].str() == "error") return true
+            val names = ((o["preview"] as? JsonObject)?.get("properties") as? JsonArray).orEmpty().map { it.jsonObject["name"].str() }
+            return "stack" in names
+        }
+
+        // `    at name (file:line:column)` or `    at file:line:column` (Hermes, V8); `(native)` and
+        // `(address at …)` frames carry no location and are skipped.
+        private val jsFrame = Regex("""^\s*at (?:(.+?) \()?((?:https?|file)://.+?|/.+?):(\d+):(\d+)\)?\s*$""")
+
+        /** The frames of a JavaScript `Error.stack` string; lines 1-based, columns 0-based as in [Symbolicator.fromCdp]. */
+        fun parseJsStack(stack: String): List<StackFrame> = stack.lineSequence().mapNotNull { line ->
+            val m = jsFrame.matchEntire(line) ?: return@mapNotNull null
+            val (name, file, row, column) = m.destructured
+            StackFrame(name.ifEmpty { "<anonymous>" }, file, row.toInt(), (column.toInt() - 1).coerceAtLeast(0))
+        }.toList()
 
         fun capped(text: String): String =
             if (text.length <= MAX_TEXT) text else text.take(MAX_TEXT) + "… (${text.length - MAX_TEXT} more characters)"
