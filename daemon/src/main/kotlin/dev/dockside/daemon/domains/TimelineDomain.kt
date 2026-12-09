@@ -27,7 +27,6 @@ import dev.dockside.timeline.TimelineCapture
 import dev.dockside.timeline.TimelineEvent
 import dev.dockside.timeline.TimelineService
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -78,10 +77,11 @@ class TimelineDomain(private val context: () -> DocksideContext) : Domain {
         // The instant replay fills from the project's start, and the timeline records input, routes and the app's lifecycle.
         RecordingService.getInstance(ctx)
         val timeline = TimelineService.getInstance(ctx)
-        timeline.capture.drop(1).filterNotNull().onEach { events.send(TimelineProtocol.captured, infoOf(it)) }.launchIn(ctx.scope)
+        // The initial null is skipped; a drop(1) would also skip a capture made before this collector subscribed.
+        timeline.capture.filterNotNull().onEach { events.send(TimelineProtocol.captured, infoOf(it)) }.launchIn(ctx.scope)
         val profiler = CpuProfiler.getInstance(ctx)
         combine(profiler.recording, profiler.error) { recording, error -> CpuState(recording, error) }
-            .drop(1).onEach { events.send(CpuProtocol.state, it) }.launchIn(ctx.scope)
+            .onEach { events.send(CpuProtocol.state, it) }.launchIn(ctx.scope)
     }
 
     companion object {
