@@ -2,6 +2,7 @@ package dev.dockside.project
 
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
+import dev.dockside.core.settings.remembered
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,14 +33,14 @@ class FlavorService(private val ctx: DocksideContext) {
     /** The chosen flavour: the saved choice when the app still has it, else the config's default, else the first. */
     private fun current(flavors: Flavors?): Flavor? {
         flavors ?: return null
-        val saved = ctx.settings.state.flavor
+        val saved = ctx.remembered.flavor
         return flavors.named(saved) ?: flavors.named(flavors.default) ?: flavors.flavors.firstOrNull()
     }
 
     fun current(): Flavor? = current(_flavors.value)
 
     fun select(name: String) {
-        ctx.settings.state.flavor = name
+        ctx.remembered.flavor = name
         _selected.value = current()?.name
     }
 

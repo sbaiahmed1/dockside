@@ -148,7 +148,8 @@ class FlavorsTest {
 
         assertEquals("int", kotlinx.coroutines.runBlocking { service.choose("INT") }.name)
         assertEquals(mapOf("APP_ENV" to "int"), service.env())
-        assertEquals("int", ctx.settings.state.flavor)
+        assertEquals("int", ctx.kv.get("dockside.flavor"))
+        assertEquals("", ctx.settings.state.flavor)
         assertEquals(
             "Variable APP_ENV, default prd; found in app.config.ts, package.json.\nint\tAPP_ENV=int\tselected\nprd\tAPP_ENV=prd\tdefault",
             FlavorService.describe(service.flavors.value, service.selectedName.value),

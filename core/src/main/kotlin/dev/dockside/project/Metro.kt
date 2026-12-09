@@ -4,6 +4,7 @@ import dev.dockside.core.process.ManagedProcess
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.settings.BuildMode
+import dev.dockside.core.settings.remembered
 import dev.dockside.core.host.docksideLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,7 +85,7 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
         if (ours && previous != null) withTimeoutOrNull(10_000) { while (isAlive(previous)) delay(250) }
         val settings = ctx.settings.state
         val explicit = settings.metroPort.takeIf { it > 0 }
-        val existing = if (explicit != null) explicit.takeIf { servesApp(probe(it), app) } else discover(app, settings.autoMetroPort)
+        val existing = if (explicit != null) explicit.takeIf { servesApp(probe(it), app) } else discover(app, ctx.remembered.autoMetroPort)
         if (existing != null) {
             _state.value = MetroState.Running(existing)
             _note.value = "Using the bundler already running on port $existing for this app (started outside Dockside): " +
@@ -101,7 +102,7 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
             }
             explicit
         } else {
-            choosePort(settings.autoMetroPort).also { settings.autoMetroPort = it }
+            choosePort(ctx.remembered.autoMetroPort).also { ctx.remembered.autoMetroPort = it }
         }
         _note.value = null
         _state.value = MetroState.Starting(port)
