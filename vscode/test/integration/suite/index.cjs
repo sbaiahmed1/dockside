@@ -506,6 +506,74 @@ exports.run = async function () {
       }
     });
 
+    // docs/vscode/inspect/components-tree.md, acceptance 1, 2, 4 to 7. Search (3) is the webview's: unit tested.
+    check('shows the component tree live while watched, with details, edits and the code behind', async () => {
+      const c = daemon.connection;
+      const trees = [];
+      const outlines = [];
+      const subs = [c.on('components/tree', (e) => trees.push(e)), c.on('inspector/highlight', (e) => outlines.push(e.rect))];
+      const all = (roots) => roots.flatMap((n) => [n, ...all(n.children ?? [])]);
+      const named = (state, name) => state && state.tree && all(state.tree.roots).find((n) => n.name === name || n.name.startsWith(`${name}(`));
+      const now = () => c.request('components.getTree', {});
+      try {
+        await c.request('router.open', { target: '/' });
+        await waitFor('the home screen', async () => (await c.request('router.state', {})).current?.display === '/', 20000);
+        // 1: watching gives the tree (as an event too: the first is counted below), which follows the app to Explore.
+        assert.strictEqual((await c.request('components.watch', { owner: 'e2e', on: true })).watching, true);
+        await waitFor('a tree event', async () => trees.find((t) => t.tree), 20000);
+        const home = await waitFor('HomeScreen in the tree', async () => named(await now(), 'HomeScreen'), 20000);
+        await c.request('router.open', { target: '/explore' });
+        await waitFor('TabTwoScreen in the tree', async () => named(await now(), 'TabTwoScreen'), 20000);
+        const plain = all((await now()).tree.roots).length;
+        const hosts = (t) => all(t.tree.roots).filter((n) => n.host).length;
+        const plainHosts = hosts(await now());
+        // 2: host views.
+        await c.request('components.setIncludeHost', { on: true });
+        const withHost = await waitFor('host views', async () => { const t = await now(); return t.includeHost && hosts(t) > plainHosts ? t : undefined; }, 20000);
+        assert.ok(all(withHost.tree.roots).length > plain, 'no more nodes with host views');
+        await c.request('components.setIncludeHost', { on: false });
+        await waitFor('no host views', async () => { const t = await now(); return !t.includeHost && hosts(t) === plainHosts; }, 20000);
+        // 4: selecting outlines it on the device; its details list props and hooks.
+        const screen = named(await now(), 'TabTwoScreen');
+        await c.request('components.select', { id: screen.id });
+        const rect = await waitFor('the outline of the selection', async () => outlines.find((r) => r && r.width > 0), 10000);
+        const details = (await c.request('components.details', { id: screen.id })).details;
+        assert.match(details.name, /^TabTwoScreen/);
+        assert.ok(details.owners.length > 0, 'no Rendered by');
+        // 6: Defined in opens the screen's file.
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        assert.strictEqual((await c.request('components.open', { id: screen.id, usage: false })).opened, true);
+        const explore = path.join(api.app.root, 'src', 'app', 'explore.tsx');
+        await waitFor('explore.tsx in the editor', async () => vscode.window.activeTextEditor?.document.uri.fsPath === explore, 10000);
+        assert.ok(details.definition && details.definition.file === explore, `defined in ${JSON.stringify(details.definition)}`);
+        // 5: on the dev lab, a useState value set from here is what the app renders.
+        await c.request('router.open', { target: '/dev-lab' });
+        const lab = await waitFor('PerfLab in the tree', async () => named(await now(), 'PerfLab'), 20000);
+        const labDetails = (await c.request('components.details', { id: lab.id })).details;
+        const tick = labDetails.hooks.find((h) => h.kind === 'State');
+        assert.ok(tick && tick.value.editable, `no editable state in ${JSON.stringify(labDetails.hooks.map((h) => h.kind))}`);
+        assert.strictEqual((await c.request('components.edit', { id: lab.id, kind: 'hook', index: tick.index, path: tick.value.path ?? [], value: 5000 })).applied, true);
+        const shown = await waitFor('SlowList rendering the new value', async () => {
+          const list = named(await now(), 'SlowList');
+          const props = list && (await c.request('components.details', { id: list.id })).details?.props;
+          const value = props && Number(props.find((p) => p.name === 'tick')?.preview);
+          return value >= 5000 ? value : undefined;
+        }, 15000);
+        // 7: no tree once nothing watches, though the dev lab renders every 1.5 s.
+        await c.request('components.watch', { owner: 'e2e', on: false });
+        await new Promise((r) => setTimeout(r, 1000));
+        const count = trees.length;
+        await new Promise((r) => setTimeout(r, 4000));
+        assert.strictEqual(trees.length, count, 'the tree kept coming without a watcher');
+        console.log(`      ${plain} components, ${all(withHost.tree.roots).length} with host views (${[...new Set(all(withHost.tree.roots).filter((n) => n.host).map((n) => n.name))].slice(0, 4).join(', ')}); outline ${['x', 'y', 'width', 'height'].map((k) => rect[k].toFixed(2)).join(' ')}; ${plainHosts} host views without them; ${home.name}; tick set, SlowList shows ${shown}`);
+      } finally {
+        subs.forEach((s) => s.dispose());
+        await c.request('components.watch', { owner: 'e2e', on: false }).catch(() => undefined);
+        await c.request('components.setIncludeHost', { on: false }).catch(() => undefined);
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      }
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
