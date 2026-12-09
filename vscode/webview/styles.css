@@ -381,3 +381,30 @@ i.download.failed { background: var(--vscode-errorForeground); }
 .preview-image-body { flex: 1; overflow: auto; padding: 8px; }
 .preview-image-body img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
 .device-preview { display: flex; align-items: center; gap: 6px; padding: 2px 8px; font-size: 0.92em; background: var(--vscode-editorInfo-background, transparent); }
+
+/* Accessibility */
+.a11y { height: 100%; display: flex; flex-direction: column; }
+.a11y-summary { padding: 2px 8px; font-size: 0.92em; color: var(--vscode-descriptionForeground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.a11y-table { flex: 1; min-height: 0; overflow: auto; font-size: 0.92em; }
+.a11y-row { display: grid; gap: 8px; padding: 1px 8px; align-items: center; cursor: default; white-space: nowrap; }
+.a11y-row > span { overflow: hidden; text-overflow: ellipsis; }
+.a11y-issue { grid-template-columns: 18px minmax(120px, 1.2fr) minmax(120px, 1.3fr) minmax(110px, 1fr) minmax(160px, 3fr); }
+.a11y-stop { grid-template-columns: 32px minmax(200px, 3fr) minmax(120px, 1.5fr); }
+.a11y-native { grid-template-columns: minmax(80px, 1fr) minmax(200px, 3fr) minmax(120px, 1.2fr); }
+.a11y-row:not(.a11y-head):hover { background: var(--vscode-list-hoverBackground); }
+.a11y-row.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.a11y-head { position: sticky; top: 0; z-index: 1; background: var(--vscode-editor-background); color: var(--vscode-descriptionForeground); border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent)); }
+.a11y-severity.error { color: var(--vscode-editorError-foreground); }
+.a11y-severity.warning { color: var(--vscode-editorWarning-foreground); }
+.a11y-severity.info { color: var(--vscode-editorInfo-foreground); }
+.a11y-new { font-size: 0.85em; padding: 0 5px; margin-right: 4px; border-radius: 8px; background: var(--vscode-badge-background); color: var(--vscode-badge-foreground); }
+.a11y-mismatch > span:last-child { color: var(--vscode-editorWarning-foreground); }
+.a11y-box { position: absolute; pointer-events: none; border: 1.5px dashed; box-sizing: border-box; }
+.a11y-box.error { border-color: #E0392B; }
+.a11y-box.warning { border-color: #E67E22; }
+.a11y-box.info { border-color: #3574F0; }
+.a11y-box > span { position: absolute; top: -1px; left: -1px; font-size: 9px; line-height: 11px; padding: 0 2px; color: #fff; }
+.a11y-box.error > span { background: #E0392B; }
+.a11y-box.warning > span { background: #E67E22; }
+.a11y-box.info > span { background: #3574F0; }
+.vision-select { height: 20px; margin-left: 4px; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border, transparent); font-size: 0.9em; }

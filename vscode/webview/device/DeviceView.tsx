@@ -2,9 +2,10 @@
 // (hardware buttons, rotation), the screen from the frame socket with touch and keyboard input, and a status
 // line. The webview counterpart of the plugin's DevicePanel and DeviceScreen.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Button, Device, FlavorState, InspectResult, Key, LayoutOverlay, MetroStatus, Rect, RunStatus, Session } from '../../src/protocol/generated';
+import type { A11yState, Button, Device, FlavorState, InspectResult, Key, LayoutOverlay, MetroStatus, Rect, RunStatus, Session } from '../../src/protocol/generated';
 import type { PanelVisible } from '../../src/webview-messages';
-import { command, config, on, onRaw, request } from '../bus';
+import { command, config, on, onRaw, pageState, request, savePageState } from '../bus';
+import { cssFilter, isVisionMode, matrixValues, VISION_MODES, type VisionMode } from './colorVision';
 import { RouteBar } from '../router/RouteBar';
 import { DeviceSettingsPopover } from './DeviceSettingsPopover';
 import { Icon, ToolbarButton } from '../Toolbar';
@@ -51,6 +52,9 @@ export function DeviceView() {
   const [layout, setLayout] = useState<{ on: boolean; overlay?: LayoutOverlay }>({ on: false });
   const [preview, setPreview] = useState<string>();
   const [menu, setMenu] = useState<{ x: number; y: number; result: InspectResult } | undefined>();
+  /** Outline Issues on Device: every issue of the last audit with a place on the screen. */
+  const [a11yBoxes, setA11yBoxes] = useState<A11yBox[]>([]);
+  const [vision, setVision] = useState<VisionMode>(() => { const v = pageState().vision; return isVisionMode(v) ? v : 'normal'; });
   const inspectingNow = useRef(false);
   const hover = useRef(new Latest<{ x: number; y: number } | null>((p) =>
     request('inspector.hover', p ?? {}).then((r) => { if (inspectingNow.current) setHoverRect(r.highlight ?? undefined); })));
@@ -79,7 +83,9 @@ export function DeviceView() {
       on('inspector/highlight', (e) => setSelectedRect(e.rect ?? undefined)),
       on('layout/overlay', (e) => setLayout({ on: e.on, overlay: e.overlay ?? undefined })),
       on('preview/open', (e) => setPreview(e.preview?.title)),
+      on('a11y/result', (e) => setA11yBoxes(boxesOf(e))),
     ];
+    void request('a11y.get', {}).then((e) => setA11yBoxes(boxesOf(e)), () => undefined);
     void request('preview.getOpen', {}).then((e) => setPreview(e.preview?.title), () => undefined);
     void request('layout.getState', {}).then((e) => setLayout({ on: e.on, overlay: e.overlay ?? undefined }), () => undefined);
     void request('inspector.getState', {}).then((s) => modeChanged(s.on), () => undefined);
@@ -200,14 +206,24 @@ export function DeviceView() {
         {has('lock') && <ToolbarButton icon="lock" title="Lock" disabled={!caps} onClick={() => press('lock')} />}
         {has('volumeDown') && <ToolbarButton icon="mute" title="Volume Down" disabled={!caps} onClick={() => press('volumeDown')} />}
         {has('volumeUp') && <ToolbarButton icon="unmute" title="Volume Up" disabled={!caps} onClick={() => press('volumeUp')} />}
+        <select className="vision-select" aria-label="Colour vision" value={vision}
+          title={`How the screen looks to people who see colour differently or see less sharply: ${VISION_MODES.find((m) => m.mode === vision)!.description}`}
+          onChange={(e) => {
+            const mode = e.target.value as VisionMode;
+            setVision(mode);
+            savePageState({ vision: mode });
+          }}>
+          {VISION_MODES.map((m) => <option key={m.mode} value={m.mode} title={m.description}>{m.label}</option>)}
+        </select>
         {viewOnly && <span className="badge" title="A cabled iPhone is shown, not controlled">View only</span>}
       </div>
       <RouteBar />
+      <VisionFilters />
       <div className="device-screens">
       <div className={inspecting ? 'device-screen inspecting' : 'device-screen'}>
         <Screen slot="main" session={session} visible={panelVisible} interactive={!!caps?.interactive} onFrame={setHasFrame}
           onKeyDown={onKeyDown} label={selected ? `${selected.name} screen` : 'Device screen'} title={inspecting ? INSPECT_HINT : hint}
-          inspecting={inspecting} outline={outline} layout={layout.on ? layout.overlay : undefined}
+          inspecting={inspecting} outline={outline} layout={layout.on ? layout.overlay : undefined} vision={vision} a11yBoxes={a11yBoxes}
           onHover={(p) => hover.current.push(p)} onPick={(p, at) => void pick(p, at)} />
         {menu && <HierarchyMenu x={menu.x} y={menu.y} result={menu.result} onClose={closeMenu} onNote={setNote} />}
         {!selected && !activity && (
@@ -261,12 +277,16 @@ interface ScreenProps {
   outline?: Rect;
   /** The Layout overlay, drawn under the outline. */
   layout?: LayoutOverlay;
+  /** The screen as people with this vision see it. */
+  vision?: VisionMode;
+  /** The accessibility issues outlined on the device. */
+  a11yBoxes?: A11yBox[];
   onHover?: (point: { x: number; y: number } | null) => void;
   onPick?: (point: { x: number; y: number }, menuAt?: { x: number; y: number }) => void;
 }
 
 /** One device screen: frames from the frame socket's slot drawn on a canvas, and touch input back. */
-function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown, inspecting = false, outline, layout, onHover, onPick }: ScreenProps) {
+function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown, inspecting = false, outline, layout, vision = 'normal', a11yBoxes = [], onHover, onPick }: ScreenProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const socket = useRef<FrameSocket | undefined>(undefined);
   const placed = useRef<Placed | undefined>(undefined);
@@ -459,10 +479,41 @@ function Screen({ slot, session, visible, interactive, label, title, onFrame, on
   return (
     <>
       <canvas ref={canvas} tabIndex={interactive ? 0 : -1} onKeyDown={interactive ? onKeyDown : undefined} aria-label={label} title={title}
-        style={{ visibility: hasFrame && session ? 'visible' : 'hidden' }} />
+        style={{ visibility: hasFrame && session ? 'visible' : 'hidden', filter: cssFilter(vision, box?.width ?? 0) }} />
       {layout && box && hasFrame && session && <LayoutLayer overlay={layout} screen={box} />}
+      {box && hasFrame && session && a11yBoxes.map((b) => (
+        <div key={b.number} className={`a11y-box ${b.severity}`} style={placeRect(b.rect, box)}><span>{b.number}</span></div>
+      ))}
       {outline && box && hasFrame && session && <div className="inspect-outline" style={placeRect(outline, box)} />}
     </>
+  );
+}
+
+interface A11yBox {
+  number: number;
+  rect: Rect;
+  severity: string;
+}
+
+/** The issues with a frame, numbered as in the Issues table, while Outline Issues on Device is on. */
+function boxesOf(state: A11yState): A11yBox[] {
+  if (!state.outlined || !state.result) return [];
+  return state.result.issues.flatMap((i) => (i.frame ? [{ number: i.index + 1, rect: i.frame, severity: i.severity }] : []));
+}
+
+/** The colour vision filters the canvas refers to (sRGB, as the plugin works on the pixels' values). */
+function VisionFilters() {
+  return (
+    <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
+      {VISION_MODES.map(({ mode }) => {
+        const values = matrixValues(mode);
+        return values && (
+          <filter key={mode} id={`dockside-vision-${mode}`} colorInterpolationFilters="sRGB">
+            <feColorMatrix type="matrix" values={values} />
+          </filter>
+        );
+      })}
+    </svg>
   );
 }
 

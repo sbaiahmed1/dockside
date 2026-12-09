@@ -82,6 +82,10 @@ export interface PageState {
   /** The Components tab's Show Host Views. */
   componentsHost?: boolean;
   logs?: { min: import('../src/protocol/generated').LogLevel; timestamps: boolean };
+  /** The Accessibility tab's severities turned off. */
+  a11yHidden?: string[];
+  /** The device view's colour vision. */
+  vision?: string;
 }
 
 export function pageState(): PageState {
