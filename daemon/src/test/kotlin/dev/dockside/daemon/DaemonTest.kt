@@ -1,5 +1,7 @@
 package dev.dockside.daemon
 
+import dev.dockside.daemon.domains.StorageDomain
+
 import dev.dockside.daemon.rpc.MessageReader
 import dev.dockside.daemon.rpc.MessageWriter
 import dev.dockside.daemon.rpc.RpcErrors
@@ -531,6 +533,41 @@ class DaemonTest {
         assertEquals(JsonNull, c["before"])
         assertEquals("Grace", c["after"]!!.jsonPrimitive.content)
         assertEquals(null, told["history"]!!.jsonArray[0].jsonObject["payload"])
+    }
+
+    @Test
+    fun `storage tools are refused without the app, a broken JSON edit and bad input first`() {
+        hello(1)
+        reply(1)
+        val notConnected = "The app is not connected. Run it first."
+        fun error(id: Int) = reply(id)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"storage.list","params":{}}""")
+        assertEquals(notConnected, error(2))
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"storage.set","params":{"kind":"asyncStorage","key":"k","value":"[1,","original":"[1,2]"}}""")
+        assertEquals("This is no longer valid JSON", error(3))
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"storage.set","params":{"kind":"disk","key":"k"}}""")
+        assertEquals("Unknown storage: disk.", error(4))
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"storage.set","params":{"kind":"mmkv","id":"mmkv.default","key":"k","value":"[1]","original":"[1,2]"}}""")
+        assertEquals(notConnected, error(5))
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"storage.watchSecureKey","params":{"key":"token"}}""")
+        assertEquals(notConnected, error(6))
+        client.write("""{"jsonrpc":"2.0","id":7,"method":"storage.query","params":{"db":"shop.db","sql":"  "}}""")
+        assertEquals("SQL error: no statement.", error(7))
+        client.write("""{"jsonrpc":"2.0","id":8,"method":"storage.query","params":{"db":"shop.db","sql":"SELECT 1"}}""")
+        assertEquals(notConnected, error(8))
+
+        val store = dev.dockside.storage.StorageService.Store(
+            "mmkv", "mmkv.default", "MMKV · mmkv.default",
+            listOf(dev.dockside.storage.StorageService.Entry("launches", "3", "number"), dev.dockside.storage.StorageService.Entry("gone", null, null)),
+        )
+        val told = dev.dockside.daemon.rpc.protocolJson.encodeToJsonElement(
+            dev.dockside.daemon.protocol.StorageStoreInfo.serializer(), StorageDomain.storeOf(store),
+        ).jsonObject
+        assertEquals("mmkv.default", told["id"]!!.jsonPrimitive.content)
+        val entries = told["entries"]!!.jsonArray
+        assertEquals("number", entries[0].jsonObject["type"]!!.jsonPrimitive.content)
+        // A key without a value is told without one.
+        assertEquals(null, entries[1].jsonObject["value"])
     }
 
     @Test

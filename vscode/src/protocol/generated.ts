@@ -1426,6 +1426,55 @@ export interface StateSources {
   error?: string;
 }
 
+export interface StorageContents {
+  stores?: StorageStoreInfo[];
+  databases?: string[];
+  error?: string;
+}
+
+export interface StorageEntryInfo {
+  key: string;
+  value?: string;
+  type?: string;
+}
+
+export interface StorageKeyParams {
+  key: string;
+}
+
+export interface StorageQueryParams {
+  db: string;
+  sql: string;
+}
+
+export interface StorageQueryResult {
+  columns?: string[];
+  rows?: string[][];
+  changes?: number;
+  error?: string;
+}
+
+export interface StorageResult {
+  ok: boolean;
+  value?: string;
+  error?: string;
+}
+
+export interface StorageSetParams {
+  kind: string;
+  id?: string;
+  key: string;
+  value?: string;
+  original?: string;
+}
+
+export interface StorageStoreInfo {
+  kind: string;
+  id?: string;
+  label: string;
+  entries: StorageEntryInfo[];
+}
+
 export interface StoredSecret {
   key: string;
   value?: string;
@@ -1740,6 +1789,10 @@ export interface Requests {
   "state.stateAt": { params: StateEntryParams; result: StateJson };
   "state.jump": { params: StateEntryParams; result: StateResult };
   "state.query": { params: StateQueryParams; result: StateResult };
+  "storage.list": { params: Empty; result: StorageContents };
+  "storage.set": { params: StorageSetParams; result: StorageResult };
+  "storage.watchSecureKey": { params: StorageKeyParams; result: StorageResult };
+  "storage.query": { params: StorageQueryParams; result: StorageQueryResult };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };
