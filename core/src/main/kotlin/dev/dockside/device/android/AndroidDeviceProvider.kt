@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
@@ -110,6 +111,10 @@ class AndroidDeviceProvider : DeviceProvider {
         val sdk = sdk ?: return
         val emulator = RunningEmulators.list().firstOrNull { it.avdName == device.id } ?: return
         emulator.serial?.let { Adb(sdk, it).run("emu", "kill") }
+        // `emu kill` returns before the emulator exits: wait, so a refresh right after lists it as stopped.
+        withTimeoutOrNull(30.seconds) {
+            while (ProcessHandle.of(emulator.pid).map { it.isAlive }.orElse(false)) delay(250)
+        }
     }
 
     override fun openSession(device: DeviceDescriptor, scope: CoroutineScope): DeviceSession {
