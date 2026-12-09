@@ -35,6 +35,24 @@ class TimelineTest {
     }
 
     @Test
+    fun `request details hide credentials and cut long bodies`() {
+        val r = dev.dockside.network.NetworkRequest("7", "https://api/user", "GET").apply {
+            requestHeaders = mapOf("Authorization" to "Bearer secret", "Cookie" to "sid=1", "Accept" to "application/json")
+            responseHeaders = mapOf("Set-Cookie" to "sid=2", "Content-Type" to "application/json")
+            responseBody = "x".repeat(9000)
+        }
+        val text = BugReport.requestDetail(r)
+        assertTrue(text, text.contains("Authorization: (hidden)") && text.contains("Cookie: (hidden)") && text.contains("Set-Cookie: (hidden)"))
+        assertTrue(text, text.contains("Accept: application/json"))
+        assertFalse(text, text.contains("secret") || text.contains("sid="))
+        assertEquals(8000, text.substringAfter("Response body:\n").length)
+        // The export finds a request by its id.
+        val file = java.io.File.createTempFile("report", ".html").apply { deleteOnExit() }
+        BugReport.export(capture, file, listOf(r))
+        assertTrue(file.readText().contains("Authorization: (hidden)"))
+    }
+
+    @Test
     fun `the report holds the frames and events, and no text can close its script`() {
         val html = BugReport.html(capture, note = "Profile screen crashes") { id -> if (id == "7") "Response body:\n{\"error\":1}" else null }
         assertFalse("an event closed the script tag", html.contains("</script><b>boom"))

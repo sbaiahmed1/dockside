@@ -429,6 +429,28 @@ class DaemonTest {
     }
 
     @Test
+    fun `a capture is exported as one HTML file with its default name, and bad targets are refused`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"timeline.capture","params":{"seconds":5}}""")
+        val id = reply(2)["result"]!!.jsonObject["captureId"]!!.jsonPrimitive.content
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"timeline.bugReportName","params":{"captureId":"$id"}}""")
+        val name = reply(3)["result"]!!.jsonObject["name"]!!.jsonPrimitive.content
+        assertTrue(name, name.startsWith("Bug report ") && name.endsWith(".html"))
+        val target = File(java.nio.file.Files.createTempDirectory("report").toFile(), "sub/$name")
+        val path = kotlinx.serialization.json.JsonPrimitive(target.path).toString()
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"timeline.exportBugReport","params":{"captureId":"$id","path":$path,"note":"Cart is empty"}}""")
+        assertEquals(target.path, reply(4)["result"]!!.jsonObject["path"]!!.jsonPrimitive.content)
+        val html = target.readText()
+        assertTrue(html.trimStart().startsWith("<!doctype html>"))
+        assertTrue(html.contains("Cart is empty"))
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"timeline.exportBugReport","params":{"captureId":"$id","path":"relative.html"}}""")
+        assertEquals("The path is not absolute.", reply(5)["error"]!!.jsonObject["message"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"timeline.bugReportName","params":{"captureId":"1"}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(6)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+    }
+
+    @Test
     fun `the project key is stable and safe as a folder name`() {
         val key = Daemon.projectKey(File("/Users/me/My App"))
         assertEquals(key, Daemon.projectKey(File("/Users/me/My App")))

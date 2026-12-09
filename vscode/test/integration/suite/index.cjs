@@ -989,6 +989,28 @@ exports.run = async function () {
       console.log(`      ${capture.events.length} events, ${capture.frames.length} frames; CPU ${profiled.cpu.spans.length} calls (${[...kinds].join(', ')})`);
     });
 
+    // docs/vscode/understand/bug-report.md, acceptance 2 and 3: the capture saved as one HTML file, with no network
+    // access, the replay frames embedded and the request details' credentials hidden.
+    check('exports the capture as one self-contained HTML bug report', async () => {
+      const c = daemon.connection;
+      await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+      await vscode.commands.executeCommand('dockside.captureTimeline');
+      const capture = (await c.request('timeline.current', {})).capture;
+      const { name } = await c.request('timeline.bugReportName', { captureId: capture.captureId });
+      assert.ok(/^Bug report .+ \d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.\d{2}\.html$/.test(name), name);
+      const target = path.join(require('node:os').tmpdir(), `dockside-e2e-${Date.now()}`, name);
+      const saved = await vscode.commands.executeCommand('dockside.exportBugReport', vscode.Uri.file(target));
+      assert.strictEqual(saved, target);
+      const html = fs.readFileSync(target, 'utf8');
+      assert.ok(html.trimStart().startsWith('<!doctype html>'), html.slice(0, 80));
+      assert.ok(!/<(script|link|img)[^>]+(src|href)="https?:/.test(html), 'the report loads something from the network');
+      const frames = (html.match(/data:image\/jpeg;base64,/g) ?? []).length;
+      assert.ok(frames > 0, 'no frames in the report');
+      assert.ok(!/Bearer [A-Za-z0-9]/.test(html), 'a bearer token is in the report');
+      console.log(`      ${name}: ${Math.round(html.length / 1024)} KB, ${frames} frames, ${capture.events.length} events`);
+      fs.rmSync(path.dirname(target), { recursive: true, force: true });
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
