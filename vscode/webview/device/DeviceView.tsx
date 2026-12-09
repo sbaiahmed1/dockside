@@ -2,7 +2,7 @@
 // (hardware buttons, rotation), the screen from the frame socket with touch and keyboard input, and a status
 // line. The webview counterpart of the plugin's DevicePanel and DeviceScreen.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { A11yState, Button, DesignShown, Device, FlavorState, InspectResult, Key, LayoutOverlay, MetroStatus, Rect, RunStatus, Session } from '../../src/protocol/generated';
+import type { A11yState, Button, DesignShown, Device, FlavorState, InspectResult, Key, LayoutOverlay, MetroStatus, Rect, RunStatus, Session, TouchAreas } from '../../src/protocol/generated';
 import type { PanelVisible } from '../../src/webview-messages';
 import { command, config, on, onRaw, pageState, request, savePageState } from '../bus';
 import { cssFilter, isVisionMode, matrixValues, VISION_MODES, type VisionMode } from './colorVision';
@@ -14,6 +14,7 @@ import { HierarchyMenu } from './HierarchyMenu';
 import { type Box, Latest, pickNote, placeRect } from './inspect';
 import { LayoutLayer } from '../style/LayoutLayer';
 import { type DesignLayer, drawDesign, loadDesign } from '../design/layer';
+import { areaLabel, grown, small } from '../../src/animation/speeds';
 
 const INSPECT_HINT = 'Click an element on the device to open its code. Right-click lists every component under it.';
 
@@ -58,6 +59,8 @@ export function DeviceView() {
   const [vision, setVision] = useState<VisionMode>(() => { const v = pageState().vision; return isVisionMode(v) ? v : 'normal'; });
   /** The Design tab's design for the screen shown, while it is shown. */
   const design = useDesign();
+  /** The Animations tab's touch areas, while shown. */
+  const [touch, setTouch] = useState<TouchAreas>();
   const inspectingNow = useRef(false);
   const hover = useRef(new Latest<{ x: number; y: number } | null>((p) =>
     request('inspector.hover', p ?? {}).then((r) => { if (inspectingNow.current) setHoverRect(r.highlight ?? undefined); })));
@@ -87,7 +90,9 @@ export function DeviceView() {
       on('layout/overlay', (e) => setLayout({ on: e.on, overlay: e.overlay ?? undefined })),
       on('preview/open', (e) => setPreview(e.preview?.title)),
       on('a11y/result', (e) => setA11yBoxes(boxesOf(e))),
+      on('touchAreas/list', setTouch),
     ];
+    void request('animation.state', {}).then((s) => setTouch(s.touchAreas), () => undefined);
     void request('a11y.get', {}).then((e) => setA11yBoxes(boxesOf(e)), () => undefined);
     void request('preview.getOpen', {}).then((e) => setPreview(e.preview?.title), () => undefined);
     void request('layout.getState', {}).then((e) => setLayout({ on: e.on, overlay: e.overlay ?? undefined }), () => undefined);
@@ -226,7 +231,7 @@ export function DeviceView() {
       <div className={inspecting ? 'device-screen inspecting' : 'device-screen'}>
         <Screen slot="main" session={session} visible={panelVisible} interactive={!!caps?.interactive} onFrame={setHasFrame}
           onKeyDown={onKeyDown} label={selected ? `${selected.name} screen` : 'Device screen'} title={inspecting ? INSPECT_HINT : hint}
-          inspecting={inspecting} outline={outline} layout={layout.on ? layout.overlay : undefined} vision={vision} a11yBoxes={a11yBoxes} design={design}
+          inspecting={inspecting} outline={outline} layout={layout.on ? layout.overlay : undefined} vision={vision} a11yBoxes={a11yBoxes} design={design} touch={touch?.shown ? touch : undefined}
           onHover={(p) => hover.current.push(p)} onPick={(p, at) => void pick(p, at)} />
         {menu && <HierarchyMenu x={menu.x} y={menu.y} result={menu.result} onClose={closeMenu} onNote={setNote} />}
         {!selected && !activity && (
@@ -286,12 +291,14 @@ interface ScreenProps {
   a11yBoxes?: A11yBox[];
   /** The Design tab's design, drawn over the frames. */
   design?: DesignLayer;
+  /** The Animations tab's touch areas. */
+  touch?: TouchAreas;
   onHover?: (point: { x: number; y: number } | null) => void;
   onPick?: (point: { x: number; y: number }, menuAt?: { x: number; y: number }) => void;
 }
 
 /** One device screen: frames from the frame socket's slot drawn on a canvas, and touch input back. */
-function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown, inspecting = false, outline, layout, vision = 'normal', a11yBoxes = [], design, onHover, onPick }: ScreenProps) {
+function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown, inspecting = false, outline, layout, vision = 'normal', a11yBoxes = [], design, touch, onHover, onPick }: ScreenProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const socket = useRef<FrameSocket | undefined>(undefined);
   const placed = useRef<Placed | undefined>(undefined);
@@ -497,6 +504,15 @@ function Screen({ slot, session, visible, interactive, label, title, onFrame, on
       <canvas ref={canvas} tabIndex={interactive ? 0 : -1} onKeyDown={interactive ? onKeyDown : undefined} aria-label={label} title={title}
         style={{ visibility: hasFrame && session ? 'visible' : 'hidden', filter: cssFilter(vision, box?.width ?? 0) }} />
       {layout && box && hasFrame && session && <LayoutLayer overlay={layout} screen={box} />}
+      {touch && box && hasFrame && session && touch.areas.map((a) => {
+        const kind = !a.enabled ? 'disabled' : small(a, touch.minimum) ? 'small' : 'normal';
+        return (
+          <div key={a.id}>
+            <div className={`touch-hit ${kind}${grown(a) ? ' grown' : ''}`} style={placeRect(a.hit, box)}><span>{areaLabel(a, touch.minimum)}</span></div>
+            {grown(a) && <div className={`touch-frame ${kind}`} style={placeRect(a.frame, box)} />}
+          </div>
+        );
+      })}
       {box && hasFrame && session && a11yBoxes.map((b) => (
         <div key={b.number} className={`a11y-box ${b.severity}`} style={placeRect(b.rect, box)}><span>{b.number}</span></div>
       ))}

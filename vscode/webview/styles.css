@@ -415,3 +415,20 @@ i.download.failed { background: var(--vscode-errorForeground); }
 .design-row label { display: inline-flex; align-items: center; gap: 4px; }
 .design-row button .codicon { vertical-align: text-bottom; }
 .design-status { color: var(--vscode-descriptionForeground); margin-top: 8px; }
+
+/* The Animations tab, and the touch areas on the device (colours as the plugin's OverlayPainters). */
+.animations { padding: 8px; }
+.animations .segment { min-width: 34px; }
+.animations-status { margin: 6px 0 10px; color: var(--vscode-descriptionForeground); }
+.touch-list { list-style: none; margin: 4px 0; padding: 0; }
+.touch-list li { display: flex; align-items: center; gap: 6px; padding: 2px 4px; cursor: default; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.touch-list li.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.touch-list li:hover:not(.selected) { background: var(--vscode-list-hoverBackground); }
+.touch-small { color: #F76707; }
+.touch-hit, .touch-frame { position: absolute; pointer-events: none; box-sizing: border-box; }
+.touch-hit { --touch: #2EC4B6; border: 1.5px solid var(--touch); background: color-mix(in srgb, var(--touch) 19%, transparent); }
+.touch-hit.grown { border-style: dashed; }
+.touch-frame { --touch: #2EC4B6; border: 1.5px solid var(--touch); }
+.touch-hit.small, .touch-frame.small { --touch: #F76707; }
+.touch-hit.disabled, .touch-frame.disabled { --touch: #909296; }
+.touch-hit > span { position: absolute; top: 0; left: 0; font-size: 9px; line-height: 11px; padding: 0 3px; color: #fff; background: var(--touch); white-space: nowrap; max-width: 100%; overflow: hidden; }

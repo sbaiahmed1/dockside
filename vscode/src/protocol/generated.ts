@@ -158,6 +158,35 @@ export interface Activity {
   text?: string;
 }
 
+export interface AnimationClock {
+  speed: number;
+  paused: boolean;
+  frames: number;
+  error?: string;
+}
+
+export interface AnimationPaused {
+  paused: boolean;
+}
+
+export interface AnimationSlowNative {
+  on: boolean;
+}
+
+export interface AnimationSpeed {
+  speed: number;
+}
+
+export interface AnimationState {
+  clock: AnimationClock;
+  slowNative: boolean;
+  touchAreas: TouchAreas;
+}
+
+export interface AnimationStep {
+  frames: number;
+}
+
 export type AppearanceMode = "LIGHT" | "DARK";
 
 export interface Applied {
@@ -1143,6 +1172,39 @@ export interface Touch {
   points: Point[];
 }
 
+export interface TouchAreaItem {
+  id: number;
+  frame: Rect;
+  hit: Rect;
+  kind: string;
+  gestureHandler: boolean;
+  enabled: boolean;
+  name: string;
+  width: number;
+  height: number;
+  hitWidth: number;
+  hitHeight: number;
+}
+
+export interface TouchAreaOpened {
+  opened: boolean;
+  message?: string;
+}
+
+export interface TouchAreaTarget {
+  id?: number;
+}
+
+export interface TouchAreas {
+  shown: boolean;
+  areas: TouchAreaItem[];
+  minimum: number;
+}
+
+export interface TouchAreasShown {
+  on: boolean;
+}
+
 export interface Tree {
   roots: Component[];
   truncated?: boolean;
@@ -1299,6 +1361,15 @@ export interface Requests {
   "design.setMode": { params: DesignMode; result: Empty };
   "design.setVisible": { params: DesignVisible; result: Empty };
   "design.image": { params: DesignFile; result: DesignImageData };
+  "animation.state": { params: Empty; result: AnimationState };
+  "animation.setSpeed": { params: AnimationSpeed; result: AnimationClock };
+  "animation.setPaused": { params: AnimationPaused; result: AnimationClock };
+  "animation.step": { params: AnimationStep; result: AnimationClock };
+  "animation.reset": { params: Empty; result: AnimationClock };
+  "animation.setSlowNative": { params: AnimationSlowNative; result: Empty };
+  "touchAreas.setShown": { params: TouchAreasShown; result: Empty };
+  "touchAreas.select": { params: TouchAreaTarget; result: Empty };
+  "touchAreas.open": { params: TouchAreaTarget; result: TouchAreaOpened };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
@@ -1360,4 +1431,6 @@ export interface Events {
   "a11y/outline": A11yOutline;
   "a11y/task": A11yTask;
   "design/changed": DesignState;
+  "animation/clock": AnimationClock;
+  "touchAreas/list": TouchAreas;
 }

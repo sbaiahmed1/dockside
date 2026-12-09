@@ -184,6 +184,36 @@
         "category": "Dockside"
       },
       {
+        "command": "dockside.animations.speed",
+        "title": "Animations: Speed…",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.animations.pause",
+        "title": "Animations: Pause or Resume",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.animations.step",
+        "title": "Animations: Next Frame",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.animations.normal",
+        "title": "Animations: Normal Speed",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.touchAreas.toggle",
+        "title": "Animations: Show or Hide Touch Areas",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.animations.setSlowNative",
+        "title": "Animations: Slow Android Native Animations",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.preview.showAt",
         "title": "Show Preview",
         "category": "Dockside"
@@ -753,6 +783,30 @@
         {
           "command": "dockside.design.toggle",
           "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.animations.speed",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.animations.pause",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.animations.step",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.animations.normal",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.touchAreas.toggle",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.animations.setSlowNative",
+          "when": "false"
         }
       ]
     },
@@ -868,6 +922,12 @@
           "default": true,
           "markdownDescription": "Check React Native elements for accessibility problems as you type (missing roles and labels, text that ignores the user's text size, fields named by their placeholder…), with quick fixes. The last audit's issues are shown on the elements either way.",
           "scope": "window"
+        },
+        "dockside.animations.slowAndroidNative": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "markdownDescription": "When the Animations tab slows Reanimated down on Android, also slow the system's own animations (screen transitions, native-driven `Animated`) through the device's animation scale. **Normal** puts the scale back to 1."
         }
       }
     },
