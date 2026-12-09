@@ -11,6 +11,7 @@ import type { Device } from './protocol/generated';
 import { setFigmaToken } from './settings/figma';
 import { appRootProblem, settingsAction } from './settings/rules';
 import { registerDeviceCommands } from './device/commands';
+import { NetworkControl } from './network/NetworkControl';
 import { DeviceStatus } from './status';
 import { DocksidePanel, PANEL_TYPE, type Blocker } from './views/DocksidePanel';
 import type { OutputAppended, OutputKind } from './webview-messages';
@@ -49,6 +50,10 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const debug = new DebuggerControl(() => daemon);
   panel = new DocksidePanel(context.extensionUri, () => daemon, blocker, daemonChanged.event, {
     'view.output': (params) => ({ text: runner.terminals.of((params as { kind: OutputKind }).kind).text() }),
+    'view.copy': async (params) => {
+      await vscode.env.clipboard.writeText(String((params as { text: string }).text));
+      return {};
+    },
   });
   const forwardOutput = (kind: OutputKind) => runner.terminals.of(kind).onDidWrite((text) =>
     panel!.post({ type: 'event', event: 'view/output', payload: { kind, text } satisfies OutputAppended }));
@@ -58,6 +63,8 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   );
 
   const showTool = async (tab: string) => panel!.showTab(tab);
+  const network = new NetworkControl(() => daemon, () => !!panel?.visible, (tab) => void showTool(tab));
+  context.subscriptions.push(network);
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),
@@ -89,6 +96,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         runner.bind(connection),
         flavors.bind(connection),
         debug.bind(connection),
+        network.bind(connection),
       ),
     );
     context.subscriptions.push(
@@ -98,6 +106,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         runner.daemonChanged(state.kind === 'running');
         flavors.daemonChanged(state.kind === 'running');
         debug.daemonChanged(state.kind === 'running');
+        network.daemonChanged(state.kind === 'running');
         daemonChanged.fire(state);
         if (state.kind === 'running') status.update(await state.connection.request('device.getState', {}).catch(() => ({})));
       }),

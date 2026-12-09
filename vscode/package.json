@@ -218,6 +218,24 @@
         "icon": "$(clear-all)"
       },
       {
+        "command": "dockside.showNetwork",
+        "title": "Show Network",
+        "category": "Dockside",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "dockside.clearNetwork",
+        "title": "Clear Network Requests",
+        "category": "Dockside",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "dockside.setNetworkProfile",
+        "title": "Set Network Conditions",
+        "category": "Dockside",
+        "icon": "$(dashboard)"
+      },
+      {
         "command": "dockside.showNativeLogs",
         "title": "Show Native Logs",
         "category": "Dockside",
@@ -356,6 +374,18 @@
         },
         {
           "command": "dockside.clearLogs",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.showNetwork",
+          "when": "dockside.hasApp"
+        },
+        {
+          "command": "dockside.clearNetwork",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.setNetworkProfile",
           "when": "dockside.daemonRunning"
         },
         {

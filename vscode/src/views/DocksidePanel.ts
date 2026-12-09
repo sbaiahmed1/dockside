@@ -17,7 +17,7 @@ export interface Blocker {
 }
 
 /** Requests the extension answers itself (the run's output it keeps). */
-export type LocalRequests = Record<string, (params: unknown) => unknown>;
+export type LocalRequests = Record<string, (params: unknown) => unknown | Promise<unknown>>;
 
 export class DocksidePanel implements vscode.WebviewPanelSerializer, vscode.Disposable {
   private panel?: vscode.WebviewPanel;
@@ -41,6 +41,11 @@ export class DocksidePanel implements vscode.WebviewPanelSerializer, vscode.Disp
 
   get isOpen(): boolean {
     return !!this.panel;
+  }
+
+  /** Open and in front in its editor group. */
+  get visible(): boolean {
+    return !!this.panel?.visible;
   }
 
   /** Opens the panel beside the editor, or shows it where it is. */

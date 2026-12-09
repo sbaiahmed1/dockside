@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { TOOL_GROUPS, type ToolGroupName } from '../src/webview-messages';
 import { onRaw, pageState, savePageState } from './bus';
 import { LogsView } from './logs/LogsView';
+import { NetworkView } from './network/NetworkView';
 import { OutputView } from './output/OutputView';
 
 const GROUPS = Object.keys(TOOL_GROUPS) as ToolGroupName[];
@@ -61,5 +62,6 @@ function Tool({ name }: { name: string }) {
   if (name === 'Build') return <OutputView kind="build" />;
   if (name === 'Native Logs') return <OutputView kind="nativeLog" />;
   if (name === 'Logs') return <LogsView />;
+  if (name === 'Network') return <NetworkView />;
   return <p className="muted">{name} is not in the VS Code extension yet.</p>;
 }
