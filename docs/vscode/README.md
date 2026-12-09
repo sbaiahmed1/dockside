@@ -117,7 +117,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Accessibility | [inspect/accessibility.md](inspect/accessibility.md) | P3 | `a11y/` | Diagnostics, CodeActions | done |
 | Design overlay | [inspect/design-overlay.md](inspect/design-overlay.md) | P3 | `overlay/DesignOverlayService.kt` | webview | done |
 | Animations | [inspect/animations.md](inspect/animations.md) | P3 | `overlay/AnimationService.kt` | webview | done |
-| Timeline | [understand/timeline.md](understand/timeline.md) | P3 | `timeline/` | webview | not started |
+| Timeline | [understand/timeline.md](understand/timeline.md) | P3 | `timeline/` | webview | done |
 | Bug report | [understand/bug-report.md](understand/bug-report.md) | P3 | `timeline/BugReport.kt` | save dialog | not started |
 | CPU profiler | [understand/cpu-profiler.md](understand/cpu-profiler.md) | P3 | `perf/CpuProfiler.kt` | webview, open file at line | not started |
 | Performance | [understand/performance.md](understand/performance.md) | P3 | `perf/`, `renders/` | webview | not started |

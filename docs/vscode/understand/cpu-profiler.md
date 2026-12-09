@@ -46,11 +46,12 @@ webview. The same profile feeds the Timeline's JS lane ([timeline.md](timeline.m
 | Daemon method or event | Kind | Params → result / payload |
 |---|---|---|
 | `cpu.start` | request | `{}` → `{ ok: boolean, error?: string }` ("The app is not connected. Run it first." / "… Profiling needs Hermes.") |
-| `cpu.stop` | request | `{}` → `CpuProfileView \| null` (null with `cpu/state.error` set) |
+| `cpu.stop` | request | `{}` → `{ ok: boolean, error?: string }` (added with the Timeline; the view then reads `cpu.current`) |
+| `cpu.getState` | request | `{}` → `{ recording: boolean, error?: string }` (added with the Timeline) |
 | `cpu.profileFor` | request | `{ millis: number }` → `CpuProfileView \| null` |
 | `cpu.load` | request | `{ path: string }` → `CpuProfileView \| null` ("x is not a CPU profile.") |
 | `cpu.current` | request | `{}` → `CpuProfileView \| null` |
-| `cpu/state` | event | `{ recording: boolean, error: string \| null }` |
+| `cpu/state` | event | `{ recording: boolean, error?: string }` |
 | `cpu/profile` | event | `{ hasProfile: boolean }` (a profile made by another client, e.g. `rn_cpu_profile`; the view then calls `cpu.current`) |
 
 `CpuProfileView` = `{ durationMs: number, busyMs: number, file?: string, wallStart?: number,
