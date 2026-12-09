@@ -114,7 +114,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Components tree | [inspect/components-tree.md](inspect/components-tree.md) | P2 | `components/` | webview | done |
 | Styles | [inspect/styles.md](inspect/styles.md) | P2 | `style/`, `overlay/LayoutOverlayService.kt` | TS AST, `WorkspaceEdit` | done |
 | Component previews | [inspect/component-previews.md](inspect/component-previews.md) | P3 | `preview/` | CodeLens, TS types | done |
-| Accessibility | [inspect/accessibility.md](inspect/accessibility.md) | P3 | `a11y/` | Diagnostics, CodeActions | not started |
+| Accessibility | [inspect/accessibility.md](inspect/accessibility.md) | P3 | `a11y/` | Diagnostics, CodeActions | done |
 | Design overlay | [inspect/design-overlay.md](inspect/design-overlay.md) | P3 | `overlay/DesignOverlayService.kt` | webview | not started |
 | Animations | [inspect/animations.md](inspect/animations.md) | P3 | `overlay/AnimationService.kt` | webview | not started |
 | Timeline | [understand/timeline.md](understand/timeline.md) | P3 | `timeline/` | webview | not started |

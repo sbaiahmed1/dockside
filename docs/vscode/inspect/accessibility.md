@@ -1,6 +1,6 @@
 # Accessibility
 
-**Phase:** P3 · **Status:** not started
+**Phase:** P3 · **Status:** done
 
 ## Goal
 
@@ -74,23 +74,27 @@ the extension. To avoid a second copy of the clause table, the extension gets re
 
 | Daemon method or event | Kind | Params → result / payload |
 |---|---|---|
-| `a11y.audit` | request | `{}` → `AuditResult \| null` |
-| `a11y.fullAudit` | request | `{ steps?: ("motion"\|"text"\|"display"\|"spacing"\|"dark"\|"contrast"\|"landscape"\|"rtl"\|"talkback")[] }` → `AuditResult \| null` (progress through `task/progress`) |
-| `a11y.auditAllScreens` | request | `{}` → `AuditResult \| null` (per-screen results inside) |
-| `a11y.cancel` | request | `{}` → `{}` (settings restored) |
-| `a11y.locate` | request | `{}` → `{ locations: [{ issueIndex, file, line, column }] }` (creation sites mapped through Metro's source maps) |
-| `a11y.open` | request | `{ issueIndex }` or `{ focusIndex }` → `{ file, line, column } \| null` |
-| `a11y.setOutlined` | request | `{ on: boolean }` → `{}` |
-| `a11y.saveBaseline` | request | `{}` → `{ file } \| null` |
-| `a11y.export` | request | `{ format: "html" \| "json" \| "junit", path: string }` → `{ path }` |
-| `a11y.references` | request | `{}` → `{ rules: Record<string, { enV3?, enV4?, wcag?, title, short, description }> }` |
-| `a11y/result` | event | `{ result: AuditResult \| null, comparison?: { new: number[], open: number[], fixed: BaselineEntry[], savedAt } }` |
-| `a11y/locations` | event | `{ locations: [{ file, line, column, rule, severity, title, message, reference }] }` (feeds editor diagnostics) |
-| `a11y/outline` | event | `{ items: [{ rect: NormalizedRect, severity, number }] } \| null` |
+| `a11y.get` | request | `{}` → `A11yState { result?, outlined, hasBaseline }` |
+| `a11y.audit` | request | `{ scope: "screen" \| "full" \| "all", steps?: ("motion"\|"text"\|"display"\|"spacing"\|"dark"\|"contrast"\|"landscape"\|"rtl"\|"talkback")[] }` → `{ result?, stopped, message? }` (one audit at a time; progress through `a11y/task`) |
+| `a11y.cancel` | request | `{}` → `{}` (a full audit puts the settings back) |
+| `a11y.getTask` | request | `{}` → `A11yTask { task?, text? }` |
+| `a11y.show` | request | `{ issue? \| stop? \| native? }` (indexes) → `{}`: outlined for 4 s through `inspector/highlight`; an issue of another screen opens that route first |
+| `a11y.open` | request | `{ issue? \| stop? }` → `{ opened, message? }` (the creation site, or the configuration file and line) |
+| `a11y.setOutlined` | request | `{ on }` → `{}` |
+| `a11y.saveBaseline` | request | `{}` → `{ path? }` |
+| `a11y.export` | request | `{ path, format?: "html" \| "json" \| "xml" }` (from the extension when absent) → `{ path, format }` |
+| `a11y.locations` | request | `{}` → `{ locations: A11yLocation[] }` |
+| `a11y.references` | request | `{ rules: string[] }` → `{ references: [{ rule, short, description }] }` |
+| `a11y/result` | event | `A11yState`: a new result, comparison, baseline or outline switch |
+| `a11y/locations` | event | `{ locations: [{ file, line, index, rule, severity, title, message, reference }] }` (creation sites mapped through Metro's source maps, and configuration files) |
+| `a11y/outline` | event | `{ on, boxes: [{ rect, severity }] }` |
+| `a11y/task` | event | `A11yTask` |
 
-`AuditResult` serializes the Kotlin class: `platform`, `checked`, `screenReader`, `issues: A11yIssue[]` (rule,
-severity, message, title, reference, element, owners, frame, file?, line?), `focus: FocusStop[]`, `native`,
-`inventory`, `screens: ScreenAudit[]`, screenshot paths.
+`A11yResult` is what the views show of the Kotlin `AuditResult`: `issues` (index, rule, severity, title, message,
+component, element, reference, standard, frame, screen, file, line, isNew), `focus` (index, order, announcement,
+component, element, frame), `native` (role, text, status, frame; absent when the tree could not be read),
+`nativeOnly`, `checked`, `platform`, `screenReader`, `full`, `screenName`, `screens` (screen, audited, issues,
+note) and `comparison` (savedAt, new, fixed, open). Screenshots stay in the daemon, for the HTML report.
 
 Headless CI: the daemon binary gets a command-line mode, replacing the `ApplicationStarter`:
 
@@ -105,129 +109,75 @@ Same arguments as `HeadlessAudit.USAGE`, same outputs (`accessibility.json`, `ac
 
 ## VS Code surface
 
-- Webview view `dockside.accessibility`: tabs Issues / Screen reader / Native tree, summary line ("N elements
-  checked: … errors, … warnings, … suggestions."), baseline marks (new / fixed), progress text.
+- The Accessibility tab of the Dockside panel (Inspect → Accessibility, `webview/a11y/AccessibilityView.tsx`):
+  toolbar Run Audit, Run Full Audit, Audit Every Screen, Cancel (while one runs), Save as Baseline, Export
+  Report…, Outline Issues on Device, Show Errors / Warnings / Suggestions; a summary line (or the running audit's
+  step); tabs Issues, "<VoiceOver or TalkBack> (N stops)" and "Native tree (N, M native only)".
 - Commands: `dockside.a11y.audit`, `dockside.a11y.fullAudit`, `dockside.a11y.auditAllScreens`,
-  `dockside.a11y.saveBaseline`, `dockside.a11y.export` (`window.showSaveDialog` with filters HTML / JSON /
-  JUnit XML, default `accessibility-report.html`; HTML opened with `env.openExternal`),
-  `dockside.a11y.outline.toggle`, `dockside.a11y.filter.errors|warnings|suggestions`,
-  `dockside.a11y.fixAllInFile`, `dockside.colorVision.set` (QuickPick of the six modes).
-- Diagnostics: one `DiagnosticCollection` "Dockside accessibility" for both sources (replaces the
-  `LocalInspectionTool` and the `ExternalAnnotator`): range = the tag name of the JSX opening element; severity
-  ERROR / WARNING / INFO → `DiagnosticSeverity.Error` / `Warning` / `Information`; `code` = `{ value: rule,
-  target: <WCAG understanding URL> }`; `source` "Dockside".
-- Code actions: `CodeActionProvider` with `CodeActionKind.QuickFix` per diagnostic (replaces `LocalQuickFix`),
-  plus `source.fixAll.dockside` (replaces "Fix all 'React Native accessibility' problems in file").
-- Setting: `dockside.accessibility.checkWhileTyping` (boolean, default `true`) replaces enabling the inspection
-  in Settings → Editor → Inspections.
-- Colour vision is a CSS/SVG filter (`feColorMatrix` with the `ColorVision` matrices, `blur()` for low vision) on
-  the device view's frame element.
+  `dockside.a11y.cancel`, `dockside.a11y.saveBaseline`, `dockside.a11y.export` (`window.showSaveDialog` with
+  filters HTML / JSON / JUnit XML, default `accessibility-report.html`; HTML opened with `env.openExternal`),
+  `dockside.a11y.outline.toggle`, `dockside.a11y.fixAllInFile`.
+- Diagnostics: one `DiagnosticCollection` for both sources (`src/a11y/A11yControl.ts`): range = the tag name
+  of the JSX element; as you type a warning with "<message> (<reference>)"; from the audit ERROR / WARNING /
+  INFO → `Error` / `Warning` / `Information` with "Accessibility: <title>. <message> (<reference>)";
+  `code` = the rule, `source` "Dockside". Configuration issues (`app.json`, manifests) sit on their line.
+- Code actions: a `CodeActionProvider` with `QuickFix` per diagnostic (the first one preferred), "Fix all: <kind of
+  fix> (N in this file)", "Fix all accessibility problems in this file", and `source.fixAll.dockside`.
+- Setting: `dockside.accessibility.checkWhileTyping` (boolean, default `true`).
+- The device view: the issues outlined as numbered dashed boxes coloured by severity, and a colour vision menu
+  (Normal, Protanopia, Deuteranopia, Tritanopia, Greyscale, Blurred) applied as a CSS filter on the screen's
+  canvas: an SVG `feColorMatrix` with the `ColorVision` matrices in sRGB, `blur()` for low vision
+  (`webview/device/colorVision.ts`).
 
 ## Sub-features
 
-- [ ] **Run Audit**: the screen shown now.
-  - core: `audit()` (`a11yAudit` handler, native tree, contrast from pixels, configuration issues).
-  - protocol: `a11y.audit`, `a11y/result`.
-  - extension: action; audit once when the view is first shown; summary line.
-  - test: `AccessibilityParsingTest` stays; e2e on `a11y-lab.tsx` on both platforms expects the lab's known rules.
-- [ ] **Issues table**: severity, rule title, reference, element, message; double-click opens the code.
-  - core: `open(issue)` (creation site, or configuration file and line).
-  - protocol: `a11y.open`.
-  - extension: sortable table; `showTextDocument` at the location.
-  - test: webview unit test; e2e opens `a11y-lab.tsx` at the defect line.
-- [ ] **Severity filters**: Show Errors / Warnings / Suggestions.
-  - core: none.
-  - protocol: none.
-  - extension: three toggles kept in workspace state.
-  - test: webview unit test.
-- [ ] **Screen reader order**: each stop, what it announces, VoiceOver or TalkBack per platform.
-  - core: `AuditResult.focus`, `open(stop)`.
-  - protocol: in `a11y/result`; `a11y.open { focusIndex }`.
-  - extension: tab titled "<reader> (N stops)".
-  - test: e2e.
-- [ ] **Native tree**: what the OS exposes, compared with the React model; native-only controls audited.
-  - core: `NativeAccessibility` with `sim-helper --accessibility` and `android-helper`.
-  - protocol: in `a11y/result`.
-  - extension: tab with the elements, mismatches marked.
-  - test: `NativeAccessibilityTest` stays; e2e checks the tab bar items appear on iOS.
-- [ ] **Run Full Audit**: motion and flashing (7.5 s watch), largest text, largest display size (Android),
-  text spacing, dark mode, Increase Contrast (iOS), landscape, right-to-left, TalkBack walk (Android),
-  Reduce Motion re-check; settings and screen restored.
-  - core: `fullAudit(steps)`, `MotionDetector` on the daemon's frame stream, `TalkBackWalk`,
-    `DeviceSettingsService` snapshots.
-  - protocol: `a11y.fullAudit`, `task/progress`, `a11y.cancel`.
-  - extension: progress notification, cancellable.
-  - test: `MotionDetectorTest`, `LastChecksTest` stay; e2e on both platforms checks the device is back in light
-    mode, portrait, normal text size.
-- [ ] **Audit Every Screen**: every Expo Router route or React Navigation screen, skipped ones with a reason,
+- [x] **Run Audit**: the screen shown now.
+  - done: `a11y.audit { scope: "screen" }`, `a11y/result`; the tab audits once when first shown while the app
+    runs; summary line as the plugin's.
+- [x] **Issues table**: severity, rule title, reference, element, message; double-click opens the code.
+  - done: a click outlines the element (`a11y.show`, opening its screen first for Audit Every Screen); a
+    double-click runs `a11y.open`; the tooltip is the standard's description and the message.
+- [x] **Severity filters**: Show Errors / Warnings / Suggestions.
+  - done: three toggles kept in the page's state.
+- [x] **Screen reader order**: each stop, what it announces, VoiceOver or TalkBack per platform.
+  - done: tab "<reader> (N stops)"; click outlines, double-click opens the code.
+- [x] **Native tree**: what the OS exposes, compared with the React model; native-only controls audited.
+  - done: rows of the plugin's Native tree (role, label and value, status), mismatches in the warning colour;
+    a click outlines it.
+- [x] **Run Full Audit**: motion and flashing, largest text and display size, text spacing, dark mode, Increase
+  Contrast (iOS), landscape, right-to-left, TalkBack walk (Android), Reduce Motion re-check; settings restored.
+  - done: `a11y.audit { scope: "full", steps? }` under a cancellable notification with the daemon's steps
+    (`a11y/task`); `a11y.cancel` ends it and the settings come back.
+- [x] **Audit Every Screen**: every Expo Router route or React Navigation screen, skipped ones with a reason,
   consistency across screens.
-  - core: `auditAllScreens`, `combine`, `Consistency.issues`.
-  - protocol: `a11y.auditAllScreens`.
-  - extension: per-screen grouping in the Issues tab; skipped routes listed.
-  - test: `ConsistencyTest` stays; e2e on `examples/expo-app` visits index, explore, a11y-lab, dev-lab, tour.
-- [ ] **Outline issues on device**: numbered rectangles coloured by severity.
-  - core: `setOutlined`, frames from the result.
-  - protocol: `a11y.setOutlined`, `a11y/outline`.
-  - extension: device view overlay layer; turned off when the view is disposed.
-  - test: e2e asserts the event carries one rect per located issue.
-- [ ] **Baseline**: `.dockside/accessibility-baseline.json`; later audits show new, open and fixed.
-  - core: `Baseline` (fingerprints ignore positions and measured values).
-  - protocol: `a11y.saveBaseline`, `comparison` in `a11y/result`.
-  - extension: "new" badge, a Fixed section; message with the saved path.
-  - test: `BaselineExportsTest` stays.
-- [ ] **Exports**: HTML conformance report (every clause 11 criterion, EN V3.2.1 and V4.1.1 with WCAG numbers,
-  status per screen, screenshots with numbered outlines; never "passed"), JSON, JUnit XML.
-  - core: `ConformanceReport.html`, `Exports.json`, `Exports.junit` (comparison computed at export time).
-  - protocol: `a11y.export`.
-  - extension: save dialog; app name and device name supplied by the daemon.
-  - test: `ConformanceReportTest`, `BaselineExportsTest` stay; e2e writes all three.
-- [ ] **Checks while you type**: the eleven code rules on JSX elements imported from `react-native`.
-  - core: `a11y.references` for the reference text.
-  - protocol: `a11y.references`.
-  - extension: port `AccessibilityJsxInspection.problems` and the `JsxA11y` helpers to TS on the TS AST (local
-    names from `import { … as … } from "react-native"`; `JsxAttribute` literals `"x"`, `{'x'}`, `{false}`, `{-1}`;
-    content text; labelled children); recompute on `workspace.onDidChangeTextDocument` (debounced) and
-    `onDidOpenTextDocument`; message "<message> (<short reference>)".
-  - test: port every case of `AccessibilityJsxInspectionTest` to an extension unit test with identical
-    expectations; both suites read the same fixture files.
-- [ ] **Audit issues in the editor**: the last audit's issues on the JSX that created them.
-  - core: `locate` → `locations`.
-  - protocol: `a11y/locations`.
-  - extension: find the JSX element starting on the line (port of `AuditIssueAnnotator.tagAt`), dedupe by rule
-    and element, skip rules the typing check already reports there, message "Accessibility: <title>. <message>
-    (<reference>)".
-  - test: e2e: audit `a11y-lab.tsx`, assert diagnostics on its defect lines.
-- [ ] **Quick fixes**: add role (button / header), add label (suggested from the icon name or image file),
-  mark image decorative, label from placeholder, add `autoComplete`, remove `allowFontScaling` /
-  `maxFontSizeMultiplier` / `focusable` / `tabIndex`, add increment/decrement actions, underline a link,
-  rename `onPressIn`→`onPress` and `onTouchStart`→`onTouchEnd`.
-  - core: none.
-  - protocol: none.
-  - extension: port `fixesFor`, `iconLabel`, `suggestedLabel`, `purposeOf` to TS; each fix a `WorkspaceEdit`
-    (insert attribute after the last attribute, remove attribute with its leading space, rename attribute
-    name); `isPreferred` on the first fix.
-  - test: unit tests per fix kind; e2e: apply "add label" on the lab's icon button, Fast Refresh, re-audit, the
-    issue is gone on both platforms.
-- [ ] **Fix all in file**: first fix of every problem, each element with its own suggested label.
-  - core: none.
-  - protocol: none.
-  - extension: `source.fixAll.dockside` code action and `dockside.a11y.fixAllInFile` command; one combined
-    `WorkspaceEdit`.
-  - test: unit test on the lab file fixture.
-- [ ] **Colour vision and low vision on the device view**.
-  - core: matrices from `ColorVision` published as constants (shared JSON).
-  - protocol: none (client-side filter).
-  - extension: QuickPick in the device view toolbar; SVG `feColorMatrix` filter.
-  - test: webview test renders a red/green frame and checks greyscale has no saturation (as `ColorVisionTest`).
-- [ ] **Headless CI audit**: `dockside-daemon a11y …`.
-  - core: `HeadlessAudit.parse`/`run` on `DocksideContext`; the run starts Metro, builds and launches as the
-    JetBrains command does.
-  - protocol: none (CLI entry of the daemon, see [daemon-packaging.md](../foundations/daemon-packaging.md)).
-  - extension: none; documented in the extension README and as a GitHub Actions example.
-  - test: CI job on macOS runs it against `examples/expo-app` on the iOS simulator and an Android emulator,
-    expects exit code 1 on the lab and the three report files.
+  - done: `a11y.audit { scope: "all" }`; the screen is in the Component column, the skipped routes in the summary.
+- [x] **Outline issues on device**: numbered rectangles coloured by severity.
+  - done: `a11y.setOutlined`, `a11y/outline`; the device view draws every issue with a frame, numbered as in
+    the Issues table.
+- [x] **Baseline**: `.dockside/accessibility-baseline.json`; later audits show new, open and fixed.
+  - done: `a11y.saveBaseline`; "New" badge on issues, and the counts in the summary line.
+- [x] **Exports**: HTML conformance report, JSON, JUnit XML.
+  - done: `a11y.export` with a save dialog; the app and device names come from the daemon.
+- [x] **Checks while you type**: the eleven code rules on JSX elements imported from `react-native`.
+  - done: `src/a11y/jsxA11y.ts` ports `problems`, `JsxA11y` and `fixesFor` on the TypeScript AST; recomputed
+    300 ms after a change and on open; references from `a11y.references`; `test/unit/jsxA11y.test.ts` has every
+    case of `AccessibilityJsxInspectionTest` with the same expectations.
+- [x] **Audit issues in the editor**: the last audit's issues on the JSX that created them.
+  - done: `a11y/locations` → the element starting on the line (`tagAt`), once per rule and element, rules the
+    typing check reports there left to it; also on files that are not open (Problems view).
+- [x] **Quick fixes**: add role, add label (suggested from the icon or image), mark image decorative, label from
+  placeholder, `autoComplete`, remove `allowFontScaling` / `maxFontSizeMultiplier` / `focusable` / `tabIndex`,
+  increment/decrement actions, underline a link, `onPressIn`→`onPress` and `onTouchStart`→`onTouchEnd`.
+  - done: each a `WorkspaceEdit`; attributes are added after the tag name, as the plugin does.
+- [x] **Fix all in file**: first fix of every problem, each element with its own suggested label.
+  - done: `source.fixAll.dockside`, the light bulb's "Fix all …" actions and `dockside.a11y.fixAllInFile`; inserts
+    at one place are joined, overlapping edits left out (`combine`).
+- [x] **Colour vision and low vision on the device view**.
+  - done: the menu in the screen toolbar, kept in the page's state; `test/unit/a11yView.test.ts` as `ColorVisionTest`.
+- [x] **Headless CI audit**: `dockside-daemon a11y …`.
+  - done: already in the daemon (`AuditCommand`, `HeadlessAudit.run` on `DocksideContext`).
 - [ ] **Agent audit**: `rn_accessibility_audit` works unchanged through [agents/mcp.md](../agents/mcp.md).
-  - core / protocol / extension / test: as in that document.
+  - left to that document.
 
 ## Depends on
 
@@ -256,6 +206,44 @@ On `examples/expo-app`, on the iOS simulator and the Android emulator:
 7. Switch the device view to Greyscale and Deuteranopia.
 8. In a terminal: `dockside-daemon a11y examples/expo-app --platform ios --route /a11y-lab --out /tmp/a11y`
    exits 1 and writes the three files; repeat with `--platform android`.
+
+## Settled during the work
+
+- The Accessibility tab lives in the panel webview next to Styles, Components and Previews, not in a view of
+  its own; the outline and colour vision belong to the device view, which reads the boxes from `a11y/result`
+  and `a11y/outline`.
+- One `a11y.audit {scope, steps}` method covers the screen, full and every-screen audits; `a11y.cancel` stops
+  the running one and the device settings a full audit changed are put back.
+- The editor checks are a TS port of `AccessibilityJsxInspection` (`vscode/src/a11y/jsxA11y.ts`) with every
+  case of its Kotlin test ported. As in the plugin, fixes insert the attribute right after the tag name, and a
+  bare attribute (`accessible`) counts as `true`.
+- Audit issues that resolve to a file become diagnostics too, prefixed "Accessibility:", skipped where the
+  typing check already reports the same rule on the same tag.
+- VS Code cancels a code-action request when the set of providers for the document changes, which happens
+  right after a file opens; the integration test retries instead of treating the first empty answer as final.
+- The fix-all is offered under `source.fixAll.dockside` and as the command "Fix all accessibility problems in
+  this file"; it is not enabled on save.
+- Colour vision uses SVG `feColorMatrix` filters (Machado matrices, `color-interpolation-filters: sRGB`) on the
+  device canvas, and a blur for low vision; the frames are not re-encoded.
+- The headless CLI needs `--sim-helper` on iOS to read the native tree; without it the native-only checks are
+  skipped.
+
+## Acceptance results
+
+- Integration check "audits the accessibility lab, shows its issues in the editor, and puts the device back
+  after a full audit":
+  - iOS (iPhone 17): 7 problems as you type; 13 issues, 13 VoiceOver stops, native tree 15; 8 in the code;
+    12 outlined; baseline comparison; HTML, JSON and JUnit exports; full audit 13 issues with the appearance
+    put back; a cancelled full audit stops and restores the device.
+  - Android (Medium_Phone_API_37.0): 7 problems as you type; 16 issues, 13 TalkBack stops, native tree 14;
+    8 in the code; 15 outlined; full audit 16 issues.
+- Full suites pass on both platforms (16/16); daemon tests 48/48; extension unit tests 109/109.
+- CLI on iOS with `--sim-helper`: exit 1, 5 errors, 7 warnings, 1 suggestion; writes `accessibility.html`,
+  `.json` and `.xml`.
+- By hand (iOS, VS Code 1.149): the 7 typing problems show in Problems with their EN / WCAG references; the
+  Accessibility tab audited the lab ("44 elements checked: 5 errors, 7 warnings, 1 suggestion", VoiceOver
+  13 stops, Native tree 15 with 2 native only) and added the audit diagnostics; Outline drew the numbered,
+  severity-coloured boxes on the device; Deuteranopia recoloured the device view.
 
 ## Gaps, risks, open questions
 

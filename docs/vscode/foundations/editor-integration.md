@@ -156,7 +156,11 @@ identical; they come from the same table.
   - extension: the selection listener and the self-move flag.
   - test: moving the cursor into a `<View>` outlines it on the device; opening code from a device click does
     not change the selection.
-- [ ] **Accessibility diagnostics and fixes** (uses 6 and 7).
+- [x] **Accessibility diagnostics and fixes** (uses 6 and 7).
+  - done: `vscode/src/a11y/jsxA11y.ts` (rules and fixes) and `vscode/src/a11y/A11yControl.ts` (collection
+    `dockside-accessibility`, quick fixes, `source.fixAll.dockside`); the Kotlin test cases are ported to
+    `vscode/test/unit/jsxA11y.test.ts` rather than shared as JSON; see
+    [accessibility.md](../inspect/accessibility.md).
   - core: `a11y/locations` event.
   - protocol: as above.
   - extension: collection `dockside-a11y`, the rules in TypeScript, CodeActions.
