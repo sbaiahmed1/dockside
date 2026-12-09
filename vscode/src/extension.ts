@@ -2,6 +2,7 @@
 // (docs/vscode/foundations/extension-shell.md).
 import * as vscode from 'vscode';
 import { A11yControl } from './a11y/A11yControl';
+import { DesignControl } from './design/DesignControl';
 import { DaemonClient, settingsOf, type DaemonState } from './daemon/DaemonClient';
 import { DebuggerControl } from './debugger/Debugger';
 import { bindEditorRequests, createCodeModel } from './editor/handlers';
@@ -97,8 +98,9 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const inspector = new InspectorControl(() => daemon);
   const previews = new PreviewControl(() => daemon, (tab) => void showTool(tab), () => panel!.post({ type: 'event', event: 'view/previewsChanged', payload: {} }));
   const a11y = new A11yControl(() => daemon, (tab) => void showTool(tab));
+  const design = new DesignControl(() => daemon, context.secrets, (tab) => void showTool(tab), (text) => panel!.post({ type: 'event', event: 'view/designStatus', payload: { text } }));
   const code = createCodeModel();
-  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, { dispose: () => code.dispose() });
+  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, { dispose: () => code.dispose() });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),

@@ -159,6 +159,31 @@
         "category": "Dockside"
       },
       {
+        "command": "dockside.design.chooseImage",
+        "title": "Design: Choose Image…",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.design.pasteImage",
+        "title": "Design: Paste Image",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.design.figmaFrame",
+        "title": "Design: Figma Frame…",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.design.forgetFigmaToken",
+        "title": "Design: Forget Figma Token",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.design.toggle",
+        "title": "Design: Show or Hide the Design",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.preview.showAt",
         "title": "Show Preview",
         "category": "Dockside"
@@ -712,6 +737,22 @@
         {
           "command": "dockside.a11y.fixAllInFile",
           "when": "editorLangId =~ /^(typescript|javascript)(react)?$/"
+        },
+        {
+          "command": "dockside.design.chooseImage",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.design.pasteImage",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.design.figmaFrame",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.design.toggle",
+          "when": "dockside.daemonRunning"
         }
       ]
     },

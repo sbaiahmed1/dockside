@@ -408,3 +408,10 @@ i.download.failed { background: var(--vscode-errorForeground); }
 .a11y-box.warning > span { background: #E67E22; }
 .a11y-box.info > span { background: #3574F0; }
 .vision-select { height: 20px; margin-left: 4px; background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); border: 1px solid var(--vscode-dropdown-border, transparent); font-size: 0.9em; }
+
+/* The Design tab. */
+.design { padding: 8px; outline: none; }
+.design-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0; }
+.design-row label { display: inline-flex; align-items: center; gap: 4px; }
+.design-row button .codicon { vertical-align: text-bottom; }
+.design-status { color: var(--vscode-descriptionForeground); margin-top: 8px; }

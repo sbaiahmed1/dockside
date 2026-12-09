@@ -308,6 +308,69 @@ export interface Delivered {
   delivered: boolean;
 }
 
+export interface DesignFigma {
+  everyScreen: boolean;
+  link: string;
+  token: string;
+}
+
+export interface DesignFile {
+  file: string;
+}
+
+export interface DesignImage {
+  everyScreen: boolean;
+  path?: string;
+  imageBase64?: string;
+}
+
+export interface DesignImageData {
+  imageBase64: string;
+}
+
+export interface DesignKey {
+  key: string;
+}
+
+export interface DesignMode {
+  mode: string;
+}
+
+export interface DesignOpacity {
+  opacity: number;
+}
+
+export interface DesignSet {
+  key: string;
+  file: string;
+  width: number;
+  height: number;
+}
+
+export interface DesignSettings {
+  designs: Record<string, string>;
+  opacity: number;
+  mode: string;
+  visible: boolean;
+}
+
+export interface DesignShown {
+  key: string;
+  file: string;
+  opacity: number;
+  mode: string;
+}
+
+export interface DesignState {
+  settings: DesignSettings;
+  screenKey?: string;
+  shown?: DesignShown;
+}
+
+export interface DesignVisible {
+  visible: boolean;
+}
+
 export interface Device {
   id: string;
   name: string;
@@ -1228,6 +1291,14 @@ export interface Requests {
   "a11y.export": { params: A11yExport; result: A11yExported };
   "a11y.locations": { params: Empty; result: A11yLocations };
   "a11y.references": { params: A11yRules; result: A11yReferences };
+  "design.state": { params: Empty; result: DesignState };
+  "design.setImage": { params: DesignImage; result: DesignSet };
+  "design.importFigma": { params: DesignFigma; result: DesignSet };
+  "design.remove": { params: DesignKey; result: Empty };
+  "design.setOpacity": { params: DesignOpacity; result: Empty };
+  "design.setMode": { params: DesignMode; result: Empty };
+  "design.setVisible": { params: DesignVisible; result: Empty };
+  "design.image": { params: DesignFile; result: DesignImageData };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
@@ -1288,4 +1359,5 @@ export interface Events {
   "a11y/locations": A11yLocations;
   "a11y/outline": A11yOutline;
   "a11y/task": A11yTask;
+  "design/changed": DesignState;
 }

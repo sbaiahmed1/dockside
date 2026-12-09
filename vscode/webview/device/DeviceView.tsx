@@ -2,7 +2,7 @@
 // (hardware buttons, rotation), the screen from the frame socket with touch and keyboard input, and a status
 // line. The webview counterpart of the plugin's DevicePanel and DeviceScreen.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { A11yState, Button, Device, FlavorState, InspectResult, Key, LayoutOverlay, MetroStatus, Rect, RunStatus, Session } from '../../src/protocol/generated';
+import type { A11yState, Button, DesignShown, Device, FlavorState, InspectResult, Key, LayoutOverlay, MetroStatus, Rect, RunStatus, Session } from '../../src/protocol/generated';
 import type { PanelVisible } from '../../src/webview-messages';
 import { command, config, on, onRaw, pageState, request, savePageState } from '../bus';
 import { cssFilter, isVisionMode, matrixValues, VISION_MODES, type VisionMode } from './colorVision';
@@ -13,6 +13,7 @@ import { type DecodedFrame, FrameSocket } from './frames';
 import { HierarchyMenu } from './HierarchyMenu';
 import { type Box, Latest, pickNote, placeRect } from './inspect';
 import { LayoutLayer } from '../style/LayoutLayer';
+import { type DesignLayer, drawDesign, loadDesign } from '../design/layer';
 
 const INSPECT_HINT = 'Click an element on the device to open its code. Right-click lists every component under it.';
 
@@ -55,6 +56,8 @@ export function DeviceView() {
   /** Outline Issues on Device: every issue of the last audit with a place on the screen. */
   const [a11yBoxes, setA11yBoxes] = useState<A11yBox[]>([]);
   const [vision, setVision] = useState<VisionMode>(() => { const v = pageState().vision; return isVisionMode(v) ? v : 'normal'; });
+  /** The Design tab's design for the screen shown, while it is shown. */
+  const design = useDesign();
   const inspectingNow = useRef(false);
   const hover = useRef(new Latest<{ x: number; y: number } | null>((p) =>
     request('inspector.hover', p ?? {}).then((r) => { if (inspectingNow.current) setHoverRect(r.highlight ?? undefined); })));
@@ -223,7 +226,7 @@ export function DeviceView() {
       <div className={inspecting ? 'device-screen inspecting' : 'device-screen'}>
         <Screen slot="main" session={session} visible={panelVisible} interactive={!!caps?.interactive} onFrame={setHasFrame}
           onKeyDown={onKeyDown} label={selected ? `${selected.name} screen` : 'Device screen'} title={inspecting ? INSPECT_HINT : hint}
-          inspecting={inspecting} outline={outline} layout={layout.on ? layout.overlay : undefined} vision={vision} a11yBoxes={a11yBoxes}
+          inspecting={inspecting} outline={outline} layout={layout.on ? layout.overlay : undefined} vision={vision} a11yBoxes={a11yBoxes} design={design}
           onHover={(p) => hover.current.push(p)} onPick={(p, at) => void pick(p, at)} />
         {menu && <HierarchyMenu x={menu.x} y={menu.y} result={menu.result} onClose={closeMenu} onNote={setNote} />}
         {!selected && !activity && (
@@ -281,12 +284,14 @@ interface ScreenProps {
   vision?: VisionMode;
   /** The accessibility issues outlined on the device. */
   a11yBoxes?: A11yBox[];
+  /** The Design tab's design, drawn over the frames. */
+  design?: DesignLayer;
   onHover?: (point: { x: number; y: number } | null) => void;
   onPick?: (point: { x: number; y: number }, menuAt?: { x: number; y: number }) => void;
 }
 
 /** One device screen: frames from the frame socket's slot drawn on a canvas, and touch input back. */
-function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown, inspecting = false, outline, layout, vision = 'normal', a11yBoxes = [], onHover, onPick }: ScreenProps) {
+function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown, inspecting = false, outline, layout, vision = 'normal', a11yBoxes = [], design, onHover, onPick }: ScreenProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const socket = useRef<FrameSocket | undefined>(undefined);
   const placed = useRef<Placed | undefined>(undefined);
@@ -296,6 +301,13 @@ function Screen({ slot, session, visible, interactive, label, title, onFrame, on
   const [box, setBox] = useState<Box | undefined>();
   const inspectHandlers = useRef({ onHover, onPick });
   inspectHandlers.current = { onHover, onPick };
+  const designRef = useRef(design);
+  /** Draws the last frame again (the design changed). */
+  const redraw = useRef(() => undefined as void);
+  useEffect(() => {
+    designRef.current = design;
+    redraw.current();
+  }, [design]);
 
   useEffect(() => {
     if (!session) setHasFrame(false);
@@ -315,6 +327,9 @@ function Screen({ slot, session, visible, interactive, label, title, onFrame, on
     let latest: DecodedFrame | undefined;
     let drawn = true;
     let raf = 0;
+    redraw.current = () => {
+      drawn = false;
+    };
 
     const draw = () => {
       raf = requestAnimationFrame(draw);
@@ -347,6 +362,7 @@ function Screen({ slot, session, visible, interactive, label, title, onFrame, on
       const ih = (turned ? dw : dh);
       ctx.drawImage(f.bitmap, -iw / 2, -ih / 2, iw, ih);
       ctx.restore();
+      if (designRef.current) drawDesign(ctx, designRef.current, { x: dx, y: dy, width: dw, height: dh });
     };
     raf = requestAnimationFrame(draw);
 
@@ -487,6 +503,43 @@ function Screen({ slot, session, visible, interactive, label, title, onFrame, on
       {outline && box && hasFrame && session && <div className="inspect-outline" style={placeRect(outline, box)} />}
     </>
   );
+}
+
+/** The design shown on the device (`design/changed`), its file read once through `design.image`. */
+function useDesign(): DesignLayer | undefined {
+  const [layer, setLayer] = useState<DesignLayer>();
+  useEffect(() => {
+    let wanted: DesignShown | undefined;
+    const pictures = new Map<string, { image: ImageBitmap; flat: ImageBitmap }>();
+    const show = async (shown: DesignShown | undefined) => {
+      wanted = shown;
+      if (!shown) {
+        setLayer(undefined);
+        return;
+      }
+      let picture = pictures.get(shown.file);
+      if (!picture) {
+        const data = await request('design.image', { file: shown.file }).catch(() => undefined);
+        if (!data) return;
+        picture = await loadDesign(data.imageBase64).catch(() => undefined);
+        if (!picture) return;
+        // Only the last few designs are kept: each is a full-size picture.
+        if (pictures.size >= 4) {
+          const [oldest] = pictures.keys();
+          pictures.get(oldest)?.image.close();
+          pictures.get(oldest)?.flat.close();
+          pictures.delete(oldest);
+        }
+        pictures.set(shown.file, picture);
+      }
+      if (wanted !== shown) return;
+      setLayer({ file: shown.file, image: picture.image, flat: picture.flat, opacity: shown.opacity, mode: shown.mode === 'DIFFERENCE' ? 'DIFFERENCE' : 'OVERLAY' });
+    };
+    const off = on('design/changed', (s) => void show(s.shown ?? undefined));
+    void request('design.state', {}).then((s) => show(s.shown ?? undefined), () => undefined);
+    return off;
+  }, []);
+  return layer;
 }
 
 interface A11yBox {

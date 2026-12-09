@@ -7,6 +7,7 @@ import { ComponentsView } from './components/ComponentsView';
 import { StylesView } from './style/StylesView';
 import { AccessibilityView } from './a11y/AccessibilityView';
 import { PreviewsView } from './preview/PreviewsView';
+import { DesignView } from './design/DesignView';
 import { CrashesView } from './crashes/CrashesView';
 import { LogsView } from './logs/LogsView';
 import { NetworkView } from './network/NetworkView';
@@ -67,6 +68,7 @@ function Tool({ name, active }: { name: string; active: boolean }) {
   if (name === 'Styles') return <StylesView active={active} />;
   if (name === 'Previews') return <PreviewsView active={active} />;
   if (name === 'Accessibility') return <AccessibilityView active={active} />;
+  if (name === 'Design') return <DesignView active={active} />;
   if (name === 'Metro') return <OutputView kind="metro" />;
   if (name === 'Build') return <OutputView kind="build" />;
   if (name === 'Native Logs') return <OutputView kind="nativeLog" />;
