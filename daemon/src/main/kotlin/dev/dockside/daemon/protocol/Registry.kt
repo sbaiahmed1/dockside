@@ -38,6 +38,7 @@ object Registry {
         *PerfProtocol.all.toTypedArray(),
         *StateProtocol.all.toTypedArray(),
         *StorageProtocol.all.toTypedArray(),
+        *AppToolsProtocol.all.toTypedArray(),
         *MemoryProtocol.all.toTypedArray(),
         *StartupProtocol.all.toTypedArray(),
         *RendersProtocol.all.toTypedArray(),

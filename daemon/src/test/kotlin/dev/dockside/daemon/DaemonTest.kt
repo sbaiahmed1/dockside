@@ -1,6 +1,7 @@
 package dev.dockside.daemon
 
 import dev.dockside.daemon.domains.StorageDomain
+import dev.dockside.daemon.domains.AppToolsDomain
 
 import dev.dockside.daemon.rpc.MessageReader
 import dev.dockside.daemon.rpc.MessageWriter
@@ -568,6 +569,37 @@ class DaemonTest {
         assertEquals("number", entries[0].jsonObject["type"]!!.jsonPrimitive.content)
         // A key without a value is told without one.
         assertEquals(null, entries[1].jsonObject["value"])
+    }
+
+    @Test
+    fun `app tools are refused without the app, and typed arguments are read as their types`() {
+        hello(1)
+        reply(1)
+        val notConnected = "Run the app to see its commands and panels"
+        fun error(id: Int) = reply(id)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"appTools.list","params":{}}""")
+        assertEquals(notConnected, error(2))
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"appTools.run","params":{"name":"Fill the cart","args":{"items":"2"}}}""")
+        assertEquals(notConnected, error(3))
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"appTools.read","params":{"name":"Cart"}}""")
+        assertEquals(notConnected, error(4))
+
+        val (commands, _) = dev.dockside.apptools.AppToolsService.parse(
+            kotlinx.serialization.json.Json.parseToJsonElement(
+                """{"commands":[{"name":"Fill the cart","args":[{"name":"items","type":"number","default":3},{"name":"gift","type":"boolean"},{"name":"note","type":"string"}]}]}""",
+            ).jsonObject,
+        )
+        val fill = commands.single()
+        assertEquals("3", AppToolsDomain.argOf(fill.args[0]).default)
+        val values = AppToolsDomain.values(fill, mapOf("items" to "2", "gift" to "", "note" to "")).getOrThrow()
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(2L), values["items"])
+        // An empty number or boolean takes its default; an empty text is sent as it is.
+        assertEquals(null, values["gift"])
+        assertEquals(kotlinx.serialization.json.JsonPrimitive(""), values["note"])
+        assertEquals("items must be a number.", AppToolsDomain.values(fill, mapOf("items" to "abc")).exceptionOrNull()?.message)
+        val done = AppToolsDomain.resultOf(dev.dockside.apptools.AppToolsService.answer("""{"ok":true,"result":{"lines":3}}""", "result"))
+        assertEquals("""{"lines":3}""", done.value)
+        assertEquals("Out of stock", AppToolsDomain.resultOf(dev.dockside.apptools.AppToolsService.answer("""{"ok":false,"error":"Out of stock"}""", "result")).error)
     }
 
     @Test
