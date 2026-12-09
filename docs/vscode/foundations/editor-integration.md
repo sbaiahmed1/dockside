@@ -52,8 +52,8 @@ back:
 | `inspector.elementsAt` | request | `{ path, line, column }` → `{ elements: [{ id, name, host }] }` |
 | `editor.unsavedDocuments` | reverse request | `{ paths }` → `{ documents: [{ path, text }] }` |
 | `editor.applyEdits` | reverse request | `{ label, edits: [{ path, range, newText }] }` → `{ applied }` |
-| `editor.previewCallCount` | reverse request | `{ path }` → `{ count \| null }` |
-| `editor.declaredProps` | reverse request | `{ path, line }` → `{ props: [{ name, type, optional, default, choices }] }` |
+| `editor.previewCallCount` | reverse request | `{ path }` → `{ count? }` |
+| `editor.declaredProps` | reverse request | `{ path, line }` → `{ props: [{ name, typeText, optional, defaultText? }] }` |
 | `editor.openLocation` | reverse request | `{ path, line, column }` → `{}` |
 
 ## VS Code surface
@@ -63,9 +63,11 @@ back:
 - **Parsing**: the `typescript` package bundled with the extension (not the workspace's copy, so the version is
   known). `ts.createSourceFile(path, text, Latest, true, TSX or JSX by extension)` on the document's current
   text. Cheap: used for everything except types. Parsed files are cached per document version.
-- **Types**: a `ts.LanguageService` per `tsconfig.json` (or an inferred project for JavaScript apps), created
-  lazily the first time `editor.declaredProps` asks, fed with open documents' text and versions. Used only for
-  props types.
+- **Types**: a `ts.LanguageService` per `tsconfig.json` (or `jsconfig.json`, else the file's folder), created
+  lazily the first time `editor.declaredProps` asks, fed with open documents' text and versions
+  (`vscode/src/editor/codeModel.ts`). The bundled compiler has no lib files: they come from the project's
+  `node_modules/typescript/lib` (or a parent's), else from the TypeScript VS Code ships
+  (`<appRoot>/extensions/node_modules/typescript/lib`), else `noLib`. Used only for props types.
 - **JSX helpers** (the PSI helpers of `JsxA11y.kt` and `AuditIssueAnnotator.tagAt` in TypeScript):
   `tagAt(sourceFile, line)`, `attr(tag, ...names)`, `raw(attr)`, `literal(attr)`, `hasContentText(tag)`,
   `reactNativeImports(sourceFile)`, `nameRange(tag)` (the range to underline), `suggestedLabel(tag)` with the
@@ -128,13 +130,17 @@ identical; they come from the same table.
   - extension: reads `workspace.textDocuments` (dirty only); one `WorkspaceEdit` per request, `applied` from
     `workspace.applyEdit`.
   - test: edit a translation while its file has unsaved changes; both the unsaved text and the edit survive.
-- [ ] **Preview CodeLens** (use 1).
+- [x] **Preview CodeLens** (use 1).
+  - done: `PreviewLenses` in `vscode/src/preview/PreviewControl.ts`, command `dockside.preview.showAt`
+    (`preview.showAt { file, line }`); see [component-previews.md](../inspect/component-previews.md).
   - core: none.
   - protocol: `preview.show { path, line }` (in `inspect/component-previews.md`).
   - extension: the `CodeLensProvider` and `dockside.preview.show`.
   - test: a lens appears above each `preview(` call in `examples/expo-app`'s preview files; none for a
     `preview` that is not imported from `dockside-preview`.
-- [ ] **Declared props** (use 2).
+- [x] **Declared props** (use 2).
+  - done: `vscode/src/editor/codeModel.ts`; the daemon classifies with `DeclaredProps.classify` and `literal`;
+    7 unit tests in `vscode/test/unit/codeModel.test.ts`.
   - core: `PreviewSource` binding; `classify`, `defaults`, `splitUnion` stay in Kotlin.
   - protocol: `editor.declaredProps`, `editor.previewCallCount`.
   - extension: the AST walk and the type checker query.
