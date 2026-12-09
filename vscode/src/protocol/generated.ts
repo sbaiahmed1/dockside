@@ -219,6 +219,20 @@ export interface BoxModel {
   rootHeight: number;
 }
 
+export interface BugReportName {
+  name: string;
+}
+
+export interface BugReportParams {
+  captureId: string;
+  path: string;
+  note?: string;
+}
+
+export interface BugReportSaved {
+  path: string;
+}
+
 export type BuildMode = "auto" | "expo" | "reactNativeCli" | "custom";
 
 export interface BuildNote {
@@ -229,6 +243,10 @@ export type Button = "home" | "back" | "appSwitch" | "lock" | "volumeUp" | "volu
 
 export interface ButtonPress {
   button: Button;
+}
+
+export interface CaptureRef {
+  captureId: string;
 }
 
 export interface Choice {
@@ -1465,6 +1483,8 @@ export interface Requests {
   "timeline.current": { params: Empty; result: TimelineCurrent };
   "timeline.frame": { params: TimelineFrameParams; result: TimelineFrame };
   "timeline.events": { params: TimelineEventsParams; result: TimelineEvents };
+  "timeline.exportBugReport": { params: BugReportParams; result: BugReportSaved };
+  "timeline.bugReportName": { params: CaptureRef; result: BugReportName };
   "cpu.start": { params: Empty; result: CpuResult };
   "cpu.stop": { params: Empty; result: CpuResult };
   "cpu.getState": { params: Empty; result: CpuState };

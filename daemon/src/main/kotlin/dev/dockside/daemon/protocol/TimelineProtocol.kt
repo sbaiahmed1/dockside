@@ -93,6 +93,18 @@ data class CpuState(val recording: Boolean, val error: String? = null)
 @Serializable
 data class CpuResult(val ok: Boolean, val error: String? = null)
 
+@Serializable
+data class BugReportParams(val captureId: String, val path: String, val note: String? = null)
+
+@Serializable
+data class BugReportSaved(val path: String)
+
+@Serializable
+data class CaptureRef(val captureId: String)
+
+@Serializable
+data class BugReportName(val name: String)
+
 object TimelineProtocol {
     /** Freezes the instant replay and the events of the same time (the last [TimelineCaptureParams.seconds], 30 by default, without a replay). */
     val capture = Method("timeline.capture", TimelineCaptureParams.serializer(), TimelineCaptureInfo.serializer())
@@ -106,7 +118,13 @@ object TimelineProtocol {
     /** The events of a time range, as `rn_timeline` gives them. */
     val eventsIn = Method("timeline.events", TimelineEventsParams.serializer(), TimelineEvents.serializer())
 
-    val all = listOf(capture, current, frame, eventsIn)
+    /** Saves the capture as one HTML file (the replay, every event, request details with credentials hidden). */
+    val exportBugReport = Method("timeline.exportBugReport", BugReportParams.serializer(), BugReportSaved.serializer())
+
+    /** The report's default file name: "Bug report <app> <date>.html". */
+    val bugReportName = Method("timeline.bugReportName", CaptureRef.serializer(), BugReportName.serializer())
+
+    val all = listOf(capture, current, frame, eventsIn, exportBugReport, bugReportName)
 
     /** A capture was made (here, by Stop and Capture, or by an agent's `rn_timeline`). */
     val captured = Event("timeline/captured", TimelineCaptureInfo.serializer())

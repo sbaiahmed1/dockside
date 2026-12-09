@@ -2,6 +2,8 @@ package dev.dockside.daemon.domains
 
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.daemon.events.EventHub
+import dev.dockside.daemon.protocol.BugReportName
+import dev.dockside.daemon.protocol.BugReportSaved
 import dev.dockside.daemon.protocol.CpuFrameInfo
 import dev.dockside.daemon.protocol.CpuLaneData
 import dev.dockside.daemon.protocol.CpuProtocol
@@ -19,10 +21,12 @@ import dev.dockside.daemon.protocol.TimelineProtocol
 import dev.dockside.daemon.rpc.RpcConnection
 import dev.dockside.daemon.rpc.RpcErrors
 import dev.dockside.daemon.rpc.RpcException
+import dev.dockside.network.NetworkService
 import dev.dockside.perf.CpuFrame
 import dev.dockside.perf.CpuProfile
 import dev.dockside.perf.CpuProfiler
 import dev.dockside.recording.RecordingService
+import dev.dockside.timeline.BugReport
 import dev.dockside.timeline.TimelineCapture
 import dev.dockside.timeline.TimelineEvent
 import dev.dockside.timeline.TimelineService
@@ -30,6 +34,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Base64
 
 /**
@@ -47,11 +54,22 @@ class TimelineDomain(private val context: () -> DocksideContext) : Domain {
         }
         connection.handle(TimelineProtocol.current) { TimelineCurrent(service().capture.value?.let(::infoOf)) }
         connection.handle(TimelineProtocol.frame) { p ->
-            val capture = service().capture.value?.takeIf { idOf(it) == p.captureId }
-                ?: throw RpcException(RpcErrors.INVALID_PARAMS, "That capture was replaced by a newer one.")
+            val capture = captureOf(p.captureId)
             val frame = capture.frames.getOrNull(p.index) ?: throw RpcException(RpcErrors.INVALID_PARAMS, "No frame ${p.index}.")
             TimelineFrame(Base64.getEncoder().encodeToString(frame.jpeg))
         }
+        connection.handle(TimelineProtocol.exportBugReport) { p ->
+            val capture = captureOf(p.captureId)
+            val file = File(p.path)
+            if (!file.isAbsolute) throw RpcException(RpcErrors.INVALID_PARAMS, "The path is not absolute.")
+            val requests = NetworkService.getInstance(context()).all()
+            withContext(Dispatchers.IO) {
+                runCatching { BugReport.export(capture, file, requests, p.note.orEmpty()) }
+                    .onFailure { throw RpcException(RpcErrors.INTERNAL_ERROR, it.message ?: it.javaClass.simpleName) }
+            }
+            BugReportSaved(file.path)
+        }
+        connection.handle(TimelineProtocol.bugReportName) { p -> BugReportName(BugReport.defaultName(captureOf(p.captureId))) }
         connection.handle(TimelineProtocol.eventsIn) { p ->
             val to = p.to ?: System.currentTimeMillis()
             if (p.from > to) throw RpcException(RpcErrors.INVALID_PARAMS, "from is after to.")
@@ -72,6 +90,9 @@ class TimelineDomain(private val context: () -> DocksideContext) : Domain {
             CpuState(profiler.recording.value, profiler.error.value)
         }
     }
+
+    private fun captureOf(id: String): TimelineCapture = service().capture.value?.takeIf { idOf(it) == id }
+        ?: throw RpcException(RpcErrors.INVALID_PARAMS, "That capture was replaced by a newer one.")
 
     override fun start(ctx: DocksideContext, events: EventHub) {
         // The instant replay fills from the project's start, and the timeline records input, routes and the app's lifecycle.
