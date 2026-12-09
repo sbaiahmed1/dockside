@@ -244,16 +244,16 @@ function ValueView({ value }: { value: string | null | undefined }) {
   );
 }
 
-/** A tree with its own folds, the first level unfolded, and Expand / Collapse All. */
-function Fields({ value }: { value: unknown }) {
-  const [open, setOpen] = useState<Set<string>>(() => initialOpen(value, 1));
+/** A tree with its own folds, [depth] levels unfolded, and Expand / Collapse All (the App tab uses it too). */
+export function Fields({ value, depth = 1 }: { value: unknown; depth?: number }) {
+  const [open, setOpen] = useState<Set<string>>(() => initialOpen(value, depth));
   const [selected, setSelected] = useState<string | undefined>();
   // A new value is unfolded afresh; the same text after a refresh is the same value (memoized), so its folds stay.
   const first = useRef(true);
   useEffect(() => {
     if (first.current) first.current = false;
-    else setOpen(initialOpen(value, 1));
-  }, [value]);
+    else setOpen(initialOpen(value, depth));
+  }, [value, depth]);
   return (
     <div className="storage-tree">
       <div className="storage-tree-bar">

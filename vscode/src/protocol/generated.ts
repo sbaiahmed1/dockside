@@ -187,6 +187,48 @@ export interface AnimationStep {
   frames: number;
 }
 
+export interface AppArgInfo {
+  name: string;
+  type: string;
+  default?: string;
+  description?: string;
+  choices?: string[];
+}
+
+export interface AppCommandInfo {
+  name: string;
+  description?: string;
+  args?: AppArgInfo[];
+  location?: SourceLocation;
+}
+
+export interface AppPanelInfo {
+  name: string;
+  description?: string;
+  location?: SourceLocation;
+}
+
+export interface AppReadParams {
+  name: string;
+}
+
+export interface AppRunParams {
+  name: string;
+  args?: Record<string, string>;
+}
+
+export interface AppToolResult {
+  ok: boolean;
+  value?: string;
+  error?: string;
+}
+
+export interface AppToolsList {
+  commands?: AppCommandInfo[];
+  panels?: AppPanelInfo[];
+  error?: string;
+}
+
 export type AppearanceMode = "LIGHT" | "DARK";
 
 export interface Applied {
@@ -1793,6 +1835,9 @@ export interface Requests {
   "storage.set": { params: StorageSetParams; result: StorageResult };
   "storage.watchSecureKey": { params: StorageKeyParams; result: StorageResult };
   "storage.query": { params: StorageQueryParams; result: StorageQueryResult };
+  "appTools.list": { params: Empty; result: AppToolsList };
+  "appTools.run": { params: AppRunParams; result: AppToolResult };
+  "appTools.read": { params: AppReadParams; result: AppToolResult };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };

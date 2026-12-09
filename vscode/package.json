@@ -683,6 +683,24 @@
         "title": "Storage: Delete Key",
         "category": "Dockside",
         "icon": "$(trash)"
+      },
+      {
+        "command": "dockside.refreshAppTools",
+        "title": "App: Refresh Commands and Panels",
+        "category": "Dockside",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dockside.runAppCommand",
+        "title": "Run App Command…",
+        "category": "Dockside",
+        "icon": "$(play)"
+      },
+      {
+        "command": "dockside.readAppPanel",
+        "title": "Read App Panel…",
+        "category": "Dockside",
+        "icon": "$(table)"
       }
     ],
     "menus": {
@@ -1113,6 +1131,18 @@
         },
         {
           "command": "dockside.deleteStorageKey",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.refreshAppTools",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.runAppCommand",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.readAppPanel",
           "when": "dockside.daemonRunning"
         }
       ],
