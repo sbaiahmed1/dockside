@@ -1011,6 +1011,35 @@ exports.run = async function () {
       fs.rmSync(path.dirname(target), { recursive: true, force: true });
     });
 
+    // docs/vscode/understand/cpu-profiler.md, acceptance 1, 2 and 4: the JS thread profiled on the PerfLab (SlowList
+    // blocks it every 1.5 s in busy()), its saved file opened again as the same profile, and busy() opened in the editor.
+    check('profiles the JS thread, finds busy() in dev-lab.tsx and opens the saved profile again', async () => {
+      const c = daemon.connection;
+      await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+      await c.request('router.open', { target: '/dev-lab' });
+      const { profile, error } = await c.request('cpu.profileFor', { millis: 4000 });
+      assert.ok(profile, error);
+      assert.ok(profile.durationMs > 3000 && profile.durationMs < 8000, `${profile.durationMs} ms`);
+      assert.strictEqual(profile.nodes[0].parent, -1);
+      assert.ok(profile.nodes.slice(1).every((n, i) => n.parent >= 0 && n.parent <= i), 'a node comes before its parent');
+      assert.ok(profile.file && fs.existsSync(profile.file), profile.file);
+      const lab = path.join(api.app.root, 'src', 'app', 'dev-lab.tsx');
+      const busy = profile.functions.find((f) => profile.frames[f.frame].name === 'busy');
+      assert.ok(busy, profile.functions.slice(0, 8).map((f) => profile.frames[f.frame].label).join(', '));
+      const frame = profile.frames[busy.frame];
+      assert.strictEqual(frame.file, lab);
+      assert.strictEqual(frame.kind, 'ours');
+      // Each render spins 120 ms, much of it in Date.now(): its callee.
+      assert.ok(busy.totalMs >= 100, `busy() ${busy.totalMs} ms`);
+      await vscode.commands.executeCommand('dockside.openSource', frame.file, frame.line, frame.column);
+      await waitFor('dev-lab.tsx in the editor', async () => vscode.window.activeTextEditor?.document.uri.fsPath === lab || undefined, 10000);
+      const loaded = await vscode.commands.executeCommand('dockside.openCpuProfile', vscode.Uri.file(profile.file));
+      assert.strictEqual(loaded.profile.file, profile.file);
+      assert.strictEqual(loaded.profile.nodes.length, profile.nodes.length);
+      assert.strictEqual((await c.request('cpu.current', {})).profile.functions[0].selfMs, loaded.profile.functions[0].selfMs);
+      console.log(`      ${(profile.durationMs / 1000).toFixed(1)} s, busy ${Math.round(profile.busyMs)} ms, ${profile.nodes.length} nodes over ${profile.frames.length} functions; busy() ${busy.selfMs.toFixed(0)} ms self, ${busy.totalMs.toFixed(0)} ms total at ${frame.where}`);
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {

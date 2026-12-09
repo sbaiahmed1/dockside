@@ -5,6 +5,8 @@ import dev.dockside.daemon.rpc.MessageWriter
 import dev.dockside.daemon.rpc.RpcErrors
 import dev.dockside.daemon.rpc.protocolJson
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.double
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.long
@@ -426,6 +428,46 @@ class DaemonTest {
         assertEquals("The app is not connected. Run it first.", started["error"]!!.jsonPrimitive.content)
         client.write("""{"jsonrpc":"2.0","id":9,"method":"cpu.stop","params":{}}""")
         assertEquals("The JS thread is not being profiled.", reply(9)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun `a cpuprofile file opens as a flattened call tree, and bad files and profiling without the app are refused`() {
+        hello(1)
+        reply(1)
+        val dir = java.nio.file.Files.createTempDirectory("cpu").toFile()
+        fun node(id: Int, name: String, url: String, vararg children: Int) =
+            """{"id":$id,"callFrame":{"functionName":"$name","url":"$url","lineNumber":9,"columnNumber":2},"children":[${children.joinToString(",")}]}"""
+        // As Chrome DevTools saves it: (root) → render (ours) → layout (react-native), and (root) → (idle).
+        val file = File(dir, "Chrome.cpuprofile").apply {
+            writeText("""{"nodes":[${node(1, "(root)", "", 2, 4)},${node(2, "render", "/app/src/List.tsx", 3)},${node(3, "layout", "/app/node_modules/react-native/Libraries/x.js")},${node(4, "(idle)", "")}],
+                "startTime":1000,"endTime":31000,"samples":[2,3,3,4],"timeDeltas":[0,10000,10000,10000]}""")
+        }
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"cpu.load","params":{"path":${JsonPrimitive(file.path)}}}""")
+        val (loaded, changed) = replyAndEvent(2, "cpu/profile")
+        assertEquals(true, changed["hasProfile"]!!.jsonPrimitive.content.toBoolean())
+        val view = loaded["result"]!!.jsonObject["profile"]!!.jsonObject
+        assertEquals(file.path, view["file"]!!.jsonPrimitive.content)
+        val frames = view["frames"]!!.jsonArray.map { it.jsonObject }
+        val nodes = view["nodes"]!!.jsonArray.map { it.jsonObject }
+        fun nameOf(n: JsonObject) = frames[n["frame"]!!.jsonPrimitive.int]["name"]!!.jsonPrimitive.content
+        assertEquals(listOf("(root)", "render", "layout", "(idle)"), nodes.map(::nameOf))
+        assertEquals(listOf(-1, 0, 1, 0), nodes.map { it["parent"]!!.jsonPrimitive.int })
+        assertEquals(30.0, nodes[1]["totalMs"]!!.jsonPrimitive.double, 0.001)
+        assertEquals("ours", frames[nodes[1]["frame"]!!.jsonPrimitive.int]["kind"]!!.jsonPrimitive.content)
+        assertEquals("react-native", frames[nodes[2]["frame"]!!.jsonPrimitive.int]["kind"]!!.jsonPrimitive.content)
+        val functions = view["functions"]!!.jsonArray.map { frames[it.jsonObject["frame"]!!.jsonPrimitive.int]["name"]!!.jsonPrimitive.content }
+        assertEquals("layout", functions.first())
+        assertTrue(functions.toString(), "(idle)" !in functions)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"cpu.current","params":{}}""")
+        assertEquals(file.path, reply(3)["result"]!!.jsonObject["profile"]!!.jsonObject["file"]!!.jsonPrimitive.content)
+        val bad = File(dir, "notes.cpuprofile").apply { writeText("not json") }
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"cpu.load","params":{"path":${JsonPrimitive(bad.path)}}}""")
+        assertEquals("notes.cpuprofile is not a CPU profile.", reply(4)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"cpu.load","params":{"path":"x.cpuprofile"}}""")
+        assertEquals("The path is not absolute.", reply(5)["error"]!!.jsonObject["message"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"cpu.profileFor","params":{"millis":100}}""")
+        assertEquals("The app is not connected. Run it first.", reply(6)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+        dir.deleteRecursively()
     }
 
     @Test
