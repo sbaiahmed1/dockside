@@ -6,10 +6,7 @@ import dev.dockside.daemon.protocol.BugReportName
 import dev.dockside.daemon.protocol.BugReportSaved
 import dev.dockside.daemon.protocol.CpuFrameInfo
 import dev.dockside.daemon.protocol.CpuLaneData
-import dev.dockside.daemon.protocol.CpuProtocol
-import dev.dockside.daemon.protocol.CpuResult
 import dev.dockside.daemon.protocol.CpuSpanInfo
-import dev.dockside.daemon.protocol.CpuState
 import dev.dockside.daemon.protocol.SourceLocation
 import dev.dockside.daemon.protocol.TimelineCaptureInfo
 import dev.dockside.daemon.protocol.TimelineCurrent
@@ -24,13 +21,11 @@ import dev.dockside.daemon.rpc.RpcException
 import dev.dockside.network.NetworkService
 import dev.dockside.perf.CpuFrame
 import dev.dockside.perf.CpuProfile
-import dev.dockside.perf.CpuProfiler
 import dev.dockside.recording.RecordingService
 import dev.dockside.timeline.BugReport
 import dev.dockside.timeline.TimelineCapture
 import dev.dockside.timeline.TimelineEvent
 import dev.dockside.timeline.TimelineService
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -40,8 +35,8 @@ import java.io.File
 import java.util.Base64
 
 /**
- * The Timeline tab (requests `timeline.…` and `cpu.start` / `cpu.stop`, events `timeline/captured` and `cpu/state`):
- * the instant replay and every event of the same time, and the JS thread profiled while the problem is reproduced.
+ * The Timeline tab (requests `timeline.…`, event `timeline/captured`): the instant replay and every event of the
+ * same time, with the calls of a CPU profile recorded meanwhile (see [CpuDomain]).
  */
 class TimelineDomain(private val context: () -> DocksideContext) : Domain {
     private fun service() = TimelineService.getInstance(context())
@@ -76,19 +71,6 @@ class TimelineDomain(private val context: () -> DocksideContext) : Domain {
             val events = service().events(p.from, to)
             TimelineEvents(events.map(::eventOf), TimelineService.describe(events, to, p.details == true))
         }
-        connection.handle(CpuProtocol.start) {
-            val profiler = CpuProfiler.getInstance(context())
-            if (profiler.recording.value) CpuResult(true) else if (profiler.start()) CpuResult(true) else CpuResult(false, profiler.error.value)
-        }
-        connection.handle(CpuProtocol.stop) {
-            val profiler = CpuProfiler.getInstance(context())
-            if (!profiler.recording.value) CpuResult(false, "The JS thread is not being profiled.")
-            else if (profiler.stop() != null) CpuResult(true) else CpuResult(false, profiler.error.value)
-        }
-        connection.handle(CpuProtocol.getState) {
-            val profiler = CpuProfiler.getInstance(context())
-            CpuState(profiler.recording.value, profiler.error.value)
-        }
     }
 
     private fun captureOf(id: String): TimelineCapture = service().capture.value?.takeIf { idOf(it) == id }
@@ -100,9 +82,6 @@ class TimelineDomain(private val context: () -> DocksideContext) : Domain {
         val timeline = TimelineService.getInstance(ctx)
         // The initial null is skipped; a drop(1) would also skip a capture made before this collector subscribed.
         timeline.capture.filterNotNull().onEach { events.send(TimelineProtocol.captured, infoOf(it)) }.launchIn(ctx.scope)
-        val profiler = CpuProfiler.getInstance(ctx)
-        combine(profiler.recording, profiler.error) { recording, error -> CpuState(recording, error) }
-            .onEach { events.send(CpuProtocol.state, it) }.launchIn(ctx.scope)
     }
 
     companion object {

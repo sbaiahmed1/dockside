@@ -293,6 +293,18 @@ export interface Count {
   count?: number;
 }
 
+export interface CpuBusyInfo {
+  startMs: number;
+  endMs: number;
+  top?: number;
+  ours?: number;
+}
+
+export interface CpuCurrent {
+  profile?: CpuProfileView;
+  error?: string;
+}
+
 export interface CpuFrameInfo {
   name: string;
   label: string;
@@ -304,10 +316,46 @@ export interface CpuFrameInfo {
   where: string;
 }
 
+export interface CpuFunctionInfo {
+  frame: number;
+  selfMs: number;
+  totalMs: number;
+}
+
 export interface CpuLaneData {
   wallStart: number;
   frames: CpuFrameInfo[];
   spans: CpuSpanInfo[];
+}
+
+export interface CpuLoadParams {
+  path: string;
+}
+
+export interface CpuNodeInfo {
+  frame: number;
+  parent: number;
+  selfMs: number;
+  totalMs: number;
+}
+
+export interface CpuProfileChanged {
+  hasProfile: boolean;
+}
+
+export interface CpuProfileForParams {
+  millis: number;
+}
+
+export interface CpuProfileView {
+  durationMs: number;
+  busyMs: number;
+  file?: string;
+  wallStart?: number;
+  frames: CpuFrameInfo[];
+  nodes: CpuNodeInfo[];
+  functions: CpuFunctionInfo[];
+  busy: CpuBusyInfo[];
 }
 
 export interface CpuResult {
@@ -1488,6 +1536,9 @@ export interface Requests {
   "cpu.start": { params: Empty; result: CpuResult };
   "cpu.stop": { params: Empty; result: CpuResult };
   "cpu.getState": { params: Empty; result: CpuState };
+  "cpu.profileFor": { params: CpuProfileForParams; result: CpuCurrent };
+  "cpu.load": { params: CpuLoadParams; result: CpuCurrent };
+  "cpu.current": { params: Empty; result: CpuCurrent };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
@@ -1553,4 +1604,5 @@ export interface Events {
   "touchAreas/list": TouchAreas;
   "timeline/captured": TimelineCaptureInfo;
   "cpu/state": CpuState;
+  "cpu/profile": CpuProfileChanged;
 }

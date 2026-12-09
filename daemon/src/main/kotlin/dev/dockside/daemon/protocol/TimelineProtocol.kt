@@ -86,13 +86,6 @@ data class TimelineEventsParams(val from: Long, val to: Long? = null, val detail
 @Serializable
 data class TimelineEvents(val events: List<TimelineEventView>, val text: String)
 
-/** Whether the JS thread is being profiled, and why profiling could not start or stop. */
-@Serializable
-data class CpuState(val recording: Boolean, val error: String? = null)
-
-@Serializable
-data class CpuResult(val ok: Boolean, val error: String? = null)
-
 @Serializable
 data class BugReportParams(val captureId: String, val path: String, val note: String? = null)
 
@@ -130,21 +123,4 @@ object TimelineProtocol {
     val captured = Event("timeline/captured", TimelineCaptureInfo.serializer())
 
     val events = listOf(captured)
-}
-
-/** Profiling the JS thread; the CPU profiler's view adds its own methods (docs/vscode/understand/cpu-profiler.md). */
-object CpuProtocol {
-    /** Starts sampling the JS thread (Hermes). */
-    val start = Method("cpu.start", EMPTY, CpuResult.serializer())
-
-    /** Stops sampling and reads the profile, kept for the Timeline's next capture. */
-    val stop = Method("cpu.stop", EMPTY, CpuResult.serializer())
-
-    val getState = Method("cpu.getState", EMPTY, CpuState.serializer())
-
-    val all = listOf(start, stop, getState)
-
-    val state = Event("cpu/state", CpuState.serializer())
-
-    val events = listOf(state)
 }
