@@ -19,6 +19,9 @@ object Registry {
         RunProtocol.relaunch, RunProtocol.closePreview,
         FlavorProtocol.list, FlavorProtocol.select,
         DaemonMethods.updateSettings, DaemonMethods.getSettings,
+        NetworkProtocol.list, NetworkProtocol.details, NetworkProtocol.body, NetworkProtocol.clear, NetworkProtocol.getLab,
+        NetworkProtocol.setProfile, NetworkProtocol.setLoss, NetworkProtocol.setRules, NetworkProtocol.release,
+        NetworkProtocol.draft, NetworkProtocol.curl, NetworkProtocol.resend,
         DebuggerProtocol.attach, DebuggerProtocol.detach, DebuggerProtocol.sessionEnded, DebuggerProtocol.getState, DebuggerProtocol.status,
     )
 
@@ -37,5 +40,6 @@ object Registry {
         RunProtocol.processOutput, RunProtocol.processExited,
         FlavorProtocol.changed,
         DebuggerProtocol.state,
+        NetworkProtocol.requests, NetworkProtocol.cleared, NetworkProtocol.lab,
     )
 }

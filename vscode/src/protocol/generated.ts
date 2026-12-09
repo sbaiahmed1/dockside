@@ -32,6 +32,10 @@ export interface Count {
   count?: number;
 }
 
+export interface CurlCommand {
+  command: string;
+}
+
 export interface DebugSession {
   sessionId?: string;
 }
@@ -96,6 +100,10 @@ export interface Documents {
   documents: Document[];
 }
 
+export interface DraftOf {
+  draft: RequestDraft;
+}
+
 export interface Edit {
   path: string;
   range: Range;
@@ -150,6 +158,21 @@ export interface Frame {
 export interface FrameSocket {
   port: number;
   key: string;
+}
+
+export interface HandledRequest {
+  time: number;
+  method: string;
+  url: string;
+  outcome: string;
+  millis: number;
+}
+
+export interface HeldRequest {
+  id: number;
+  method: string;
+  url: string;
+  time: number;
 }
 
 export interface HelloParams {
@@ -210,6 +233,27 @@ export interface MetroStatus {
 
 export interface NativeNote {
   text?: string;
+}
+
+export interface NetworkLab {
+  profile: NetworkProfile;
+  profileLabel: string;
+  loss: number;
+  rules: NetworkRule[];
+  held: HeldRequest[];
+  handled?: HandledRequest[];
+}
+
+export type NetworkProfile = "none" | "fast4g" | "4g" | "3g" | "slow3g" | "edge" | "offline";
+
+export interface NetworkRule {
+  url: string;
+  method?: string;
+  action?: RuleAction;
+  status?: number;
+  body?: string;
+  contentType?: string;
+  delayMs?: number;
 }
 
 export interface Notice {
@@ -291,12 +335,74 @@ export interface Relaunched {
   relaunched: boolean;
 }
 
+export interface Release {
+  id: number;
+  proceed: boolean;
+}
+
+export interface RequestDetails {
+  request: RequestSummary;
+  requestHeaders: string[][];
+  responseHeaders: string[][];
+  requestBody?: string;
+  messages?: WsMessage[];
+  bodyDropped?: boolean;
+}
+
+export interface RequestDraft {
+  method: string;
+  url: string;
+  headers: string[][];
+  body?: string;
+}
+
+export interface RequestId {
+  id: string;
+}
+
+export interface RequestList {
+  requests: RequestSummary[];
+  source: string;
+}
+
+export interface RequestSummary {
+  id: string;
+  url: string;
+  name: string;
+  method: string;
+  status?: number;
+  statusText?: string;
+  type: string;
+  mimeType: string;
+  size: number;
+  startTime: number;
+  responseTime?: number;
+  endTime?: number;
+  durationMillis?: number;
+  error?: string;
+  isWebSocket: boolean;
+  finished: boolean;
+  wallTimeMillis: number;
+}
+
+export interface ResendResult {
+  error?: string;
+}
+
+export interface ResponseBody {
+  body?: string;
+  base64?: boolean;
+  dropped?: boolean;
+}
+
 export interface Rotate {
   orientation?: Rotation;
   turns?: number;
 }
 
 export type Rotation = "portrait" | "landscapeLeft" | "portraitUpsideDown" | "landscapeRight";
+
+export type RuleAction = "mock" | "fail" | "pause";
 
 export type RunPhase = "idle" | "working" | "launched" | "failed";
 
@@ -352,6 +458,18 @@ export interface SessionChanged {
 
 export type SessionState = "starting" | "streaming" | "failed" | "closed";
 
+export interface SetLoss {
+  percent: number;
+}
+
+export interface SetProfile {
+  profile: NetworkProfile;
+}
+
+export interface SetRules {
+  rules: NetworkRule[];
+}
+
 export interface SettingsParams {
   appRoot?: string;
   buildMode?: BuildMode;
@@ -397,6 +515,12 @@ export interface Viewport {
   height: number;
 }
 
+export interface WsMessage {
+  sent: boolean;
+  data: string;
+  time: number;
+}
+
 /** Requests the daemon answers. */
 export interface Requests {
   "daemon.hello": { params: HelloParams; result: HelloResult };
@@ -428,6 +552,18 @@ export interface Requests {
   "flavor.select": { params: FlavorSelect; result: FlavorState };
   "settings.update": { params: SettingsUpdate; result: Empty };
   "settings.get": { params: Empty; result: SettingsParams };
+  "network.list": { params: Empty; result: RequestList };
+  "network.details": { params: RequestId; result: RequestDetails };
+  "network.body": { params: RequestId; result: ResponseBody };
+  "network.clear": { params: Empty; result: Empty };
+  "network.getLab": { params: Empty; result: NetworkLab };
+  "network.setProfile": { params: SetProfile; result: Empty };
+  "network.setLoss": { params: SetLoss; result: Empty };
+  "network.setRules": { params: SetRules; result: Empty };
+  "network.release": { params: Release; result: Empty };
+  "network.draft": { params: RequestId; result: DraftOf };
+  "network.curl": { params: DraftOf; result: CurlCommand };
+  "network.resend": { params: DraftOf; result: ResendResult };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
@@ -469,4 +605,7 @@ export interface Events {
   "process/exited": ProcessExited;
   "flavor/changed": FlavorState;
   "debugger/state": DebuggerState;
+  "network/requests": RequestSummary[];
+  "network/cleared": Empty;
+  "network/lab": NetworkLab;
 }

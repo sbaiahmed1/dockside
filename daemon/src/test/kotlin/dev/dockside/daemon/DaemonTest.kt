@@ -134,6 +134,36 @@ class DaemonTest {
     }
 
     @Test
+    fun `network lab settings, cURL and resend go through the daemon`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"network.list"}""")
+        assertEquals(0, reply(2)["result"]!!.jsonObject["requests"]!!.jsonArray.size)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"network.setProfile","params":{"profile":"slow3g"}}""")
+        reply(3)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"network.setRules","params":{"rules":[{"url":"/api/","method":"","action":"pause"}]}}""")
+        reply(4)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"network.getLab"}""")
+        val lab = reply(5)["result"]!!.jsonObject
+        assertEquals("slow3g", lab["profile"]!!.jsonPrimitive.content)
+        assertEquals("Slow 3G", lab["profileLabel"]!!.jsonPrimitive.content)
+        val rule = lab["rules"]!!.jsonArray.single().jsonObject
+        assertEquals("pause", rule["action"]!!.jsonPrimitive.content)
+        assertTrue(rule.toString(), "method" !in rule)
+
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"network.release","params":{"id":42,"proceed":true}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(6)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":7,"method":"network.curl","params":{"draft":{"method":"POST","url":"https://example.com/a","headers":[["Accept","*/*"]],"body":"{}"}}}""")
+        assertEquals("curl -X POST 'https://example.com/a' \\\n  -H 'Accept: */*' \\\n  --data-raw '{}'", reply(7)["result"]!!.jsonObject["command"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":8,"method":"network.resend","params":{"draft":{"method":"GET","url":"https://example.com/a","headers":[]}}}""")
+        assertEquals("The app is not connected. Run it first.", reply(8)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":9,"method":"network.setProfile","params":{"profile":"none"}}""")
+        reply(9)
+        client.write("""{"jsonrpc":"2.0","id":10,"method":"network.setRules","params":{"rules":[]}}""")
+        reply(10)
+    }
+
+    @Test
     fun `the project key is stable and safe as a folder name`() {
         val key = Daemon.projectKey(File("/Users/me/My App"))
         assertEquals(key, Daemon.projectKey(File("/Users/me/My App")))
