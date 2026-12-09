@@ -1,0 +1,114 @@
+package dev.dockside.daemon.domains
+
+import dev.dockside.core.process.ManagedProcess
+import dev.dockside.daemon.events.EventHub
+import dev.dockside.daemon.protocol.ProcessKind
+import dev.dockside.daemon.rpc.MessageReader
+import dev.dockside.daemon.rpc.MessageWriter
+import dev.dockside.daemon.rpc.RpcConnection
+import dev.dockside.daemon.rpc.protocolJson
+import dev.dockside.project.MetroState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+
+class RunDomainTest {
+    private val out = ByteArrayOutputStream()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val hub = EventHub(RpcConnection(MessageReader(ByteArrayInputStream(ByteArray(0))), MessageWriter(out), scope))
+    private val domain = RunDomain { error("no project in this test") }
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    private fun messages(): List<JsonObject> {
+        val reader = MessageReader(ByteArrayInputStream(synchronized(out) { out.toByteArray() }))
+        return generateSequence { reader.read() }.map { protocolJson.parseToJsonElement(it).jsonObject }.toList()
+    }
+
+    private fun JsonObject.method() = this["method"]!!.jsonPrimitive.content
+    private fun JsonObject.param(name: String) = this["params"]!!.jsonObject[name]?.jsonPrimitive?.content
+
+    private fun waitFor(method: String) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (messages().none { it.method() == method } && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    }
+
+    private fun sh(script: String) = ManagedProcess(listOf("sh", "-c", script))
+
+    @Test
+    fun `a process shown after it started still sends all of its output, between started and exited`() {
+        hub.subscribe(listOf("process/output"))
+        val flow = MutableStateFlow<ManagedProcess?>(null)
+        domain.follow(scope, hub, flow, ProcessKind.BUILD) { "/logs/build.log" }
+        // Started before the flow shows it, as AppRunner does.
+        val process = sh("i=1; while [ \$i -le 2000 ]; do echo \$i; i=\$((i+1)); done; echo oops >&2; exit 3").start()
+        Thread.sleep(50)
+        flow.value = process
+        waitFor("process/exited")
+
+        val all = messages()
+        assertEquals("process/started", all.first().method())
+        assertEquals("build-1", all.first().param("id"))
+        assertEquals("/logs/build.log", all.first().param("logFile"))
+        assertEquals("process/exited", all.last().method())
+        assertEquals("3", all.last().param("exitCode"))
+        val output = all.filter { it.method() == "process/output" }
+        // What it wrote before the flow showed it comes as one stdout piece (the tail does not keep the streams apart).
+        val text = output.filter { it.param("stream") != "system" }.joinToString("") { it.param("text")!! }
+        assertEquals((1..2000).joinToString("") { "$it\n" } + "oops\n", text)
+        assertTrue("${output.size} messages for 2000 lines", output.size < 200)
+    }
+
+    @Test
+    fun `output keeps its stream when the process is followed from its start`() {
+        hub.subscribe(listOf("process/output"))
+        val flow = MutableStateFlow<ManagedProcess?>(null)
+        domain.follow(scope, hub, flow, ProcessKind.BUILD) { "/logs/build.log" }
+        val process = sh("sleep 0.3; echo out; sleep 0.1; echo err >&2")
+        flow.value = process
+        Thread.sleep(100)
+        process.start()
+        waitFor("process/exited")
+        val output = messages().filter { it.method() == "process/output" && it.param("stream") != "system" }
+        assertEquals(listOf("stdout" to "out\n", "stderr" to "err\n"), output.map { it.param("stream") to it.param("text") })
+    }
+
+    @Test
+    fun `a process that ended before it was shown is sent with its exit code, once`() {
+        val flow = MutableStateFlow<ManagedProcess?>(null)
+        domain.follow(scope, hub, flow, ProcessKind.METRO) { "/logs/metro.log" }
+        val process = sh("exit 7").start()
+        process.waitFor(5_000)
+        flow.value = process
+        waitFor("process/exited")
+        flow.value = null
+        flow.value = process
+        Thread.sleep(200)
+
+        // Output is gated: without a subscription only the start and the end go out.
+        assertEquals(listOf("process/started", "process/exited"), messages().map { it.method() })
+        assertEquals("7", messages().last().param("exitCode"))
+    }
+
+    @Test
+    fun `a bundler without a process of ours is external, with the note`() {
+        val running = RunDomain.metroStatus(MetroState.Running(8082), null, "Reusing the bundler on port 8082")
+        assertTrue(running.external)
+        assertEquals("Reusing the bundler on port 8082", running.note)
+        val ours = RunDomain.metroStatus(MetroState.Running(8081), sh("true"), "stale note")
+        assertEquals(false, ours.external)
+        assertEquals(null, ours.note)
+    }
+}

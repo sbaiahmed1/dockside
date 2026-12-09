@@ -13,6 +13,10 @@ export interface Applied {
 
 export type BuildMode = "auto" | "expo" | "reactNativeCli" | "custom";
 
+export interface BuildNote {
+  text?: string;
+}
+
 export type Button = "home" | "back" | "appSwitch" | "lock" | "volumeUp" | "volumeDown";
 
 export interface ButtonPress {
@@ -26,6 +30,10 @@ export interface ClientInfo {
 
 export interface Count {
   count?: number;
+}
+
+export interface Delivered {
+  delivered: boolean;
 }
 
 export interface Device {
@@ -140,6 +148,16 @@ export interface LogLines {
   entries: LogLine[];
 }
 
+export type MetroPhase = "stopped" | "starting" | "running" | "failed";
+
+export interface MetroStatus {
+  state: MetroPhase;
+  port?: number;
+  external?: boolean;
+  note?: string;
+  message?: string;
+}
+
 export interface Notice {
   level: NoticeLevel;
   title: string;
@@ -157,6 +175,8 @@ export interface NoticeAnswer {
 }
 
 export type NoticeLevel = "info" | "warning" | "error";
+
+export type OutputStream = "stdout" | "stderr" | "system";
 
 export interface Paths {
   paths?: string[];
@@ -176,6 +196,26 @@ export interface Position {
   character: number;
 }
 
+export interface ProcessExited {
+  id: string;
+  exitCode?: number;
+}
+
+export type ProcessKind = "metro" | "build";
+
+export interface ProcessOutput {
+  id: string;
+  stream: OutputStream;
+  text: string;
+}
+
+export interface ProcessStarted {
+  id: string;
+  kind: ProcessKind;
+  commandLine: string;
+  logFile: string;
+}
+
 export interface PropDeclaration {
   name: string;
   type: string;
@@ -193,11 +233,36 @@ export interface Range {
   end: Position;
 }
 
+export interface Relaunched {
+  relaunched: boolean;
+}
+
 export interface Rotate {
   orientation: Rotation;
 }
 
 export type Rotation = "portrait" | "landscapeLeft" | "portraitUpsideDown" | "landscapeRight";
+
+export type RunPhase = "idle" | "working" | "launched" | "failed";
+
+export interface RunSnapshot {
+  run: RunStatus;
+  metro: MetroStatus;
+  buildNote?: string;
+  processes: ProcessStarted[];
+}
+
+export interface RunStart {
+  forceRebuild?: boolean;
+}
+
+export interface RunStatus {
+  state: RunPhase;
+  step?: string;
+  device?: Device;
+  appId?: string;
+  message?: string;
+}
 
 export interface SecretKey {
   key: string;
@@ -290,6 +355,13 @@ export interface Requests {
   "device.setViewport": { params: Viewport; result: Empty };
   "log.get": { params: Empty; result: LogLines };
   "log.clear": { params: Empty; result: Empty };
+  "run.getState": { params: Empty; result: RunSnapshot };
+  "run.start": { params: RunStart; result: Empty };
+  "run.stop": { params: Empty; result: Empty };
+  "run.reload": { params: Empty; result: Delivered };
+  "run.openDevMenu": { params: Empty; result: Delivered };
+  "run.relaunch": { params: Empty; result: Relaunched };
+  "run.closePreview": { params: Empty; result: Empty };
 }
 
 /** Requests the daemon sends and the extension answers. */
@@ -314,4 +386,10 @@ export interface Events {
   "device/activity": Activity;
   "log/entries": LogLine[];
   "log/cleared": Empty;
+  "run/state": RunStatus;
+  "run/buildNote": BuildNote;
+  "metro/state": MetroStatus;
+  "process/started": ProcessStarted;
+  "process/output": ProcessOutput;
+  "process/exited": ProcessExited;
 }

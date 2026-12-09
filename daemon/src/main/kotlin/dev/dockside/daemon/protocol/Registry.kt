@@ -14,6 +14,8 @@ object Registry {
         DeviceProtocol.list, DeviceProtocol.refresh, DeviceProtocol.getState, DeviceProtocol.select, DeviceProtocol.shutdown,
         DeviceProtocol.touch, DeviceProtocol.key, DeviceProtocol.button, DeviceProtocol.rotate, DeviceProtocol.setViewport,
         LogProtocol.get, LogProtocol.clear,
+        RunProtocol.getState, RunProtocol.start, RunProtocol.stop, RunProtocol.reload, RunProtocol.openDevMenu,
+        RunProtocol.relaunch, RunProtocol.closePreview,
     )
 
     /** Requests the daemon sends and the extension answers. */
@@ -26,5 +28,7 @@ object Registry {
     val events: List<Event<*>> = listOf(
         DeviceProtocol.listChanged, DeviceProtocol.selected, DeviceProtocol.session, DeviceProtocol.activity,
         LogProtocol.entries, LogProtocol.cleared,
+        RunProtocol.state, RunProtocol.buildNote, RunProtocol.metroState, RunProtocol.processStarted,
+        RunProtocol.processOutput, RunProtocol.processExited,
     )
 }

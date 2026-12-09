@@ -14,6 +14,7 @@ import dev.dockside.daemon.editor.ClientSecrets
 import dev.dockside.daemon.editor.ClientUi
 import dev.dockside.daemon.domains.Domain
 import dev.dockside.daemon.domains.LogDomain
+import dev.dockside.daemon.domains.RunDomain
 import dev.dockside.daemon.events.EventHub
 import dev.dockside.daemon.frames.FrameServer
 import dev.dockside.daemon.frames.Slot
@@ -78,7 +79,7 @@ class Daemon(
         },
         setViewport = { w, h -> context?.let { DeviceManager.getInstance(it).setViewport(w, h) } },
     )
-    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext))
+    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext))
 
     init {
         // The iOS simulator's JPEG frames go to the webview as they came.
