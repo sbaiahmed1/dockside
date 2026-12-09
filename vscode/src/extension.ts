@@ -1,0 +1,151 @@
+// Dockside for VS Code: finds the app, runs the daemon, and gives Dockside its views, commands and status bar
+// (docs/vscode/foundations/extension-shell.md).
+import * as vscode from 'vscode';
+import { DaemonClient, type DaemonState } from './daemon/DaemonClient';
+import { bindEditorRequests } from './editor/handlers';
+import { detectApp, type DetectedApp } from './project/detect';
+import type { Device } from './protocol/generated';
+import { DeviceStatus } from './status';
+import { DocksideView, type Blocker } from './views/DocksideView';
+import { TOOL_GROUPS, type ViewName } from './webview-messages';
+
+let daemon: DaemonClient | undefined;
+
+/** What the integration tests read. */
+export interface DocksideApi {
+  readonly app: DetectedApp | undefined;
+  daemon(): DaemonClient | undefined;
+}
+
+export function activate(context: vscode.ExtensionContext): DocksideApi {
+  const output = vscode.window.createOutputChannel('Dockside');
+  const found = findApp();
+  void vscode.commands.executeCommand('setContext', 'dockside.hasApp', !!found);
+
+  const daemonChanged = new vscode.EventEmitter<DaemonState>();
+  const blockerChanged = new vscode.EventEmitter<void>();
+  const blocker: Blocker = {
+    reason: () =>
+      !found ? 'No React Native app in this workspace.'
+        : !vscode.workspace.isTrusted ? 'Dockside runs the project’s build and bundler: trust this folder to use it.'
+          : undefined,
+    onDidChange: blockerChanged.event,
+  };
+  const views = (['device', 'inspect', 'data', 'ship'] as ViewName[]).map(
+    (name) => new DocksideView(name, context.extensionUri, () => daemon, blocker, daemonChanged.event),
+  );
+  const status = new DeviceStatus();
+  context.subscriptions.push(output, daemonChanged, blockerChanged, status, ...views);
+  for (const view of views) {
+    context.subscriptions.push(vscode.window.registerWebviewViewProvider(view.id, view));
+  }
+
+  const showTool = async (tab: string) => {
+    const group = (Object.keys(TOOL_GROUPS) as (keyof typeof TOOL_GROUPS)[]).find((g) => TOOL_GROUPS[g].some((t) => t.toLowerCase() === tab.toLowerCase()));
+    const view = views.find((v) => v.id === `dockside.${group ?? 'data'}`)!;
+    await view.reveal();
+    view.post({ type: 'event', event: 'view/showTab', payload: { tab } });
+  };
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),
+    vscode.commands.registerCommand('dockside.shutdownDevice', () => daemon?.connection.request('device.shutdown', {})),
+    vscode.commands.registerCommand('dockside.showDevice', () => views[0].reveal()),
+    vscode.commands.registerCommand('dockside.showTool', (tab: string) => showTool(tab)),
+    vscode.commands.registerCommand('dockside.restartDaemon', () => daemon?.restart()),
+    vscode.commands.registerCommand('dockside.showDaemonLog', () => output.show(true)),
+    vscode.commands.registerCommand('dockside.openSettings', () => vscode.commands.executeCommand('workbench.action.openSettings', '@ext:dockside.dockside')),
+  );
+
+  const start = () => {
+    if (!found || daemon || !vscode.workspace.isTrusted) return;
+    daemon = new DaemonClient(context, found.folder, output, (connection) =>
+      vscode.Disposable.from(
+        bindEditorRequests(connection, context.secrets, showTool),
+        connection.on('device/selected', ({ device }) => status.update({ selected: device })),
+        connection.on('device/session', ({ session }) => status.update({ session })),
+        connection.on('device/activity', ({ text }) => status.update({ activity: text })),
+      ),
+    );
+    context.subscriptions.push(
+      daemon,
+      daemon.onDidChangeState(async (state) => {
+        status.daemonChanged(state);
+        daemonChanged.fire(state);
+        if (state.kind === 'running') status.update(await state.connection.request('device.getState', {}).catch(() => ({})));
+      }),
+    );
+    void daemon.start();
+  };
+
+  context.subscriptions.push(
+    vscode.workspace.onDidGrantWorkspaceTrust(() => {
+      blockerChanged.fire();
+      start();
+    }),
+    vscode.workspace.onDidChangeConfiguration(async (e) => {
+      if (!daemon || !e.affectsConfiguration('dockside', found?.folder)) return;
+      const choice = await vscode.window.showInformationMessage('Restart Dockside to use the new settings?', 'Restart');
+      if (choice === 'Restart') await daemon.restart();
+    }),
+  );
+  if (found) output.appendLine(`React Native app: ${found.app.root} (${found.app.kind}, react-native ${found.app.reactNativeVersion})`);
+  start();
+  return { app: found?.app, daemon: () => daemon };
+}
+
+export async function deactivate(): Promise<void> {
+  await daemon?.stop();
+  daemon = undefined;
+}
+
+/** The first workspace folder with a React Native app. */
+function findApp(): { folder: vscode.WorkspaceFolder; app: DetectedApp } | undefined {
+  for (const folder of vscode.workspace.workspaceFolders ?? []) {
+    if (folder.uri.scheme !== 'file') continue;
+    const app = detectApp(folder.uri.fsPath, vscode.workspace.getConfiguration('dockside', folder).get<string>('app.root', ''));
+    if (app) return { folder, app };
+  }
+  return undefined;
+}
+
+async function selectDevice(): Promise<void> {
+  if (!daemon || daemon.state.kind !== 'running') {
+    void vscode.window.showWarningMessage('The Dockside daemon is not running.');
+    return;
+  }
+  const connection = daemon.connection;
+  type Item = vscode.QuickPickItem & { device?: Device };
+  const pick = vscode.window.createQuickPick<Item>();
+  pick.placeholder = 'Choose a simulator, emulator or phone';
+  pick.busy = true;
+  const show = (devices: Device[], problems: string[]) => {
+    const byPlatform = (platform: Device['platform'], label: string): Item[] => {
+      const list = devices.filter((d) => d.platform === platform);
+      return list.length
+        ? [{ label, kind: vscode.QuickPickItemKind.Separator }, ...list.map((d) => ({
+          label: `$(${d.running ? 'circle-filled' : 'circle-outline'}) ${d.name}`,
+          description: d.osVersion,
+          detail: d.running ? undefined : 'Boots when chosen',
+          device: d,
+        }))]
+        : [];
+    };
+    pick.items = [
+      ...byPlatform('ios', 'iOS'),
+      ...byPlatform('android', 'Android'),
+      ...problems.map((p) => ({ label: `$(warning) ${p}`, alwaysShow: true })),
+    ];
+  };
+  const initial = await connection.request('device.list', {}).catch(() => ({ devices: [], problems: [] }));
+  show(initial.devices, initial.problems);
+  pick.show();
+  const refreshed = connection.request('device.refresh', {}).then((l) => show(l.devices, l.problems)).catch(() => undefined);
+  void refreshed.finally(() => (pick.busy = false));
+  const chosen = await new Promise<Device | undefined>((resolve) => {
+    pick.onDidAccept(() => resolve(pick.selectedItems[0]?.device));
+    pick.onDidHide(() => resolve(undefined));
+  });
+  pick.dispose();
+  if (chosen) await connection.request('device.select', { id: chosen.id });
+}

@@ -1,0 +1,164 @@
+{
+  "name": "dockside",
+  "displayName": "Dockside",
+  "description": "React Native and Expo in VS Code: the simulator or emulator beside your code, with run, logs and inspection tools.",
+  "version": "0.0.1",
+  "private": true,
+  "publisher": "dockside",
+  "license": "MIT",
+  "author": "Ahmed Sbai",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": ["Debuggers", "Other"],
+  "main": "./dist/extension.js",
+  "activationEvents": ["workspaceContains:package.json"],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Dockside runs the project's build and bundler, so it starts only in a trusted workspace."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [{ "id": "dockside", "title": "Dockside", "icon": "media/dockside.svg" }]
+    },
+    "views": {
+      "dockside": [
+        { "type": "webview", "id": "dockside.device", "name": "Device" },
+        { "type": "webview", "id": "dockside.inspect", "name": "Inspect", "visibility": "collapsed" },
+        { "type": "webview", "id": "dockside.data", "name": "Data", "visibility": "collapsed" },
+        { "type": "webview", "id": "dockside.ship", "name": "Ship", "visibility": "collapsed" }
+      ]
+    },
+    "commands": [
+      { "command": "dockside.selectDevice", "title": "Select Device", "category": "Dockside", "icon": "$(device-mobile)" },
+      { "command": "dockside.shutdownDevice", "title": "Shut Down Device", "category": "Dockside", "icon": "$(debug-stop)" },
+      { "command": "dockside.showDevice", "title": "Show Device", "category": "Dockside" },
+      { "command": "dockside.showTool", "title": "Show Tool", "category": "Dockside" },
+      { "command": "dockside.restartDaemon", "title": "Restart Daemon", "category": "Dockside" },
+      { "command": "dockside.showDaemonLog", "title": "Show Daemon Log", "category": "Dockside" },
+      { "command": "dockside.openSettings", "title": "Open Settings", "category": "Dockside", "icon": "$(gear)" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "dockside.selectDevice", "when": "view == dockside.device && dockside.daemonRunning", "group": "navigation@1" },
+        { "command": "dockside.shutdownDevice", "when": "view == dockside.device && dockside.hasDevice", "group": "navigation@2" },
+        { "command": "dockside.openSettings", "when": "view == dockside.device", "group": "navigation@9" }
+      ],
+      "commandPalette": [
+        { "command": "dockside.selectDevice", "when": "dockside.daemonRunning" },
+        { "command": "dockside.shutdownDevice", "when": "dockside.hasDevice" },
+        { "command": "dockside.showDevice", "when": "dockside.hasApp" },
+        { "command": "dockside.showTool", "when": "false" },
+        { "command": "dockside.restartDaemon", "when": "dockside.hasApp && isWorkspaceTrusted" },
+        { "command": "dockside.showDaemonLog", "when": "dockside.hasApp" }
+      ]
+    },
+    "configuration": {
+      "title": "Dockside",
+      "properties": {
+        "dockside.app.root": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "The React Native app's folder, relative to the workspace folder. Empty: found automatically (the folder, a child or a grandchild with a `package.json` that depends on `react-native`)."
+        },
+        "dockside.build.mode": {
+          "type": "string",
+          "enum": ["auto", "expo", "reactNativeCli", "custom"],
+          "enumDescriptions": ["Detect automatically", "Expo CLI (expo run)", "React Native CLI (run-ios / run-android)", "Your own build commands"],
+          "default": "auto",
+          "scope": "resource",
+          "description": "How the app is built."
+        },
+        "dockside.build.iosCommand": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "Custom iOS build. Must print the path of the built `.app` as its last line. `DOCKSIDE_DEVICE_ID` is set."
+        },
+        "dockside.build.androidCommand": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "Custom Android build. Must print the path of the built `.apk` as its last line."
+        },
+        "dockside.build.fingerprintCache": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "Skip native builds when nothing native changed (uses `@expo/fingerprint`)."
+        },
+        "dockside.build.fingerprintCommand": {
+          "type": "string",
+          "default": "",
+          "scope": "resource",
+          "markdownDescription": "Its last output line is the fingerprint. `DOCKSIDE_PLATFORM` is `ios` or `android`."
+        },
+        "dockside.metro.port": {
+          "type": "integer",
+          "default": 0,
+          "minimum": 0,
+          "maximum": 65535,
+          "scope": "resource",
+          "description": "The bundler's port. 0: reuse this project's bundler on 8081 to 8181, else a free port."
+        },
+        "dockside.metro.env": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "default": {},
+          "scope": "resource",
+          "description": "Environment variables for the bundler."
+        },
+        "dockside.debugger.autoAttach": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Attach the debugger when the app connects."
+        },
+        "dockside.daemon.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "For development: the `dockside-daemon` launcher to run instead of the bundled one."
+        },
+        "dockside.daemon.javaHome": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "For development: the Java runtime (21 or later) the daemon runs on. Empty: the bundled runtime, else `JAVA_HOME`."
+        },
+        "dockside.daemon.jvmArgs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [],
+          "scope": "machine",
+          "description": "Extra options for the daemon's Java runtime."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "generate": "cd .. && ./gradlew -q :daemon:generateProtocolTypes",
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p webview",
+    "test": "vitest run",
+    "test:integration": "npm run build && node test/integration/run.mjs",
+    "package": "vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "22.18.6",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/vscode": "1.100.0",
+    "@vscode/test-electron": "3.1.0",
+    "esbuild": "0.25.10",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "vitest": "3.2.4"
+  }
+}

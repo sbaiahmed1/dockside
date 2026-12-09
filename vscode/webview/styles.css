@@ -1,0 +1,46 @@
+/* Only VS Code's theme variables: light, dark and high contrast themes work without colours of our own. */
+html, body, #root { height: 100%; margin: 0; padding: 0; }
+body {
+  color: var(--vscode-foreground);
+  background: var(--vscode-sideBar-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  overflow: hidden;
+}
+button {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+  padding: 4px 12px;
+  font: inherit;
+  cursor: pointer;
+}
+button:hover { background: var(--vscode-button-hoverBackground); }
+button:focus-visible, canvas:focus-visible, .tab:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.placeholder {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  padding: 16px; text-align: center; color: var(--vscode-descriptionForeground);
+}
+.muted { color: var(--vscode-descriptionForeground); padding: 0 12px; }
+.device { position: relative; height: 100%; display: flex; flex-direction: column; }
+.device-screen { position: relative; flex: 1; min-height: 0; }
+.device-screen canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+.device-toolbar { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; padding: 4px; }
+.tool-button {
+  color: var(--vscode-foreground);
+  background: transparent;
+  border-color: transparent;
+  padding: 2px 6px;
+}
+.tool-button:hover { background: var(--vscode-toolbar-hoverBackground); }
+.tool-group { height: 100%; display: flex; flex-direction: column; }
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--vscode-panel-border); }
+.tab {
+  color: var(--vscode-tab-inactiveForeground, var(--vscode-foreground));
+  background: transparent; border: none; border-bottom: 1px solid transparent; border-radius: 0; padding: 4px 8px;
+}
+.tab:hover { background: var(--vscode-toolbar-hoverBackground); }
+.tab.selected { color: var(--vscode-tab-activeForeground, var(--vscode-foreground)); border-bottom-color: var(--vscode-focusBorder); }
+.tab-panel { flex: 1; overflow: auto; }
