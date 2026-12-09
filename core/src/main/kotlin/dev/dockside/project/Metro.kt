@@ -142,7 +142,7 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
                 if (_process.value === handler) {
                     _process.value = null
                     if (_state.value !is MetroState.Stopped) {
-                        _state.value = MetroState.Failed("The bundler exited with code $exitCode. See the Metro tab.")
+                        _state.value = MetroState.Failed("The bundler exited with code $exitCode. See the Metro output.")
                         restartAfterExit(app)
                     }
                 }
@@ -164,7 +164,7 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
             true
         }
         if (ready != true) {
-            val message = "The bundler did not start on port $port. See the Metro tab or ${log.file.path}."
+            val message = "The bundler did not start on port $port. See the Metro output or ${log.file.path}."
             docksideLog().warn("$message Command: ${line.commandLineString}\nOutput:\n${outputTail()}")
             _state.value = MetroState.Failed(message)
             throw IllegalStateException(message)

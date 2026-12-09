@@ -115,7 +115,7 @@ class AppRunner(private val ctx: DocksideContext) {
 
         val mode = metro.effectiveMode(app)
         if (!upToDate) {
-            _state.value = RunState.Working("Building the ${device.platform.displayName} app… (see the Build tab)")
+            _state.value = RunState.Working("Building the ${device.platform.displayName} app… (see the Build output)")
             cache.invalidate(device.platform, device.id)
             val builtPath = build(app, mode, device, port, cache)
             // expo run / react-native run-* install the app themselves; custom builds print its path.
@@ -194,7 +194,7 @@ class AppRunner(private val ctx: DocksideContext) {
             val prebuildOutput = StringBuilder()
             if (runProcess(prebuild, prebuildOutput, RunLog.start(ctx, "build", prebuild.commandLineString)) != 0) {
                 lastBuildOutput = synchronized(prebuildOutput) { prebuildOutput.takeLast(4000).toString() }
-                throw IllegalStateException("expo prebuild failed for ${device.platform.displayName}. See the Build tab or ${RunLog.fileFor(ctx, "build").path}.")
+                throw IllegalStateException("expo prebuild failed for ${device.platform.displayName}. See the Build output or ${RunLog.fileFor(ctx, "build").path}.")
             }
         }
         val line: CommandLine = when (mode) {
@@ -227,7 +227,7 @@ class AppRunner(private val ctx: DocksideContext) {
             val tail = synchronized(output) { output.takeLast(4000).toString() }
             docksideLog().warn("Build failed: ${line.commandLineString}\n$tail")
             lastBuildOutput = tail
-            throw IllegalStateException("The ${device.platform.displayName} build failed (exit code $exit). See the Build tab or ${log.file.path}.")
+            throw IllegalStateException("The ${device.platform.displayName} build failed (exit code $exit). See the Build output or ${log.file.path}.")
         }
         if (expo) cache.recordPrebuild(device.platform, flavor?.name.orEmpty())
         return if (mode == BuildMode.CUSTOM) {
