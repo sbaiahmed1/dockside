@@ -322,3 +322,38 @@ i.download.failed { background: var(--vscode-errorForeground); }
 .json-row.section .json-key { font-weight: 600; color: inherit; }
 .value-editor { font: inherit; flex: 1; min-width: 80px; margin-left: 4px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-focusBorder); }
 .value-editor.invalid { border-color: var(--vscode-inputValidation-errorBorder); }
+
+/* Styles tab (docs/vscode/inspect/styles.md) */
+.style-details { display: flex; flex-direction: column; gap: 6px; }
+.style-follow, .style-note { font-size: 0.92em; }
+.style-note { color: var(--vscode-descriptionForeground); }
+.style-table { width: 100%; border-collapse: collapse; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); }
+.style-table th { text-align: left; font-weight: 600; padding: 2px 6px; border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); }
+.style-table td { padding: 1px 6px; vertical-align: top; word-break: break-all; }
+.style-table td:first-child { width: 40%; color: var(--vscode-symbolIcon-propertyForeground, var(--vscode-foreground)); }
+.style-table tr.changed td { font-weight: 700; }
+.style-table td:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.style-table .value-editor { width: 100%; box-sizing: border-box; }
+
+/* The box model diagram, as BoxModelView: margin, border, padding, content. */
+.box-model { max-width: 360px; margin: 2px auto; font-size: 10px; line-height: 14px; text-align: center; }
+.box-layer { position: relative; padding: 0 2px; border: 1px solid color-mix(in srgb, var(--vscode-foreground) 35%, transparent); }
+.box-margin { background: color-mix(in srgb, #f9cc9d 55%, transparent); }
+.box-border { background: color-mix(in srgb, #fddd9b 55%, transparent); }
+.box-padding { background: color-mix(in srgb, #c3d08b 55%, transparent); }
+.box-content { flex: 1; padding: 6px 4px; background: color-mix(in srgb, #8cb6c0 60%, transparent); border: 1px solid color-mix(in srgb, var(--vscode-foreground) 35%, transparent); }
+.box-name { position: absolute; left: 3px; top: 0; opacity: 0.85; }
+.box-top, .box-bottom { display: block; }
+.box-middle { display: flex; align-items: center; }
+.box-side { min-width: 26px; }
+
+/* The Layout overlay on the device, in browsers' developer tools colours (OverlayPainters). */
+.layout-overlay { position: absolute; pointer-events: none; overflow: visible; }
+.layout-box { fill: none; stroke: rgba(224, 62, 160, 0.44); stroke-width: 1; }
+.layout-margin { fill: rgba(246, 178, 107, 0.56); }
+.layout-border { fill: rgba(252, 211, 107, 0.63); }
+.layout-padding { fill: rgba(147, 196, 125, 0.56); }
+.layout-content { fill: rgba(111, 168, 220, 0.44); }
+.layout-gap { fill: rgba(176, 124, 240, 0.5); }
+.layout-frame { fill: none; stroke: #1f6feb; stroke-width: 1.2; }
+.layout-label { font-size: 10px; fill: #fff; paint-order: stroke; stroke: #1f6feb; stroke-width: 3px; stroke-linejoin: round; }

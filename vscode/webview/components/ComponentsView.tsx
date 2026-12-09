@@ -138,8 +138,11 @@ export function ComponentsView({ active }: { active: boolean }) {
   );
 }
 
-function TreeList(props: {
+/** The virtualized component tree, also the Styles tab's element tree. */
+export function TreeList(props: {
   rows: ReturnType<typeof visibleRows>;
+  /** For screen readers: `Components`, `Elements`. */
+  label?: string;
   selected?: number;
   empty: string;
   truncated: boolean;
@@ -175,7 +178,7 @@ function TreeList(props: {
   const from = Math.max(0, Math.floor(scroll / ROW) - 10);
   const to = Math.min(props.rows.length, Math.ceil((scroll + height) / ROW) + 10);
   return (
-    <div ref={box} className="component-list" role="tree" aria-label="Components" tabIndex={0} onKeyDown={props.onKey}
+    <div ref={box} className="component-list" role="tree" aria-label={props.label ?? 'Components'} tabIndex={0} onKeyDown={props.onKey}
       onScroll={(e) => setScroll(e.currentTarget.scrollTop)}>
       {props.rows.length === 0 && <p className="muted">{props.empty}</p>}
       <div style={{ height: props.rows.length * ROW, width: width(props.rows), position: 'relative', minWidth: '100%' }}>

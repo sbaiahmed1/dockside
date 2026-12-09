@@ -2,7 +2,7 @@
 // (hardware buttons, rotation), the screen from the frame socket with touch and keyboard input, and a status
 // line. The webview counterpart of the plugin's DevicePanel and DeviceScreen.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Button, Device, FlavorState, InspectResult, Key, MetroStatus, Rect, RunStatus, Session } from '../../src/protocol/generated';
+import type { Button, Device, FlavorState, InspectResult, Key, LayoutOverlay, MetroStatus, Rect, RunStatus, Session } from '../../src/protocol/generated';
 import type { PanelVisible } from '../../src/webview-messages';
 import { command, config, on, onRaw, request } from '../bus';
 import { RouteBar } from '../router/RouteBar';
@@ -11,6 +11,7 @@ import { Icon, ToolbarButton } from '../Toolbar';
 import { type DecodedFrame, FrameSocket } from './frames';
 import { HierarchyMenu } from './HierarchyMenu';
 import { type Box, Latest, pickNote, placeRect } from './inspect';
+import { LayoutLayer } from '../style/LayoutLayer';
 
 const INSPECT_HINT = 'Click an element on the device to open its code. Right-click lists every component under it.';
 
@@ -46,6 +47,8 @@ export function DeviceView() {
   /** Selected from the editor's cursor or the Components tree, while Inspect is off. */
   const [selectedRect, setSelectedRect] = useState<Rect | undefined>();
   const [note, setNote] = useState<string | undefined>();
+  /** The Layout overlay: on, and what it shows. */
+  const [layout, setLayout] = useState<{ on: boolean; overlay?: LayoutOverlay }>({ on: false });
   const [menu, setMenu] = useState<{ x: number; y: number; result: InspectResult } | undefined>();
   const inspectingNow = useRef(false);
   const hover = useRef(new Latest<{ x: number; y: number } | null>((p) =>
@@ -73,7 +76,9 @@ export function DeviceView() {
       on('inspector/mode', (e) => modeChanged(e.on)),
       on('inspector/shown', (e) => setShownRect(e.rect ?? undefined)),
       on('inspector/highlight', (e) => setSelectedRect(e.rect ?? undefined)),
+      on('layout/overlay', (e) => setLayout({ on: e.on, overlay: e.overlay ?? undefined })),
     ];
+    void request('layout.getState', {}).then((e) => setLayout({ on: e.on, overlay: e.overlay ?? undefined }), () => undefined);
     void request('inspector.getState', {}).then((s) => modeChanged(s.on), () => undefined);
     void request('flavor.list', {}).then(setFlavor, () => undefined);
     void request('run.getState', {}).then((s) => {
@@ -187,6 +192,8 @@ export function DeviceView() {
         {has('appSwitch') && <ToolbarButton icon="multiple-windows" title="App Switcher" disabled={!caps} onClick={() => press('appSwitch')} />}
         <ToolbarButton icon="discard" title="Rotate Left" disabled={!caps?.rotation} onClick={() => rotate(-1)} />
         <ToolbarButton icon="redo" title="Rotate Right" disabled={!caps?.rotation} onClick={() => rotate(1)} />
+        <ToolbarButton icon="layout" title="Layout Overlay: outline every view, and the margin and padding of the selected one" checked={layout.on} disabled={!caps}
+          onClick={() => void request('layout.setEnabled', { on: !layout.on }).then((e) => setLayout({ on: e.on, overlay: e.overlay ?? undefined }), () => undefined)} />
         {has('lock') && <ToolbarButton icon="lock" title="Lock" disabled={!caps} onClick={() => press('lock')} />}
         {has('volumeDown') && <ToolbarButton icon="mute" title="Volume Down" disabled={!caps} onClick={() => press('volumeDown')} />}
         {has('volumeUp') && <ToolbarButton icon="unmute" title="Volume Up" disabled={!caps} onClick={() => press('volumeUp')} />}
@@ -197,7 +204,8 @@ export function DeviceView() {
       <div className={inspecting ? 'device-screen inspecting' : 'device-screen'}>
         <Screen slot="main" session={session} visible={panelVisible} interactive={!!caps?.interactive} onFrame={setHasFrame}
           onKeyDown={onKeyDown} label={selected ? `${selected.name} screen` : 'Device screen'} title={inspecting ? INSPECT_HINT : hint}
-          inspecting={inspecting} outline={outline} onHover={(p) => hover.current.push(p)} onPick={(p, at) => void pick(p, at)} />
+          inspecting={inspecting} outline={outline} layout={layout.on ? layout.overlay : undefined}
+          onHover={(p) => hover.current.push(p)} onPick={(p, at) => void pick(p, at)} />
         {menu && <HierarchyMenu x={menu.x} y={menu.y} result={menu.result} onClose={closeMenu} onNote={setNote} />}
         {!selected && !activity && (
           <div className="placeholder">
@@ -242,12 +250,14 @@ interface ScreenProps {
   inspecting?: boolean;
   /** Drawn over the screen, in fractions of the app's root view. */
   outline?: Rect;
+  /** The Layout overlay, drawn under the outline. */
+  layout?: LayoutOverlay;
   onHover?: (point: { x: number; y: number } | null) => void;
   onPick?: (point: { x: number; y: number }, menuAt?: { x: number; y: number }) => void;
 }
 
 /** One device screen: frames from the frame socket's slot drawn on a canvas, and touch input back. */
-function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown, inspecting = false, outline, onHover, onPick }: ScreenProps) {
+function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown, inspecting = false, outline, layout, onHover, onPick }: ScreenProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const socket = useRef<FrameSocket | undefined>(undefined);
   const placed = useRef<Placed | undefined>(undefined);
@@ -441,6 +451,7 @@ function Screen({ slot, session, visible, interactive, label, title, onFrame, on
     <>
       <canvas ref={canvas} tabIndex={interactive ? 0 : -1} onKeyDown={interactive ? onKeyDown : undefined} aria-label={label} title={title}
         style={{ visibility: hasFrame && session ? 'visible' : 'hidden' }} />
+      {layout && box && hasFrame && session && <LayoutLayer overlay={layout} screen={box} />}
       {outline && box && hasFrame && session && <div className="inspect-outline" style={placeRect(outline, box)} />}
     </>
   );

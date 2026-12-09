@@ -7,7 +7,7 @@ import { bindEditorRequests } from './editor/handlers';
 import { FlavorPicker } from './flavors/Flavors';
 import { detectApp, type DetectedApp } from './project/detect';
 import { Runner } from './run/commands';
-import type { Device } from './protocol/generated';
+import type { Device, SourceLocation } from './protocol/generated';
 import { setFigmaToken } from './settings/figma';
 import { appRootProblem, settingsAction } from './settings/rules';
 import { registerDeviceCommands } from './device/commands';
@@ -16,6 +16,7 @@ import { registerCrashCommands } from './crash/CrashCommands';
 import { RouterControl } from './router/RouterControl';
 import { DeviceSettingsControl } from './settings/DeviceSettingsControl';
 import { InspectorControl } from './inspector/InspectorControl';
+import { writeStyleToCode } from './style/writeToCode';
 import { DeviceStatus } from './status';
 import { DocksidePanel, VIEW_ID, type Blocker } from './views/DocksidePanel';
 import type { OutputAppended, OutputKind } from './webview-messages';
@@ -28,6 +29,8 @@ export interface DocksideApi {
   daemon(): DaemonClient | undefined;
   /** The panel's view: whether VS Code made its page, and whether it is in front (for the tests). */
   panel(): { open: boolean; visible: boolean };
+  /** The Styles tab's Write to Code. */
+  writeStyle(location: SourceLocation, overrides: Record<string, unknown>): Promise<{ message: string; written: boolean }>;
 }
 
 export function activate(context: vscode.ExtensionContext): DocksideApi {
@@ -65,6 +68,15 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
     'view.warn': (params) => {
       void vscode.window.showWarningMessage(String((params as { message: string }).message));
       return {};
+    },
+    'view.following': () => ({ on: vscode.workspace.getConfiguration('dockside').get<boolean>('inspector.followEditorCursor', true) }),
+    'view.toggleFollow': async () => {
+      await vscode.commands.executeCommand('dockside.inspect.followEditorCursor.toggle');
+      return {};
+    },
+    'view.writeStyle': (params) => {
+      const p = params as { location: SourceLocation; overrides: Record<string, unknown> };
+      return writeStyleToCode(p.location, p.overrides);
     },
   });
   const forwardOutput = (kind: OutputKind) => runner.terminals.of(kind).onDidWrite((text) =>
@@ -163,7 +175,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
     void context.workspaceState.update('dockside.panelShown', true);
     setTimeout(() => { if (!panel!.isOpen) panel!.show(true); }, 0);
   }
-  return { app: found?.app, daemon: () => daemon, panel: () => ({ open: !!panel?.isOpen, visible: !!panel?.visible }) };
+  return { app: found?.app, daemon: () => daemon, panel: () => ({ open: !!panel?.isOpen, visible: !!panel?.visible }), writeStyle: writeStyleToCode };
 }
 
 export async function deactivate(): Promise<void> {
