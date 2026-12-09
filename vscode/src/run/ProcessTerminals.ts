@@ -1,0 +1,128 @@
+// The Metro and Build terminals: pseudoterminals that show the daemon's processes, ANSI colours included
+// (docs/vscode/run-debug/run.md, "Build and Metro output").
+import * as vscode from 'vscode';
+import type { MetroStatus, ProcessExited, ProcessKind, ProcessOutput, ProcessStarted } from '../protocol/generated';
+import { DIM, OutputBuffer, RESET } from './OutputBuffer';
+
+const NAMES: Record<ProcessKind, string> = { metro: 'Dockside: Metro', build: 'Dockside: Build' };
+const EMPTY: Record<ProcessKind, string> = {
+  metro: 'The bundler Dockside starts shows its output here. Run the app to start it.\n',
+  build: 'Native builds show their output here. Run the app to build it.\n',
+};
+
+/** One terminal; created when first shown, again after the developer closes it, with the kept output. */
+class ProcessTerminal implements vscode.Disposable {
+  private readonly buffer = new OutputBuffer();
+  private terminal?: vscode.Terminal;
+  private writer?: vscode.EventEmitter<string>;
+  private open = false;
+  /** The current process; output of an older one is dropped. */
+  processId?: string;
+  logFile?: string;
+
+  constructor(private readonly kind: ProcessKind) {
+    this.buffer.append(DIM + EMPTY[kind] + RESET);
+  }
+
+  started(p: ProcessStarted): void {
+    this.processId = p.id;
+    this.logFile = p.logFile;
+    this.write(this.buffer.reset(`${DIM}$ ${p.commandLine}${RESET}\n\n`));
+  }
+
+  output(p: ProcessOutput): void {
+    if (p.id !== this.processId || p.stream === 'system') return;
+    this.write(this.buffer.append(p.text));
+  }
+
+  exited(p: ProcessExited): void {
+    if (p.id !== this.processId) return;
+    const how = p.exitCode == null ? 'stopped' : `exited with code ${p.exitCode}`;
+    this.write(this.buffer.append(`\n${DIM}Process ${how}.${RESET}\n`));
+  }
+
+  /** A note in place of a process's output (a reused bundler, no build needed). */
+  note(text: string): void {
+    this.processId = undefined;
+    this.write(this.buffer.reset(`${DIM}${text}${RESET}\n`));
+  }
+
+  /** Adds a line under the current output. */
+  line(text: string): void {
+    this.write(this.buffer.append(`${DIM}${text}${RESET}\n`));
+  }
+
+  show(preserveFocus = true): void {
+    if (!this.terminal) {
+      const writer = (this.writer = new vscode.EventEmitter<string>());
+      this.terminal = vscode.window.createTerminal({
+        name: NAMES[this.kind],
+        iconPath: new vscode.ThemeIcon(this.kind === 'metro' ? 'server-process' : 'tools'),
+        isTransient: true,
+        pty: {
+          onDidWrite: writer.event,
+          open: () => {
+            this.open = true;
+            writer.fire(this.buffer.text());
+          },
+          close: () => this.closed(),
+        },
+      });
+    }
+    this.terminal.show(preserveFocus);
+  }
+
+  owns(terminal: vscode.Terminal): boolean {
+    return terminal === this.terminal;
+  }
+
+  closed(): void {
+    this.open = false;
+    this.terminal = undefined;
+    this.writer?.dispose();
+    this.writer = undefined;
+  }
+
+  private write(text: string): void {
+    if (this.open) this.writer?.fire(text);
+  }
+
+  dispose(): void {
+    this.terminal?.dispose();
+    this.closed();
+  }
+}
+
+export class ProcessTerminals implements vscode.Disposable {
+  readonly metro = new ProcessTerminal('metro');
+  readonly build = new ProcessTerminal('build');
+  private readonly closeListener = vscode.window.onDidCloseTerminal((t) => {
+    for (const term of [this.metro, this.build]) if (term.owns(t)) term.closed();
+  });
+
+  of(kind: ProcessKind): ProcessTerminal {
+    return kind === 'metro' ? this.metro : this.build;
+  }
+
+  started(p: ProcessStarted): void {
+    this.of(p.kind).started(p);
+  }
+
+  output(p: ProcessOutput): void {
+    for (const t of [this.metro, this.build]) t.output(p);
+  }
+
+  exited(p: ProcessExited): void {
+    for (const t of [this.metro, this.build]) t.exited(p);
+  }
+
+  metroChanged(status: MetroStatus): void {
+    if (status.external && status.note) this.metro.note(status.note);
+  }
+
+  dispose(): void {
+    this.closeListener.dispose();
+    this.metro.dispose();
+    this.build.dispose();
+  }
+}

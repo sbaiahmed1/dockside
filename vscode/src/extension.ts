@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { DaemonClient, type DaemonState } from './daemon/DaemonClient';
 import { bindEditorRequests } from './editor/handlers';
 import { detectApp, type DetectedApp } from './project/detect';
+import { Runner } from './run/commands';
 import type { Device } from './protocol/generated';
 import { DeviceStatus } from './status';
 import { DocksideView, type Blocker } from './views/DocksideView';
@@ -35,7 +36,8 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
     (name) => new DocksideView(name, context.extensionUri, () => daemon, blocker, daemonChanged.event),
   );
   const status = new DeviceStatus();
-  context.subscriptions.push(output, daemonChanged, blockerChanged, status, ...views);
+  const runner = new Runner(() => daemon);
+  context.subscriptions.push(output, daemonChanged, blockerChanged, status, runner, ...views);
   for (const view of views) {
     context.subscriptions.push(vscode.window.registerWebviewViewProvider(view.id, view));
   }
@@ -65,12 +67,14 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         connection.on('device/selected', ({ device }) => status.update({ selected: device })),
         connection.on('device/session', ({ session }) => status.update({ session })),
         connection.on('device/activity', ({ text }) => status.update({ activity: text })),
+        runner.bind(connection),
       ),
     );
     context.subscriptions.push(
       daemon,
       daemon.onDidChangeState(async (state) => {
         status.daemonChanged(state);
+        runner.daemonChanged(state.kind === 'running');
         daemonChanged.fire(state);
         if (state.kind === 'running') status.update(await state.connection.request('device.getState', {}).catch(() => ({})));
       }),

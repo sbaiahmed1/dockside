@@ -10,9 +10,14 @@
   "engines": {
     "vscode": "^1.100.0"
   },
-  "categories": ["Debuggers", "Other"],
+  "categories": [
+    "Debuggers",
+    "Other"
+  ],
   "main": "./dist/extension.js",
-  "activationEvents": ["workspaceContains:package.json"],
+  "activationEvents": [
+    "workspaceContains:package.json"
+  ],
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
@@ -22,38 +27,260 @@
   },
   "contributes": {
     "viewsContainers": {
-      "activitybar": [{ "id": "dockside", "title": "Dockside", "icon": "media/dockside.svg" }]
+      "activitybar": [
+        {
+          "id": "dockside",
+          "title": "Dockside",
+          "icon": "media/dockside.svg"
+        }
+      ]
     },
     "views": {
       "dockside": [
-        { "type": "webview", "id": "dockside.device", "name": "Device" },
-        { "type": "webview", "id": "dockside.inspect", "name": "Inspect", "visibility": "collapsed" },
-        { "type": "webview", "id": "dockside.data", "name": "Data", "visibility": "collapsed" },
-        { "type": "webview", "id": "dockside.ship", "name": "Ship", "visibility": "collapsed" }
+        {
+          "type": "webview",
+          "id": "dockside.device",
+          "name": "Device"
+        },
+        {
+          "type": "webview",
+          "id": "dockside.inspect",
+          "name": "Inspect",
+          "visibility": "collapsed"
+        },
+        {
+          "type": "webview",
+          "id": "dockside.data",
+          "name": "Data",
+          "visibility": "collapsed"
+        },
+        {
+          "type": "webview",
+          "id": "dockside.ship",
+          "name": "Ship",
+          "visibility": "collapsed"
+        }
       ]
     },
     "commands": [
-      { "command": "dockside.selectDevice", "title": "Select Device", "category": "Dockside", "icon": "$(device-mobile)" },
-      { "command": "dockside.shutdownDevice", "title": "Shut Down Device", "category": "Dockside", "icon": "$(debug-stop)" },
-      { "command": "dockside.showDevice", "title": "Show Device", "category": "Dockside" },
-      { "command": "dockside.showTool", "title": "Show Tool", "category": "Dockside" },
-      { "command": "dockside.restartDaemon", "title": "Restart Daemon", "category": "Dockside" },
-      { "command": "dockside.showDaemonLog", "title": "Show Daemon Log", "category": "Dockside" },
-      { "command": "dockside.openSettings", "title": "Open Settings", "category": "Dockside", "icon": "$(gear)" }
+      {
+        "command": "dockside.selectDevice",
+        "title": "Select Device",
+        "category": "Dockside",
+        "icon": "$(device-mobile)"
+      },
+      {
+        "command": "dockside.shutdownDevice",
+        "title": "Shut Down Device",
+        "category": "Dockside",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "dockside.showDevice",
+        "title": "Show Device",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.showTool",
+        "title": "Show Tool",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.restartDaemon",
+        "title": "Restart Daemon",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.showDaemonLog",
+        "title": "Show Daemon Log",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.openSettings",
+        "title": "Open Settings",
+        "category": "Dockside",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "dockside.run",
+        "title": "Run App",
+        "category": "Dockside",
+        "icon": "$(play)"
+      },
+      {
+        "command": "dockside.rebuildAndRun",
+        "title": "Rebuild and Run App",
+        "category": "Dockside",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "dockside.stop",
+        "title": "Stop",
+        "category": "Dockside",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "dockside.reload",
+        "title": "Reload JavaScript",
+        "category": "Dockside",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "dockside.openDevMenu",
+        "title": "Open Dev Menu",
+        "category": "Dockside",
+        "icon": "$(menu)"
+      },
+      {
+        "command": "dockside.relaunch",
+        "title": "Relaunch App",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.backToApp",
+        "title": "Back to App",
+        "category": "Dockside",
+        "icon": "$(arrow-left)"
+      },
+      {
+        "command": "dockside.showMetroOutput",
+        "title": "Show Metro Output",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.showBuildOutput",
+        "title": "Show Build Output",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.openRunLog",
+        "title": "Open Run Log File",
+        "category": "Dockside"
+      }
     ],
     "menus": {
       "view/title": [
-        { "command": "dockside.selectDevice", "when": "view == dockside.device && dockside.daemonRunning", "group": "navigation@1" },
-        { "command": "dockside.shutdownDevice", "when": "view == dockside.device && dockside.hasDevice", "group": "navigation@2" },
-        { "command": "dockside.openSettings", "when": "view == dockside.device", "group": "navigation@9" }
+        {
+          "command": "dockside.run",
+          "when": "view == dockside.device && dockside.daemonRunning && !dockside.isRunning",
+          "group": "navigation@1"
+        },
+        {
+          "command": "dockside.stop",
+          "when": "view == dockside.device && dockside.isRunning",
+          "group": "navigation@1"
+        },
+        {
+          "command": "dockside.reload",
+          "when": "view == dockside.device && dockside.isLaunched",
+          "group": "navigation@2"
+        },
+        {
+          "command": "dockside.rebuildAndRun",
+          "when": "view == dockside.device && dockside.daemonRunning",
+          "group": "run@1"
+        },
+        {
+          "command": "dockside.openDevMenu",
+          "when": "view == dockside.device && dockside.isLaunched",
+          "group": "run@2"
+        },
+        {
+          "command": "dockside.relaunch",
+          "when": "view == dockside.device && dockside.isLaunched",
+          "group": "run@3"
+        },
+        {
+          "command": "dockside.showMetroOutput",
+          "when": "view == dockside.device && dockside.daemonRunning",
+          "group": "output@1"
+        },
+        {
+          "command": "dockside.showBuildOutput",
+          "when": "view == dockside.device && dockside.daemonRunning",
+          "group": "output@2"
+        },
+        {
+          "command": "dockside.selectDevice",
+          "when": "view == dockside.device && dockside.daemonRunning",
+          "group": "navigation@5"
+        },
+        {
+          "command": "dockside.shutdownDevice",
+          "when": "view == dockside.device && dockside.hasDevice",
+          "group": "device@1"
+        },
+        {
+          "command": "dockside.openSettings",
+          "when": "view == dockside.device",
+          "group": "navigation@9"
+        }
       ],
       "commandPalette": [
-        { "command": "dockside.selectDevice", "when": "dockside.daemonRunning" },
-        { "command": "dockside.shutdownDevice", "when": "dockside.hasDevice" },
-        { "command": "dockside.showDevice", "when": "dockside.hasApp" },
-        { "command": "dockside.showTool", "when": "false" },
-        { "command": "dockside.restartDaemon", "when": "dockside.hasApp && isWorkspaceTrusted" },
-        { "command": "dockside.showDaemonLog", "when": "dockside.hasApp" }
+        {
+          "command": "dockside.selectDevice",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.shutdownDevice",
+          "when": "dockside.hasDevice"
+        },
+        {
+          "command": "dockside.showDevice",
+          "when": "dockside.hasApp"
+        },
+        {
+          "command": "dockside.showTool",
+          "when": "false"
+        },
+        {
+          "command": "dockside.restartDaemon",
+          "when": "dockside.hasApp && isWorkspaceTrusted"
+        },
+        {
+          "command": "dockside.showDaemonLog",
+          "when": "dockside.hasApp"
+        },
+        {
+          "command": "dockside.run",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.rebuildAndRun",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.stop",
+          "when": "dockside.isRunning"
+        },
+        {
+          "command": "dockside.reload",
+          "when": "dockside.isLaunched"
+        },
+        {
+          "command": "dockside.openDevMenu",
+          "when": "dockside.isLaunched"
+        },
+        {
+          "command": "dockside.relaunch",
+          "when": "dockside.isLaunched"
+        },
+        {
+          "command": "dockside.backToApp",
+          "when": "dockside.isLaunched"
+        },
+        {
+          "command": "dockside.showMetroOutput",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.showBuildOutput",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.openRunLog",
+          "when": "dockside.daemonRunning"
+        }
       ]
     },
     "configuration": {
@@ -67,8 +294,18 @@
         },
         "dockside.build.mode": {
           "type": "string",
-          "enum": ["auto", "expo", "reactNativeCli", "custom"],
-          "enumDescriptions": ["Detect automatically", "Expo CLI (expo run)", "React Native CLI (run-ios / run-android)", "Your own build commands"],
+          "enum": [
+            "auto",
+            "expo",
+            "reactNativeCli",
+            "custom"
+          ],
+          "enumDescriptions": [
+            "Detect automatically",
+            "Expo CLI (expo run)",
+            "React Native CLI (run-ios / run-android)",
+            "Your own build commands"
+          ],
           "default": "auto",
           "scope": "resource",
           "description": "How the app is built."
@@ -107,7 +344,9 @@
         },
         "dockside.metro.env": {
           "type": "object",
-          "additionalProperties": { "type": "string" },
+          "additionalProperties": {
+            "type": "string"
+          },
           "default": {},
           "scope": "resource",
           "description": "Environment variables for the bundler."
@@ -132,7 +371,9 @@
         },
         "dockside.daemon.jvmArgs": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "scope": "machine",
           "description": "Extra options for the daemon's Java runtime."

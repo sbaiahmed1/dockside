@@ -65,6 +65,22 @@ exports.run = async function () {
     await vscode.commands.executeCommand('dockside.showDevice');
   });
 
+  // Run App itself is not run here: it would relaunch (and maybe rebuild) the app on a simulator in use.
+  check('reports the run state, and Reload without a bundler is not delivered', async () => {
+    const state = await daemon.connection.request('run.getState', {});
+    assert.strictEqual(state.run.state, 'idle');
+    assert.strictEqual(state.metro.state, 'stopped');
+    assert.deepStrictEqual(state.processes, []);
+    assert.deepStrictEqual(await daemon.connection.request('run.reload', {}), { delivered: false });
+  });
+
+  check('opens the Metro and Build terminals', async () => {
+    await vscode.commands.executeCommand('dockside.showMetroOutput');
+    await vscode.commands.executeCommand('dockside.showBuildOutput');
+    const names = () => vscode.window.terminals.map((t) => t.name);
+    await waitFor('both terminals', () => names().includes('Dockside: Metro') && names().includes('Dockside: Build'), 5000);
+  });
+
   check('restarts the daemon after it is killed', async () => {
     const before = daemon.state.pid;
     process.kill(before, 'SIGKILL');
