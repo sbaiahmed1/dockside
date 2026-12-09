@@ -1,6 +1,8 @@
 # Run
 
-**Phase:** P1 · **Status:** not started
+**Phase:** P1 · **Status:** in progress (`feature/vscode-run`: the daemon's `run` domain and the extension's
+commands, status item and terminals are in; the acceptance below has not been run on a device yet, see
+"Progress notes")
 
 ## Goal
 
@@ -51,11 +53,12 @@ IntelliJ consoles. The run pipeline itself (`AppRunner`, `MetroService`, `BuildC
 | `run.openDevMenu` | request | `{}` → `{ delivered: boolean }` |
 | `run.relaunch` | request | `{}` → `{ relaunched: boolean }` |
 | `run.closePreview` | request | `{}` → `{}` (Back to App) |
+| `run.getState` | request | `{}` → `{ run, metro, buildNote, processes }` (for a client that connects while a run is going on) |
 | `run/state` | event | `{ state: "idle"\|"working"\|"launched"\|"failed", step?: string, device?: DeviceDescriptor, appId?: string, message?: string }` |
 | `run/buildNote` | event | `{ text: string \| null }` ("No native build needed … fingerprint …") |
 | `metro/state` | event | `{ state: "stopped"\|"starting"\|"running"\|"failed", port?: number, external?: boolean, note?: string, message?: string }` |
-| `process/started` | event | `{ kind: "metro"\|"build"\|"nativeLog", id: string, commandLine: string, logFile: string }` |
-| `process/output` | event | `{ id: string, stream: "stdout"\|"stderr", text: string }` |
+| `process/started` | event | `{ kind: "metro"\|"build", id: string, commandLine: string, logFile: string }` (`nativeLog` comes with [logs](logs.md)) |
+| `process/output` | event | `{ id: string, stream: "stdout"\|"stderr"\|"system", text: string }` (only while subscribed) |
 | `process/exited` | event | `{ id: string, exitCode: number \| null }` |
 
 ## VS Code surface
@@ -173,3 +176,36 @@ On `examples/expo-app`:
   or a `DebugConfigurationProvider` that runs `run.start` then attaches js-debug; see [debugger.md](debugger.md).
 - Several VS Code windows on one repository share one daemon or start one each; Metro ports must not clash (the
   automatic port logic already handles several IDE windows).
+
+## Progress notes
+
+Done on `feature/vscode-run`:
+
+- core: `ManagedProcess.follow(listener)` adds a listener and returns the output it missed, as one step. The
+  daemon needs it because `AppRunner` and `MetroService` publish a process after starting it.
+- daemon: `RunDomain` (`run.getState`, `run.start`, `run.stop`, `run.reload`, `run.openDevMenu`, `run.relaunch`,
+  `run.closePreview`; events `run/state`, `run/buildNote`, `metro/state`, `process/started|output|exited`).
+  A process's output goes out from its first line, bursts of one stream merged into one message.
+  `RunDomainTest` covers this, a process that ended before it was followed, and the external-bundler status.
+- extension: `src/run/`. Commands `dockside.run`, `rebuildAndRun`, `stop`, `reload`, `openDevMenu`, `relaunch`
+  (new), `backToApp`, `showMetroOutput`, `showBuildOutput`, `openRunLog`. The run status item: *Run*, the step
+  with a spinner, *Reload* once launched, or an error. Context keys `dockside.isRunning` and
+  `dockside.isLaunched` (new). The device view's title bar has Run or Stop and Reload, with the rest in its
+  `…` menu. Files are saved before a run.
+- Terminals: *Dockside: Metro* and *Dockside: Build* are pseudoterminals. Each keeps the output since its
+  process started (1 MB at most) and writes it again when reopened. So the open question about losing output
+  when a terminal is closed is settled: nothing is lost.
+- Tests: the unit tests for the output buffer (CRLF, a progress line, the limit). Integration checks:
+  `run.getState`, Reload without a bundler, and both terminals opening.
+
+Still to do:
+
+- Run the acceptance on a device. The integration tests do not run `dockside.run`, because it relaunches (and may
+  rebuild and reinstall) the app on the simulator. It needs a simulator that nobody else is using.
+- The settings keep the names from [settings](../foundations/settings.md) as they are today: `dockside.app.root`,
+  `dockside.build.*` and `dockside.metro.*`, not `dockside.run.*`. `dockside.run.nodePath` and the login-shell
+  PATH probe are not done; the daemon uses the PATH it was started with.
+- *Back to App* shows while the app is launched; `dockside.previewShown` comes with
+  [component previews](../inspect/component-previews.md).
+- The run buttons are in the view's title bar, not inside the webview.
+- No keybinding for Reload.

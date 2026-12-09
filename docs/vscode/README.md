@@ -101,7 +101,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Build, CI and release | [foundations/build-ci-release.md](foundations/build-ci-release.md) | P0 | — | — | not started |
 | Testing | [foundations/testing.md](foundations/testing.md) | P0 | — | `@vscode/test-electron` | not started |
 | Device | [run-debug/device.md](run-debug/device.md) | P1 | `device/**` | webview | not started |
-| Run | [run-debug/run.md](run-debug/run.md) | P1 | `project/` | OutputChannel, status bar | not started |
+| Run | [run-debug/run.md](run-debug/run.md) | P1 | `project/` | pseudoterminal, status bar | in progress |
 | Flavours | [run-debug/flavours.md](run-debug/flavours.md) | P1 | `project/Flavors.kt` | QuickPick | not started |
 | Debugger | [run-debug/debugger.md](run-debug/debugger.md) | P1 | `cdp/CdpProxy.kt` | debug API (js-debug attach) | not started |
 | Logs | [run-debug/logs.md](run-debug/logs.md) | P1 | `logs/` | webview, open file at line | not started |
