@@ -2,7 +2,6 @@ package dev.dockside.daemon
 
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.NodeLocator
-import dev.dockside.core.host.PathNode
 import dev.dockside.core.host.Os
 import dev.dockside.core.host.docksideLogger
 import dev.dockside.core.settings.InMemorySettingsStore
@@ -29,6 +28,7 @@ import dev.dockside.daemon.protocol.EventsProtocol
 import dev.dockside.daemon.protocol.HelloParams
 import dev.dockside.daemon.protocol.HelloResult
 import dev.dockside.daemon.protocol.PROTOCOL_VERSION
+import dev.dockside.daemon.protocol.SettingsParams
 import dev.dockside.daemon.rpc.Empty
 import dev.dockside.daemon.rpc.RpcConnection
 import dev.dockside.daemon.rpc.RpcErrors
@@ -66,6 +66,10 @@ class Daemon(
     /** The project, once `daemon.hello` has built it. */
     @Volatile
     var context: DocksideContext? = null
+
+    /** `dockside.node.path`: the Node interpreter to run the project's CLIs with; empty = the first `node` on PATH. */
+    @Volatile
+    private var nodePath: String = ""
         private set
 
     private val events = EventHub(connection)
@@ -101,8 +105,10 @@ class Daemon(
         domains.forEach { it.register(connection) }
         connection.handle(DaemonMethods.updateSettings) {
             it.settings.applyTo(requireContext().settings.state)
+            it.settings.nodePath?.let { path -> nodePath = path }
             Empty
         }
+        connection.handle(DaemonMethods.getSettings) { SettingsParams.of(requireContext().settings.state, nodePath) }
         connection.handle(DaemonMethods.shutdown) {
             // Answered first; the process ends right after.
             scope.launch {
@@ -135,6 +141,7 @@ class Daemon(
             ?: throw RpcException(RpcErrors.INVALID_PARAMS, "No app folder: give root in daemon.hello or --root.")
         if (!root.isDirectory) throw RpcException(RpcErrors.INVALID_PARAMS, "$root is not a folder.")
         val key = projectKey(root)
+        nodePath = params.settings.nodePath.orEmpty()
         val ctx = DocksideContext(
             name = root.name,
             root = root,
@@ -146,8 +153,10 @@ class Daemon(
             ui = ClientUi(editorCalls, scope),
             debugger = ClientDebugger(editorCalls, root, scope),
             key = key,
-            settings = InMemorySettingsStore(params.settings.applyTo(ProjectSettings()).migrated()),
-            node = params.settings.nodePath?.takeIf { it.isNotBlank() }?.let { path -> object : NodeLocator { override fun configuredNode() = path } } ?: PathNode,
+            // VS Code's settings are in the current format: no migration (version 1 took metroPort as the automatic port).
+            settings = InMemorySettingsStore(params.settings.applyTo(ProjectSettings().apply { settingsVersion = 2 })),
+            // Read at each use, so a change of dockside.node.path applies without a restart (empty: PATH).
+            node = object : NodeLocator { override fun configuredNode() = nodePath.takeIf { it.isNotBlank() } },
             // Its own child of the daemon's scope: closing the project leaves the connection running.
             scope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]) + CoroutineName("Dockside ${root.name}")),
         )

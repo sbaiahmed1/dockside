@@ -86,6 +86,37 @@ class DaemonTest {
         assertEquals(0, exits.poll(10, TimeUnit.SECONDS))
     }
 
+    /** The answer to request [id], past the events sent meanwhile. */
+    private fun reply(id: Int): JsonObject {
+        while (true) {
+            val message = next()
+            if (message["id"]?.jsonPrimitive?.int == id) return message
+        }
+    }
+
+    @Test
+    fun `settings change without a restart, and settings get shows them`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"settings.get"}""")
+        val before = reply(2)["result"]!!.jsonObject
+        assertEquals(8090, before["metroPort"]!!.jsonPrimitive.int)
+        assertEquals("auto", before["buildMode"]!!.jsonPrimitive.content)
+        assertEquals("", before["nodePath"]!!.jsonPrimitive.content)
+
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"settings.update","params":{"settings":{"metroPort":0,"buildMode":"custom","customIosBuild":"./build.sh","nodePath":"/opt/node/bin/node","metroEnv":{"A":"1"}}}}""")
+        reply(3)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"settings.get"}""")
+        val after = reply(4)["result"]!!.jsonObject
+        assertEquals(0, after["metroPort"]!!.jsonPrimitive.int)
+        assertEquals("custom", after["buildMode"]!!.jsonPrimitive.content)
+        assertEquals("./build.sh", after["customIosBuild"]!!.jsonPrimitive.content)
+        assertEquals("/opt/node/bin/node", after["nodePath"]!!.jsonPrimitive.content)
+        assertEquals("1", after["metroEnv"]!!.jsonObject["A"]!!.jsonPrimitive.content)
+        assertEquals(true, after["useFingerprintCache"]!!.jsonPrimitive.content.toBoolean())
+        assertTrue(after.toString(), "flavor" !in after)
+    }
+
     @Test
     fun `the project key is stable and safe as a folder name`() {
         val key = Daemon.projectKey(File("/Users/me/My App"))

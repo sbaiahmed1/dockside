@@ -422,6 +422,7 @@ export interface Requests {
   "flavor.list": { params: FlavorList; result: FlavorState };
   "flavor.select": { params: FlavorSelect; result: FlavorState };
   "settings.update": { params: SettingsUpdate; result: Empty };
+  "settings.get": { params: Empty; result: SettingsParams };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };

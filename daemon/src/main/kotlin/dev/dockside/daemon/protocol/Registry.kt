@@ -17,7 +17,7 @@ object Registry {
         RunProtocol.getState, RunProtocol.start, RunProtocol.stop, RunProtocol.reload, RunProtocol.openDevMenu,
         RunProtocol.relaunch, RunProtocol.closePreview,
         FlavorProtocol.list, FlavorProtocol.select,
-        DaemonMethods.updateSettings,
+        DaemonMethods.updateSettings, DaemonMethods.getSettings,
         DebuggerProtocol.attach, DebuggerProtocol.detach, DebuggerProtocol.sessionEnded, DebuggerProtocol.getState, DebuggerProtocol.status,
     )
 

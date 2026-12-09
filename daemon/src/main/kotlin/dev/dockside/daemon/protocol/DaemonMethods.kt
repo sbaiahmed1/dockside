@@ -30,6 +30,10 @@ data class SettingsParams(
     val customAndroidBuild: String? = null,
     val customFingerprint: String? = null,
     val metroEnv: Map<String, String>? = null,
+    /**
+     * Only from extensions that kept the chosen flavour themselves (before the daemon remembered it): used while
+     * the daemon has no choice of its own for the project.
+     */
     val flavor: String? = null,
     val autoAttachDebugger: Boolean? = null,
     /** The Node interpreter to run the project's CLIs with; empty or absent: the first `node` on PATH. */
@@ -46,6 +50,22 @@ data class SettingsParams(
         this@SettingsParams.metroEnv?.let { metroEnv = it.toMutableMap() }
         this@SettingsParams.flavor?.let { flavor = it }
         this@SettingsParams.autoAttachDebugger?.let { autoAttachDebugger = it }
+    }
+
+    companion object {
+        /** Every setting as the daemon uses it now (no [flavor]: that is remembered, not a setting). */
+        fun of(settings: ProjectSettings, nodePath: String) = SettingsParams(
+            appRoot = settings.appRoot,
+            buildMode = BuildMode.valueOf(settings.buildMode.name),
+            metroPort = settings.metroPort,
+            useFingerprintCache = settings.useFingerprintCache,
+            customIosBuild = settings.customIosBuild,
+            customAndroidBuild = settings.customAndroidBuild,
+            customFingerprint = settings.customFingerprint,
+            metroEnv = settings.metroEnv.toMap(),
+            autoAttachDebugger = settings.autoAttachDebugger,
+            nodePath = nodePath,
+        )
     }
 }
 
@@ -81,6 +101,8 @@ data class HelloResult(
 object DaemonMethods {
     val hello = Method("daemon.hello", HelloParams.serializer(), HelloResult.serializer())
     val shutdown = Method("daemon.shutdown", EMPTY, EMPTY)
-    /** Settings changed in VS Code; only the fields given change. */
+    /** Settings changed in VS Code; only the fields given change. They apply from the next Run or attach on. */
     val updateSettings = Method("settings.update", SettingsUpdate.serializer(), EMPTY)
+    /** The settings the daemon uses now. */
+    val getSettings = Method("settings.get", EMPTY, SettingsParams.serializer())
 }
