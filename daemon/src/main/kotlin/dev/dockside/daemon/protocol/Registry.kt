@@ -13,6 +13,7 @@ object Registry {
         EventsProtocol.subscribe, EventsProtocol.unsubscribe,
         DeviceProtocol.list, DeviceProtocol.refresh, DeviceProtocol.getState, DeviceProtocol.select, DeviceProtocol.shutdown,
         DeviceProtocol.touch, DeviceProtocol.key, DeviceProtocol.button, DeviceProtocol.rotate, DeviceProtocol.setViewport,
+        DeviceProtocol.startMirror, DeviceProtocol.stopMirror,
         LogProtocol.get, LogProtocol.clear,
         RunProtocol.getState, RunProtocol.start, RunProtocol.stop, RunProtocol.reload, RunProtocol.openDevMenu,
         RunProtocol.relaunch, RunProtocol.closePreview,
@@ -30,7 +31,7 @@ object Registry {
     )
 
     val events: List<Event<*>> = listOf(
-        DeviceProtocol.listChanged, DeviceProtocol.selected, DeviceProtocol.session, DeviceProtocol.activity,
+        DeviceProtocol.listChanged, DeviceProtocol.selected, DeviceProtocol.session, DeviceProtocol.activity, DeviceProtocol.mirror,
         LogProtocol.entries, LogProtocol.cleared, LogProtocol.nativeNote,
         RunProtocol.state, RunProtocol.buildNote, RunProtocol.metroState, RunProtocol.processStarted,
         RunProtocol.processOutput, RunProtocol.processExited,

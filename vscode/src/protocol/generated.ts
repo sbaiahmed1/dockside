@@ -83,6 +83,8 @@ export interface DeviceState {
   selected?: Device;
   session?: Session;
   activity?: string;
+  mirror?: Session;
+  fullRate?: boolean;
 }
 
 export interface Document {
@@ -290,7 +292,8 @@ export interface Relaunched {
 }
 
 export interface Rotate {
-  orientation: Rotation;
+  orientation?: Rotation;
+  turns?: number;
 }
 
 export type Rotation = "portrait" | "landscapeLeft" | "portraitUpsideDown" | "landscapeRight";
@@ -410,6 +413,8 @@ export interface Requests {
   "device.button": { params: ButtonPress; result: Empty };
   "device.rotate": { params: Rotate; result: Empty };
   "device.setViewport": { params: Viewport; result: Empty };
+  "device.startMirror": { params: DeviceId; result: Empty };
+  "device.stopMirror": { params: Empty; result: Empty };
   "log.get": { params: Empty; result: LogLines };
   "log.clear": { params: Empty; result: Empty };
   "run.getState": { params: Empty; result: RunSnapshot };
@@ -452,6 +457,7 @@ export interface Events {
   "device/selected": SelectedDevice;
   "device/session": SessionChanged;
   "device/activity": Activity;
+  "device/mirror": SessionChanged;
   "log/entries": LogLine[];
   "log/cleared": Empty;
   "log/nativeNote": NativeNote;

@@ -80,6 +80,10 @@ data class DeviceState(
     val session: Session? = null,
     /** A long-running operation ("Booting iPhone 18 Pro…"). */
     val activity: String? = null,
+    /** The second device shown next to the selected one, with input mirrored to it. */
+    val mirror: Session? = null,
+    /** Whether the screen streams at full rate: a device view shows it, or a recording needs it (else 2 fps). */
+    val fullRate: Boolean = true,
 )
 
 @Serializable
@@ -108,8 +112,9 @@ data class KeyPress(val key: Key? = null, val text: String? = null)
 @Serializable
 data class ButtonPress(val button: Button)
 
+/** One of [orientation], or [turns]: quarter turns from the current orientation, clockwise when positive. */
 @Serializable
-data class Rotate(val orientation: Rotation)
+data class Rotate(val orientation: Rotation? = null, val turns: Int? = null)
 
 /** Where the device is painted, in device pixels: the stream is sized to it. */
 @Serializable
@@ -126,9 +131,13 @@ object DeviceProtocol {
     val button = Method("device.button", ButtonPress.serializer(), EMPTY)
     val rotate = Method("device.rotate", Rotate.serializer(), EMPTY)
     val setViewport = Method("device.setViewport", Viewport.serializer(), EMPTY)
+    /** Shows a second device next to the selected one (booted first if needed), with input mirrored to it. */
+    val startMirror = Method("device.startMirror", DeviceId.serializer(), EMPTY)
+    val stopMirror = Method("device.stopMirror", EMPTY, EMPTY)
 
     val listChanged = Event("device/list", DeviceList.serializer())
     val selected = Event("device/selected", SelectedDevice.serializer())
     val session = Event("device/session", SessionChanged.serializer())
     val activity = Event("device/activity", Activity.serializer())
+    val mirror = Event("device/mirror", SessionChanged.serializer())
 }

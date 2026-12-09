@@ -20,6 +20,10 @@ import dev.dockside.device.HardwareButton
 import dev.dockside.device.KeyInput
 import dev.dockside.device.Orientation
 import dev.dockside.device.SpecialKey
+import dev.dockside.device.StreamDemand
+import dev.dockside.testing.FlowRecorder
+import dev.dockside.timeline.Lane
+import dev.dockside.timeline.TimelineService
 import dev.dockside.device.TouchEvent
 import dev.dockside.device.TouchPhase
 import dev.dockside.device.TouchPoint
@@ -34,6 +38,9 @@ import kotlinx.coroutines.flow.onEach
 /** Devices: the list, the selection, the session and the input (requests `device.…`, events `device/…`). */
 class DeviceDomain(private val context: () -> DocksideContext) : Domain {
     private fun manager() = DeviceManager.getInstance(context())
+
+    /** The orientation set on the current session (a new session starts in portrait, as the panel's does). */
+    private val orientations = java.util.concurrent.ConcurrentHashMap<DeviceSession, Orientation>()
 
     private fun list(m: DeviceManager) = DeviceList(m.devices.value.map(Device::of), m.problems.value)
 
@@ -52,7 +59,13 @@ class DeviceDomain(private val context: () -> DocksideContext) : Domain {
         }
         connection.handle(DeviceProtocol.getState) {
             val m = manager()
-            DeviceState(m.selected.value?.let(Device::of), m.session.value?.let { Session.of(it, it.status.value) }, m.activity.value)
+            DeviceState(
+                selected = m.selected.value?.let(Device::of),
+                session = m.session.value?.let { Session.of(it, it.status.value) },
+                activity = m.activity.value,
+                mirror = m.mirror.value?.let { Session.of(it, it.status.value) },
+                fullRate = StreamDemand.full,
+            )
         }
         connection.handle(DeviceProtocol.select) { params ->
             val m = manager()
@@ -83,11 +96,35 @@ class DeviceDomain(private val context: () -> DocksideContext) : Domain {
         connection.handle(DeviceProtocol.button) { b ->
             val button = HardwareButton.valueOf(b.button.name)
             input { it.button(button) }
+            FlowRecorder.getInstance(context()).onButton(button)
+            TimelineService.getInstance(context()).note(Lane.INPUT, "Button ${button.label}")
             Empty
         }
         connection.handle(DeviceProtocol.rotate) { r ->
-            val orientation = Orientation.valueOf(r.orientation.name)
+            val session = manager().session.value ?: throw RpcException(RpcErrors.NO_DEVICE, "No device is running. Select one first.")
+            if (!session.capabilities.rotation) throw RpcException(RpcErrors.INVALID_PARAMS, "${session.device.name} cannot be rotated.")
+            val current = orientations[session] ?: Orientation.PORTRAIT
+            val orientation = when {
+                r.orientation != null -> Orientation.valueOf(r.orientation.name)
+                r.turns != null -> Orientation.entries[Math.floorMod(current.ordinal + r.turns, Orientation.entries.size)]
+                else -> throw RpcException(RpcErrors.INVALID_PARAMS, "Give orientation or turns.")
+            }
+            orientations.clear()
+            orientations[session] = orientation
             input { it.rotate(orientation) }
+            Empty
+        }
+        connection.handle(DeviceProtocol.startMirror) { params ->
+            val m = manager()
+            val selected = m.selected.value ?: throw RpcException(RpcErrors.NO_DEVICE, "Select a device first.")
+            if (params.id == selected.id) throw RpcException(RpcErrors.INVALID_PARAMS, "${selected.name} is already shown.")
+            val device = m.devices.value.firstOrNull { it.id == params.id }
+                ?: throw RpcException(RpcErrors.INVALID_PARAMS, "No device ${params.id}.")
+            m.startMirror(device)
+            Empty
+        }
+        connection.handle(DeviceProtocol.stopMirror) {
+            manager().stopMirror()
             Empty
         }
         connection.handle(DeviceProtocol.setViewport) { v ->
@@ -105,5 +142,7 @@ class DeviceDomain(private val context: () -> DocksideContext) : Domain {
         m.session.flatMapLatest { s -> s?.status?.map { Session.of(s, it) } ?: flowOf(null) }
             .onEach { events.send(DeviceProtocol.session, SessionChanged(it)) }.launchIn(ctx.scope)
         m.activity.onEach { events.send(DeviceProtocol.activity, Activity(it)) }.launchIn(ctx.scope)
+        m.mirror.flatMapLatest { s -> s?.status?.map { Session.of(s, it) } ?: flowOf(null) }
+            .onEach { events.send(DeviceProtocol.mirror, SessionChanged(it)) }.launchIn(ctx.scope)
     }
 }

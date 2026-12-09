@@ -118,6 +118,22 @@ class DaemonTest {
     }
 
     @Test
+    fun `mirroring and rotation need a selected device, and the state tells the stream rate`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"device.startMirror","params":{"id":"x"}}""")
+        assertEquals(RpcErrors.NO_DEVICE, reply(2)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"device.rotate","params":{"turns":1}}""")
+        assertEquals(RpcErrors.NO_DEVICE, reply(3)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"device.stopMirror"}""")
+        assertNotNull(reply(4)["result"])
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"device.getState"}""")
+        val state = reply(5)["result"]!!.jsonObject
+        assertNotNull(state.toString(), state["fullRate"])
+        assertTrue(state.toString(), "mirror" !in state)
+    }
+
+    @Test
     fun `the project key is stable and safe as a folder name`() {
         val key = Daemon.projectKey(File("/Users/me/My App"))
         assertEquals(key, Daemon.projectKey(File("/Users/me/My App")))
