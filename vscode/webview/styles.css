@@ -247,3 +247,37 @@ i.download.failed { background: var(--vscode-errorForeground); }
 }
 .route-input:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 .route-input::placeholder { color: var(--vscode-input-placeholderForeground); }
+
+/* The device settings popover, under the app toolbar. */
+.device-settings {
+  position: absolute; z-index: 20; top: 72px; left: 6px; right: 6px; max-width: 420px; max-height: calc(100% - 80px);
+  overflow: auto; padding: 6px 10px 10px;
+  color: var(--vscode-editorWidget-foreground, var(--vscode-foreground));
+  background: var(--vscode-editorWidget-background);
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border, transparent));
+  border-radius: 4px; box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
+}
+.device-settings:focus { outline: none; }
+.device-settings-title { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+.device-settings fieldset { border: none; border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, transparent)); margin: 6px 0 0; padding: 6px 0 0; }
+.device-settings legend { padding: 0 4px 0 0; color: var(--vscode-descriptionForeground); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
+.device-settings p { margin: 6px 0; padding: 0; }
+.settings-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.settings-row.wrap { flex-wrap: wrap; }
+.settings-label { min-width: 84px; }
+.settings-check { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.settings-input, .device-settings select {
+  height: 24px; min-width: 0; padding: 0 6px; font: inherit;
+  color: var(--vscode-input-foreground); background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, var(--vscode-dropdown-border, transparent)); border-radius: 2px;
+}
+.device-settings select { color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background); }
+.settings-input { width: 90px; }
+.settings-input.grow { flex: 1; width: auto; }
+.settings-input:focus, .device-settings select:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.device-settings button { padding: 2px 10px; }
+.segmented { display: inline-flex; }
+.segmented button { color: var(--vscode-button-secondaryForeground); background: var(--vscode-button-secondaryBackground); border-radius: 0; }
+.segmented button:first-child { border-radius: 2px 0 0 2px; }
+.segmented button:last-child { border-radius: 0 2px 2px 0; }
+.segmented button.selected { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }

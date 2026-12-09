@@ -302,6 +302,67 @@
         "title": "Detach Debugger",
         "category": "Dockside",
         "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "dockside.deviceSettings",
+        "title": "Device Settings…",
+        "category": "Dockside",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "dockside.setAppearance",
+        "title": "Set Device Appearance",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.setTextSize",
+        "title": "Set Device Text Size",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.toggleIncreaseContrast",
+        "title": "Toggle Increased Contrast on Device",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.toggleCleanStatusBar",
+        "title": "Toggle Clean Status Bar on Device",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.setLocale",
+        "title": "Set App Language on Device",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.resetLocale",
+        "title": "Reset App Language on Device",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.setLocation",
+        "title": "Set Device Location",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.setPermission",
+        "title": "Set App Permission on Device",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.biometrics",
+        "title": "Face ID or Fingerprint on Device",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.sendClipboardToDevice",
+        "title": "Send Clipboard to Device",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.openUrlOnDevice",
+        "title": "Open URL on Device",
+        "category": "Dockside"
       }
     ],
     "menus": {
@@ -465,6 +526,54 @@
         {
           "command": "dockside.detachDebugger",
           "when": "dockside.debuggerAttached"
+        },
+        {
+          "command": "dockside.deviceSettings",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.setAppearance",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.setTextSize",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.toggleIncreaseContrast",
+          "when": "dockside.deviceRunning && dockside.platform == ios"
+        },
+        {
+          "command": "dockside.toggleCleanStatusBar",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.setLocale",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.resetLocale",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.setLocation",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.setPermission",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.biometrics",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.sendClipboardToDevice",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.openUrlOnDevice",
+          "when": "dockside.deviceRunning"
         }
       ]
     },

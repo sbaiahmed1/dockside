@@ -3,9 +3,10 @@ export function Icon({ name, spin }: { name: string; spin?: boolean }) {
   return <i className={`codicon codicon-${name}${spin ? ' codicon-modifier-spin' : ''}`} aria-hidden="true" />;
 }
 
-export function ToolbarButton(props: { icon: string; title: string; disabled?: boolean; onClick(): void }) {
+export function ToolbarButton(props: { icon: string; title: string; disabled?: boolean; checked?: boolean; className?: string; onClick(): void }) {
+  const classes = ['toolbar-button', props.checked ? 'checked' : '', props.className ?? ''].filter(Boolean).join(' ');
   return (
-    <button className="toolbar-button" title={props.title} aria-label={props.title} disabled={props.disabled} onClick={props.onClick}>
+    <button className={classes} title={props.title} aria-label={props.title} aria-pressed={props.checked} disabled={props.disabled} onClick={props.onClick}>
       <Icon name={props.icon} />
     </button>
   );

@@ -1,11 +1,12 @@
 // The device side of the panel: the device picker, the app's toolbar (run, stop, reload), the screen's toolbar
 // (hardware buttons, rotation), the screen from the frame socket with touch and keyboard input, and a status
 // line. The webview counterpart of the plugin's DevicePanel and DeviceScreen.
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Button, Device, FlavorState, Key, MetroStatus, RunStatus, Session } from '../../src/protocol/generated';
 import type { PanelVisible } from '../../src/webview-messages';
 import { command, config, on, onRaw, request } from '../bus';
 import { RouteBar } from '../router/RouteBar';
+import { DeviceSettingsPopover } from './DeviceSettingsPopover';
 import { Icon, ToolbarButton } from '../Toolbar';
 import { type DecodedFrame, FrameSocket } from './frames';
 
@@ -32,6 +33,7 @@ export function DeviceView() {
   const [flavor, setFlavor] = useState<FlavorState | undefined>();
   const [mirror, setMirror] = useState<Session | undefined>();
   const [panelVisible, setPanelVisible] = useState(true);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   useEffect(() => {
     void request('device.getState', {}).then((s) => {
@@ -69,6 +71,7 @@ export function DeviceView() {
     e.preventDefault();
   };
 
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const press = (button: Button) => void request('device.button', { button }).catch(() => undefined);
   const rotate = (turns: number) => void request('device.rotate', { turns }).catch(() => undefined);
   const off = !!selected && !selected.running && !session && !activity;
@@ -118,7 +121,10 @@ export function DeviceView() {
         {mirror
           ? <ToolbarButton icon="close" title={`Stop Mirroring to ${mirror.device.name}`} onClick={() => command('dockside.stopMirror')} />
           : <ToolbarButton icon="split-horizontal" title="Mirror to Another Device" disabled={!caps?.interactive} onClick={() => command('dockside.mirrorToDevice')} />}
+        <ToolbarButton icon="settings-gear" title="Device Settings" className="device-settings-toggle" checked={settingsOpen}
+          disabled={!selected?.running} onClick={() => setSettingsOpen((o) => !o)} />
       </div>
+      {settingsOpen && selected?.running && <DeviceSettingsPopover onClose={closeSettings} />}
       <div className="toolbar" role="toolbar" aria-label="Screen">
         {has('home') && <ToolbarButton icon="home" title="Home" disabled={!caps} onClick={() => press('home')} />}
         {has('back') && <ToolbarButton icon="arrow-left" title="Back" disabled={!caps} onClick={() => press('back')} />}

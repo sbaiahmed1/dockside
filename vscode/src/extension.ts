@@ -14,6 +14,7 @@ import { registerDeviceCommands } from './device/commands';
 import { NetworkControl } from './network/NetworkControl';
 import { registerCrashCommands } from './crash/CrashCommands';
 import { RouterControl } from './router/RouterControl';
+import { DeviceSettingsControl } from './settings/DeviceSettingsControl';
 import { DeviceStatus } from './status';
 import { DocksidePanel, VIEW_ID, type Blocker } from './views/DocksidePanel';
 import type { OutputAppended, OutputKind } from './webview-messages';
@@ -73,7 +74,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   context.subscriptions.push(network);
   context.subscriptions.push(...registerCrashCommands(() => daemon, (tab) => void showTool(tab)));
   const router = new RouterControl(() => daemon, () => found?.app.root);
-  context.subscriptions.push(router);
+  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon));
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),
