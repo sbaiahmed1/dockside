@@ -115,6 +115,27 @@ exports.run = async function () {
     await waitFor('the full rate again', fullRate, 10000);
   });
 
+  // docs/vscode/run-debug/router.md, acceptance 1 and 5: the routes come from Expo Router's files before the app runs,
+  // and the extension's watch on the folder lists a new file and drops it when it goes.
+  check('lists the Expo Router routes from the files, and follows a route file added and removed', async () => {
+    const c = daemon.connection;
+    const state = await c.request('router.state', {});
+    for (const r of ['/', '/explore', '/shop/cart', '/dev-lab', '/a11y-lab', '/tour']) assert.ok(state.routes.includes(r), `${r} is not listed: ${state.routes.join(', ')}`);
+    assert.strictEqual(state.routesDir, path.join(api.app.root, 'src', 'app'));
+    const changed = [];
+    const off = c.on('router/changed', (e) => changed.push(e.routes));
+    const file = path.join(state.routesDir, 'tmp-route.tsx');
+    try {
+      fs.writeFileSync(file, 'export default function TmpRoute() {\n  return null;\n}\n');
+      await waitFor('/tmp-route in the list', () => changed.some((r) => r.includes('/tmp-route')), 15000);
+      fs.rmSync(file);
+      await waitFor('/tmp-route to go', () => changed.length && !changed[changed.length - 1].includes('/tmp-route'), 15000);
+    } finally {
+      off.dispose();
+      fs.rmSync(file, { force: true });
+    }
+  });
+
   // docs/vscode/run-debug/flavours.md, acceptance 1, 2 and the remembered choice. The example app has no flavours:
   // two scripts are added to its package.json for the check, and the file is put back after it.
   check('finds flavours when they appear, remembers the choice, and drops them when they go', async () => {
@@ -386,6 +407,36 @@ exports.run = async function () {
         await c.request('network.setRules', { rules: [] }).catch(() => undefined);
         await c.request('events.unsubscribe', { topics: ['network/requests'] }).catch(() => undefined);
       }
+    });
+
+    // docs/vscode/run-debug/router.md, acceptance 2 and 3 (and 4 on Android, where a deep link needs no confirmation).
+    check('shows the app\'s route, opens paths inside the app, goes back and home', async () => {
+      const c = daemon.connection;
+      const device = await c.request('device.list', {}).then((r) => r.devices.find((d) => d.id === e2eDevice));
+      const route = async () => (await c.request('router.state', {})).current;
+      const at = async (path) => {
+        let last;
+        await waitFor(`the app at ${path}`, async () => (last = await route())?.display === path, 20000)
+          .catch((e) => { throw new Error(`${e.message}; it shows ${JSON.stringify(last)}`); });
+      };
+      await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+      await waitFor('the current route', route, 20000);
+      await c.request('router.open', { target: '/shop' });
+      await at('/shop');
+      await c.request('router.open', { target: '/shop/cart' });
+      await at('/shop/cart');
+      assert.ok((await route()).canGoBack, 'Back is not possible from the cart');
+      await vscode.commands.executeCommand('dockside.navigateBack');
+      await at('/shop');
+      await c.request('router.open', { target: 'explore' });
+      await at('/explore');
+      if (device.platform === 'android') {
+        await c.request('router.open', { target: 'expoapp://tour' });
+        await at('/tour');
+      }
+      await vscode.commands.executeCommand('dockside.openRoute', '/');
+      await at('/');
+      console.log(`      routes: ${(await c.request('router.state', {})).routes.length}; ended at ${(await route()).display}`);
     });
 
     // docs/vscode/run-debug/crashes.md, acceptance 1 to 4. The app is crashed by hand (a signal on iOS, `am crash` on
