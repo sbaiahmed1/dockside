@@ -1,8 +1,10 @@
-// The device: its screen from the frame socket, touch and keyboard input, and its state from the daemon.
-// The webview counterpart of the plugin's DevicePanel and DeviceScreen.
+// The device side of the panel: the device picker, the app's toolbar (run, stop, reload), the screen's toolbar
+// (hardware buttons, rotation), the screen from the frame socket with touch and keyboard input, and a status
+// line. The webview counterpart of the plugin's DevicePanel and DeviceScreen.
 import { useEffect, useRef, useState } from 'react';
-import type { Button, Device, Key, Rotation, Session } from '../../src/protocol/generated';
+import type { Button, Device, Key, MetroStatus, Rotation, RunStatus, Session } from '../../src/protocol/generated';
 import { command, config, on, request } from '../bus';
+import { Icon, ToolbarButton } from '../Toolbar';
 import { type DecodedFrame, FrameSocket } from './frames';
 
 const ROTATIONS: Rotation[] = ['portrait', 'landscapeLeft', 'portraitUpsideDown', 'landscapeRight'];
@@ -25,6 +27,8 @@ export function DeviceView() {
   const [session, setSession] = useState<Session | undefined>();
   const [activity, setActivity] = useState<string | undefined>();
   const [hasFrame, setHasFrame] = useState(false);
+  const [run, setRun] = useState<RunStatus>({ state: 'idle' });
+  const [metro, setMetro] = useState<MetroStatus>({ state: 'stopped', external: false });
   const orientation = useRef(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const socket = useRef<FrameSocket | undefined>(undefined);
@@ -44,7 +48,13 @@ export function DeviceView() {
         if (!e.session) setHasFrame(false);
       }),
       on('device/activity', (e) => setActivity(e.text)),
+      on('run/state', setRun),
+      on('metro/state', setMetro),
     ];
+    void request('run.getState', {}).then((s) => {
+      setRun(s.run);
+      setMetro(s.metro);
+    }, () => undefined);
     return () => offs.forEach((off) => off());
   }, []);
 
@@ -197,9 +207,42 @@ export function DeviceView() {
   const message = activity
     ?? (!selected ? undefined : session?.state === 'failed' ? session.message ?? `Could not show ${selected.name}.`
       : !hasFrame ? `Connecting to ${selected.name}…` : undefined);
-  const buttons = session?.capabilities.buttons ?? [];
+  const caps = session?.state === 'streaming' ? session.capabilities : undefined;
+  const has = (b: Button) => !caps || caps.buttons.includes(b);
+  const working = run.state === 'working';
+  // As the plugin's Stop: the pipeline, or a bundler (ours or reused).
+  const stoppable = working || run.state === 'launched' || metro.state !== 'stopped';
+  const launched = run.state === 'launched';
+  const status = working ? run.step
+    : run.state === 'failed' ? run.message
+      : [launched ? `${run.appId ?? 'The app'} is running.` : undefined, metroPhrase(metro)].filter(Boolean).join(' ') || undefined;
   return (
     <div className="device">
+      <div className="device-header">
+        <button className="device-picker" title="Choose a simulator, emulator or phone" onClick={() => command('dockside.selectDevice')}>
+          <Icon name="device-mobile" />
+          <span className="device-name">{selected ? `${selected.name}` : 'No device'}</span>
+          {selected && <span className="muted-inline">{selected.osVersion}</span>}
+          <Icon name="chevron-down" />
+        </button>
+      </div>
+      <div className="toolbar" role="toolbar" aria-label="App">
+        <ToolbarButton icon="play" title="Run App" disabled={!selected || working} onClick={() => command('dockside.run')} />
+        <ToolbarButton icon="tools" title="Rebuild and Run App" disabled={!selected} onClick={() => command('dockside.rebuildAndRun')} />
+        <ToolbarButton icon="debug-stop" title="Stop" disabled={!stoppable} onClick={() => command('dockside.stop')} />
+        <ToolbarButton icon="refresh" title="Reload JavaScript" disabled={!launched} onClick={() => command('dockside.reload')} />
+        <ToolbarButton icon="menu" title="Open Dev Menu" disabled={!launched} onClick={() => command('dockside.openDevMenu')} />
+        <span className="toolbar-separator" />
+        <ToolbarButton icon="debug-disconnect" title="Shut Down Device" disabled={!selected} onClick={() => command('dockside.shutdownDevice')} />
+      </div>
+      <div className="toolbar" role="toolbar" aria-label="Screen">
+        {has('home') && <ToolbarButton icon="home" title="Home" disabled={!caps} onClick={() => press('home')} />}
+        {has('back') && <ToolbarButton icon="arrow-left" title="Back" disabled={!caps} onClick={() => press('back')} />}
+        {has('appSwitch') && <ToolbarButton icon="multiple-windows" title="App Switcher" disabled={!caps} onClick={() => press('appSwitch')} />}
+        <ToolbarButton icon="discard" title="Rotate Left" disabled={!caps?.rotation} onClick={() => rotate(-1)} />
+        <ToolbarButton icon="redo" title="Rotate Right" disabled={!caps?.rotation} onClick={() => rotate(1)} />
+        {has('lock') && <ToolbarButton icon="lock" title="Lock" disabled={!caps} onClick={() => press('lock')} />}
+      </div>
       <div className="device-screen">
         <canvas ref={canvas} tabIndex={0} onKeyDown={onKeyDown} aria-label={selected ? `${selected.name} screen` : 'Device screen'}
           style={{ visibility: hasFrame && session ? 'visible' : 'hidden' }} />
@@ -211,26 +254,19 @@ export function DeviceView() {
         )}
         {message && <div className="placeholder"><p>{message}</p></div>}
       </div>
-      {session && session.state === 'streaming' && (
-        <div className="device-toolbar" role="toolbar">
-          {buttons.includes('home') && <ToolButton title="Home" onClick={() => press('home')} />}
-          {buttons.includes('back') && <ToolButton title="Back" onClick={() => press('back')} />}
-          {buttons.includes('appSwitch') && <ToolButton title="App Switcher" onClick={() => press('appSwitch')} />}
-          {session.capabilities.rotation && <ToolButton title="Rotate Left" onClick={() => rotate(-1)} />}
-          {session.capabilities.rotation && <ToolButton title="Rotate Right" onClick={() => rotate(1)} />}
-          {buttons.includes('lock') && <ToolButton title="Lock" onClick={() => press('lock')} />}
-        </div>
-      )}
+      <div className={run.state === 'failed' ? 'device-status error' : 'device-status'} title={status}>
+        {working && <Icon name="loading" spin />}
+        {status}
+      </div>
     </div>
   );
 }
 
-function ToolButton(props: { title: string; onClick(): void }) {
-  return (
-    <button className="tool-button" title={props.title} aria-label={props.title} onClick={props.onClick}>
-      {props.title}
-    </button>
-  );
+function metroPhrase(m: MetroStatus): string | undefined {
+  if (m.state === 'running') return `Metro on port ${m.port}${m.external ? ' (started outside Dockside)' : ''}.`;
+  if (m.state === 'starting') return `Metro starting on port ${m.port}…`;
+  if (m.state === 'failed') return m.message ?? 'Metro failed.';
+  return undefined;
 }
 
 function clamp(v: number): number {

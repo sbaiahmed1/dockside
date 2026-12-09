@@ -61,8 +61,15 @@ exports.run = async function () {
     assert.ok(typeof state === 'object');
   });
 
-  check('shows the device view', async () => {
+  check('opens the Dockside panel beside the editor, once', async () => {
+    const panels = () => vscode.window.tabGroups.all.flatMap((g) => g.tabs)
+      .filter((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('dockside.panel'));
+    // The first activation in a workspace opens it.
+    await waitFor('the panel', () => panels().length === 1, 10000);
     await vscode.commands.executeCommand('dockside.showDevice');
+    await vscode.commands.executeCommand('dockside.showMetroOutput');
+    assert.strictEqual(panels().length, 1);
+    assert.strictEqual(panels()[0].label, 'Dockside');
   });
 
   // Run App itself is not run here: it would relaunch (and maybe rebuild) the app on a simulator in use.
@@ -74,9 +81,9 @@ exports.run = async function () {
     assert.deepStrictEqual(await daemon.connection.request('run.reload', {}), { delivered: false });
   });
 
-  check('opens the Metro and Build terminals', async () => {
-    await vscode.commands.executeCommand('dockside.showMetroOutput');
-    await vscode.commands.executeCommand('dockside.showBuildOutput');
+  check('shows the run output in terminals on request', async () => {
+    await vscode.commands.executeCommand('dockside.openOutputInTerminal', 'metro');
+    await vscode.commands.executeCommand('dockside.openOutputInTerminal', 'build');
     const names = () => vscode.window.terminals.map((t) => t.name);
     await waitFor('both terminals', () => names().includes('Dockside: Metro') && names().includes('Dockside: Build'), 5000);
   });

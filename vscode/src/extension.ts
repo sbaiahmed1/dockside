@@ -7,8 +7,8 @@ import { detectApp, type DetectedApp } from './project/detect';
 import { Runner } from './run/commands';
 import type { Device } from './protocol/generated';
 import { DeviceStatus } from './status';
-import { DocksideView, type Blocker } from './views/DocksideView';
-import { TOOL_GROUPS, type ViewName } from './webview-messages';
+import { DocksidePanel, PANEL_TYPE, type Blocker } from './views/DocksidePanel';
+import type { OutputAppended, OutputKind } from './webview-messages';
 
 let daemon: DaemonClient | undefined;
 
@@ -32,27 +32,25 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
           : undefined,
     onDidChange: blockerChanged.event,
   };
-  const views = (['device', 'inspect', 'data', 'ship'] as ViewName[]).map(
-    (name) => new DocksideView(name, context.extensionUri, () => daemon, blocker, daemonChanged.event),
-  );
+  let panel: DocksidePanel | undefined;
   const status = new DeviceStatus();
-  const runner = new Runner(() => daemon);
-  context.subscriptions.push(output, daemonChanged, blockerChanged, status, runner, ...views);
-  for (const view of views) {
-    context.subscriptions.push(vscode.window.registerWebviewViewProvider(view.id, view));
-  }
+  const runner = new Runner(() => daemon, (tab) => panel?.showTab(tab));
+  panel = new DocksidePanel(context.extensionUri, () => daemon, blocker, daemonChanged.event, {
+    'view.output': (params) => ({ text: runner.terminals.of((params as { kind: OutputKind }).kind).text() }),
+  });
+  const forwardOutput = (kind: OutputKind) => runner.terminals.of(kind).onDidWrite((text) =>
+    panel!.post({ type: 'event', event: 'view/output', payload: { kind, text } satisfies OutputAppended }));
+  context.subscriptions.push(
+    output, daemonChanged, blockerChanged, status, runner, panel, forwardOutput('metro'), forwardOutput('build'),
+    vscode.window.registerWebviewPanelSerializer(PANEL_TYPE, panel),
+  );
 
-  const showTool = async (tab: string) => {
-    const group = (Object.keys(TOOL_GROUPS) as (keyof typeof TOOL_GROUPS)[]).find((g) => TOOL_GROUPS[g].some((t) => t.toLowerCase() === tab.toLowerCase()));
-    const view = views.find((v) => v.id === `dockside.${group ?? 'data'}`)!;
-    await view.reveal();
-    view.post({ type: 'event', event: 'view/showTab', payload: { tab } });
-  };
+  const showTool = async (tab: string) => panel!.showTab(tab);
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),
     vscode.commands.registerCommand('dockside.shutdownDevice', () => daemon?.connection.request('device.shutdown', {})),
-    vscode.commands.registerCommand('dockside.showDevice', () => views[0].reveal()),
+    vscode.commands.registerCommand('dockside.showDevice', () => panel!.show()),
     vscode.commands.registerCommand('dockside.showTool', (tab: string) => showTool(tab)),
     vscode.commands.registerCommand('dockside.restartDaemon', () => daemon?.restart()),
     vscode.commands.registerCommand('dockside.showDaemonLog', () => output.show(true)),
@@ -95,6 +93,12 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   );
   if (found) output.appendLine(`React Native app: ${found.app.root} (${found.app.kind}, react-native ${found.app.reactNativeVersion})`);
   start();
+  // Like the JetBrains tool window, the panel is there the first time; after that it is where the developer left
+  // it (VS Code restores it through the serializer, or not if they closed it).
+  if (found && !context.workspaceState.get<boolean>('dockside.panelShown')) {
+    void context.workspaceState.update('dockside.panelShown', true);
+    setTimeout(() => { if (!panel!.isOpen) panel!.show(true); }, 0);
+  }
   return { app: found?.app, daemon: () => daemon };
 }
 

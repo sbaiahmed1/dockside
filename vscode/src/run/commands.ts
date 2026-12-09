@@ -13,7 +13,11 @@ export class Runner implements vscode.Disposable {
   private readonly commands: vscode.Disposable[];
   private lastState: RunStatus['state'] = 'idle';
 
-  constructor(private readonly daemon: () => DaemonClient | undefined) {
+  constructor(
+    private readonly daemon: () => DaemonClient | undefined,
+    /** Shows a tab of the Dockside panel ("Metro", "Build"). */
+    private readonly showTab: (tab: string) => void,
+  ) {
     const r = vscode.commands.registerCommand;
     this.commands = [
       r('dockside.run', () => this.start(false)),
@@ -26,8 +30,9 @@ export class Runner implements vscode.Disposable {
         if (c && !(await c.request('run.relaunch', {})).relaunched) void vscode.window.showWarningMessage('The app is not running. Run it first.');
       }),
       r('dockside.backToApp', () => this.connection()?.request('run.closePreview', {})),
-      r('dockside.showMetroOutput', () => this.terminals.metro.show(false)),
-      r('dockside.showBuildOutput', () => this.terminals.build.show(false)),
+      r('dockside.showMetroOutput', () => this.showTab('Metro')),
+      r('dockside.showBuildOutput', () => this.showTab('Build')),
+      r('dockside.openOutputInTerminal', (kind?: ProcessKind) => this.openInTerminal(kind)),
       r('dockside.openRunLog', (kind?: ProcessKind) => this.openLog(kind)),
     ];
   }
@@ -87,17 +92,19 @@ export class Runner implements vscode.Disposable {
       const actions = /React Native app/i.test(s.message ?? '') ? ['Open Settings'] : ['Show Build Output', 'Show Metro Output'];
       void vscode.window.showErrorMessage(s.message ?? 'The run failed.', ...actions).then((a) => {
         if (a === 'Open Settings') void vscode.commands.executeCommand('workbench.action.openSettings', 'dockside.app.root');
-        else if (a === 'Show Build Output') this.terminals.build.show(false);
-        else if (a === 'Show Metro Output') this.terminals.metro.show(false);
+        else if (a === 'Show Build Output') this.showTab('Build');
+        else if (a === 'Show Metro Output') this.showTab('Metro');
       });
     }
   }
 
+  private async openInTerminal(kind?: ProcessKind): Promise<void> {
+    const chosen = kind ?? (await pickKind('Show in a terminal the output of'));
+    if (chosen) this.terminals.of(chosen).show(false);
+  }
+
   private async openLog(kind?: ProcessKind): Promise<void> {
-    const chosen = kind ?? (await vscode.window.showQuickPick([
-      { label: 'Metro', process: 'metro' as const },
-      { label: 'Build', process: 'build' as const },
-    ], { placeHolder: 'Open the log of' }))?.process;
+    const chosen = kind ?? (await pickKind('Open the log of'));
     if (!chosen) return;
     const file = this.terminals.of(chosen).logFile;
     if (!file) {
@@ -112,4 +119,11 @@ export class Runner implements vscode.Disposable {
     this.terminals.dispose();
     this.status.dispose();
   }
+}
+
+async function pickKind(placeHolder: string): Promise<ProcessKind | undefined> {
+  return (await vscode.window.showQuickPick([
+    { label: 'Metro', process: 'metro' as const },
+    { label: 'Build', process: 'build' as const },
+  ], { placeHolder }))?.process;
 }

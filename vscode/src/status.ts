@@ -13,7 +13,7 @@ export class DeviceStatus implements vscode.Disposable {
 
   constructor() {
     this.item.name = 'Dockside Device';
-    this.item.command = 'dockside.selectDevice';
+    this.item.command = 'dockside.showDevice';
     this.render();
   }
 
@@ -47,14 +47,14 @@ export class DeviceStatus implements vscode.Disposable {
       this.item.tooltip = 'Starting Dockside…';
     } else if (this.daemon === 'failed') {
       this.item.text = '$(error) Dockside';
-      this.item.tooltip = 'The Dockside daemon stopped. Click to choose a device once it runs again.';
+      this.item.tooltip = 'The Dockside daemon stopped. Click to show its log.';
       this.item.command = 'dockside.showDaemonLog';
     } else {
-      this.item.command = 'dockside.selectDevice';
+      this.item.command = 'dockside.showDevice';
       const busy = this.activity || this.session?.state === 'starting';
       const icon = busy ? '$(loading~spin)' : this.session?.state === 'failed' ? '$(warning)' : '$(device-mobile)';
       this.item.text = `${icon} ${this.selected?.name ?? 'No device'}`;
-      this.item.tooltip = this.activity ?? this.session?.message ?? (this.selected ? `${this.selected.name} (${this.selected.osVersion}). Click to change.` : 'Choose a device');
+      this.item.tooltip = this.activity ?? this.session?.message ?? (this.selected ? `${this.selected.name} (${this.selected.osVersion}). Click to show Dockside.` : 'No device chosen. Click to show Dockside.');
     }
     this.item.show();
   }

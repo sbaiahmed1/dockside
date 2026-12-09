@@ -21,7 +21,9 @@ const builds = [
     target: 'chrome120',
     jsx: 'automatic',
     define: { 'process.env.NODE_ENV': JSON.stringify(production ? 'production' : 'development') },
-    loader: { '.css': 'css' },
+    loader: { '.css': 'css', '.ttf': 'file' },
+    // The codicon font next to webview.css, under a fixed name.
+    assetNames: '[name]',
   },
 ];
 

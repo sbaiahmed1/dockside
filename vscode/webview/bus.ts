@@ -37,6 +37,11 @@ window.addEventListener('message', (e: MessageEvent<ToWebview>) => {
 });
 
 export function request<M extends keyof Requests>(method: M, params: Requests[M]['params']): Promise<Requests[M]['result']> {
+  return requestRaw(method, params) as Promise<Requests[M]['result']>;
+}
+
+/** Also for the extension's own `view.*` requests. */
+export function requestRaw(method: string, params: unknown): Promise<unknown> {
   const id = nextId++;
   return new Promise((resolve, reject) => {
     pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
@@ -64,4 +69,24 @@ export function onRaw(event: string, listener: (payload: unknown) => void): () =
 
 export function command(command: string, ...args: unknown[]): void {
   vscode.postMessage({ type: 'command', command, args });
+}
+
+/** The page's saved state (the split, the group and tab chosen): VS Code keeps it with the panel. */
+export interface PageState {
+  split?: number;
+  group?: string;
+  tabs?: Record<string, string>;
+}
+
+export function pageState(): PageState {
+  return vscode.getState<PageState>() ?? {};
+}
+
+export function savePageState(change: Partial<PageState>): void {
+  vscode.setState({ ...pageState(), ...change });
+}
+
+/** Messages the extension sent while the page loaded come once it says it is ready. */
+export function announceReady(): void {
+  vscode.postMessage({ type: 'ready' });
 }

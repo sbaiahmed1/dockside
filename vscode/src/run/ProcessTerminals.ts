@@ -10,9 +10,15 @@ const EMPTY: Record<ProcessKind, string> = {
   build: 'Native builds show their output here. Run the app to build it.\n',
 };
 
-/** One terminal; created when first shown, again after the developer closes it, with the kept output. */
-class ProcessTerminal implements vscode.Disposable {
+/**
+ * The output of one kind of process, kept since the process started. The panel's Metro or Build tab shows it;
+ * a terminal can show it too, created when asked for, and again after the developer closes it.
+ */
+export class ProcessTerminal implements vscode.Disposable {
   private readonly buffer = new OutputBuffer();
+  private readonly written = new vscode.EventEmitter<string>();
+  /** Each piece of text added (with the escape codes that clear it when a process starts). */
+  readonly onDidWrite = this.written.event;
   private terminal?: vscode.Terminal;
   private writer?: vscode.EventEmitter<string>;
   private open = false;
@@ -20,7 +26,7 @@ class ProcessTerminal implements vscode.Disposable {
   processId?: string;
   logFile?: string;
 
-  constructor(private readonly kind: ProcessKind) {
+  constructor(readonly kind: ProcessKind) {
     this.buffer.append(DIM + EMPTY[kind] + RESET);
   }
 
@@ -72,6 +78,11 @@ class ProcessTerminal implements vscode.Disposable {
     this.terminal.show(preserveFocus);
   }
 
+  /** Everything kept, for a view that opens now. */
+  text(): string {
+    return this.buffer.text();
+  }
+
   owns(terminal: vscode.Terminal): boolean {
     return terminal === this.terminal;
   }
@@ -84,12 +95,14 @@ class ProcessTerminal implements vscode.Disposable {
   }
 
   private write(text: string): void {
+    this.written.fire(text);
     if (this.open) this.writer?.fire(text);
   }
 
   dispose(): void {
     this.terminal?.dispose();
     this.closed();
+    this.written.dispose();
   }
 }
 

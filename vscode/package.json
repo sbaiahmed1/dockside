@@ -16,7 +16,8 @@
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
-    "workspaceContains:package.json"
+    "workspaceContains:package.json",
+    "onWebviewPanel:dockside.panel"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -26,42 +27,6 @@
     "virtualWorkspaces": false
   },
   "contributes": {
-    "viewsContainers": {
-      "activitybar": [
-        {
-          "id": "dockside",
-          "title": "Dockside",
-          "icon": "media/dockside.svg"
-        }
-      ]
-    },
-    "views": {
-      "dockside": [
-        {
-          "type": "webview",
-          "id": "dockside.device",
-          "name": "Device"
-        },
-        {
-          "type": "webview",
-          "id": "dockside.inspect",
-          "name": "Inspect",
-          "visibility": "collapsed"
-        },
-        {
-          "type": "webview",
-          "id": "dockside.data",
-          "name": "Data",
-          "visibility": "collapsed"
-        },
-        {
-          "type": "webview",
-          "id": "dockside.ship",
-          "name": "Ship",
-          "visibility": "collapsed"
-        }
-      ]
-    },
     "commands": [
       {
         "command": "dockside.selectDevice",
@@ -77,8 +42,9 @@
       },
       {
         "command": "dockside.showDevice",
-        "title": "Show Device",
-        "category": "Dockside"
+        "title": "Show Dockside",
+        "category": "Dockside",
+        "icon": "$(device-mobile)"
       },
       {
         "command": "dockside.showTool",
@@ -156,66 +122,14 @@
         "command": "dockside.openRunLog",
         "title": "Open Run Log File",
         "category": "Dockside"
+      },
+      {
+        "command": "dockside.openOutputInTerminal",
+        "title": "Show Run Output in a Terminal",
+        "category": "Dockside"
       }
     ],
     "menus": {
-      "view/title": [
-        {
-          "command": "dockside.run",
-          "when": "view == dockside.device && dockside.daemonRunning && !dockside.isRunning",
-          "group": "navigation@1"
-        },
-        {
-          "command": "dockside.stop",
-          "when": "view == dockside.device && dockside.isRunning",
-          "group": "navigation@1"
-        },
-        {
-          "command": "dockside.reload",
-          "when": "view == dockside.device && dockside.isLaunched",
-          "group": "navigation@2"
-        },
-        {
-          "command": "dockside.rebuildAndRun",
-          "when": "view == dockside.device && dockside.daemonRunning",
-          "group": "run@1"
-        },
-        {
-          "command": "dockside.openDevMenu",
-          "when": "view == dockside.device && dockside.isLaunched",
-          "group": "run@2"
-        },
-        {
-          "command": "dockside.relaunch",
-          "when": "view == dockside.device && dockside.isLaunched",
-          "group": "run@3"
-        },
-        {
-          "command": "dockside.showMetroOutput",
-          "when": "view == dockside.device && dockside.daemonRunning",
-          "group": "output@1"
-        },
-        {
-          "command": "dockside.showBuildOutput",
-          "when": "view == dockside.device && dockside.daemonRunning",
-          "group": "output@2"
-        },
-        {
-          "command": "dockside.selectDevice",
-          "when": "view == dockside.device && dockside.daemonRunning",
-          "group": "navigation@5"
-        },
-        {
-          "command": "dockside.shutdownDevice",
-          "when": "view == dockside.device && dockside.hasDevice",
-          "group": "device@1"
-        },
-        {
-          "command": "dockside.openSettings",
-          "when": "view == dockside.device",
-          "group": "navigation@9"
-        }
-      ],
       "commandPalette": [
         {
           "command": "dockside.selectDevice",
@@ -279,6 +193,10 @@
         },
         {
           "command": "dockside.openRunLog",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.openOutputInTerminal",
           "when": "dockside.daemonRunning"
         }
       ]
@@ -401,6 +319,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/vscode": "1.100.0",
+    "@vscode/codicons": "0.0.46-24",
     "@vscode/test-electron": "3.1.0",
     "esbuild": "0.25.10",
     "react": "19.3.1",
