@@ -373,6 +373,34 @@ class DaemonTest {
     }
 
     @Test
+    fun `the animation clock refuses bad values and reports a missing app, and touch areas are shown and hidden`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"animation.state","params":{}}""")
+        val state = reply(2)["result"]!!.jsonObject
+        assertEquals(1.0, state["clock"]!!.jsonObject["speed"]!!.jsonPrimitive.content.toDouble(), 0.0)
+        assertEquals(false, state["touchAreas"]!!.jsonObject["shown"]!!.jsonPrimitive.content.toBoolean())
+        assertEquals(44.0, state["touchAreas"]!!.jsonObject["minimum"]!!.jsonPrimitive.content.toDouble(), 0.0)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"animation.setSpeed","params":{"speed":2}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(3)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"animation.step","params":{"frames":0}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(4)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        // No app: the clock answers with the reason, at the speed it had.
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"animation.setSpeed","params":{"speed":0.25}}""")
+        val clock = reply(5)["result"]!!.jsonObject
+        assertTrue(clock["error"]!!.jsonPrimitive.content.isNotBlank())
+        assertEquals(1.0, clock["speed"]!!.jsonPrimitive.content.toDouble(), 0.0)
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"touchAreas.setShown","params":{"on":true}}""")
+        replyAndEvent(6, "touchAreas/list") { it["shown"]!!.jsonPrimitive.content.toBoolean() }
+        client.write("""{"jsonrpc":"2.0","id":7,"method":"touchAreas.open","params":{"id":99}}""")
+        val opened = reply(7)["result"]!!.jsonObject
+        assertEquals(false, opened["opened"]!!.jsonPrimitive.content.toBoolean())
+        assertEquals("This touch area is no longer on the screen.", opened["message"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":8,"method":"touchAreas.setShown","params":{"on":false}}""")
+        replyAndEvent(8, "touchAreas/list") { !it["shown"]!!.jsonPrimitive.content.toBoolean() }
+    }
+
+    @Test
     fun `the project key is stable and safe as a folder name`() {
         val key = Daemon.projectKey(File("/Users/me/My App"))
         assertEquals(key, Daemon.projectKey(File("/Users/me/My App")))
