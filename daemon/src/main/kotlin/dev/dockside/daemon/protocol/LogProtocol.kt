@@ -28,7 +28,11 @@ data class LogLine(val level: LogLevel, val text: String, val location: Frame? =
 }
 
 @Serializable
-data class LogLines(val entries: List<LogLine>)
+data class LogLines(val entries: List<LogLine>, val nativeNote: String? = null)
+
+/** Why there is no native log (a physical iPhone, an app not found), or null. */
+@Serializable
+data class NativeNote(val text: String?)
 
 object LogProtocol {
     /** The lines kept so far (a webview shown again reads them, then follows `log/entries`). */
@@ -38,4 +42,5 @@ object LogProtocol {
     /** New lines, in batches; only while subscribed. */
     val entries = Event("log/entries", ListSerializer(LogLine.serializer()))
     val cleared = Event("log/cleared", EMPTY)
+    val nativeNote = Event("log/nativeNote", NativeNote.serializer())
 }

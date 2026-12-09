@@ -28,7 +28,7 @@ object Registry {
 
     val events: List<Event<*>> = listOf(
         DeviceProtocol.listChanged, DeviceProtocol.selected, DeviceProtocol.session, DeviceProtocol.activity,
-        LogProtocol.entries, LogProtocol.cleared,
+        LogProtocol.entries, LogProtocol.cleared, LogProtocol.nativeNote,
         RunProtocol.state, RunProtocol.buildNote, RunProtocol.metroState, RunProtocol.processStarted,
         RunProtocol.processOutput, RunProtocol.processExited,
         FlavorProtocol.changed,

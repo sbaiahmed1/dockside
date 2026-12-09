@@ -23,11 +23,12 @@ data class MetroStatus(val state: MetroPhase, val port: Int? = null, val externa
 @Serializable
 data class BuildNote(val text: String?)
 
+/** The app's native log (unified log, logcat) has no log file: it is a log already. */
 @Serializable
-enum class ProcessKind { @SerialName("metro") METRO, @SerialName("build") BUILD }
+enum class ProcessKind { @SerialName("metro") METRO, @SerialName("build") BUILD, @SerialName("nativeLog") NATIVE_LOG }
 
 @Serializable
-data class ProcessStarted(val id: String, val kind: ProcessKind, val commandLine: String, val logFile: String)
+data class ProcessStarted(val id: String, val kind: ProcessKind, val commandLine: String, val logFile: String? = null)
 
 @Serializable
 enum class OutputStream { @SerialName("stdout") STDOUT, @SerialName("stderr") STDERR, @SerialName("system") SYSTEM }

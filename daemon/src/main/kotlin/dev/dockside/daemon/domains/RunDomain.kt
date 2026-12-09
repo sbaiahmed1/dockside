@@ -21,6 +21,7 @@ import dev.dockside.daemon.protocol.RunStatus
 import dev.dockside.daemon.rpc.Empty
 import dev.dockside.daemon.rpc.RpcConnection
 import dev.dockside.preview.PreviewService
+import dev.dockside.logs.NativeLogService
 import dev.dockside.project.AppRunner
 import dev.dockside.project.MetroService
 import dev.dockside.project.MetroState
@@ -79,16 +80,17 @@ class RunDomain(private val context: () -> DocksideContext) : Domain {
         runner.buildNote.onEach { events.send(RunProtocol.buildNote, BuildNote(it)) }.launchIn(ctx.scope)
         combine(metro.state, metro.process, metro.note, ::metroStatus).distinctUntilChanged()
             .onEach { events.send(RunProtocol.metroState, it) }.launchIn(ctx.scope)
-        val logFile = { kind: ProcessKind -> RunLog.fileFor(ctx, kind.name.lowercase()).path }
+        val logFile = { kind: ProcessKind -> if (kind == ProcessKind.NATIVE_LOG) null else RunLog.fileFor(ctx, kind.name.lowercase()).path }
         follow(ctx.scope, events, runner.buildProcess, ProcessKind.BUILD, logFile)
         follow(ctx.scope, events, metro.process, ProcessKind.METRO, logFile)
+        follow(ctx.scope, events, NativeLogService.getInstance(ctx).process, ProcessKind.NATIVE_LOG, logFile)
     }
 
     /**
      * Sends each new process of [flow] as `process/started`, then its output from its first line (what it wrote
      * before the flow showed it comes from [ManagedProcess.follow]), then `process/exited`.
      */
-    internal fun follow(scope: CoroutineScope, events: EventHub, flow: StateFlow<ManagedProcess?>, kind: ProcessKind, logFile: (ProcessKind) -> String) {
+    internal fun follow(scope: CoroutineScope, events: EventHub, flow: StateFlow<ManagedProcess?>, kind: ProcessKind, logFile: (ProcessKind) -> String?) {
         val seen = IdentityHashMap<ManagedProcess, Unit>()
         flow.filterNotNull().onEach { process ->
             if (seen.put(process, Unit) != null) return@onEach
