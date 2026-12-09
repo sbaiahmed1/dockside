@@ -1040,6 +1040,110 @@ exports.run = async function () {
       console.log(`      ${(profile.durationMs / 1000).toFixed(1)} s, busy ${Math.round(profile.busyMs)} ms, ${profile.nodes.length} nodes over ${profile.frames.length} functions; busy() ${busy.selfMs.toFixed(0)} ms self, ${busy.totalMs.toFixed(0)} ms total at ${frame.where}`);
     });
 
+    // docs/vscode/understand/performance.md, acceptance 1 to 5: PerfLab's stalls in the charts and Slow commits,
+    // ProfileLab's renders and why, LeakLab's items in the heap, the launches timed, and the re-render outlines.
+    check('records PerfLab, profiles ProfileLab, finds what LeakLab keeps, times the launches and outlines re-renders', async () => {
+      const c = daemon.connection;
+      await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+      const device = await c.request('device.list', {}).then((r) => r.devices.find((d) => d.id === e2eDevice));
+      const lab = path.join(api.app.root, 'src', 'app', 'dev-lab.tsx');
+      const points = [], slow = [], outlines = [];
+      const subs = [
+        c.on('perf/points', (e) => points.push(...e.points)),
+        c.on('perf/slow', (e) => slow.push(...e.commits)),
+        c.on('renders/outlines', (e) => outlines.push(...e.items)),
+      ];
+      try {
+        // 1: PerfLab re-renders SlowList (120 ms) every 1.5 s.
+        await c.request('router.open', { target: '/dev-lab' });
+        await vscode.commands.executeCommand('dockside.startPerformanceRecording');
+        await waitFor('points and a slow SlowList commit', async () =>
+          points.filter((p) => p.jsFps != null).length >= 4 && slow.some((s) => s.components.some((x) => x.name === 'SlowList')) || undefined, 30000);
+        await waitFor('the app process sampled', async () => points.some((p) => p.cpu != null && p.memoryMb != null) || undefined, 15000);
+        if (device.platform === 'android') await waitFor('UI frames', async () => points.some((p) => p.uiFps != null) || undefined, 15000);
+        const longest = Math.max(...points.map((p) => p.longestFrameMs ?? 0));
+        assert.ok(longest >= 100, `longest JS frame ${longest} ms`);
+        const commit = slow.find((s) => s.components.some((x) => x.name === 'SlowList'));
+        const component = commit.components.find((x) => x.name === 'SlowList');
+        assert.ok(component.ms >= 100, `SlowList ${component.ms} ms`);
+        const opened = await c.request('perf.openSite', { site: component.site, name: component.name });
+        assert.ok(opened.opened, opened.error);
+        await waitFor('dev-lab.tsx in the editor', async () => vscode.window.activeTextEditor?.document.uri.fsPath === lab || undefined, 10000);
+        await vscode.commands.executeCommand('dockside.stopPerformanceRecording');
+        assert.strictEqual((await c.request('perf.snapshot', {})).running, false);
+        const last = points[points.length - 1];
+        console.log(`      ${points.length} points, longest JS frame ${Math.round(longest)} ms, ${slow.length} slow commits (SlowList ${component.ms.toFixed(1)} ms); last: ${last.jsFps} JS fps, ${last.uiFps?.toFixed(0) ?? '–'} UI fps, CPU ${last.cpu?.toFixed(0)}%, ${last.memoryMb?.toFixed(0)} MB, heap ${last.heapMb?.toFixed(1)} MB`);
+        await vscode.commands.executeCommand('dockside.clearPerformance');
+        assert.strictEqual((await c.request('perf.snapshot', {})).points.length, 0);
+
+        // 2 and 5: ProfileLab ticks its counter every second.
+        const previews = await waitFor('the labs in the previews', async () => {
+          const r = await c.request('preview.list', {});
+          return r.previews.some((p) => p.title === 'ProfileLab') && r.previews.some((p) => p.title === 'LeakLab') ? r.previews : undefined;
+        }, 20000);
+        const show = async (title) => {
+          const shown = await c.request('preview.show', { id: previews.find((p) => p.title === title).id });
+          assert.ok(shown.shown, shown.message);
+          await waitFor(`${title} shown`, async () => (await c.request('preview.getOpen', {})).preview?.title === title || undefined, 15000);
+        };
+        await show('ProfileLab');
+        await new Promise((r) => setTimeout(r, 1500));
+        assert.strictEqual(await vscode.commands.executeCommand('dockside.profileRenders'), true);
+        await new Promise((r) => setTimeout(r, 3500));
+        const { profile } = await vscode.commands.executeCommand('dockside.stopRenderProfile');
+        assert.ok(profile, 'no render profile');
+        const reasons = (name) => profile.components.find((x) => x.name === name)?.reasons ?? {};
+        const named = profile.components.map((x) => `${x.name} ${x.renders} (${Object.keys(x.reasons).join(', ')})`).join('; ');
+        assert.ok(Object.keys(reasons('Counter')).some((r) => r.startsWith('props: count')), named);
+        assert.ok(Object.keys(reasons('Label')).some((r) => r.includes('new object, same value')), named);
+        assert.ok(Object.keys(reasons('Clock')).some((r) => r.startsWith('hook')), named);
+        assert.ok(!profile.components.some((x) => x.name === 'Footer'), named);
+        console.log(`      ${profile.commits} commits in ${profile.seconds.toFixed(1)} s: ${named}`);
+        await vscode.commands.executeCommand('dockside.toggleRenderOutlines', true);
+        // One outline per box: Counter and the Text inside it share one, so the name may be either.
+        await waitFor('re-renders outlined on the screen', async () => outlines.some((o) => o.width > 0 && o.height > 0 && o.x >= 0 && o.x + o.width <= 1.001 && o.y + o.height <= 1.001) || undefined, 10000);
+        console.log(`      outlined: ${[...new Set(outlines.map((o) => `${o.name} ×${o.count}`))].slice(0, 8).join(', ')}`);
+        await vscode.commands.executeCommand('dockside.toggleRenderOutlines', false);
+        assert.strictEqual((await c.request('perf.snapshot', {})).outlines, false);
+
+        // 3: each LeakLab mount keeps 500 LeakedItems.
+        assert.strictEqual(await vscode.commands.executeCommand('dockside.takeHeapBaseline'), true);
+        for (let i = 0; i < 3; i++) {
+          await show('LeakLab');
+          await show('ProfileLab');
+        }
+        const compared = await vscode.commands.executeCommand('dockside.compareHeap');
+        assert.ok(compared.growth, compared.error);
+        const leaked = compared.growth.find((g) => g.group === 'LeakedItem');
+        assert.ok(leaked, compared.growth.slice(0, 8).map((g) => `${g.group} +${g.count}`).join(', '));
+        assert.ok(leaked.count >= 1500, `${leaked.count} LeakedItem`);
+        console.log(`      LeakedItem +${leaked.count} (${Math.round(leaked.bytes / 1024)} KB), held by ${leaked.path?.join(' → ')}, kept at ${leaked.site ? `${path.basename(leaked.site.file)}:${leaked.site.line}` : 'no site'}`);
+        console.log(`      heap: ${compared.summary}`);
+        assert.ok(leaked.site, 'no function keeps the LeakedItems');
+        assert.strictEqual(leaked.site.file, lab);
+        await c.request('preview.close', {});
+
+        // 4: each launch from VS Code is timed; the second is compared with the first.
+        let ours = (await c.request('startup.list', {})).runs.filter((r) => r.device === device.name);
+        if (ours.length < 2) {
+          const timed = new Promise((resolve) => { const o = c.on('startup/run', (r) => { o.dispose(); resolve(r); }); });
+          await vscode.commands.executeCommand('dockside.run');
+          await Promise.race([timed, new Promise((_, reject) => setTimeout(() => reject(new Error('the launch was not timed')), 5 * 60000))]);
+          ours = (await c.request('startup.list', {})).runs.filter((r) => r.device === device.name);
+        }
+        assert.ok(ours.length >= 2, JSON.stringify(ours));
+        const newest = ours[ours.length - 1];
+        assert.ok(newest.bundleMs != null && newest.screenMs != null, JSON.stringify(newest));
+        assert.ok(newest.ratio != null, 'the second run is compared with the first');
+        console.log(`      ${ours.length} launches; last ${newest.totalMs ?? '–'} ms (native ${newest.nativeMs ?? '–'}, bundle ${newest.bundleMs}, screen ${newest.screenMs}), ratio ${newest.ratio.toFixed(2)}`);
+      } finally {
+        subs.forEach((s) => s.dispose());
+        await c.request('perf.stop', {}).catch(() => undefined);
+        await c.request('renders.setOutlines', { on: false }).catch(() => undefined);
+        await c.request('preview.close', {}).catch(() => undefined);
+      }
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
