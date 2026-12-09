@@ -471,6 +471,33 @@ class DaemonTest {
     }
 
     @Test
+    fun `the performance monitor records and stops, outlines are told as state, and app-bound tools are refused without the app`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"perf.snapshot","params":{}}""")
+        val snapshot = reply(2)["result"]!!.jsonObject
+        assertEquals(false, snapshot["running"]!!.jsonPrimitive.boolean)
+        assertEquals(0, snapshot["points"]!!.jsonArray.size)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"perf.start","params":{}}""")
+        replyAndEvent(3, "perf/state") { it["running"]!!.jsonPrimitive.boolean }
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"perf.stop","params":{}}""")
+        replyAndEvent(4, "perf/state") { !it["running"]!!.jsonPrimitive.boolean }
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"renders.setOutlines","params":{"on":true}}""")
+        replyAndEvent(5, "perf/state") { it["outlines"]!!.jsonPrimitive.boolean }
+        val notConnected = "The app is not connected. Run it first."
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"perf.startRenderProfile","params":{}}""")
+        assertEquals(notConnected, reply(6)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":7,"method":"perf.stopRenderProfile","params":{}}""")
+        assertEquals("Renders are not being profiled.", reply(7)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":8,"method":"memory.baseline","params":{}}""")
+        assertEquals(notConnected, reply(8)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":9,"method":"memory.compare","params":{}}""")
+        assertEquals(notConnected, reply(9)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":10,"method":"startup.list","params":{}}""")
+        assertEquals(0, reply(10)["result"]!!.jsonObject["runs"]!!.jsonArray.size)
+    }
+
+    @Test
     fun `a capture is exported as one HTML file with its default name, and bad targets are refused`() {
         hello(1)
         reply(1)

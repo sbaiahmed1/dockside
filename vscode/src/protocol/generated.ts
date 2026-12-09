@@ -644,6 +644,24 @@ export interface HandledRequest {
   millis: number;
 }
 
+export interface HeapCompareParams {
+  limit?: number;
+}
+
+export interface HeapCompared {
+  growth?: HeapGrowthInfo[];
+  summary?: string;
+  error?: string;
+}
+
+export interface HeapGrowthInfo {
+  group: string;
+  count: number;
+  bytes: number;
+  path?: string[];
+  site?: SourceLocation;
+}
+
 export interface HeldRequest {
   id: number;
   method: string;
@@ -846,6 +864,11 @@ export interface OpenRoute {
   target: string;
 }
 
+export interface OpenSiteParams {
+  site: unknown;
+  name: string;
+}
+
 export interface OpenSource {
   name: string;
   location: SourceLocation;
@@ -863,6 +886,10 @@ export interface Outline {
   rect?: Rect;
 }
 
+export interface OutlinesParams {
+  on: boolean;
+}
+
 export type OutputStream = "stdout" | "stderr" | "system";
 
 export interface PasteText {
@@ -871,6 +898,49 @@ export interface PasteText {
 
 export interface Paths {
   paths?: string[];
+}
+
+export interface PerfPointInfo {
+  time: number;
+  jsFps?: number;
+  jsLoad?: number;
+  heapMb?: number;
+  longestFrameMs?: number;
+  uiFps?: number;
+  jank?: number;
+  cpu?: number;
+  memoryMb?: number;
+}
+
+export interface PerfPoints {
+  points: PerfPointInfo[];
+  reset?: boolean;
+}
+
+export interface PerfResult {
+  ok: boolean;
+  error?: string;
+}
+
+export interface PerfSlow {
+  commits: SlowCommitInfo[];
+  reset?: boolean;
+}
+
+export interface PerfSnapshot {
+  running: boolean;
+  profiling: boolean;
+  outlines: boolean;
+  points: PerfPointInfo[];
+  slow: SlowCommitInfo[];
+  profile?: RenderProfileInfo;
+  growth?: HeapGrowthInfo[];
+}
+
+export interface PerfState {
+  running: boolean;
+  profiling: boolean;
+  outlines: boolean;
 }
 
 export type PermissionChange = "GRANT" | "REVOKE" | "RESET";
@@ -977,6 +1047,16 @@ export interface ProcessStarted {
   logFile?: string;
 }
 
+export interface ProfiledComponentInfo {
+  id: number;
+  name: string;
+  renders: number;
+  totalMs: number;
+  maxMs: number;
+  reasons: Record<string, number>;
+  site?: unknown;
+}
+
 export interface PropDeclaration {
   name: string;
   typeText: string;
@@ -1007,6 +1087,30 @@ export interface Relaunched {
 export interface Release {
   id: number;
   proceed: boolean;
+}
+
+export interface RenderOutlineItem {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  name: string;
+  count: number;
+}
+
+export interface RenderOutlines {
+  items: RenderOutlineItem[];
+}
+
+export interface RenderProfileInfo {
+  seconds: number;
+  commits: number;
+  components: ProfiledComponentInfo[];
+}
+
+export interface RenderProfileResult {
+  profile?: RenderProfileInfo;
+  error?: string;
 }
 
 export interface RequestDetails {
@@ -1226,6 +1330,24 @@ export interface Sides {
   left?: number;
 }
 
+export interface SiteOpened {
+  opened: boolean;
+  error?: string;
+}
+
+export interface SlowCommitInfo {
+  time: number;
+  ms: number;
+  components: SlowComponentInfo[];
+}
+
+export interface SlowComponentInfo {
+  id: number;
+  name: string;
+  ms: number;
+  site?: unknown;
+}
+
 export interface SourceLocation {
   file: string;
   line: number;
@@ -1234,6 +1356,21 @@ export interface SourceLocation {
 
 export interface Spreads {
   spreads: boolean;
+}
+
+export interface StartupRunInfo {
+  time: number;
+  device: string;
+  nativeMs?: number;
+  bundleMs?: number;
+  screenMs?: number;
+  totalMs?: number;
+  appMs?: number;
+  ratio?: number;
+}
+
+export interface StartupRuns {
+  runs: StartupRunInfo[];
 }
 
 export interface StoredSecret {
@@ -1539,6 +1676,17 @@ export interface Requests {
   "cpu.profileFor": { params: CpuProfileForParams; result: CpuCurrent };
   "cpu.load": { params: CpuLoadParams; result: CpuCurrent };
   "cpu.current": { params: Empty; result: CpuCurrent };
+  "perf.start": { params: Empty; result: Empty };
+  "perf.stop": { params: Empty; result: Empty };
+  "perf.clear": { params: Empty; result: Empty };
+  "perf.snapshot": { params: Empty; result: PerfSnapshot };
+  "perf.startRenderProfile": { params: Empty; result: PerfResult };
+  "perf.stopRenderProfile": { params: Empty; result: RenderProfileResult };
+  "perf.openSite": { params: OpenSiteParams; result: SiteOpened };
+  "memory.baseline": { params: Empty; result: PerfResult };
+  "memory.compare": { params: HeapCompareParams; result: HeapCompared };
+  "startup.list": { params: Empty; result: StartupRuns };
+  "renders.setOutlines": { params: OutlinesParams; result: Empty };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
@@ -1605,4 +1753,11 @@ export interface Events {
   "timeline/captured": TimelineCaptureInfo;
   "cpu/state": CpuState;
   "cpu/profile": CpuProfileChanged;
+  "perf/state": PerfState;
+  "perf/points": PerfPoints;
+  "perf/slow": PerfSlow;
+  "perf/profile": RenderProfileInfo;
+  "memory/growth": HeapCompared;
+  "startup/run": StartupRunInfo;
+  "renders/outlines": RenderOutlines;
 }
