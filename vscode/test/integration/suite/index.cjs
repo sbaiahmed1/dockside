@@ -659,6 +659,87 @@ exports.run = async function () {
       }
     });
 
+    // docs/vscode/inspect/component-previews.md, acceptance 1 to 5 and Stop. The baseline pictures it saves are removed.
+    check('shows a preview from its lens, edits its props, captures the matrix and compares it with a baseline', async () => {
+      const c = daemon.connection;
+      const fs = require('node:fs');
+      const opened = [];
+      const tasks = [];
+      const subs = [c.on('preview/open', (e) => opened.push(e.preview ?? null)), c.on('preview/task', (e) => tasks.push(e))];
+      const baselines = path.join(api.app.root, '.dockside', 'previews');
+      const hadBaselines = fs.existsSync(baselines);
+      try {
+        // 1: a lens above each preview() call of a file that imports dockside-preview.
+        const lab = path.join(api.app.root, 'src', 'app', 'dev-lab.tsx');
+        const document = await vscode.workspace.openTextDocument(lab);
+        await vscode.window.showTextDocument(document);
+        const calls = document.getText().split('\n').filter((l) => /^preview\(/.test(l)).length;
+        const lenses = await waitFor('the preview lenses', async () => {
+          const all = await vscode.commands.executeCommand('vscode.executeCodeLensProvider', document.uri);
+          const ours = (all ?? []).filter((l) => l.command?.command === 'dockside.preview.showAt');
+          return ours.length ? ours : undefined;
+        }, 10000);
+        assert.strictEqual(lenses.length, calls);
+        // 2: the list has one entry per call (the daemon asks the extension how many calls each file has).
+        const list = await waitFor('ThemeCard in the previews', async () => {
+          const r = await c.request('preview.list', {});
+          return r.previews.some((p) => p.title === 'ThemeCard') ? r.previews : undefined;
+        }, 20000);
+        assert.strictEqual(list.filter((p) => p.title === 'ThemeCard').length, 1);
+        const card = list.find((p) => p.title === 'ThemeCard');
+        // The lens on ThemeCard's line shows it alone.
+        const lens = lenses.find((l) => l.range.start.line + 1 === card.location.line);
+        assert.ok(lens, `no lens on line ${card.location.line}`);
+        await vscode.commands.executeCommand(lens.command.command, ...lens.command.arguments);
+        await waitFor('ThemeCard shown', async () => opened.find((p) => p?.title === 'ThemeCard'), 15000).catch(async (e) => {
+          const shown = (await c.request('preview.getOpen', {})).preview;
+          throw new Error(`${e.message}: the lens on line ${card.location.line} opened ${shown ? `${shown.title} (line ${shown.location?.line})` : 'nothing'}`);
+        });
+        assert.strictEqual((await c.request('preview.getOpen', {})).preview?.id, card.id);
+        // 3: the props form: the element's props, then those the component declares and the element leaves out.
+        const product = list.find((p) => p.title === 'ProductCard');
+        assert.ok(product, `no ProductCard in ${list.map((p) => p.title).join(', ')}`);
+        const productProps = (await c.request('preview.props', { id: product.id })).props;
+        const index = productProps.find((p) => p.name === 'index');
+        assert.deepStrictEqual(index && { set: index.set, type: index.type, value: index.value }, { set: false, type: 'number', value: 0 });
+        assert.ok(productProps.some((p) => p.name === 'onPress' && p.type === 'function' && !p.editable), JSON.stringify(productProps));
+        const cardProps = (await c.request('preview.props', { id: card.id })).props;
+        assert.strictEqual(cardProps.find((p) => p.name === 'highlighted')?.value, true);
+        assert.strictEqual((await c.request('preview.setProps', { id: card.id, values: { highlighted: false } })).applied, true);
+        await waitFor('highlighted off', async () => (await c.request('preview.props', { id: card.id })).props.find((p) => p.name === 'highlighted')?.value === false, 5000);
+        // 4: the matrix: light, dark, largest text, narrow, landscape where the device rotates; the device put back.
+        const matrix = await c.request('preview.matrix', { id: card.id });
+        assert.ok(matrix.image && fs.existsSync(matrix.image), JSON.stringify(matrix));
+        assert.deepStrictEqual(matrix.shots.slice(0, 4), ['Light', 'Dark', 'Largest text', 'Narrow (320 pt)']);
+        assert.ok(tasks.some((t) => t.task === 'Preview Matrix' && /Capturing Dark/.test(t.text ?? '')), JSON.stringify(tasks.slice(0, 5)));
+        assert.ok(!(await c.request('preview.getTask', {})).task);
+        // 5: a baseline of the card, then the comparison of it.
+        const saved = await c.request('preview.saveBaseline', { ids: [card.id] });
+        assert.strictEqual(saved.saved, 1);
+        assert.ok(fs.readdirSync(saved.dir).some((f) => /^ThemeCard-dev-lab-\d+\.png$/.test(f)), fs.readdirSync(saved.dir).join(', '));
+        const compared = await c.request('preview.compare', { ids: [card.id] });
+        assert.strictEqual(compared.results.length, 1);
+        assert.strictEqual(compared.results[0].baselineMissing, false);
+        assert.strictEqual(compared.results[0].id, card.id);
+        // Stop: a baseline of every preview, stopped at its first capture.
+        const all = c.request('preview.saveBaseline', {});
+        await waitFor('the baseline running', async () => (await c.request('preview.getTask', {})).task === 'Save Baseline', 10000);
+        await c.request('preview.stop', {});
+        const stopped = await all;
+        assert.strictEqual(stopped.stopped, true);
+        // Back to the app.
+        await c.request('preview.close', {});
+        await waitFor('the preview closed', async () => opened[opened.length - 1] === null, 5000);
+        console.log(`      ${lenses.length} lenses, ${list.length} previews; ProductCard declares index (default 0); matrix ${matrix.shots.join(', ')}; ThemeCard changed ${(compared.results[0].changedShare * 100).toFixed(2)}%; stopped after ${stopped.saved} pictures`);
+      } finally {
+        subs.forEach((s) => s.dispose());
+        await c.request('preview.stop', {}).catch(() => undefined);
+        await c.request('preview.close', {}).catch(() => undefined);
+        if (!hadBaselines) fs.rmSync(baselines, { recursive: true, force: true });
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      }
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
