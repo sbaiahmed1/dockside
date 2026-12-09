@@ -51,6 +51,7 @@ export function bindEditorRequests(
   return vscode.Disposable.from(...subscriptions);
 }
 
-function secretKey(key: string): string {
+/** Where a secret the daemon names [key] is kept in VS Code's secret storage. */
+export function secretKey(key: string): string {
   return `dockside.${key}`;
 }

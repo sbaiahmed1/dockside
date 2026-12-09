@@ -176,13 +176,15 @@ export class DaemonClient implements vscode.Disposable {
   }
 }
 
-/** The project settings `daemon.hello` carries (docs/vscode/foundations/settings.md). */
+/**
+ * The project settings `daemon.hello` and `settings.update` carry (docs/vscode/foundations/settings.md): all of
+ * them each time, so a setting put back to its default reaches the daemon too.
+ */
 export function settingsOf(config: vscode.WorkspaceConfiguration): SettingsParams {
-  const port = config.get<number>('metro.port', 0);
   return {
     appRoot: config.get<string>('app.root', ''),
     buildMode: config.get<SettingsParams['buildMode']>('build.mode', 'auto'),
-    metroPort: port > 0 ? port : undefined,
+    metroPort: config.get<number>('metro.port', 0),
     useFingerprintCache: config.get<boolean>('build.fingerprintCache', true),
     customIosBuild: config.get<string>('build.iosCommand', ''),
     customAndroidBuild: config.get<string>('build.androidCommand', ''),

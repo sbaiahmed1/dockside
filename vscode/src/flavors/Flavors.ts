@@ -10,7 +10,10 @@ type Shown = FlavorState & { flavors: FlavorItem[]; sources: string[] };
 
 const shown = (s: FlavorState): Shown => ({ ...s, flavors: s.flavors ?? [], sources: s.sources ?? [] });
 
-/** workspaceState key of the chosen flavour; sent to the daemon in `daemon.hello`. */
+/**
+ * workspaceState key where versions before the daemon remembered the flavour kept it. Still sent in `daemon.hello`:
+ * the daemon takes it over while it has no choice of its own for the project. Nothing writes it any more.
+ */
 export const FLAVOR_KEY = 'dockside.flavor';
 
 /** The files a flavour is read from, relative to the app root. */
@@ -38,7 +41,7 @@ export class FlavorPicker implements vscode.Disposable {
     this.render();
   }
 
-  /** The flavour to send in `daemon.hello`. */
+  /** The flavour an older version saved, to send in `daemon.hello`. */
   get saved(): string | undefined {
     return this.memento.get<string>(FLAVOR_KEY);
   }
@@ -54,7 +57,6 @@ export class FlavorPicker implements vscode.Disposable {
 
   private update(state: FlavorState): Shown {
     this.state = shown(state);
-    if (state.selected) void this.memento.update(FLAVOR_KEY, state.selected);
     this.render();
     return this.state;
   }

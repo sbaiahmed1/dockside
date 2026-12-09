@@ -1,21 +1,20 @@
 // Dockside for VS Code: finds the app, runs the daemon, and gives Dockside its views, commands and status bar
 // (docs/vscode/foundations/extension-shell.md).
 import * as vscode from 'vscode';
-import { DaemonClient, type DaemonState } from './daemon/DaemonClient';
+import { DaemonClient, settingsOf, type DaemonState } from './daemon/DaemonClient';
 import { DebuggerControl } from './debugger/Debugger';
 import { bindEditorRequests } from './editor/handlers';
 import { FlavorPicker } from './flavors/Flavors';
 import { detectApp, type DetectedApp } from './project/detect';
 import { Runner } from './run/commands';
 import type { Device } from './protocol/generated';
+import { setFigmaToken } from './settings/figma';
+import { appRootProblem, settingsAction } from './settings/rules';
 import { DeviceStatus } from './status';
 import { DocksidePanel, PANEL_TYPE, type Blocker } from './views/DocksidePanel';
 import type { OutputAppended, OutputKind } from './webview-messages';
 
 let daemon: DaemonClient | undefined;
-
-/** Settings read when the daemon starts. */
-const RESTART_KEYS = ['dockside.app', 'dockside.build', 'dockside.metro', 'dockside.node', 'dockside.daemon'];
 
 /** What the integration tests read. */
 export interface DocksideApi {
@@ -27,12 +26,17 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const output = vscode.window.createOutputChannel('Dockside');
   const found = findApp();
   void vscode.commands.executeCommand('setContext', 'dockside.hasApp', !!found);
+  const rootProblem = found ? undefined : configuredRootProblem();
+  if (rootProblem) {
+    output.appendLine(rootProblem);
+    void vscode.window.showWarningMessage(rootProblem, 'Open Settings').then((c) => c && openSettings('dockside.app.root'));
+  }
 
   const daemonChanged = new vscode.EventEmitter<DaemonState>();
   const blockerChanged = new vscode.EventEmitter<void>();
   const blocker: Blocker = {
     reason: () =>
-      !found ? 'No React Native app in this workspace.'
+      !found ? rootProblem ?? 'No React Native app in this workspace.'
         : !vscode.workspace.isTrusted ? 'Dockside runs the project’s build and bundler: trust this folder to use it.'
           : undefined,
     onDidChange: blockerChanged.event,
@@ -67,7 +71,8 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
     vscode.commands.registerCommand('dockside.openSource', (file: string, line: number, column?: number) => openSource(file, line, column)),
     vscode.commands.registerCommand('dockside.restartDaemon', () => daemon?.restart()),
     vscode.commands.registerCommand('dockside.showDaemonLog', () => output.show(true)),
-    vscode.commands.registerCommand('dockside.openSettings', () => vscode.commands.executeCommand('workbench.action.openSettings', '@ext:dockside.dockside')),
+    vscode.commands.registerCommand('dockside.openSettings', () => openSettings()),
+    vscode.commands.registerCommand('dockside.design.setFigmaToken', () => setFigmaToken(context.secrets)),
   );
 
   const start = () => {
@@ -103,16 +108,19 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
       start();
     }),
     vscode.workspace.onDidChangeConfiguration(async (e) => {
-      if (!daemon || !e.affectsConfiguration('dockside', found?.folder)) return;
-      // Settings the daemon applies as they change; the others need a restart.
-      const live = ['dockside.debugger.autoAttach'];
-      if (live.some((k) => e.affectsConfiguration(k, found?.folder)) && daemon.state.kind === 'running') {
-        const config = vscode.workspace.getConfiguration('dockside', found?.folder);
-        await daemon.state.connection.request('settings.update', { settings: { autoAttachDebugger: config.get<boolean>('debugger.autoAttach', true) } }).catch(() => undefined);
+      const folder = found?.folder ?? vscode.workspace.workspaceFolders?.[0];
+      const action = settingsAction((section) => e.affectsConfiguration(section, folder));
+      if (action === 'reload') {
+        const choice = await vscode.window.showInformationMessage('Reload the window for Dockside to find the app in its new folder?', 'Reload Window');
+        if (choice === 'Reload Window') await vscode.commands.executeCommand('workbench.action.reloadWindow');
+      } else if (action === 'restart' && daemon) {
+        const choice = await vscode.window.showInformationMessage('Restart Dockside to use the new settings?', 'Restart');
+        if (choice === 'Restart') await daemon.restart();
+      } else if (action === 'update' && daemon?.state.kind === 'running') {
+        // The daemon reads them at the next Run (port, build, environment) or app start (debugger).
+        const settings = settingsOf(vscode.workspace.getConfiguration('dockside', found!.folder));
+        await daemon.state.connection.request('settings.update', { settings }).catch((err: Error) => output.appendLine(`The settings did not reach the daemon: ${err.message}`));
       }
-      if (!RESTART_KEYS.some((k) => e.affectsConfiguration(k, found?.folder))) return;
-      const choice = await vscode.window.showInformationMessage('Restart Dockside to use the new settings?', 'Restart');
-      if (choice === 'Restart') await daemon.restart();
     }),
   );
   if (found) output.appendLine(`React Native app: ${found.app.root} (${found.app.kind}, react-native ${found.app.reactNativeVersion})`);
@@ -129,6 +137,21 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
 export async function deactivate(): Promise<void> {
   await daemon?.stop();
   daemon = undefined;
+}
+
+/** Dockside's settings in the Settings editor, or one of them. */
+function openSettings(key?: string): Thenable<unknown> {
+  return vscode.commands.executeCommand('workbench.action.openSettings', key ?? '@ext:dockside.dockside');
+}
+
+/** Why no app was found, when a folder names one in `dockside.app.root` that is not a React Native app. */
+function configuredRootProblem(): string | undefined {
+  for (const folder of vscode.workspace.workspaceFolders ?? []) {
+    const configured = vscode.workspace.getConfiguration('dockside', folder).get<string>('app.root', '');
+    const problem = appRootProblem(configured, !!detectApp(folder.uri.fsPath, configured));
+    if (problem) return problem;
+  }
+  return undefined;
 }
 
 /** The first workspace folder with a React Native app. */

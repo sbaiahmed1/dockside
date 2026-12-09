@@ -68,6 +68,11 @@
         "icon": "$(gear)"
       },
       {
+        "command": "dockside.design.setFigmaToken",
+        "title": "Set Figma Token",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.run",
         "title": "Run App",
         "category": "Dockside",
@@ -260,7 +265,7 @@
           "type": "string",
           "default": "",
           "scope": "resource",
-          "markdownDescription": "The React Native app's folder, relative to the workspace folder. Empty: found automatically (the folder, a child or a grandchild with a `package.json` that depends on `react-native`)."
+          "markdownDescription": "The React Native app's folder, relative to the workspace folder. Empty: found automatically (the folder, a child or a grandchild with a `package.json` that depends on `react-native`). After a change, Dockside asks to reload the window."
         },
         "dockside.build.mode": {
           "type": "string",
@@ -284,13 +289,13 @@
           "type": "string",
           "default": "",
           "scope": "resource",
-          "markdownDescription": "Custom iOS build. Must print the path of the built `.app` as its last line. `DOCKSIDE_DEVICE_ID` is set."
+          "markdownDescription": "Used when `#dockside.build.mode#` is `custom`. Must print the path of the built `.app` as its last line. `DOCKSIDE_DEVICE_ID` is set."
         },
         "dockside.build.androidCommand": {
           "type": "string",
           "default": "",
           "scope": "resource",
-          "markdownDescription": "Custom Android build. Must print the path of the built `.apk` as its last line."
+          "markdownDescription": "Used when `#dockside.build.mode#` is `custom`. Must print the path of the built `.apk` as its last line."
         },
         "dockside.build.fingerprintCache": {
           "type": "boolean",
@@ -310,7 +315,7 @@
           "minimum": 0,
           "maximum": 65535,
           "scope": "resource",
-          "description": "The bundler's port. 0: reuse this project's bundler on 8081 to 8181, else a free port."
+          "markdownDescription": "The bundler's port. `0`: reuse this project's bundler on 8081 to 8181, else a free port. A port is usually particular to one machine: set it in your user settings rather than a committed `.vscode/settings.json`. Applies from the next Run while no bundler of Dockside's runs."
         },
         "dockside.metro.env": {
           "type": "object",
