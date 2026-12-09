@@ -127,6 +127,12 @@
         "command": "dockside.openOutputInTerminal",
         "title": "Show Run Output in a Terminal",
         "category": "Dockside"
+      },
+      {
+        "command": "dockside.selectFlavor",
+        "title": "Select Flavour",
+        "category": "Dockside",
+        "icon": "$(layers)"
       }
     ],
     "menus": {
@@ -198,6 +204,10 @@
         {
           "command": "dockside.openOutputInTerminal",
           "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.selectFlavor",
+          "when": "dockside.daemonRunning && dockside.hasFlavors"
         }
       ]
     },

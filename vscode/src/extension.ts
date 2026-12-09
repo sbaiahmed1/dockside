@@ -3,6 +3,7 @@
 import * as vscode from 'vscode';
 import { DaemonClient, type DaemonState } from './daemon/DaemonClient';
 import { bindEditorRequests } from './editor/handlers';
+import { FlavorPicker } from './flavors/Flavors';
 import { detectApp, type DetectedApp } from './project/detect';
 import { Runner } from './run/commands';
 import type { Device } from './protocol/generated';
@@ -35,13 +36,14 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   let panel: DocksidePanel | undefined;
   const status = new DeviceStatus();
   const runner = new Runner(() => daemon, (tab) => panel?.showTab(tab));
+  const flavors = new FlavorPicker(context.workspaceState, () => daemon, found?.app.root);
   panel = new DocksidePanel(context.extensionUri, () => daemon, blocker, daemonChanged.event, {
     'view.output': (params) => ({ text: runner.terminals.of((params as { kind: OutputKind }).kind).text() }),
   });
   const forwardOutput = (kind: OutputKind) => runner.terminals.of(kind).onDidWrite((text) =>
     panel!.post({ type: 'event', event: 'view/output', payload: { kind, text } satisfies OutputAppended }));
   context.subscriptions.push(
-    output, daemonChanged, blockerChanged, status, runner, panel, forwardOutput('metro'), forwardOutput('build'),
+    output, daemonChanged, blockerChanged, status, runner, flavors, panel, forwardOutput('metro'), forwardOutput('build'),
     vscode.window.registerWebviewPanelSerializer(PANEL_TYPE, panel),
   );
 
@@ -66,6 +68,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         connection.on('device/session', ({ session }) => status.update({ session })),
         connection.on('device/activity', ({ text }) => status.update({ activity: text })),
         runner.bind(connection),
+        flavors.bind(connection),
       ),
     );
     context.subscriptions.push(
@@ -73,6 +76,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
       daemon.onDidChangeState(async (state) => {
         status.daemonChanged(state);
         runner.daemonChanged(state.kind === 'running');
+        flavors.daemonChanged(state.kind === 'running');
         daemonChanged.fire(state);
         if (state.kind === 'running') status.update(await state.connection.request('device.getState', {}).catch(() => ({})));
       }),

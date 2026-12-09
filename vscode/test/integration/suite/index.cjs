@@ -88,6 +88,44 @@ exports.run = async function () {
     await waitFor('both terminals', () => names().includes('Dockside: Metro') && names().includes('Dockside: Build'), 5000);
   });
 
+  // docs/vscode/run-debug/flavours.md, acceptance 1, 2 and the remembered choice. The example app has no flavours:
+  // two scripts are added to its package.json for the check, and the file is put back after it.
+  check('finds flavours when they appear, remembers the choice, and drops them when they go', async () => {
+    const file = path.join(api.app.root, 'package.json');
+    const original = fs.readFileSync(file, 'utf8');
+    const list = () => daemon.connection.request('flavor.list', {});
+    const names = (s) => (s.flavors ?? []).map((f) => f.name).sort().join(',');
+    try {
+      assert.strictEqual(names(await list()), '', 'the example app already has flavours');
+      const pkg = JSON.parse(original);
+      pkg.scripts = { ...pkg.scripts, 'ios:int': 'APP_ENV=int expo run:ios', 'ios:prd': 'APP_ENV=prd expo run:ios' };
+      fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
+      // flavor.list without refresh returns what was last read: only the file watcher makes it change.
+      let state;
+      for (const end = Date.now() + 15000; Date.now() < end; await new Promise((r) => setTimeout(r, 300))) {
+        state = await list();
+        if (names(state) === 'int,prd') break;
+      }
+      assert.strictEqual(names(state), 'int,prd');
+      assert.strictEqual(state.variable, 'APP_ENV');
+      assert.ok(state.sources.includes('package.json'), state.sources.join(', '));
+      assert.strictEqual((await daemon.connection.request('flavor.select', { name: 'prd' })).selected, 'prd');
+
+      const before = daemon.state.pid;
+      await vscode.commands.executeCommand('dockside.restartDaemon');
+      const restarted = await waitFor('the restarted daemon', () => (daemon.state.kind === 'running' && daemon.state.pid !== before ? daemon.state : undefined), 90000);
+      const after = await restarted.connection.request('flavor.list', { refresh: true });
+      assert.strictEqual(after.selected, 'prd', 'the choice did not survive a daemon restart');
+    } finally {
+      fs.writeFileSync(file, original);
+    }
+    for (let end = Date.now() + 15000, state; Date.now() < end; await new Promise((r) => setTimeout(r, 300))) {
+      state = await list();
+      if (names(state) === '') return;
+    }
+    assert.fail('the flavours were still listed after the scripts were removed');
+  });
+
   // Opt-in: the acceptance of docs/vscode/run-debug/run.md on a device nobody else uses (it boots it, and builds,
   // installs and relaunches the app on it). DOCKSIDE_E2E_DEVICE=<simulator UDID or emulator id>.
   const e2eDevice = process.env.DOCKSIDE_E2E_DEVICE;
@@ -167,6 +205,46 @@ exports.run = async function () {
       await waitFor('the run to be idle', () => events.some((e) => e.event === 'run/state' && e.payload.state === 'idle'), 10000);
       const metro = await daemon.connection.request('run.getState', {});
       console.log(`      after Stop: run ${metro.run.state}, Metro ${metro.metro.state}${metro.metro.external ? ' (external, left running)' : ''}`);
+    });
+
+    // docs/vscode/run-debug/flavours.md, acceptance 3 and 4: the flavour's variables reach Metro, and switching
+    // flavour builds again and restarts Dockside's Metro on the same port.
+    check('runs the chosen flavour, then another, with its variables in Metro', async () => {
+      const { execFileSync } = require('node:child_process');
+      const file = path.join(api.app.root, 'package.json');
+      const original = fs.readFileSync(file, 'utf8');
+      const metroEnv = (port) => {
+        const pid = execFileSync('lsof', ['-t', `-iTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).trim().split('\n')[0];
+        return { pid, env: execFileSync('ps', ['eww', '-o', 'command=', '-p', pid], { encoding: 'utf8' }) };
+      };
+      const runWith = async (name) => {
+        assert.strictEqual((await daemon.connection.request('flavor.select', { name })).selected, name);
+        events.length = 0;
+        await vscode.commands.executeCommand('dockside.run');
+        await waitRun(`the app to launch with ${name}`, (e) => e.event === 'run/state' && e.payload.state === 'launched', 30 * 60000);
+        const { metro } = await daemon.connection.request('run.getState', {});
+        assert.ok(!metro.external, 'Metro is external: stop the bundler started outside Dockside first');
+        const built = events.some((e) => e.event === 'process/started' && e.payload.kind === 'build');
+        const seen = metroEnv(metro.port);
+        assert.ok(seen.env.includes(`APP_ENV=${name}`), `Metro (pid ${seen.pid}) does not have APP_ENV=${name}`);
+        console.log(`      ${name}: ${built ? 'built' : 'no build'}; Metro pid ${seen.pid} on ${metro.port} with APP_ENV=${name}`);
+        return { built, port: metro.port, pid: seen.pid };
+      };
+      try {
+        const pkg = JSON.parse(original);
+        pkg.scripts = { ...pkg.scripts, 'ios:int': 'APP_ENV=int expo run:ios', 'ios:prd': 'APP_ENV=prd expo run:ios' };
+        fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
+        await daemon.connection.request('flavor.list', { refresh: true });
+        const first = await runWith('int');
+        const second = await runWith('prd');
+        assert.ok(second.built, 'switching flavour did not build again');
+        assert.strictEqual(second.port, first.port, 'Metro moved to another port');
+        assert.notStrictEqual(second.pid, first.pid, 'Metro was not restarted');
+      } finally {
+        fs.writeFileSync(file, original);
+        await daemon.connection.request('flavor.list', { refresh: true }).catch(() => undefined);
+        await vscode.commands.executeCommand('dockside.stop');
+      }
     });
   }
 

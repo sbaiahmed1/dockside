@@ -5,6 +5,7 @@ import * as fs from 'node:fs';
 import * as vscode from 'vscode';
 import { PROTOCOL_VERSION, type HelloResult, type SettingsParams } from '../protocol/generated';
 import { ErrorCodes, RpcConnection, RpcError } from '../rpc/connection';
+import { FLAVOR_KEY } from '../flavors/Flavors';
 import { HEALTHY_AFTER_MS, RESTART_DELAYS_MS, resolveLaunch } from './launch';
 
 export type DaemonState =
@@ -90,7 +91,7 @@ export class DaemonClient implements vscode.Disposable {
         protocol: PROTOCOL_VERSION,
         client: { name: 'vscode', version: vscode.version },
         root: this.folder.uri.fsPath,
-        settings: settingsOf(config),
+        settings: { ...settingsOf(config), flavor: this.context.workspaceState.get<string>(FLAVOR_KEY) },
         os: process.platform,
       });
       if (this.process !== child) return;

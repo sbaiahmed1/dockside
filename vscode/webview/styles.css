@@ -48,7 +48,9 @@ button:focus-visible, canvas:focus-visible, .output-text:focus-visible { outline
 
 /* The device side. */
 .device { position: relative; height: 100%; display: flex; flex-direction: column; }
-.device-header { padding: 6px 6px 2px; }
+.device-header { display: flex; gap: 4px; padding: 6px 6px 2px; }
+.device-header .device-picker { flex: 1; min-width: 0; }
+.device-header .flavor-picker { flex: 0 1 auto; max-width: 40%; }
 .device-picker {
   display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 6px;
   color: var(--vscode-dropdown-foreground); background: var(--vscode-dropdown-background);

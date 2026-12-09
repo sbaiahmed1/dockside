@@ -90,6 +90,27 @@ export interface FilePath {
   path: string;
 }
 
+export interface FlavorItem {
+  name: string;
+  env: Record<string, string>;
+}
+
+export interface FlavorList {
+  refresh?: boolean;
+}
+
+export interface FlavorSelect {
+  name: string;
+}
+
+export interface FlavorState {
+  variable?: string;
+  flavors?: FlavorItem[];
+  default?: string;
+  sources?: string[];
+  selected?: string;
+}
+
 export interface Frame {
   functionName: string;
   file: string;
@@ -363,6 +384,8 @@ export interface Requests {
   "run.openDevMenu": { params: Empty; result: Delivered };
   "run.relaunch": { params: Empty; result: Relaunched };
   "run.closePreview": { params: Empty; result: Empty };
+  "flavor.list": { params: FlavorList; result: FlavorState };
+  "flavor.select": { params: FlavorSelect; result: FlavorState };
 }
 
 /** Requests the daemon sends and the extension answers. */
@@ -393,4 +416,5 @@ export interface Events {
   "process/started": ProcessStarted;
   "process/output": ProcessOutput;
   "process/exited": ProcessExited;
+  "flavor/changed": FlavorState;
 }

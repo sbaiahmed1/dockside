@@ -2,7 +2,7 @@
 // (hardware buttons, rotation), the screen from the frame socket with touch and keyboard input, and a status
 // line. The webview counterpart of the plugin's DevicePanel and DeviceScreen.
 import { useEffect, useRef, useState } from 'react';
-import type { Button, Device, Key, MetroStatus, Rotation, RunStatus, Session } from '../../src/protocol/generated';
+import type { Button, Device, FlavorState, Key, MetroStatus, Rotation, RunStatus, Session } from '../../src/protocol/generated';
 import { command, config, on, request } from '../bus';
 import { Icon, ToolbarButton } from '../Toolbar';
 import { type DecodedFrame, FrameSocket } from './frames';
@@ -29,6 +29,7 @@ export function DeviceView() {
   const [hasFrame, setHasFrame] = useState(false);
   const [run, setRun] = useState<RunStatus>({ state: 'idle' });
   const [metro, setMetro] = useState<MetroStatus>({ state: 'stopped', external: false });
+  const [flavor, setFlavor] = useState<FlavorState | undefined>();
   const orientation = useRef(0);
   const canvas = useRef<HTMLCanvasElement>(null);
   const socket = useRef<FrameSocket | undefined>(undefined);
@@ -50,7 +51,9 @@ export function DeviceView() {
       on('device/activity', (e) => setActivity(e.text)),
       on('run/state', setRun),
       on('metro/state', setMetro),
+      on('flavor/changed', setFlavor),
     ];
+    void request('flavor.list', {}).then(setFlavor, () => undefined);
     void request('run.getState', {}).then((s) => {
       setRun(s.run);
       setMetro(s.metro);
@@ -225,6 +228,13 @@ export function DeviceView() {
           {selected && <span className="muted-inline">{selected.osVersion}</span>}
           <Icon name="chevron-down" />
         </button>
+        {!!flavor?.flavors?.length && (
+          <button className="device-picker flavor-picker" title="Choose the flavour Run App uses" onClick={() => command('dockside.selectFlavor')}>
+            <Icon name="layers" />
+            <span className="device-name">{flavor.selected ?? 'Flavour'}</span>
+            <Icon name="chevron-down" />
+          </button>
+        )}
       </div>
       <div className="toolbar" role="toolbar" aria-label="App">
         <ToolbarButton icon="play" title="Run App" disabled={!selected || working} onClick={() => command('dockside.run')} />
