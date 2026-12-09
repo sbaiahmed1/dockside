@@ -241,4 +241,4 @@ On `examples/expo-app`, run from VS Code on the iOS simulator, then on the Andro
   `timeline.capture` does not block the daemon's other requests.
 - VS Code has its own "Timeline" view in the Explorer (file history); Dockside's is a tab inside its own view,
   and its commands read "Dockside: Timeline: …".
-- Export Bug Report is not on the tab yet: it comes with [bug-report.md](bug-report.md).
+- Export Bug Report is on the tab's toolbar; see [bug-report.md](bug-report.md).
