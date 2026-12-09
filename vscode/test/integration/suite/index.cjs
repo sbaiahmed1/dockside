@@ -439,6 +439,73 @@ exports.run = async function () {
       console.log(`      routes: ${(await c.request('router.state', {})).routes.length}; ended at ${(await route()).display}`);
     });
 
+    // docs/vscode/inspect/element-inspector.md, acceptance 1, 2, 4 and 5 (the hierarchy menu, 3, and the agent's
+    // outline, 6, are checked by hand). The title's outline comes from following the cursor; Inspect then looks at its
+    // centre and opens the source.
+    check('follows the editor cursor to the element on the device, inspects it and opens its code', async () => {
+      const c = daemon.connection;
+      await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+      await c.request('router.open', { target: '/' });
+      await waitFor('the home screen', async () => (await c.request('router.state', {})).current?.display === '/', 20000);
+      await new Promise((r) => setTimeout(r, 1000)); // the screen's transition
+      const file = path.join(api.app.root, 'src', 'app', 'index.tsx');
+      const lines = fs.readFileSync(file, 'utf8').split('\n');
+      const titleLine = lines.findIndex((l) => l.includes('<ThemedText type="title"'));
+      const titleColumn = lines[titleLine].indexOf('<');
+      const outlines = [];
+      const statuses = [];
+      const subs = [
+        c.on('inspector/highlight', (e) => outlines.push(e.rect)),
+        c.on('inspector/followStatus', (e) => statuses.push(e.text)),
+      ];
+      try {
+        // 5: the cursor in the title's tag selects it on the device.
+        const editor = await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: false });
+        await new Promise((r) => setTimeout(r, 1700)); // past the window in which a cursor move is Dockside's own
+        const inTag = new vscode.Position(titleLine, titleColumn + 3);
+        editor.selection = new vscode.Selection(inTag, inTag);
+        const rect = await waitFor('the title outlined from the cursor', async () => outlines.find((r) => r && r.width > 0), 20000);
+        assert.ok(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= 1.01 && rect.y + rect.height <= 1.01, `outline off the screen: ${JSON.stringify(rect)}`);
+        // 1 and 2: Inspect at its centre finds the title, the hover outlines it, and its code opens.
+        await vscode.commands.executeCommand('dockside.inspect.toggle', true);
+        assert.strictEqual((await c.request('inspector.getState', {})).on, true);
+        const centre = { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+        assert.ok((await c.request('inspector.hover', centre)).highlight, 'no outline under the pointer');
+        const result = await c.request('inspector.inspectAt', { ...centre, select: true });
+        const title = result.components.find((it) => it.location && it.location.file === file && it.location.line === titleLine + 1);
+        assert.ok(title, `the title's JSX is not among ${JSON.stringify(result.components.map((it) => [it.name, it.location && `${path.basename(it.location.file)}:${it.location.line}`]))}`);
+        assert.ok(result.primary !== undefined && result.primary !== null, 'no component to open');
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        assert.strictEqual((await c.request('inspector.open', { name: title.name, location: title.location })).opened, true);
+        const opened = await waitFor('the title in the editor', async () => {
+          const e = vscode.window.activeTextEditor;
+          return e && e.document.uri.fsPath === file && e.selection.active.line === titleLine ? e : undefined;
+        }, 10000);
+        // Opening the code is not the developer choosing another element: no status, no new selection.
+        const before = outlines.length;
+        await new Promise((r) => setTimeout(r, 600));
+        assert.strictEqual(outlines.length, before, 'opening the code changed the selection');
+        // 4: Inspect off.
+        await vscode.commands.executeCommand('dockside.inspect.toggle', false);
+        assert.strictEqual((await c.request('inspector.getState', {})).on, false);
+        // 5: a tag of another screen is not on the device's screen.
+        await new Promise((r) => setTimeout(r, 1200));
+        const explore = path.join(api.app.root, 'src', 'app', 'explore.tsx');
+        const other = await vscode.window.showTextDocument(vscode.Uri.file(explore), { preview: false });
+        const exploreLines = other.document.getText().split('\n');
+        const tagLine = exploreLines.findIndex((l) => /^\s*<ThemedText/.test(l));
+        const at = new vscode.Position(tagLine, exploreLines[tagLine].indexOf('<') + 2);
+        other.selection = new vscode.Selection(at, at);
+        const status = await waitFor('the off-screen status', async () => statuses.find((t) => t && t.includes('is not on the device')), 20000);
+        assert.match(status, /explore\.tsx:\d+\) is not on the device's screen, which shows \//);
+        console.log(`      outline ${['x', 'y', 'width', 'height'].map((k) => rect[k].toFixed(2)).join(' ')}; ${result.components.length} components, primary ${result.components[result.primary].name}; opened ${path.basename(opened.document.fileName)}:${titleLine + 1}`);
+      } finally {
+        subs.forEach((s) => s.dispose());
+        await vscode.commands.executeCommand('dockside.inspect.toggle', false);
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      }
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
