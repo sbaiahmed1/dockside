@@ -100,7 +100,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Settings | [foundations/settings.md](foundations/settings.md) | P1 | `DocksideSettings` | `contributes.configuration` | done |
 | Build, CI and release | [foundations/build-ci-release.md](foundations/build-ci-release.md) | P0 | — | — | not started |
 | Testing | [foundations/testing.md](foundations/testing.md) | P0 | — | `@vscode/test-electron` | not started |
-| Device | [run-debug/device.md](run-debug/device.md) | P1 | `device/**` | webview | not started |
+| Device | [run-debug/device.md](run-debug/device.md) | P1 | `device/**` | webview | done |
 | Run | [run-debug/run.md](run-debug/run.md) | P1 | `project/` | pseudoterminal, status bar | in progress |
 | Flavours | [run-debug/flavours.md](run-debug/flavours.md) | P1 | `project/Flavors.kt` | QuickPick | done |
 | Debugger | [run-debug/debugger.md](run-debug/debugger.md) | P1 | `cdp/CdpProxy.kt` | debug API (js-debug attach) | done |

@@ -1,6 +1,6 @@
 # Device
 
-**Phase:** P1 · **Status:** not started
+**Phase:** P1 · **Status:** done
 
 ## Goal
 
@@ -100,7 +100,7 @@ and toolbar are new (a webview).
 
 ## Sub-features
 
-- [ ] **Device list, boot and shut down**: simulators (`simctl list`), AVDs and running emulators, adb phones,
+- [x] **Device list, boot and shut down**: simulators (`simctl list`), AVDs and running emulators, adb phones,
   cabled iPhones (`devicectl`); problems shown when Xcode or the Android SDK is missing.
   - core: move `DeviceManager.refresh/select/startSelected/shutdownSelected/restartSelected` unchanged; replace the
     `PropertiesComponent` key with the core state store.
@@ -110,7 +110,8 @@ and toolbar are new (a webview).
     QuickPick grouped by platform; *Shut Down Device* turns into *Start Device* when the selected one is off.
   - test: contract test that `device.list` returns `DeviceParsingTest`'s fixtures through the daemon; e2e: select a
     booted simulator and see `device/session` reach `streaming`.
-- [ ] **iOS simulator frames through sim-helper**: JPEG frames at panel size (`maxSize`), quality changes, full
+  - done: `device.list`, `device.refresh`, `device.select` (boots a stopped device, as in the plugin, so there is no separate `device.boot`), `device.shutdown`; *Shut Down Device* turns into *Start Device* when the selected device is off (`dockside.startDevice` selects it again). Fixed in core: an Android emulator still read as running right after Shut Down (`emu kill` returns before it exits), so the plugin also kept showing *Shut Down*; the shutdown now waits for the process to end.
+- [x] **iOS simulator frames through sim-helper**: JPEG frames at panel size (`maxSize`), quality changes, full
   resolution capture.
   - core: `SimHelperSession` keeps the JPEG bytes it reads from stdout and publishes them with the decoded image
     made lazy; `setViewportSize` still sends `maxSize`.
@@ -119,7 +120,8 @@ and toolbar are new (a webview).
     `rotation` quarter turns; sends its CSS size × `devicePixelRatio` as the viewport on resize.
   - test: `JpegFramesTest` and `ViewportTest` stay in Kotlin; a protocol test checks a frame header round-trip;
     manual frame-rate check (≥ 30 fps while scrolling a list).
-- [ ] **Android emulator through gRPC**: `streamScreenshot` RGB888 at panel size, auth token from the discovery
+  - done: in P0 (frame socket, spike A). `device.captureFull` is left for [recording](../understand/recording.md), its first user.
+- [x] **Android emulator through gRPC**: `streamScreenshot` RGB888 at panel size, auth token from the discovery
   file, JWT-protected emulators reported as unavailable.
   - core: `EmulatorGrpcSession` with core's own grpc dependency; JPEG encoding of each published frame (quality
     0.8, ImageIO or libjpeg-turbo via TwelveMonkeys, to measure).
@@ -128,19 +130,22 @@ and toolbar are new (a webview).
   - extension: nothing platform-specific.
   - test: `DeviceIntegrationTest` (emulator part) run against `core`; manual: emulator started outside Dockside
     with `-grpc-use-jwt` shows the message.
-- [ ] **Physical Android phone (H.264)**: `screenrecord --output-format=h264` piped into
+  - done: in P0; checked again as the main device and as the mirror.
+- [x] **Physical Android phone (H.264)**: `screenrecord --output-format=h264` piped into
   `dockside-sim-helper --decode-h264`, restarted when it ends, screenshots when there is no video; input through
   `adb shell input`.
   - core: `PhoneScreens` as a daemon singleton; `AdbSession` unchanged.
   - protocol: `device/frame` (sim-helper JPEG forwarded); `capabilities.multiTouch = false`.
   - extension: hide pinch hints when `multiTouch` is false.
   - test: `PhoneScreenTest`; manual on a USB phone (not part of CI).
-- [ ] **Cabled iPhone, view only**: `--capture-device <udid>` frames, no input.
+  - done: the same session code as the plugin; not tried, no phone at hand.
+- [x] **Cabled iPhone, view only**: `--capture-device <udid>` frames, no input.
   - core: `SimHelperSession` with `viewOnly`, capabilities `interactive=false`.
   - protocol: `device/session.capabilities.interactive = false`.
   - extension: the screen shows a "view only" badge, ignores pointer and key events, buttons disabled.
   - test: `DevicectlTest`; manual with a cabled iPhone.
-- [ ] **Touch and multitouch**: press, drag, release as `down/move/up`; Alt-drag makes a two-finger pinch around
+  - done: the screen takes no input and the toolbar shows a *View only* badge when `capabilities.interactive` is false. Not tried with a phone.
+- [x] **Touch and multitouch**: press, drag, release as `down/move/up`; Alt-drag makes a two-finger pinch around
   the screen centre; positions are fractions of the displayed frame, mapped to native with `displayedToNative`.
   - core: unchanged (`DeviceManager.input` keeps the order; mirrored input still goes to the mirror session).
   - protocol: `device.touch`. Pointer moves are coalesced to one per animation frame in the webview; requests are
@@ -148,7 +153,8 @@ and toolbar are new (a webview).
   - extension: pointer events with `setPointerCapture`; `altKey` (Option on macOS) adds the mirrored point.
   - test: unit test of the webview's pointer → fraction mapping for the four rotations (same cases as
     `Geometry.kt`); manual tap, scroll and pinch on a map.
-- [ ] **Keyboard**: special keys (`SpecialKey`) and typed text; the simulator gets HID usages (`HidKeys`, or `type`
+  - done: in P0; touch goes over the frame socket, not JSON-RPC (the open question on latency). The screen's tooltip says Option-drag pinches when the device has multitouch.
+- [x] **Keyboard**: special keys (`SpecialKey`) and typed text; the simulator gets HID usages (`HidKeys`, or `type`
   for the Mac layout), the emulator `sendKey`, phones `input text`.
   - core: unchanged.
   - protocol: `device.key` with `special` or `text`.
@@ -156,27 +162,31 @@ and toolbar are new (a webview).
     printable characters go as `text` from `beforeinput`/`keydown` (`key.length === 1`, no Ctrl/Cmd). VS Code
     keybindings must not steal keys while the screen has focus (see open questions).
   - test: manual: type into the example app's search field, Backspace and Enter.
-- [ ] **Hardware buttons**: Home, Back, Recent apps, Lock, Volume up, Volume down, shown only when the session's
+  - done: in P0 (`device.key`).
+- [x] **Hardware buttons**: Home, Back, Recent apps, Lock, Volume up, Volume down, shown only when the session's
   `capabilities.buttons` has them.
   - core: unchanged; `FlowRecorder.onButton` and the timeline note stay in core and are called by the daemon's
     `device.button` handler (today the panel calls them).
   - protocol: `device.button`.
   - extension: toolbar buttons and the `dockside.press*` commands.
   - test: manual on both platforms (Back only on Android).
-- [ ] **Rotation**: next orientation clockwise; iOS frames stay portrait and carry `rotation`, emulator frames come
+  - done: Volume up and down added to the toolbar; `dockside.press*` and `dockside.volume*` commands; the daemon notes each press in the timeline and the flow recorder, as the panel does.
+- [x] **Rotation**: next orientation clockwise; iOS frames stay portrait and carry `rotation`, emulator frames come
   rotated.
   - core: the current orientation is kept per session in core (today in `DevicePanel.orientation`).
   - protocol: `device.rotate`; frames carry `rotation`.
   - extension: *Rotate* button, enabled when `capabilities.rotation`; the canvas swaps width and height.
   - test: manual: rotate on both, tap a button in landscape and check it lands.
-- [ ] **StreamDemand: webview visibility → 2 fps**: full rate only while a Dockside device view is visible, or a
+  - done: `device.rotate` also takes `turns` (quarter turns from the current orientation, kept per session in the daemon), used by the toolbar and `dockside.rotateDevice`.
+- [x] **StreamDemand: webview visibility → 2 fps**: full rate only while a Dockside device view is visible, or a
   holder (recording, motion watch) asked for it.
   - core: `StreamDemand` unchanged apart from the `Handle` type.
   - protocol: `device.setVisible { window, visible }`; `window` is the workspace folder URI plus the view id.
   - extension: `WebviewView.onDidChangeVisibility` and the panel's `onDidChangeViewState`; `retainContextWhenHidden`
     stays off for the device view, so a hidden view also stops decoding (see open questions).
   - test: `StreamDemandTest`; e2e test that hides the view and sees the frame rate fall to about 2 fps.
-- [ ] **Two devices side by side**: *Mirror to Another Device* boots a second device (other platform allowed) and
+  - done: the panel is a `WebviewPanel` with the context retained, so a hidden panel keeps running: the extension posts `view/visible` from `onDidChangeViewState`, and the page sends `visible` on each frame socket (no `device.setVisible`). `device.getState.fullRate` shows the result.
+- [x] **Two devices side by side**: *Mirror to Another Device* boots a second device (other platform allowed) and
   shows it beside the first, input mirrored (taps by element, see
   [mirror-and-test-recording](mirror-and-test-recording.md)).
   - core: `DeviceManager.startMirror/stopMirror/mirrorInput` unchanged.
@@ -185,6 +195,7 @@ and toolbar are new (a webview).
   - extension: the webview shows two canvases in a row (column when narrow), each with its own status; the chooser
     is a QuickPick listing "name · platform (boots it)".
   - test: manual: iOS simulator + Android emulator, tap through the example app's tabs on the main one.
+  - done: `device.startMirror`, `device.stopMirror`, event `device/mirror`, `device.getState.mirror`; the second screen comes from the frame socket's `mirror` slot; commands `dockside.mirrorToDevice` and `dockside.stopMirror`. Input is mirrored by position (`DeviceManager.input`); mirroring taps by element is part of [mirror-and-test-recording](mirror-and-test-recording.md).
 
 ## Depends on
 
@@ -212,6 +223,19 @@ On `examples/expo-app`, with the app installed (see [run.md](run.md)):
 6. *Mirror to Another Device* → the emulator: both screens show, a tap on a tab on the simulator changes the tab
    on the emulator.
 7. *Shut Down Device* on the emulator, then *Start Device*: it boots and streams again.
+
+Results (`vscode/test/integration/suite/index.cjs`), iPhone 17 simulator mirrored to the Android emulator, then
+the other way round, 26 of 26 each:
+
+- "lowers the stream to 2 fps while the panel is hidden, and back when it is shown" (5): a file opened over the
+  panel lowers the rate, showing the panel brings it back.
+- "presses hardware buttons, rotates and types on the device" (2–4): volume buttons, a quarter turn each way,
+  a special key.
+- "mirrors to …, then stops" (6): the second device streams, `device/mirror` follows the start and the stop.
+- "shuts the device down, and Start Device boots it again" (7).
+- By hand in VS Code (with argent): the picker, the two toolbars, the iPhone streaming, *Mirror to Another
+  Device* showing the emulator beside it, *Stop Mirroring*. Taps and typing on the screen were not tried again
+  by hand after the screen became its own component (two screens); the code that sends them did not change.
 
 ## Gaps, risks, open questions
 
