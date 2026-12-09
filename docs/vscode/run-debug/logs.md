@@ -1,6 +1,6 @@
 # Logs
 
-**Phase:** P1 · **Status:** not started
+**Phase:** P1 · **Status:** done
 
 ## Goal
 
@@ -56,37 +56,37 @@ with `OpenFileHyperlinkInfo` becomes a webview list (JS logs) and pseudoterminal
 
 ## Sub-features
 
-- [ ] **JS console and uncaught errors**: `console.*`, `Runtime.exceptionThrown`, `Log.entryAdded`, ANSI stripped,
+- [x] **JS console and uncaught errors**: `console.*`, `Runtime.exceptionThrown`, `Log.entryAdded`, ANSI stripped,
   long lines capped.
   - core: `LogService` unchanged.
   - protocol: `log/entry`, `log.snapshot`.
   - extension: the webview appends entries, keeps at most the core's `MAX_ENTRIES`.
   - test: contract test with a fake runtime emitting `Runtime.consoleAPICalled`; webview unit test of rendering.
-- [ ] **Links to source**: each entry shows `file.tsx:line` of its first project frame; errors list up to 8 project
+- [x] **Links to source**: each entry shows `file.tsx:line` of its first project frame; errors list up to 8 project
   frames below.
   - core: `isProjectSource` unchanged.
   - protocol: `StackFrame` in the entry.
   - extension: open at line and column; frames outside the workspace are plain text.
   - test: e2e: a fake entry's link opens the file at the right line.
-- [ ] **Symbolication**: stacks mapped through Metro's `/symbolicate` before the entry is shown, without holding up
+- [x] **Symbolication**: stacks mapped through Metro's `/symbolicate` before the entry is shown, without holding up
   the event stream.
   - core: `Symbolicator` and the queue in `LogService` unchanged.
   - protocol: none.
   - extension: none.
   - test: `CdpParsingTest` on `core`; manual: an error's link points to the TS file, not the bundle.
-- [ ] **Level filter, timestamps, Clear, text filter**: levels as today; text filter added (the JetBrains console
+- [x] **Level filter, timestamps, Clear, text filter**: levels as today; text filter added (the JetBrains console
   has its own search).
   - core: `LogService.clear`.
   - protocol: `log.clear`, `log/cleared`.
   - extension: filters run in the webview over the kept entries; settings remember the level and timestamps.
   - test: webview unit tests.
-- [ ] **Native logs**: unified log for the simulator (by executable), logcat by uid on Android, restarted after
+- [x] **Native logs**: unified log for the simulator (by executable), logcat by uid on Android, restarted after
   each launch; a note for a physical iPhone.
   - core: `NativeLogService` on `ManagedProcess`.
   - protocol: `process/*` with `kind: "nativeLog"`, `log/nativeNote`, `log.nativeRecent`.
   - extension: *Dockside: Native Logs* pseudoterminal, created on first output, cleared per process.
   - test: manual on both platforms; the e2e checks a `process/started` of kind `nativeLog` after Run.
-- [ ] **Metro and Build tabs**: see [run.md](run.md) (same pseudoterminals).
+- [x] **Metro and Build tabs**: see [run.md](run.md) (same pseudoterminals).
   - core: —
   - protocol: —
   - extension: `dockside.showMetroOutput`, `dockside.showBuildOutput`.
@@ -120,3 +120,40 @@ On `examples/expo-app`, iOS simulator then Android emulator:
   and filters; the cost is a custom list. Revisit if VS Code's terminal link provider
   (`registerTerminalLinkProvider`) would let a pseudoterminal do it with less code.
 - Very chatty apps: `log/entry` per line over JSON-RPC may be heavy; batch entries every 50 ms in the daemon.
+- Settled: the daemon keeps the names it already had: `log.get` (entries, and the native note) and the batched
+  event `log/entries` (100 ms), gated by `events.subscribe` so lines cost nothing while no Logs tab is open. Entries
+  carry no `id`: the webview appends what comes after its `log.get` and trims to 5 000, like the core.
+- Settled: the panel layout replaced the separate view and pseudoterminals. Logs is a tab in the panel's Data group,
+  Native Logs a tab in its Output group (the same output view as Metro and Build), and *Dockside: Native Logs* is a
+  terminal on request (`dockside.openOutputInTerminal`).
+- Settled: the level and *Show Timestamps* are kept with the panel's state (`vscode.setState`), not as settings:
+  they are a view's state, like the tab chosen.
+- Settled: links open in an editor group that does not hold the Dockside panel (`dockside.openSource`), so the panel
+  stays in view.
+
+## Progress notes
+
+Done on `feature/vscode-logs`:
+
+- core: `LogService` reads an error logged with `console.error` (React's render errors come that way, through
+  `ExceptionsManager`): it fetches the error's full `stack` with `Runtime.getProperties`, takes its frames instead of
+  the console call's (which only point at React Native's own files), and shows the error's first line in place of
+  the object preview. The JetBrains plugin gets the fix too. `CdpParsingTest` covers the stack parsing and the
+  error detection.
+- daemon: process kind `nativeLog` (no log file) follows `NativeLogService.process`; `log.get` returns the native
+  note and `log/nativeNote` sends its changes.
+- extension: `webview/logs/LogsView.tsx` (Clear, level, timestamps, text filter, count, `file:line` links, up to 8
+  project frames under an error), `webview/logs/filter.ts` (unit tested), the Native Logs output tab and terminal,
+  and the commands `dockside.showLogs`, `dockside.clearLogs`, `dockside.showNativeLogs`, `dockside.openSource`.
+- Integration checks: a link opens the file beside the panel at its line and column. Opt-in on a device
+  (`DOCKSIDE_E2E_DEVICE`): after Run, a `nativeLog` process runs and writes output; a `console.warn` added to
+  `index.tsx` arrives as a warning located on its line; opening `expoapp://shop/crash` gives an error with project
+  frames in `shop/crash.tsx`.
+- Acceptance, 2026-12-09: the device checks passed on the iPhone 17 simulator (unified log by executable) and the
+  Android emulator, API 37 (`logcat --uid`). By hand in VS Code on the iPhone 17: the startup log, the yellow
+  warning linking to `index.tsx:33` (opened beside the panel on that line), the render error with
+  `at ReceiptView crash.tsx:7` (LogBox shows `crash.tsx (7:55)`), *Errors only* (2 of 5), timestamps, Clear, and the
+  Native Logs tab following the app.
+
+Not done: an object logged without a preview shows as `Object` (as in the JetBrains plugin); relaunching the app by
+hand to see the native log follow it was not checked separately (the native log restarts with each Run).
