@@ -81,6 +81,61 @@ exports.run = async function () {
     await waitFor('both terminals', () => names().includes('Dockside: Metro') && names().includes('Dockside: Build'), 5000);
   });
 
+  // Opt-in: the acceptance of docs/vscode/run-debug/run.md on a device nobody else uses (it boots it, and builds,
+  // installs and relaunches the app on it). DOCKSIDE_E2E_DEVICE=<simulator UDID or emulator id>.
+  const e2eDevice = process.env.DOCKSIDE_E2E_DEVICE;
+  if (e2eDevice) {
+    const events = [];
+    const waitRun = (what, test, timeoutMs) => waitFor(what, () => {
+      const failed = events.find((e) => e.event === 'run/state' && e.payload.state === 'failed');
+      if (failed) assert.fail(`run failed: ${failed.payload.message}`);
+      return events.find(test);
+    }, timeoutMs);
+    const runSteps = () => events.filter((e) => e.event === 'run/state').map((e) => e.payload.step ?? e.payload.state);
+
+    check(`runs the app on ${e2eDevice}`, async () => {
+      const c = daemon.connection;
+      c.onAny((event, payload) => events.push({ event, payload, at: Date.now() }));
+      await c.request('events.subscribe', { topics: ['process/output'] });
+      await c.request('device.select', { id: e2eDevice });
+      await vscode.commands.executeCommand('dockside.run');
+      const launched = await waitRun('the app to launch', (e) => e.event === 'run/state' && e.payload.state === 'launched', 30 * 60000);
+      const metro = events.filter((e) => e.event === 'metro/state').pop().payload;
+      console.log(`      steps: ${runSteps().join(' → ')}`);
+      console.log(`      launched ${launched.payload.appId} on ${launched.payload.device.name}; Metro on ${metro.port}${metro.external ? ' (external)' : ''}`);
+      const builds = events.filter((e) => e.event === 'process/started' && e.payload.kind === 'build');
+      console.log(`      build processes: ${builds.length}; output messages: ${events.filter((e) => e.event === 'process/output').length}`);
+    });
+
+    check('runs again without a native build', async () => {
+      events.length = 0;
+      const start = Date.now();
+      await vscode.commands.executeCommand('dockside.run');
+      await waitRun('the app to launch again', (e) => e.event === 'run/state' && e.payload.state === 'launched', 5 * 60000);
+      const note = events.find((e) => e.event === 'run/buildNote' && e.payload.text);
+      assert.ok(note, `no build note; steps: ${runSteps().join(' → ')}`);
+      assert.ok(!events.some((e) => e.event === 'process/started' && e.payload.kind === 'build'), 'a build ran');
+      console.log(`      ${((Date.now() - start) / 1000).toFixed(1)} s; note: ${note.payload.text}`);
+    });
+
+    check('reloads and opens the dev menu through the bundler', async () => {
+      await new Promise((r) => setTimeout(r, 5000));
+      assert.deepStrictEqual(await daemon.connection.request('run.reload', {}), { delivered: true });
+    });
+
+    check('Rebuild and Run starts a build, and Stop ends it', async () => {
+      events.length = 0;
+      await vscode.commands.executeCommand('dockside.rebuildAndRun');
+      const build = await waitRun('a build process', (e) => e.event === 'process/started' && e.payload.kind === 'build', 10 * 60000);
+      await new Promise((r) => setTimeout(r, 3000));
+      await vscode.commands.executeCommand('dockside.stop');
+      await waitFor('the build to exit', () => events.find((e) => e.event === 'process/exited' && e.payload.id === build.payload.id), 120000);
+      await waitFor('the run to be idle', () => events.some((e) => e.event === 'run/state' && e.payload.state === 'idle'), 10000);
+      const metro = await daemon.connection.request('run.getState', {});
+      console.log(`      after Stop: run ${metro.run.state}, Metro ${metro.metro.state}${metro.metro.external ? ' (external, left running)' : ''}`);
+    });
+  }
+
   check('restarts the daemon after it is killed', async () => {
     const before = daemon.state.pid;
     process.kill(before, 'SIGKILL');
