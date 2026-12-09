@@ -171,6 +171,9 @@ through their previews, see [../inspect/component-previews.md](../inspect/compon
 
 ## Gaps, risks, open questions
 
+- The Performance tab exists in the webview with its CPU section only ([cpu-profiler.md](cpu-profiler.md),
+  `webview/perf/PerformanceView.tsx`); the charts, Renders, Memory and Startup join it here.
+
 - Chart colours: whether `--vscode-charts-*` variables are exposed inside webviews was not verified; the webview
   kit can fall back to fixed light / dark pairs.
 - A heap snapshot of a large app is hundreds of MB of JSON parsed in the daemon: the daemon's heap size

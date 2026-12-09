@@ -1,6 +1,6 @@
 # CPU profiler
 
-**Phase:** P3 · **Status:** not started
+**Phase:** P3 · **Status:** done
 
 ## Goal
 
@@ -77,46 +77,63 @@ column: number, kind: string, library?: string, where: string }` and `nodes[0]` 
 
 ## Sub-features
 
-- [ ] **Start and stop sampling on Hermes**: 1 ms sampling where supported; clear errors when the app is not
+- [x] **Start and stop sampling on Hermes**: 1 ms sampling where supported; clear errors when the app is not
       connected or the engine refuses.
   - core: `CpuProfiler.start()` / `stop()` on the core `RuntimeBridge` CDP client.
   - protocol: `cpu.start`, `cpu.stop`, `cpu/state`.
   - extension: the toggle command; status "Profiling… use the app, then press Stop CPU Profile."
   - test: core test with a fake CDP client that returns a recorded profile.
-- [ ] **Map frames to the source**: script URLs filled from `Debugger.scriptParsed`, frames symbolicated through
+  - done: `CpuDomain` (`cpu.start`, `cpu.stop`, `cpu.getState`, `cpu/state`, moved out of the Timeline's domain),
+    `CpuControl` (`dockside.startCpuProfile` / `dockside.stopCpuProfile`, one toggle on `dockside.cpuRecording`).
+- [x] **Map frames to the source**: script URLs filled from `Debugger.scriptParsed`, frames symbolicated through
       Metro (one column right when the first try fails), Hermes' empty arrow-function names replaced by the
       mapped name.
   - core: `CpuProfiler.analyze` unchanged.
   - test: `CpuProfileTest.kt` in `core`.
-- [ ] **Flame graph**: width is time in the function and its callees; click zooms into a bar, clicking one above
+  - done: unchanged in core. One fix: Hermes gives the line that was running, not the function's, so a named
+    function sampled at several lines was split into several bars and rows; it is now one frame at its first line
+    sampled (anonymous functions keep their line). The plugin gets the fix too.
+- [x] **Flame graph**: width is time in the function and its callees; click zooms into a bar, clicking one above
       zooms out; **Whole Profile** resets; tooltip shows self and total ms and "Double-click to open".
   - core: flattened `nodes` with totals.
   - protocol: `CpuProfileView.nodes`, `frames`.
   - extension: canvas renderer and hit-testing ported from `FlameGraph` (`at(x, y)`, `pathFrom`, `depth` capped at
     400 levels).
   - test: webview unit tests (layout of a three-level tree, zoom path); screenshot test in light and dark.
-- [ ] **Colours by origin**: your code, React Native, React and scheduler, other libraries, engine, GC.
+  - done: `src/perf/flame.ts` (tree from the flattened nodes, `layout`, `zoomOnClick`, `pathFrom`, `rowsOf`,
+    `barAt`, texts) and the canvas in `webview/perf/PerformanceView.tsx`. The hovered bar is lightened with a
+    white wash; the tooltip is the canvas' `title`.
+- [x] **Colours by origin**: your code, React Native, React and scheduler, other libraries, engine, GC.
   - core: `kind` per frame.
   - extension: colour table from `cpuColor`.
   - test: core unit test of `kind` for sample paths (`/app/src/x.tsx`, `/…/node_modules/react-native/…`,
     `/…/node_modules/react/…`, `(garbage collector)`, `(program)`).
-- [ ] **Functions by self time**: top 300 without `(idle)`, "self ms (share) · total ms", name, where.
+  - done: `CpuFrame.kind` in core, `CPU_COLORS` in `src/perf/flame.ts` (the Timeline's JS lane uses the same).
+- [x] **Functions by self time**: top 300 without `(idle)`, "self ms (share) · total ms", name, where.
   - extension: virtualized list; double-click opens the source.
   - test: webview unit test on a recorded payload.
-- [ ] **Double-click opens the source**: from a bar, a function, the Timeline's CPU spans.
+  - done: the daemon sends the top 300 without `(idle)`; the list renders them as plain rows (300 rows need no
+    virtualizing).
+- [x] **Double-click opens the source**: from a bar, a function, the Timeline's CPU spans.
   - extension: `openLocation` → `showTextDocument`.
   - test: `@vscode/test-electron` test that the editor opens the file at the line.
-- [ ] **Save and open `.cpuprofile` files**: each profile saved (latest 20 kept); **Open CPU Profile…** loads one
+  - done: through the existing `dockside.openSource` command, for local paths only (as the Timeline).
+- [x] **Save and open `.cpuprofile` files**: each profile saved (latest 20 kept); **Open CPU Profile…** loads one
       from Dockside or Chrome DevTools; **Show File** reveals the saved one.
   - core: `save` / `load` with the injected data directory.
   - protocol: `cpu.load`, `CpuProfileView.file`.
   - extension: open dialog; reveal via the `revealFileInOS` command.
   - test: core test that only 20 files are kept; load a Chrome DevTools fixture.
-- [ ] **Busy stretches for the Timeline**: where the JS thread worked without a pause, with its main function.
+  - done: `cpu.load` (refuses a relative or missing path; a file that does not parse gives
+    "x is not a CPU profile." and a later good load clears it), `dockside.openCpuProfile` (open dialog in the saved
+    profiles' folder; a `Uri` argument skips it), `dockside.revealCpuProfile` (`revealFileInOS`).
+- [x] **Busy stretches for the Timeline**: where the JS thread worked without a pause, with its main function.
   - core: `busyStretches` unchanged; read by `TimelineService`.
   - protocol: `CpuProfileView.busy`, and `CpuLaneData` in [timeline.md](timeline.md).
   - test: existing core tests.
-- [ ] **MCP tool `rn_cpu_profile`** keeps working when VS Code hosts the daemon.
+  - done: `CpuProfileView.busy` with `top` / `ours` as frame indexes.
+- [x] **MCP tool `rn_cpu_profile`** keeps working when VS Code hosts the daemon.
+  - done: unchanged; its profile reaches the view through `cpu/profile`.
 
 ## Depends on
 
@@ -139,6 +156,41 @@ On `examples/expo-app`, on the iOS simulator and then the Android emulator:
 4. **Show File** reveals a `.cpuprofile`; **Open CPU Profile…** on that file shows the same graph.
 5. With the app stopped, **Profile CPU** shows "The app is not connected. Run it first."
 
+## Settled during the work
+
+- The CPU section is the **Performance** tab of the Dockside panel's webview (the Data group), not a view of its
+  own: its toolbar has **Profile CPU** / **Stop CPU Profile**, **Open CPU Profile…**, **Whole Profile** and **Show
+  File**. The rest of Performance ([performance.md](performance.md)) joins it later. The four commands are also in
+  the Command Palette (start and stop switch on `dockside.cpuRecording`).
+- The CPU methods and events moved from `TimelineDomain` to their own `CpuDomain` and `CpuProtocol.kt`.
+- `cpu.profileFor`, `cpu.load` and `cpu.current` return `{ profile?: CpuProfileView, error?: string }` rather than
+  `CpuProfileView | null`, so a failure says why. `cpu.profileFor` takes 1 ms to 5 minutes and is refused while a
+  recording runs. `cpu/profile` is sent whenever a profile is made or opened, by any client.
+- `CpuProfileView` has no `spans`: the Timeline reads them with its capture (`CpuLaneData`). Nodes are flattened
+  depth first (a parent always comes before its children), cut at 400 levels as the plugin draws them.
+- The CPU colours moved from the Timeline's `lanes.ts` to `src/perf/flame.ts`; `lanes.ts` re-exports them.
+
+## Acceptance results
+
+- **Integration** (`@vscode/test-electron`, check "profiles the JS thread, finds busy() in dev-lab.tsx and opens the
+  saved profile again"): on `/dev-lab`, `cpu.profileFor` 4 s; busy() is one function at `dev-lab.tsx:22`, kind
+  `ours`, then `dockside.openSource` opens `dev-lab.tsx` and `dockside.openCpuProfile` on the saved file gives the
+  same tree. iOS (iPhone 17): 4.0 s, 835 nodes over 57 functions, busy() 353 ms total; 40 passed, 0 failed. Android
+  (Medium_Phone_API_37.0): 4.8 s, 431 nodes over 41 functions, busy() 344 ms total; 40 passed, 0 failed.
+- **Step 1–3 by hand** (iOS, dark theme): Profile CPU on PerfLab, stop after 5 s: "5.1 s profiled, JS thread busy
+  9%." The graph runs from `(root)` through React's work loop (React colour) to `SlowList dev-lab.tsx:30` and
+  `busy dev-lab.tsx:22` (app colour) over `[Native] dateNow` (engine colour); the list has busy() second by self time
+  under `dateNow`. A click on SlowList zooms it to the full width with its callers faded; **Whole Profile** goes
+  back; a double-click on busy opens `dev-lab.tsx` at line 22. Before this, the Android run found busy() split over
+  several lines (the fix under "Map frames to the source").
+- **Step 4**: the saved file is opened again by the integration check; the open dialog and **Show File**
+  (`revealFileInOS`) were not tried by hand.
+- **Step 5**: `DaemonTest` checks `cpu.start` and `cpu.profileFor` without the app: "The app is not connected. Run it first."
+- Found by hand and fixed: the plain buttons had no disabled look, so **Whole Profile** and **Show File** looked
+  clickable with nothing to act on.
+- Unit tests: `CpuProfileTest` (9, with the merged lines, `kind`, the 20 kept files), `DaemonTest` (the flattened
+  tree from a Chrome DevTools file, bad files), `test/unit/flame.test.ts` (8: tree, layout, zoom, hit-testing, texts).
+
 ## Gaps, risks, open questions
 
 - VS Code's built-in JavaScript debugger ships a `.cpuprofile` viewer (a custom editor). Registering our own
@@ -149,3 +201,5 @@ On `examples/expo-app`, on the iOS simulator and then the Android emulator:
   prunes nodes under 0.1 ms or sends the tree lazily by subtree.
 - `revealFileInOS` is not in the documented API reference (unverified, see [bug-report.md](bug-report.md)).
 - Opening a location must not trigger the element inspector's cursor-follow (same guard as [timeline.md](timeline.md)).
+- Not checked: the light theme's colours, a 30 s profile's payload size (4 s gave 835 nodes), the open dialog and
+  **Show File** by hand.
