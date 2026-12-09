@@ -953,6 +953,42 @@ exports.run = async function () {
       }
     });
 
+    // docs/vscode/understand/timeline.md, acceptance 1, 2, 3 and 5: a tap and a route change are captured with the
+    // replay, a frame reads back as JPEG, and a CPU recording's calls come with the next capture.
+    check('captures the replay and the events, and the JS calls of a CPU recording', async () => {
+      const c = daemon.connection;
+      await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+      await c.request('router.open', { target: '/' });
+      // A tap on an empty spot near the top, through the request the device view and agents use.
+      for (const phase of ['down', 'up']) await c.request('device.touch', { phase, points: [{ x: 0.5, y: 0.3 }] });
+      await c.request('router.open', { target: '/explore' });
+      await waitFor('the app at /explore', async () => (await c.request('router.state', {})).current?.display === '/explore', 20000);
+      await new Promise((r) => setTimeout(r, 1500));
+      await vscode.commands.executeCommand('dockside.captureTimeline');
+      const capture = (await c.request('timeline.current', {})).capture;
+      assert.ok(capture, 'no capture');
+      const titles = (lane) => capture.events.filter((e) => e.lane === lane).map((e) => e.title);
+      assert.ok(titles('input').some((t) => t.startsWith('Tap (0.50, 0.30)')), JSON.stringify(titles('input')));
+      assert.ok(titles('route').some((t) => t.includes('/explore')), JSON.stringify(titles('route')));
+      assert.ok(capture.frames.length > 10, `${capture.frames.length} frames`);
+      const frame = await c.request('timeline.frame', { captureId: capture.captureId, index: capture.frames.length - 1 });
+      assert.ok(frame.jpegBase64.startsWith('/9j/'), 'not a JPEG');
+      const { text } = await c.request('timeline.events', { from: capture.start, to: capture.end });
+      assert.ok(/Input\tTap/.test(text), text.slice(0, 400));
+
+      const started = await c.request('cpu.start', {});
+      assert.ok(started.ok, JSON.stringify(started));
+      await c.request('router.open', { target: '/' });
+      await new Promise((r) => setTimeout(r, 2000));
+      // Run again while recording: Stop and Capture.
+      await vscode.commands.executeCommand('dockside.recordTimelineWithCpuProfile');
+      const profiled = (await c.request('timeline.current', {})).capture;
+      assert.ok(!(await c.request('cpu.getState', {})).recording, 'still recording');
+      assert.ok(profiled.cpu && profiled.cpu.spans.length > 0, 'no CPU calls in the capture');
+      const kinds = new Set(profiled.cpu.spans.map((s) => profiled.cpu.frames[s.frame].kind));
+      console.log(`      ${capture.events.length} events, ${capture.frames.length} frames; CPU ${profiled.cpu.spans.length} calls (${[...kinds].join(', ')})`);
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
