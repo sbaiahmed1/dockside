@@ -19,8 +19,8 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 
 class RegistryTest {
-    private val methodName = Regex("^[a-z][A-Za-z]*\\.[a-z][A-Za-z]*$")
-    private val eventName = Regex("^[a-z][A-Za-z]*/[a-z][A-Za-z]*$")
+    private val methodName = Regex("^[a-z][A-Za-z0-9]*\\.[a-z][A-Za-z]*$")
+    private val eventName = Regex("^[a-z][A-Za-z0-9]*/[a-z][A-Za-z]*$")
 
     @Test
     fun `names follow domain dot verb and domain slash event, once each`() {

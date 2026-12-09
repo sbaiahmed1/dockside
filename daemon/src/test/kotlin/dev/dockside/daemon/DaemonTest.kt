@@ -315,6 +315,31 @@ class DaemonTest {
     }
 
     @Test
+    fun `the accessibility audit answers without an app`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"a11y.get","params":{}}""")
+        val state = reply(2)["result"]!!.jsonObject
+        assertEquals(null, state["result"])
+        assertEquals(false, state["outlined"]!!.jsonPrimitive.boolean)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"a11y.audit","params":{"scope":"full"}}""")
+        assertEquals("The app is not connected. Run it first.", reply(3)["result"]!!.jsonObject["message"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"a11y.open","params":{"issue":0}}""")
+        assertEquals(false, reply(4)["result"]!!.jsonObject["opened"]!!.jsonPrimitive.boolean)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"a11y.export","params":{"path":"/tmp/x.html"}}""")
+        assertEquals(RpcErrors.INVALID_REQUEST, reply(5)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"a11y.saveBaseline","params":{}}""")
+        assertEquals(null, reply(6)["result"]!!.jsonObject["path"])
+        client.write("""{"jsonrpc":"2.0","id":7,"method":"a11y.references","params":{"rules":["missing-label"]}}""")
+        val ref = reply(7)["result"]!!.jsonObject["references"]!!.jsonArray.single().jsonObject
+        assertEquals("EN 11.4.1.2.1 · WCAG 4.1.2", ref["short"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":8,"method":"a11y.setOutlined","params":{"on":true}}""")
+        replyAndEvent(8, "a11y/outline") { it["on"]!!.jsonPrimitive.boolean }
+        client.write("""{"jsonrpc":"2.0","id":9,"method":"a11y.locations","params":{}}""")
+        assertEquals(0, reply(9)["result"]!!.jsonObject["locations"]!!.jsonArray.size)
+    }
+
+    @Test
     fun `the project key is stable and safe as a folder name`() {
         val key = Daemon.projectKey(File("/Users/me/My App"))
         assertEquals(key, Daemon.projectKey(File("/Users/me/My App")))
