@@ -7,6 +7,7 @@ import { AnimationControl } from './animation/AnimationControl';
 import { TimelineControl } from './timeline/TimelineControl';
 import { CpuControl } from './perf/CpuControl';
 import { PerfControl } from './perf/PerfControl';
+import { StateControl } from './state/StateControl';
 import { DaemonClient, settingsOf, type DaemonState } from './daemon/DaemonClient';
 import { DebuggerControl } from './debugger/Debugger';
 import { bindEditorRequests, createCodeModel } from './editor/handlers';
@@ -62,6 +63,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
     onDidChange: blockerChanged.event,
   };
   let panel: DocksidePanel | undefined;
+  let stateControl: StateControl | undefined;
   const status = new DeviceStatus();
   const runner = new Runner(() => daemon, (tab) => panel?.showTab(tab));
   const flavors = new FlavorPicker(context.workspaceState, () => daemon, found?.app.root);
@@ -81,6 +83,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
       await vscode.commands.executeCommand('dockside.inspect.followEditorCursor.toggle');
       return {};
     },
+    'view.stateFollowing': () => ({ on: stateControl?.isFollowing ?? true }),
     'view.image': (params) => previewImage(String((params as { path: string }).path)),
     'view.writeStyle': (params) => {
       const p = params as { location: SourceLocation; overrides: Record<string, unknown> };
@@ -107,8 +110,9 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const timeline = new TimelineControl(() => daemon, (tab) => void showTool(tab), (action) => panel!.post({ type: 'event', event: 'view/timeline', payload: { action } }));
   const cpu = new CpuControl(() => daemon, (tab) => void showTool(tab));
   const perf = new PerfControl(() => daemon, (tab) => void showTool(tab));
+  stateControl = new StateControl(() => daemon, (tab) => void showTool(tab), (action, on) => panel!.post({ type: 'event', event: 'view/state', payload: { action, on } }));
   const code = createCodeModel();
-  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, { dispose: () => code.dispose() });
+  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, stateControl, { dispose: () => code.dispose() });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),

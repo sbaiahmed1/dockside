@@ -608,6 +608,56 @@
         "command": "dockside.a11y.fixAllInFile",
         "title": "Accessibility: Fix All Problems in This File",
         "category": "Dockside"
+      },
+      {
+        "command": "dockside.refreshState",
+        "title": "State: Refresh",
+        "category": "Dockside",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dockside.followState",
+        "title": "State: Toggle Follow the App",
+        "category": "Dockside",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "dockside.jumpToState",
+        "title": "State: Jump to This State",
+        "category": "Dockside",
+        "icon": "$(history)"
+      },
+      {
+        "command": "dockside.refetchQuery",
+        "title": "State: Refetch Query…",
+        "category": "Dockside",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "dockside.invalidateQuery",
+        "title": "State: Invalidate Query…",
+        "category": "Dockside",
+        "icon": "$(circle-slash)"
+      },
+      {
+        "command": "dockside.stateExpandAll",
+        "title": "State: Expand All",
+        "category": "Dockside",
+        "icon": "$(expand-all)"
+      },
+      {
+        "command": "dockside.stateCollapseAll",
+        "title": "State: Collapse All",
+        "category": "Dockside",
+        "icon": "$(collapse-all)"
+      },
+      {
+        "command": "dockside.stateCopyValue",
+        "title": "Copy Value"
+      },
+      {
+        "command": "dockside.stateCopyPath",
+        "title": "Copy Path"
       }
     ],
     "menus": {
@@ -987,6 +1037,59 @@
         {
           "command": "dockside.toggleRenderOutlines",
           "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.refreshState",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.followState",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.jumpToState",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.refetchQuery",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.invalidateQuery",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.stateExpandAll",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.stateCollapseAll",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.stateCopyValue",
+          "when": "false"
+        },
+        {
+          "command": "dockside.stateCopyPath",
+          "when": "false"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "dockside.jumpToState",
+          "when": "webviewId == 'dockside.panel' && webviewSection == 'stateEntry' && canJump",
+          "group": "state@1"
+        },
+        {
+          "command": "dockside.stateCopyValue",
+          "when": "webviewId == 'dockside.panel' && webviewSection == 'stateValue'",
+          "group": "copy@1"
+        },
+        {
+          "command": "dockside.stateCopyPath",
+          "when": "webviewId == 'dockside.panel' && webviewSection == 'stateValue' && path",
+          "group": "copy@2"
         }
       ]
     },
