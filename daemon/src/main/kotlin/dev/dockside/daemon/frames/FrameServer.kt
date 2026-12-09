@@ -49,6 +49,8 @@ class FrameServer(
     /** Applies input to a slot's device, in order (DeviceManager.input / mirrorInput). */
     private val input: (Slot, suspend (DeviceSession) -> Unit) -> Unit,
     private val setViewport: (width: Int, height: Int) -> Unit,
+    /** Each touch sent to a slot's device, as it is applied (the timeline's Input lane). */
+    private val onTouch: (Slot, TouchEvent) -> Unit = { _, _ -> },
     private val allowOrigin: (String?) -> Boolean = ::isWebviewOrigin,
 ) : AutoCloseable {
     private val log = docksideLogger<FrameServer>()
@@ -117,6 +119,7 @@ class FrameServer(
                 }
                 val event = TouchEvent(phase, points)
                 input(slot) { it.touch(event) }
+                onTouch(slot, event)
             }
             "viewport" -> if (slot == Slot.MAIN) {
                 val size = (message["w"]!!.jsonPrimitive.intOrNull ?: 0) to (message["h"]!!.jsonPrimitive.intOrNull ?: 0)

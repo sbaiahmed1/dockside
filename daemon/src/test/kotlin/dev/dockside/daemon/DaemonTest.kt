@@ -7,6 +7,7 @@ import dev.dockside.daemon.rpc.protocolJson
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.long
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -398,6 +399,33 @@ class DaemonTest {
         assertEquals("This touch area is no longer on the screen.", opened["message"]!!.jsonPrimitive.content)
         client.write("""{"jsonrpc":"2.0","id":8,"method":"touchAreas.setShown","params":{"on":false}}""")
         replyAndEvent(8, "touchAreas/list") { !it["shown"]!!.jsonPrimitive.content.toBoolean() }
+    }
+
+    @Test
+    fun `the timeline captures without a device and refuses bad ranges, and profiling needs the app`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"timeline.capture","params":{"seconds":500}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(2)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"timeline.capture","params":{"seconds":5}}""")
+        val capture = replyAndEvent(3, "timeline/captured").first["result"]!!.jsonObject
+        val id = capture["captureId"]!!.jsonPrimitive.content
+        assertEquals(5000L, capture["end"]!!.jsonPrimitive.long - capture["start"]!!.jsonPrimitive.long)
+        assertEquals("No device", capture["device"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"timeline.current","params":{}}""")
+        assertEquals(id, reply(4)["result"]!!.jsonObject["capture"]!!.jsonObject["captureId"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"timeline.frame","params":{"captureId":"1","index":0}}""")
+        assertEquals("That capture was replaced by a newer one.", reply(5)["error"]!!.jsonObject["message"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"timeline.events","params":{"from":10,"to":5}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(6)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":7,"method":"timeline.events","params":{"from":0}}""")
+        assertTrue(reply(7)["result"]!!.jsonObject["text"]!!.jsonPrimitive.content.isNotEmpty())
+        client.write("""{"jsonrpc":"2.0","id":8,"method":"cpu.start","params":{}}""")
+        val started = reply(8)["result"]!!.jsonObject
+        assertEquals(false, started["ok"]!!.jsonPrimitive.content.toBoolean())
+        assertEquals("The app is not connected. Run it first.", started["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":9,"method":"cpu.stop","params":{}}""")
+        assertEquals("The JS thread is not being profiled.", reply(9)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
     }
 
     @Test

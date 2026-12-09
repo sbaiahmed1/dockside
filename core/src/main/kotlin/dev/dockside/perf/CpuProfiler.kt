@@ -34,6 +34,17 @@ data class CpuFrame(val name: String, val file: String, val line: Int, val colum
     }
     val label: String get() = name.ifEmpty { "(anonymous)" }
     val where: String get() = if (file.isEmpty()) "" else "${file.substringAfterLast('/')}:$line"
+
+    /** What the function is, for its colour: gc, engine, ours, react-native, react, library or other. */
+    val kind: String get() = when {
+        name == "(garbage collector)" -> "gc"
+        synthetic -> "engine"
+        ours -> "ours"
+        library == "react-native" || library?.startsWith("@react-native") == true -> "react-native"
+        library?.startsWith("react") == true || library == "scheduler" -> "react"
+        library != null -> "library"
+        else -> "other"
+    }
 }
 
 /** One node of the call tree; calls of the same function from the same caller are merged. */

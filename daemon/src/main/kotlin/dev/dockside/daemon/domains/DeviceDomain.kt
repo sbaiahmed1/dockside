@@ -82,6 +82,7 @@ class DeviceDomain(private val context: () -> DocksideContext) : Domain {
         connection.handle(DeviceProtocol.touch) { t ->
             val event = TouchEvent(TouchPhase.valueOf(t.phase.name), t.points.map { TouchPoint(it.x.coerceIn(0.0, 1.0), it.y.coerceIn(0.0, 1.0)) })
             input { it.touch(event) }
+            TimelineService.getInstance(context()).onTouch(event)
             Empty
         }
         connection.handle(DeviceProtocol.key) { k ->
@@ -91,6 +92,7 @@ class DeviceDomain(private val context: () -> DocksideContext) : Domain {
                 else -> throw RpcException(RpcErrors.INVALID_PARAMS, "Give key or text.")
             }
             input { it.key(key) }
+            TimelineService.getInstance(context()).onKey(key)
             Empty
         }
         connection.handle(DeviceProtocol.button) { b ->

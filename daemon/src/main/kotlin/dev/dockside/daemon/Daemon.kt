@@ -8,6 +8,7 @@ import dev.dockside.core.settings.InMemorySettingsStore
 import dev.dockside.core.settings.ProjectSettings
 import dev.dockside.daemon.domains.A11yDomain
 import dev.dockside.daemon.domains.AnimationDomain
+import dev.dockside.daemon.domains.TimelineDomain
 import dev.dockside.daemon.domains.DesignDomain
 import dev.dockside.daemon.domains.DebuggerDomain
 import dev.dockside.daemon.domains.DeviceDomain
@@ -45,6 +46,7 @@ import dev.dockside.daemon.rpc.RpcConnection
 import dev.dockside.daemon.rpc.RpcErrors
 import dev.dockside.daemon.rpc.RpcException
 import dev.dockside.device.DeviceManager
+import dev.dockside.timeline.TimelineService
 import dev.dockside.device.JpegFrames
 import dev.dockside.device.android.AndroidSdk
 import dev.dockside.runtime.RuntimeSockets
@@ -98,8 +100,9 @@ class Daemon(
             context?.let { DeviceManager.getInstance(it) }?.let { if (slot == Slot.MAIN) it.input(action = action) else it.mirrorInput(action) }
         },
         setViewport = { w, h -> context?.let { DeviceManager.getInstance(it).setViewport(w, h) } },
+        onTouch = { slot, event -> if (slot == Slot.MAIN) context?.let { TimelineService.getInstance(it).onTouch(event) } },
     )
-    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext), DebuggerDomain(::requireContext), NetworkDomain(::requireContext), CrashDomain(::requireContext), RouterDomain(::requireContext), DeviceSettingsDomain(::requireContext), InspectorDomain(::requireContext), ComponentsDomain(::requireContext), StyleDomain(::requireContext), PreviewDomain(::requireContext), A11yDomain(::requireContext), DesignDomain(::requireContext), AnimationDomain(::requireContext))
+    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext), DebuggerDomain(::requireContext), NetworkDomain(::requireContext), CrashDomain(::requireContext), RouterDomain(::requireContext), DeviceSettingsDomain(::requireContext), InspectorDomain(::requireContext), ComponentsDomain(::requireContext), StyleDomain(::requireContext), PreviewDomain(::requireContext), A11yDomain(::requireContext), DesignDomain(::requireContext), AnimationDomain(::requireContext), TimelineDomain(::requireContext))
 
     init {
         // The iOS simulator's JPEG frames go to the webview as they came.
