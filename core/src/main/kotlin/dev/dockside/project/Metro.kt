@@ -115,7 +115,7 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
             .joinToString(" ")
         val env = mapOf("RCT_METRO_PORT" to port.toString(), "EXPO_NO_TELEMETRY" to "1") + flavor?.env.orEmpty() + settings.metroEnv + ("NODE_OPTIONS" to nodeOptions)
         startedFlavor = flavor?.name
-        val line = when (effectiveMode(app)) {
+        val line = when (bundlerMode(app)) {
             // A physical iPhone reaches the bundler over the network; simulators and adb (reverse) use localhost.
             BuildMode.EXPO -> if (dev.dockside.device.DeviceManager.getInstance(ctx).selected.value?.let { dev.dockside.device.ios.Devicectl.isPhysical(it) } == true) {
                 commands.script(commands.expoCli, "start", "--port", port.toString(), "--lan", env = env)
@@ -240,6 +240,15 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
                 }
             }
         }
+    }
+
+    /**
+     * How the bundler starts: as the builds do, except that custom build commands only replace the native build,
+     * so an Expo app keeps `expo start` (the React Native CLI's `start` is not there in an Expo app).
+     */
+    fun bundlerMode(app: RnProject): BuildMode = when (val mode = effectiveMode(app)) {
+        BuildMode.CUSTOM -> if (app.kind == ProjectKind.EXPO) BuildMode.EXPO else BuildMode.REACT_NATIVE_CLI
+        else -> mode
     }
 
     fun effectiveMode(app: RnProject): BuildMode {
