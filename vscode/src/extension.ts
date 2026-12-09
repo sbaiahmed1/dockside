@@ -8,6 +8,7 @@ import { TimelineControl } from './timeline/TimelineControl';
 import { CpuControl } from './perf/CpuControl';
 import { PerfControl } from './perf/PerfControl';
 import { StateControl } from './state/StateControl';
+import { StorageControl } from './storage/StorageControl';
 import { DaemonClient, settingsOf, type DaemonState } from './daemon/DaemonClient';
 import { DebuggerControl } from './debugger/Debugger';
 import { bindEditorRequests, createCodeModel } from './editor/handlers';
@@ -111,8 +112,9 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const cpu = new CpuControl(() => daemon, (tab) => void showTool(tab));
   const perf = new PerfControl(() => daemon, (tab) => void showTool(tab));
   stateControl = new StateControl(() => daemon, (tab) => void showTool(tab), (action, on) => panel!.post({ type: 'event', event: 'view/state', payload: { action, on } }));
+  const storage = new StorageControl(() => daemon, (tab) => void showTool(tab), (action) => panel!.post({ type: 'event', event: 'view/storage', payload: { action } }));
   const code = createCodeModel();
-  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, stateControl, { dispose: () => code.dispose() });
+  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, stateControl, storage, { dispose: () => code.dispose() });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),

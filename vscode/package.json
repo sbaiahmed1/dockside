@@ -17,7 +17,8 @@
   "main": "./dist/extension.js",
   "activationEvents": [
     "workspaceContains:package.json",
-    "onView:dockside.panel"
+    "onView:dockside.panel",
+    "onFileSystem:dockside-storage"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -658,6 +659,30 @@
       {
         "command": "dockside.stateCopyPath",
         "title": "Copy Path"
+      },
+      {
+        "command": "dockside.refreshStorage",
+        "title": "Storage: Refresh",
+        "category": "Dockside",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dockside.addStorageKey",
+        "title": "Storage: Add Key…",
+        "category": "Dockside",
+        "icon": "$(add)"
+      },
+      {
+        "command": "dockside.editStorageValue",
+        "title": "Storage: Edit Value",
+        "category": "Dockside",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "dockside.deleteStorageKey",
+        "title": "Storage: Delete Key",
+        "category": "Dockside",
+        "icon": "$(trash)"
       }
     ],
     "menus": {
@@ -1073,6 +1098,22 @@
         {
           "command": "dockside.stateCopyPath",
           "when": "false"
+        },
+        {
+          "command": "dockside.refreshStorage",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.addStorageKey",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.editStorageValue",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.deleteStorageKey",
+          "when": "dockside.daemonRunning"
         }
       ],
       "webview/context": [
@@ -1090,6 +1131,16 @@
           "command": "dockside.stateCopyPath",
           "when": "webviewId == 'dockside.panel' && webviewSection == 'stateValue' && path",
           "group": "copy@2"
+        },
+        {
+          "command": "dockside.editStorageValue",
+          "when": "webviewId == 'dockside.panel' && webviewSection == 'storageKey'",
+          "group": "1_edit@1"
+        },
+        {
+          "command": "dockside.deleteStorageKey",
+          "when": "webviewId == 'dockside.panel' && webviewSection == 'storageKey'",
+          "group": "1_edit@2"
         }
       ]
     },
