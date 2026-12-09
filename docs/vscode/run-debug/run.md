@@ -203,8 +203,10 @@ Still to do:
 - Run the acceptance on a device. The integration tests do not run `dockside.run`, because it relaunches (and may
   rebuild and reinstall) the app on the simulator. It needs a simulator that nobody else is using.
 - The settings keep the names from [settings](../foundations/settings.md) as they are today: `dockside.app.root`,
-  `dockside.build.*` and `dockside.metro.*`, not `dockside.run.*`. `dockside.run.nodePath` and the login-shell
-  PATH probe are not done; the daemon uses the PATH it was started with.
+  `dockside.build.*` and `dockside.metro.*`, not `dockside.run.*`. The Node interpreter is `dockside.node.path`
+  (machine-overridable), which the daemon gets in hello and core reads through `NodeLocator`. No login-shell PATH
+  probe: on macOS, VS Code resolves the login shell's environment itself when started from the Dock, and the
+  daemon inherits it from the extension host.
 - *Back to App* shows while the app is launched; `dockside.previewShown` comes with
   [component previews](../inspect/component-previews.md).
 - The run buttons are in the view's title bar, not inside the webview.
