@@ -281,3 +281,28 @@ i.download.failed { background: var(--vscode-errorForeground); }
 .segmented button:first-child { border-radius: 2px 0 0 2px; }
 .segmented button:last-child { border-radius: 0 2px 2px 0; }
 .segmented button.selected { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+
+/* Inspect Element */
+.device-screen.inspecting canvas { cursor: crosshair; }
+.inspect-outline {
+  position: absolute; pointer-events: none; box-sizing: border-box;
+  border: 1px solid var(--vscode-focusBorder);
+  background: color-mix(in srgb, var(--vscode-focusBorder) 18%, transparent);
+}
+.hierarchy-menu {
+  position: fixed; z-index: 20; min-width: 200px; max-width: 320px; padding: 4px 0;
+  color: var(--vscode-menu-foreground); background: var(--vscode-menu-background);
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border)); border-radius: 4px;
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
+.hierarchy-title { padding: 2px 10px 4px; color: var(--vscode-descriptionForeground); }
+.hierarchy-menu button {
+  display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 3px 10px;
+  color: inherit; background: none; border: 0; text-align: left; cursor: pointer;
+}
+.hierarchy-menu button:hover:not(:disabled), .hierarchy-menu button:focus-visible {
+  color: var(--vscode-menu-selectionForeground); background: var(--vscode-menu-selectionBackground); outline: none;
+}
+.hierarchy-menu button.host, .hierarchy-menu button:disabled { color: var(--vscode-disabledForeground); }
+.hierarchy-menu button.primary span:first-child { font-weight: 600; }
+.hierarchy-menu button:disabled { cursor: default; }

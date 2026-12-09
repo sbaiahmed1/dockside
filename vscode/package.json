@@ -363,6 +363,17 @@
         "command": "dockside.openUrlOnDevice",
         "title": "Open URL on Device",
         "category": "Dockside"
+      },
+      {
+        "command": "dockside.inspect.toggle",
+        "title": "Toggle Inspect Element",
+        "category": "Dockside",
+        "icon": "$(inspect)"
+      },
+      {
+        "command": "dockside.inspect.followEditorCursor.toggle",
+        "title": "Toggle Follow Editor Cursor on the Device",
+        "category": "Dockside"
       }
     ],
     "menus": {
@@ -574,6 +585,10 @@
         {
           "command": "dockside.openUrlOnDevice",
           "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.inspect.toggle",
+          "when": "dockside.daemonRunning"
         }
       ]
     },
@@ -677,9 +692,23 @@
           "default": [],
           "scope": "machine",
           "description": "Extra options for the daemon's Java runtime."
+        },
+        "dockside.inspector.followEditorCursor": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "When the editor's cursor is in a JSX tag, select the element it created on the device: outlined on the screen, and shown in Styles and Components. Off: only a pick on the device selects.",
+          "scope": "window"
         }
       }
-    }
+    },
+    "keybindings": [
+      {
+        "command": "dockside.inspect.toggle",
+        "key": "ctrl+alt+i",
+        "mac": "cmd+alt+i",
+        "when": "focusedView == dockside.panel"
+      }
+    ]
   },
   "scripts": {
     "generate": "cd .. && ./gradlew -q :daemon:generateProtocolTypes",

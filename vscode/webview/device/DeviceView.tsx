@@ -2,13 +2,17 @@
 // (hardware buttons, rotation), the screen from the frame socket with touch and keyboard input, and a status
 // line. The webview counterpart of the plugin's DevicePanel and DeviceScreen.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Button, Device, FlavorState, Key, MetroStatus, RunStatus, Session } from '../../src/protocol/generated';
+import type { Button, Device, FlavorState, InspectResult, Key, MetroStatus, Rect, RunStatus, Session } from '../../src/protocol/generated';
 import type { PanelVisible } from '../../src/webview-messages';
 import { command, config, on, onRaw, request } from '../bus';
 import { RouteBar } from '../router/RouteBar';
 import { DeviceSettingsPopover } from './DeviceSettingsPopover';
 import { Icon, ToolbarButton } from '../Toolbar';
 import { type DecodedFrame, FrameSocket } from './frames';
+import { HierarchyMenu } from './HierarchyMenu';
+import { type Box, Latest, pickNote, placeRect } from './inspect';
+
+const INSPECT_HINT = 'Click an element on the device to open its code. Right-click lists every component under it.';
 
 const SPECIAL_KEYS: Record<string, Key> = {
   Enter: 'enter', Escape: 'escape', Backspace: 'backspace', Tab: 'tab', Delete: 'delete',
@@ -34,6 +38,18 @@ export function DeviceView() {
   const [mirror, setMirror] = useState<Session | undefined>();
   const [panelVisible, setPanelVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [inspecting, setInspecting] = useState(false);
+  /** Under the pointer, or picked, while Inspect is on. */
+  const [hoverRect, setHoverRect] = useState<Rect | undefined>();
+  /** An agent's rn_inspect_at, while Inspect is on. */
+  const [shownRect, setShownRect] = useState<Rect | undefined>();
+  /** Selected from the editor's cursor or the Components tree, while Inspect is off. */
+  const [selectedRect, setSelectedRect] = useState<Rect | undefined>();
+  const [note, setNote] = useState<string | undefined>();
+  const [menu, setMenu] = useState<{ x: number; y: number; result: InspectResult } | undefined>();
+  const inspectingNow = useRef(false);
+  const hover = useRef(new Latest<{ x: number; y: number } | null>((p) =>
+    request('inspector.hover', p ?? {}).then((r) => { if (inspectingNow.current) setHoverRect(r.highlight ?? undefined); })));
 
   useEffect(() => {
     void request('device.getState', {}).then((s) => {
@@ -54,7 +70,11 @@ export function DeviceView() {
       on('run/state', setRun),
       on('metro/state', setMetro),
       on('flavor/changed', setFlavor),
+      on('inspector/mode', (e) => modeChanged(e.on)),
+      on('inspector/shown', (e) => setShownRect(e.rect ?? undefined)),
+      on('inspector/highlight', (e) => setSelectedRect(e.rect ?? undefined)),
     ];
+    void request('inspector.getState', {}).then((s) => modeChanged(s.on), () => undefined);
     void request('flavor.list', {}).then(setFlavor, () => undefined);
     void request('run.getState', {}).then((s) => {
       setRun(s.run);
@@ -72,6 +92,39 @@ export function DeviceView() {
   };
 
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const closeMenu = useCallback(() => setMenu(undefined), []);
+
+  function modeChanged(on: boolean) {
+    inspectingNow.current = on;
+    setInspecting(on);
+    if (on) setNote(INSPECT_HINT);
+    else {
+      hover.current.clear();
+      setHoverRect(undefined);
+      setShownRect(undefined);
+      setNote((n) => (n === INSPECT_HINT ? undefined : n));
+    }
+  }
+  const setMode = (on: boolean) => void request('inspector.setMode', { on }).then((s) => modeChanged(s.on), () => undefined);
+
+  /** A click opens the closest component's code; a right-click ([menuAt]) lists them all. Both select it in Styles. */
+  const pick = async (point: { x: number; y: number }, menuAt?: { x: number; y: number }) => {
+    const answer = await request('inspector.inspectAt', { ...point, select: true }).catch(() => undefined);
+    if (!answer) return;
+    const result = { ...answer, components: answer.components ?? [] };
+    setHoverRect(result.highlight ?? undefined);
+    if (menuAt && result.components.length) {
+      setMenu({ ...menuAt, result });
+      return;
+    }
+    const target = result.primary !== undefined && result.primary !== null ? result.components[result.primary] : undefined;
+    const opened = target?.location
+      ? (await request('inspector.open', { name: target.name, location: target.location }).catch(() => ({ opened: false }))).opened
+      : false;
+    // As the plugin: a pick ends Inspect, unless nothing was found (the app is not connected).
+    if (result.components.length) setMode(false);
+    setNote(pickNote(result, opened));
+  };
   const press = (button: Button) => void request('device.button', { button }).catch(() => undefined);
   const rotate = (turns: number) => void request('device.rotate', { turns }).catch(() => undefined);
   const off = !!selected && !selected.running && !session && !activity;
@@ -89,7 +142,8 @@ export function DeviceView() {
   const launched = run.state === 'launched';
   const status = working ? run.step
     : run.state === 'failed' ? run.message
-      : [launched ? `${run.appId ?? 'The app'} is running.` : undefined, metroPhrase(metro)].filter(Boolean).join(' ') || undefined;
+      : note ?? ([launched ? `${run.appId ?? 'The app'} is running.` : undefined, metroPhrase(metro)].filter(Boolean).join(' ') || undefined);
+  const outline = inspecting ? hoverRect ?? shownRect : selectedRect;
   return (
     <div className="device">
       <div className="device-header">
@@ -121,6 +175,8 @@ export function DeviceView() {
         {mirror
           ? <ToolbarButton icon="close" title={`Stop Mirroring to ${mirror.device.name}`} onClick={() => command('dockside.stopMirror')} />
           : <ToolbarButton icon="split-horizontal" title="Mirror to Another Device" disabled={!caps?.interactive} onClick={() => command('dockside.mirrorToDevice')} />}
+        <ToolbarButton icon="inspect" title="Inspect Element (⌘⌥I)" checked={inspecting} disabled={!caps}
+          onClick={() => setMode(!inspecting)} />
         <ToolbarButton icon="settings-gear" title="Device Settings" className="device-settings-toggle" checked={settingsOpen}
           disabled={!selected?.running} onClick={() => setSettingsOpen((o) => !o)} />
       </div>
@@ -138,9 +194,11 @@ export function DeviceView() {
       </div>
       <RouteBar />
       <div className="device-screens">
-      <div className="device-screen">
+      <div className={inspecting ? 'device-screen inspecting' : 'device-screen'}>
         <Screen slot="main" session={session} visible={panelVisible} interactive={!!caps?.interactive} onFrame={setHasFrame}
-          onKeyDown={onKeyDown} label={selected ? `${selected.name} screen` : 'Device screen'} title={hint} />
+          onKeyDown={onKeyDown} label={selected ? `${selected.name} screen` : 'Device screen'} title={inspecting ? INSPECT_HINT : hint}
+          inspecting={inspecting} outline={outline} onHover={(p) => hover.current.push(p)} onPick={(p, at) => void pick(p, at)} />
+        {menu && <HierarchyMenu x={menu.x} y={menu.y} result={menu.result} onClose={closeMenu} onNote={setNote} />}
         {!selected && !activity && (
           <div className="placeholder">
             <p>No device selected.</p>
@@ -180,15 +238,25 @@ interface ScreenProps {
   title?: string;
   onFrame?: (has: boolean) => void;
   onKeyDown?: (e: React.KeyboardEvent) => void;
+  /** Inspect Element: the pointer inspects instead of touching the device. */
+  inspecting?: boolean;
+  /** Drawn over the screen, in fractions of the app's root view. */
+  outline?: Rect;
+  onHover?: (point: { x: number; y: number } | null) => void;
+  onPick?: (point: { x: number; y: number }, menuAt?: { x: number; y: number }) => void;
 }
 
 /** One device screen: frames from the frame socket's slot drawn on a canvas, and touch input back. */
-function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown }: ScreenProps) {
+function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown, inspecting = false, outline, onHover, onPick }: ScreenProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const socket = useRef<FrameSocket | undefined>(undefined);
   const placed = useRef<Placed | undefined>(undefined);
   const shown = useRef(visible);
   const [hasFrame, setHasFrame] = useState(false);
+  /** Where the screen is drawn in the canvas's parent, for the outline. */
+  const [box, setBox] = useState<Box | undefined>();
+  const inspectHandlers = useRef({ onHover, onPick });
+  inspectHandlers.current = { onHover, onPick };
 
   useEffect(() => {
     if (!session) setHasFrame(false);
@@ -230,6 +298,8 @@ function Screen({ slot, session, visible, interactive, label, title, onFrame, on
       const dx = (w - dw) / 2;
       const dy = (h - dh) / 2;
       placed.current = { x: dx / dpr, y: dy / dpr, width: dw / dpr, height: dh / dpr };
+      const next = { left: el.offsetLeft + dx / dpr, top: el.offsetTop + dy / dpr, width: dw / dpr, height: dh / dpr };
+      setBox((b) => (b && b.left === next.left && b.top === next.top && b.width === next.width && b.height === next.height ? b : next));
       ctx.clearRect(0, 0, w, h);
       ctx.save();
       ctx.translate(dx + dw / 2, dy + dh / 2);
@@ -280,7 +350,9 @@ function Screen({ slot, session, visible, interactive, label, title, onFrame, on
   // Pointer input: fractions of the screen as displayed (the daemon maps rotation).
   useEffect(() => {
     const el = canvas.current;
-    if (!el || !interactive) return;
+    if (!el) return;
+    if (inspecting) return inspect(el);
+    if (!interactive) return;
     let down = false;
     let pinch = false;
     let move: { x: number; y: number } | undefined;
@@ -330,11 +402,47 @@ function Screen({ slot, session, visible, interactive, label, title, onFrame, on
       el.removeEventListener('pointerup', onUp);
       el.removeEventListener('pointercancel', onUp);
     };
-  }, [session, interactive]);
+  }, [session, interactive, inspecting]);
+
+  /** Inspect mode's pointer: moves outline what is under it, a click picks it, a right-click lists the hierarchy. */
+  const inspect = (el: HTMLCanvasElement) => {
+    const at = (e: MouseEvent) => {
+      const p = placed.current;
+      if (!p) return undefined;
+      const r = el.getBoundingClientRect();
+      const x = (e.clientX - r.left - p.x) / p.width;
+      const y = (e.clientY - r.top - p.y) / p.height;
+      return x < 0 || x > 1 || y < 0 || y > 1 ? undefined : { x, y };
+    };
+    const onMove = (e: PointerEvent) => inspectHandlers.current.onHover?.(at(e) ?? null);
+    const onLeave = () => inspectHandlers.current.onHover?.(null);
+    const onDown = (e: PointerEvent) => {
+      const p = at(e);
+      if (p && e.button === 0) inspectHandlers.current.onPick?.(p);
+    };
+    const onMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      const p = at(e);
+      if (p) inspectHandlers.current.onPick?.(p, { x: e.clientX, y: e.clientY });
+    };
+    el.addEventListener('pointermove', onMove);
+    el.addEventListener('pointerleave', onLeave);
+    el.addEventListener('pointerdown', onDown);
+    el.addEventListener('contextmenu', onMenu);
+    return () => {
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerleave', onLeave);
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('contextmenu', onMenu);
+    };
+  };
 
   return (
-    <canvas ref={canvas} tabIndex={interactive ? 0 : -1} onKeyDown={interactive ? onKeyDown : undefined} aria-label={label} title={title}
-      style={{ visibility: hasFrame && session ? 'visible' : 'hidden' }} />
+    <>
+      <canvas ref={canvas} tabIndex={interactive ? 0 : -1} onKeyDown={interactive ? onKeyDown : undefined} aria-label={label} title={title}
+        style={{ visibility: hasFrame && session ? 'visible' : 'hidden' }} />
+      {outline && box && hasFrame && session && <div className="inspect-outline" style={placeRect(outline, box)} />}
+    </>
   );
 }
 
