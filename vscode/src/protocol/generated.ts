@@ -306,6 +306,10 @@ export interface NoticeAnswer {
 
 export type NoticeLevel = "info" | "warning" | "error";
 
+export interface OpenRoute {
+  target: string;
+}
+
 export type OutputStream = "stdout" | "stderr" | "system";
 
 export interface Paths {
@@ -433,6 +437,27 @@ export interface Rotate {
 }
 
 export type Rotation = "portrait" | "landscapeLeft" | "portraitUpsideDown" | "landscapeRight";
+
+export interface Route {
+  display: string;
+  names: string[];
+  canGoBack: boolean;
+}
+
+export interface RouteList {
+  routes: string[];
+}
+
+export interface RouterChanged {
+  current?: Route;
+  routes: string[];
+}
+
+export interface RouterState {
+  current?: Route;
+  routes: string[];
+  routesDir?: string;
+}
 
 export type RuleAction = "mock" | "fail" | "pause";
 
@@ -598,6 +623,10 @@ export interface Requests {
   "network.resend": { params: DraftOf; result: ResendResult };
   "crash.list": { params: ListCrashes; result: CrashList };
   "crash.report": { params: CrashId; result: CrashReport };
+  "router.state": { params: Empty; result: RouterState };
+  "router.open": { params: OpenRoute; result: Empty };
+  "router.back": { params: Empty; result: Empty };
+  "router.refreshRoutes": { params: Empty; result: RouteList };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
@@ -643,4 +672,5 @@ export interface Events {
   "network/cleared": Empty;
   "network/lab": NetworkLab;
   "crash/changed": CrashList;
+  "router/changed": RouterChanged;
 }

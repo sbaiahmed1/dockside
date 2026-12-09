@@ -176,6 +176,27 @@ class DaemonTest {
     }
 
     @Test
+    fun `expo router routes are listed from the files and read again on request`() {
+        File(root, "package.json").writeText("""{"name":"app","dependencies":{"react-native":"0.81.0","expo":"54.0.0","expo-router":"6.0.0"}}""")
+        File(root, "src/app/(tabs)").mkdirs()
+        File(root, "src/app/_layout.tsx").writeText("export default function Layout() { return null; }")
+        File(root, "src/app/(tabs)/index.tsx").writeText("export default function Home() { return null; }")
+        File(root, "src/app/(tabs)/explore.tsx").writeText("export default function Explore() { return null; }")
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"router.state","params":{}}""")
+        val state = reply(2)["result"]!!.jsonObject
+        assertEquals(listOf("/", "/explore"), state["routes"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertTrue(state.toString(), state["routesDir"]!!.jsonPrimitive.content.endsWith("src/app"))
+        assertEquals(null, state["current"])
+        File(root, "src/app/tmp-route.tsx").writeText("export default function Tmp() { return null; }")
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"router.refreshRoutes","params":{}}""")
+        assertEquals(listOf("/", "/explore", "/tmp-route"), reply(3)["result"]!!.jsonObject["routes"]!!.jsonArray.map { it.jsonPrimitive.content })
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"router.open","params":{"target":"  "}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(4)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+    }
+
+    @Test
     fun `the project key is stable and safe as a folder name`() {
         val key = Daemon.projectKey(File("/Users/me/My App"))
         assertEquals(key, Daemon.projectKey(File("/Users/me/My App")))

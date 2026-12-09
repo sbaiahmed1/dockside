@@ -23,6 +23,7 @@ object Registry {
         NetworkProtocol.setProfile, NetworkProtocol.setLoss, NetworkProtocol.setRules, NetworkProtocol.release,
         NetworkProtocol.draft, NetworkProtocol.curl, NetworkProtocol.resend,
         CrashProtocol.list, CrashProtocol.report,
+        RouterProtocol.state, RouterProtocol.open, RouterProtocol.back, RouterProtocol.refreshRoutes,
         DebuggerProtocol.attach, DebuggerProtocol.detach, DebuggerProtocol.sessionEnded, DebuggerProtocol.getState, DebuggerProtocol.status,
     )
 
@@ -43,5 +44,6 @@ object Registry {
         DebuggerProtocol.state,
         NetworkProtocol.requests, NetworkProtocol.cleared, NetworkProtocol.lab,
         CrashProtocol.changed,
+        RouterProtocol.changed,
     )
 }
