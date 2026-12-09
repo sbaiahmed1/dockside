@@ -120,7 +120,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Timeline | [understand/timeline.md](understand/timeline.md) | P3 | `timeline/` | webview | done |
 | Bug report | [understand/bug-report.md](understand/bug-report.md) | P3 | `timeline/BugReport.kt` | save dialog | done |
 | CPU profiler | [understand/cpu-profiler.md](understand/cpu-profiler.md) | P3 | `perf/CpuProfiler.kt` | webview, open file at line | done |
-| Performance | [understand/performance.md](understand/performance.md) | P3 | `perf/`, `renders/` | webview | not started |
+| Performance | [understand/performance.md](understand/performance.md) | P3 | `perf/`, `renders/` | webview | done |
 | State | [understand/state.md](understand/state.md) | P3 | `state/` | webview | not started |
 | Storage | [understand/storage.md](understand/storage.md) | P3 | `storage/` | webview | not started |
 | App tab | [understand/app-tab.md](understand/app-tab.md) | P3 | `apptools/` | webview | not started |

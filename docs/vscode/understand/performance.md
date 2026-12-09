@@ -1,6 +1,6 @@
 # Performance
 
-**Phase:** P3 · **Status:** not started
+**Phase:** P3 · **Status:** done
 
 ## Goal
 
@@ -99,7 +99,7 @@ bundleMs?, screenMs?, totalMs?, appMs? }`.
 
 ## Sub-features
 
-- [ ] **Performance monitor**: sample every second while recording; JS frames/s, JS load, longest JS frame,
+- [x] **Performance monitor**: sample every second while recording; JS frames/s, JS load, longest JS frame,
       Hermes heap from the runtime; process CPU and memory from the device (iOS simulator `ps`; Android `/proc`);
       Android UI frames/s and janky share from `gfxinfo`.
   - core: `PerformanceService.loop()` and `ProcessSampler` in `core` (they already use core `DeviceManager` and
@@ -108,20 +108,27 @@ bundleMs?, screenMs?, totalMs?, appMs? }`.
   - extension: four canvas charts; **Record** / **Stop** / **Clear**.
   - test: `runtime-js/test/perf.test.ts`; core test of `loop` with a fake bridge (points appended, 600 kept);
     webview unit test of chart scaling (fixed 60 / 100 tops, data-driven otherwise).
-- [ ] **Slow commits**: commits over 16 ms with their slowest components ("10:42:07 120 ms SlowList 118.2 ms ·
+  - done: `PerfDomain` sends only the new points (`perf/points`, with `reset` after **Clear**); the view keeps 600
+    and draws the last 120. A point with only the device's numbers (the runtime did not answer that second) now keeps
+    CPU and memory in their own fields (`PerformanceService.nativePoint`), and lines join over missing values.
+- [x] **Slow commits**: commits over 16 ms with their slowest components ("10:42:07 120 ms SlowList 118.2 ms ·
       …"); double-click opens the slowest component that has a site.
   - core: `parseSlow`; `perf.locate` wraps `InspectorService.location`.
   - protocol: `perf/slow`, `perf.locate`.
   - extension: virtualized list, newest first; double-click → `locate`.
   - test: core test of `parseSlow`; `@vscode/test-electron` test that a located site opens the file.
-- [ ] **React render profile**: **Profile Renders**, use the app, **Stop Profiling**: each component's renders,
+  - done: `perf.openSite { site, name }` resolves and opens in one call (no `perf.locate`); the list is not
+    virtualized (200 at most).
+- [x] **React render profile**: **Profile Renders**, use the app, **Stop Profiling**: each component's renders,
       total and max ms, and reasons ("mount", "props: name", "props: name (new object, same value)", "hook n",
       "context", "parent") with counts; double-click opens it.
   - core: `startProfile` / `stopProfile`, `parseProfile`.
   - protocol: `perf.startRenderProfile`, `perf.stopRenderProfile`, `perf/state.profiling`.
   - extension: the **Renders** tab, two-line rows.
   - test: `runtime-js/test/perf.test.ts` (`renderReason`); core test of `parseProfile`.
-- [ ] **Memory leaks**: **Take Heap Baseline**, use the app, **Compare Heap**: groups created since the baseline
+  - done: `perf.stopRenderProfile` returns `{ profile?, error? }`; every profile is also sent as `perf/profile`,
+    so one taken by `rn_performance` shows too.
+- [x] **Memory leaks**: **Take Heap Baseline**, use the app, **Compare Heap**: groups created since the baseline
       and still alive (by constructor), "+N objects · K KB", the chain of references ("held by: …") for the 8
       largest, and the function that keeps them; double-click opens that function.
   - core: `heapBaseline`, `heapCompare`, `HeapSnapshot` (parsing stays in the daemon; only `Growth` crosses).
@@ -129,20 +136,27 @@ bundleMs?, screenMs?, totalMs?, appMs? }`.
   - extension: the **Memory** tab; progress notification while the snapshot is taken (it can take tens of
     seconds).
   - test: `HeapSnapshotTest.kt` in `core`.
-- [ ] **Startup time**: each launch from Dockside split into native start, runtime and bundle load, and app code
+  - done: `memory.compare` refuses without a baseline ("Take a heap baseline first."); results are also sent as
+    `memory/growth`.
+- [x] **Startup time**: each launch from Dockside split into native start, runtime and bundle load, and app code
       to the first screen; total; "⚠ N% slower than before" over 20%, "N% faster" under −20%; 50 kept per project.
   - core: `StartupService` with the core key-value store; `measureAfterLaunch` on runtime connect.
   - protocol: `startup.list`, `startup/run`.
   - extension: the **Startup** tab, newest first; the warning in `--vscode-errorForeground`.
   - test: `StartupServiceTest.kt` in `core`; core test that history survives a daemon restart.
-- [ ] **Show Re-renders on the device**: outline components as they re-render with their render counts; kept on
+  - done: history in the core key-value store (`StartupService.record`, 50 kept), tested over a fresh service on the
+    same store.
+- [x] **Show Re-renders on the device**: outline components as they re-render with their render counts; kept on
       across reloads.
   - core: `RenderOutlineService.setEnabled`; forward runtime `renders` messages.
   - protocol: `renders.setOutlines`, `renders/outlines`.
   - extension: `dockside.toggleRenderOutlines`; the device webview's overlay draws the rects in the outline
     colour (#E56A1F light, #F08A4B dark) and fades them.
   - test: `runtime-js/test/renders.test.ts`; screenshot test of the device overlay with a recorded payload.
-- [ ] **MCP tools `rn_performance` and `rn_memory`** keep working when VS Code hosts the daemon.
+  - done: on/off travels in `perf/state.outlines`; the device toolbar's **Show Re-renders…** button and the
+    command toggle it. No screenshot test: the integration check reads the outlines the daemon sends.
+- [x] **MCP tools `rn_performance` and `rn_memory`** keep working when VS Code hosts the daemon.
+  - done: unchanged (they call the core services); their results reach the view through the events above.
 
 ## Depends on
 
@@ -169,13 +183,54 @@ through their previews, see [../inspect/component-previews.md](../inspect/compon
 5. **Show Re-renders**: outlines with counts appear on the device when ProfileLab's counter changes, and stay on
    after a JS reload.
 
+## Settled during the work
+
+- Performance is the **Performance** tab of the Dockside panel (Data group) that the CPU profiler started, not a
+  view of its own. Its toolbar holds **Record** / **Stop**, **Profile Renders** / **Stop Profiling**, **Profile
+  CPU**, **Open CPU Profile…**, **Take Heap Baseline**, **Compare Heap** and **Clear**; the commands are also in
+  the Command Palette, switched by `dockside.perfRunning`, `dockside.renderProfiling` and
+  `dockside.renderOutlines`.
+- The methods live in `PerfDomain` and `PerfProtocol.kt` (`perf.*`, `memory.*`, `startup.*`, `renders.*`).
+  Changes from the table above: `perf.openSite` instead of `perf.locate`; new events `perf/profile` and
+  `memory/growth`; `perf/state` also carries `outlines`; `perf/points` and `perf/slow` carry only what is new, with
+  `reset: true` when the lists were cleared; results with a failure are `{ …?, error? }`.
+- `renders/outlines` carries `{ items }` with rects already normalized; each outline is named after its box, so an
+  inner `Text` can name the outline of the component around it (as in JetBrains).
+- `StartupService` is created when the domain starts, so it measures launches even if the view was never opened.
+  Its history is in the daemon's key-value file; JetBrains history in `PropertiesComponent` is not carried over.
+- A heap compare with js-debug attached found no script names (js-debug stops the debugger replaying
+  `scriptParsed`), so growth had no site. `heapCompare` now falls back to the bundle URL for scripts it does not
+  know. This runs in JetBrains too, only where the lookup already failed.
+
+## Acceptance results
+
+- **Integration** (`@vscode/test-electron`, check "records PerfLab, profiles ProfileLab, finds what LeakLab keeps,
+  times the launches and outlines re-renders"): iOS (iPhone 17) 41 passed, 0 failed; Android
+  (Medium_Phone_API_37.0) 41 passed, 0 failed.
+  - Step 1: iOS longest JS frame 124 ms, SlowList 119.9 ms, CPU 10%, 735 MB, heap 36 MB; Android longest JS frame
+    139 ms, SlowList 120 ms, UI frames sampled, CPU 8%, 678 MB. `perf.openSite` opens `dev-lab.tsx`.
+  - Step 2 (iOS): 8 commits in 3.5 s; Counter "props: count", Label "new object, same value", Clock "hook 1", no
+    Footer.
+  - Step 3: LeakedItem +1500 (iOS 117 KB, Android 59 KB), kept at `dev-lab.tsx:107`.
+  - Step 4: two launches each; iOS last 2196 ms (native 1979, bundle 65, screen 152), compared ×1.15; Android last
+    3271 ms (native 2634, bundle 136, screen 501), ×0.72.
+  - Step 5: outlines arrive for View, Text and Clock.
+- **By hand** (iOS, dark theme, VS Code 1.149.1): Record on `/dev-lab` fills the four charts in the theme's blue
+  and orange; Slow commits lists SlowList every 1.5 s, and a double-click opens `dev-lab.tsx` at `<SlowList>`. This
+  found the two chart bugs fixed above (device CPU and memory missing, lines drawn as dots). Renders after 4 s
+  lists SlowList "props: tick ×2" and Text "props: style (new object, same value)". Startup shows both launches
+  with their three parts. **Show Re-renders** draws named outlines with counts on the device, and they fade.
+
 ## Gaps, risks, open questions
 
-- The Performance tab exists in the webview with its CPU section only ([cpu-profiler.md](cpu-profiler.md),
-  `webview/perf/PerformanceView.tsx`); the charts, Renders, Memory and Startup join it here.
-
-- Chart colours: whether `--vscode-charts-*` variables are exposed inside webviews was not verified; the webview
-  kit can fall back to fixed light / dark pairs.
+- The JetBrains plugin's own tests (`:plugin:test`) and a runIde check were not run for this change (WebStorm was
+  open); `:plugin:compileKotlin` and the core tests pass. The core changes it shares: `nativePoint`,
+  `hasBaseline`, `StartupService.record` and the bundle fallback.
+- Only the dark theme was checked by hand; the chart colours come from `--vscode-charts-*` (present in the
+  webview) with fixed fallbacks.
+- On a static screen Android reports 0 UI frames/s (no frames drawn), which reads as a drop.
+- When **Show Re-renders** is turned on, screens still mounted under the current one (the Home tab under
+  `/dev-lab`) are outlined too, as in JetBrains.
 - A heap snapshot of a large app is hundreds of MB of JSON parsed in the daemon: the daemon's heap size
   (`-Xmx`) has to allow it (see `foundations/daemon-packaging.md`).
 - Startup history moves from `PropertiesComponent` to a file: JetBrains users switching to VS Code start with an
