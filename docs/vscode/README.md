@@ -111,7 +111,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Device settings | [run-debug/device-settings.md](run-debug/device-settings.md) | P2 | `settings/DeviceSettingsService.kt` | QuickPick or webview | done |
 | Mirror and test recording | [run-debug/mirror-and-test-recording.md](run-debug/mirror-and-test-recording.md) | P3 | `testing/` | webview | not started |
 | Element inspector | [inspect/element-inspector.md](inspect/element-inspector.md) | P2 | `inspector/` | selection events, TS AST | done |
-| Components tree | [inspect/components-tree.md](inspect/components-tree.md) | P2 | `components/` | webview | not started |
+| Components tree | [inspect/components-tree.md](inspect/components-tree.md) | P2 | `components/` | webview | done |
 | Styles | [inspect/styles.md](inspect/styles.md) | P2 | `style/`, `overlay/LayoutOverlayService.kt` | TS AST, `WorkspaceEdit` | not started |
 | Component previews | [inspect/component-previews.md](inspect/component-previews.md) | P3 | `preview/` | CodeLens, TS types | not started |
 | Accessibility | [inspect/accessibility.md](inspect/accessibility.md) | P3 | `a11y/` | Diagnostics, CodeActions | not started |

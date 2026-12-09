@@ -1,6 +1,6 @@
 # Components tree
 
-**Phase:** P2 · **Status:** not started
+**Phase:** P2 · **Status:** done
 
 ## Goal
 
@@ -71,7 +71,8 @@ addresses the value for `components.edit`); `Frame` is
 
 ## Sub-features
 
-- [ ] **Live tree**: the tree follows commits while a view shows it.
+- [x] **Live tree**: the tree follows commits while a view shows it.
+  - done: `components.watch` per owner (`panel` for the webview, cleared when the panel is disposed); `components.getTree` for the first read; `components/tree` sent only when the tree changes; the first tree opens along the single-child chain.
   - core: `setWatching(owner, on)`, `watchTree` call, `treeChanged` → `refresh`, tree cleared on disconnect.
   - protocol: `components.watch`, `components/tree`.
   - extension: visibility → watch; keep expanded ids and selection across updates; auto-expand chains of
@@ -79,54 +80,75 @@ addresses the value for `components.edit`); `Frame` is
     null; a "truncated" notice.
   - test: `ComponentParsingTest` stays; contract test with a fake runtime that sends `treeChanged` and expects a
     new `components/tree`; webview unit test that expansion survives an update.
-- [ ] **Show Host Views**: include `View`, `Text` and other host components.
+- [x] **Show Host Views**: include `View`, `Text` and other host components.
+  - done: toolbar toggle, kept in the webview page state; host nodes carry their native names (`RCTView`, `RNSScreen`, …).
   - core: `includeHost` → `componentTree { host }`.
   - protocol: `components.setIncludeHost`.
   - extension: toggle action, state kept in workspace state.
   - test: contract test comparing node counts with and without hosts on a fixture.
-- [ ] **Search**: filter by name or key, matches keep their ancestors, everything expanded while filtering.
+- [x] **Search**: filter by name or key, matches keep their ancestors, everything expanded while filtering.
+  - done: `filterTree` in `webview/components/tree.ts`; the list scrolls to the first match, also horizontally.
   - core: none (client side, as in Swing).
   - protocol: none.
   - extension: search field in the webview.
   - test: webview unit test on a recorded tree.
-- [ ] **Expand All / Collapse All / Refresh**.
+- [x] **Expand All / Collapse All / Refresh**.
+  - done: buttons in the webview toolbar.
   - core: `refresh`.
   - protocol: `components.refresh`.
   - extension: view title actions.
   - test: webview unit test.
-- [ ] **Select → outline on device**: selection highlights the component for 4 s and selects it for Styles.
+- [x] **Select → outline on device**: selection highlights the component for 4 s and selects it for Styles.
+  - done: `components.select` highlights (through `inspector/highlight`) and selects for Styles.
   - core: `highlight` via `componentFrame`; `StyleService.select(id)`.
   - protocol: `components.highlight`, `components/highlight`; `style.select` ([styles.md](styles.md)).
   - extension: device view draws `components/highlight`.
   - test: e2e on both platforms: select a button, assert an outline event with a non-empty rect.
-- [ ] **Details: props, hooks, state**: grouped sections, foldable values (JSON tree).
+- [x] **Details: props, hooks, state**: grouped sections, foldable values (JSON tree).
+  - done: foldable Props / Hooks / State sections.
   - core: `details(id)`.
   - protocol: `components.details`.
   - extension: JSON tree component from the webview kit, one section per group, hook kind shown (`State`,
     `Reducer`, `Memo`, `Ref`, …).
   - test: webview snapshot test from `ComponentsIntegrationTest` payloads.
-- [ ] **Edit a value**: props, hook state, class state; JSON, or plain text for strings.
+- [x] **Edit a value**: props, hook state, class state; JSON, or plain text for strings.
+  - done: double-click or Enter on an editable leaf; `parseInput` ported from Kotlin; refused edits show a warning.
   - core: `edit` (→ `editProp` / `editHookState` / `editClassState`, refresh when applied).
   - protocol: `components.edit`.
   - extension: inline editor in the details pane; invalid JSON is rejected before sending; not applied →
     warning message.
   - test: e2e on `src/app/dev-lab.tsx`: change a counter's hook state, assert the device text changes.
-- [ ] **Rendered by**: owner chain links; clicking selects the owner (revealing it if filtered or collapsed).
+- [x] **Rendered by**: owner chain links; clicking selects the owner (revealing it if filtered or collapsed).
+  - done: up to six owner links; clicking clears a search that hides the owner, then selects it.
   - core: `owners` in details; `reveal`.
   - protocol: `components.reveal`, `components/reveal`.
   - extension: link row; reveal expands ancestors and scrolls.
   - test: webview unit test.
-- [ ] **Defined in / Used in**: open the component's definition and the JSX that created it.
+- [x] **Defined in / Used in**: open the component's definition and the JSX that created it.
+  - done: links call `components.open`; the daemon opens the location.
   - core: `location` (definition site) and `usage` resolved in `details`.
   - protocol: in `components.details`.
   - extension: `showTextDocument`; the follow-cursor ignore window is set first (see
     [element-inspector.md](element-inspector.md)).
   - test: e2e: "Defined in" of a screen opens its file under `examples/expo-app/src/app/`.
-- [ ] **Reveal from device or editor**: Inspect picks and Follow Editor Cursor select the node.
+- [x] **Reveal from device or editor**: Inspect picks and Follow Editor Cursor select the node.
+  - done: `components/reveal` selects and scrolls without highlighting again.
   - core: `reveal` called by `ElementLocator` and the device pick.
   - protocol: `components/reveal`.
   - extension: select + scroll into view without re-sending `components.highlight` (no echo loop).
   - test: e2e with Inspect on.
+
+## Settled during the work
+
+- Components is a tab of the Dockside panel webview (Inspect → Components), not a separate `dockside.components`
+  view, like the other tools. Its toolbar lives in the webview, so there are no view-title commands.
+- `components.select` (highlight + Styles selection) replaces `components.highlight`; the outline travels on the
+  existing `inspector/highlight` event, so there is no `components/highlight`.
+- `components.open { id, usage }` replaces returning locations: the daemon navigates, as in the inspector.
+- `components.edit` takes `kind` (`prop` / `hook` / `classState`) plus `index` instead of a `target` union.
+- `components.getTree` was added: the tree is a StateFlow, so an unchanged tree is never sent again and a client
+  that joins late must ask for it.
+- The panel's dispose sends `components.watch { owner: "panel", on: false }`.
 
 ## Depends on
 
@@ -148,6 +170,15 @@ On `examples/expo-app`, on the iOS simulator and the Android emulator:
 5. On the dev lab screen, edit a `useState` value: the device updates.
 6. "Defined in" and "Used in" open the right lines.
 7. Hide the view: the daemon stops watching (no `components/tree` events in the trace).
+
+## Acceptance results
+
+- Integration check "shows the component tree live while watched, with details, edits and the code behind":
+  - iOS (iPhone 17): 812 components, 1118 with host views; outline shown; `HomeScreen(./index.tsx)` found;
+    explore.tsx opened; tick hook set to 5000 and SlowList showed 5000; no tree events once unwatched.
+  - Android (Medium_Phone_API_37.0): 1041 components, 1512 with host views; same results.
+- By hand (iOS): the tab opens on the first branch; searching "HomeScreen" scrolls to the deep match; selecting it
+  shows "Defined in index.tsx:35", the owner chain, props and hooks, and outlines the screen on the device.
 
 ## Gaps, risks, open questions
 
