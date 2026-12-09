@@ -17,9 +17,20 @@ import java.util.concurrent.ConcurrentHashMap
  * with remapped ids; responses go back to their sender and events to every frontend.
  */
 class CdpProxy(private val upstream: CdpClient, private val title: String, private val appUrl: String) : AutoCloseable {
-    private class Pending(val connection: MiniWebSocketServer.Connection, val originalId: Int, val method: String? = null)
+    private class Pending(
+        val connection: MiniWebSocketServer.Connection,
+        val originalId: Int,
+        val method: String? = null,
+        /** The params sent upstream, for a breakpoint tried again on the next line. */
+        val params: JsonObject? = null,
+        val attempt: Int = 0,
+    )
+
+    /** Where each breakpoint the frontends set resolved: id to (scriptId, line) pairs. */
+    private val breakpointLocations = ConcurrentHashMap<String, List<Pair<String, Int>>>()
 
     private val pending = ConcurrentHashMap<Int, Pending>()
+    private val trace = docksideLogger<CdpProxy>()
     private val frontends = java.util.concurrent.CopyOnWriteArrayList<MiniWebSocketServer.Connection>()
 
     /** Commands that would switch off domains the plugin itself relies on are answered locally. */
@@ -70,8 +81,15 @@ class CdpProxy(private val upstream: CdpClient, private val title: String, priva
         val message = runCatching { CdpClient.json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
         val id = message["id"]?.jsonPrimitive?.int ?: return
         val method = message["method"].str()
+        trace.debug("frontend :$port -> ${text.take(300)}")
         recentCommands += if (method == "Debugger.setPauseOnExceptions" || method == "Debugger.resume" || method == "Debugger.setBlackboxPatterns" || method == "Debugger.setSkipAllPauses" || method == "Debugger.setBreakpointByUrl" || method == "Debugger.setBreakpoint") "$method ${message["params"] ?: ""}" else method.orEmpty()
         synchronized(recentCommands) { while (recentCommands.size > 200) recentCommands.removeAt(0) }
+        if (method == "Debugger.removeBreakpoint" && !isHermesBreakpointId(message)) {
+            // Hermes reads breakpoint ids as numbers and aborts the app (std::stoull throws) on any other id, such
+            // as the ones this proxy makes up for breakpoints it could not place yet.
+            connection.send(buildJsonObject { put("id", id); put("result", JsonObject(emptyMap())) }.toString())
+            return
+        }
         if (method in swallowed) {
             connection.send(buildJsonObject { put("id", id); put("result", JsonObject(emptyMap())) }.toString())
             return
@@ -91,8 +109,9 @@ class CdpProxy(private val upstream: CdpClient, private val title: String, priva
                 return
             }
         }
+        if (method == "Debugger.removeBreakpoint") (message["params"] as? JsonObject)?.get("breakpointId").str()?.let(breakpointLocations::remove)
         val upstreamId = upstream.allocateId()
-        pending[upstreamId] = Pending(connection, id, method)
+        pending[upstreamId] = Pending(connection, id, method, forwarded["params"] as? JsonObject)
         val rewritten = JsonObject(forwarded + ("id" to JsonPrimitive(upstreamId)))
         runCatching { upstream.sendRaw(rewritten.toString()) }.onFailure {
             pending.remove(upstreamId)
@@ -210,23 +229,93 @@ class CdpProxy(private val upstream: CdpClient, private val title: String, priva
         return JsonObject(message + ("params" to newParams))
     }
 
+    /**
+     * Hermes does not slide breakpoints: on a line that starts a statement spread over several generated lines (a
+     * destructuring `const { id } = useLocalSearchParams()`), `setBreakpointByUrl` answers with no `locations`,
+     * and it has no `Debugger.getPossibleBreakpoints` for the debugger to look for a better line. Such a breakpoint
+     * is set again on the next lines, up to [MAX_SLIDE], and the frontend gets the first one that resolves; the
+     * ones that did not are removed. True when the answer was held back for another try.
+     */
+    private fun triedOnNextLine(target: Pending, message: JsonObject): Boolean {
+        val result = message["result"] as? JsonObject ?: return false
+        val locations = result["locations"] as? kotlinx.serialization.json.JsonArray ?: return false
+        val params = target.params ?: return false
+        if (locations.isNotEmpty() || target.attempt >= MAX_SLIDE || params["url"] == null) return false
+        val line = (params["lineNumber"] as? JsonPrimitive)?.content?.toIntOrNull() ?: return false
+        result["breakpointId"].str()?.let { removeUpstream(it) }
+        val nextId = upstream.allocateId()
+        val next = JsonObject(params - "columnNumber" + ("lineNumber" to JsonPrimitive(line + 1)))
+        pending[nextId] = Pending(target.connection, target.originalId, target.method, next, target.attempt + 1)
+        return runCatching {
+            upstream.sendRaw(buildJsonObject { put("id", nextId); put("method", "Debugger.setBreakpointByUrl"); put("params", next) }.toString())
+        }.onFailure { pending.remove(nextId) }.isSuccess
+    }
+
+    private fun isHermesBreakpointId(message: JsonObject): Boolean =
+        (message["params"] as? JsonObject)?.get("breakpointId").str()?.let { it.isNotEmpty() && it.all(Char::isDigit) } == true
+
+    private fun removeUpstream(breakpointId: String) {
+        runCatching {
+            upstream.sendRaw(buildJsonObject {
+                put("id", upstream.allocateId())
+                put("method", "Debugger.removeBreakpoint")
+                put("params", buildJsonObject { put("breakpointId", breakpointId) })
+            }.toString())
+        }
+    }
+
+    private fun locationOf(location: JsonObject?): Pair<String, Int>? {
+        val scriptId = location?.get("scriptId").str() ?: return null
+        val line = (location?.get("lineNumber") as? JsonPrimitive)?.content?.toIntOrNull() ?: return null
+        return scriptId to line
+    }
+
+    /**
+     * Hermes leaves `hitBreakpoints` out of `Debugger.paused`, so debuggers take a breakpoint stop for a `debugger`
+     * statement. The breakpoints that resolved where the top frame stands are filled in.
+     */
+    private fun withHitBreakpoints(message: JsonObject): JsonObject {
+        val params = message["params"] as? JsonObject ?: return message
+        if ((params["hitBreakpoints"] as? kotlinx.serialization.json.JsonArray)?.isNotEmpty() == true) return message
+        if (params["reason"].str() == "exception") return message
+        val top = (params["callFrames"] as? kotlinx.serialization.json.JsonArray)?.firstOrNull() as? JsonObject ?: return message
+        val at = locationOf(top["location"] as? JsonObject) ?: return message
+        val hit = breakpointLocations.filterValues { at in it }.keys
+        if (hit.isEmpty()) return message
+        return JsonObject(message + ("params" to JsonObject(params + ("hitBreakpoints" to kotlinx.serialization.json.JsonArray(hit.map(::JsonPrimitive))))))
+    }
+
     private fun fromUpstream(text: String) {
         // Cheap check before parsing: only responses carry an "id".
         val message = runCatching { CdpClient.json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
         val id = message["id"]?.jsonPrimitive?.content?.toIntOrNull()
         if (id != null) {
             val target = pending.remove(id) ?: return
+            trace.debug("frontend :$port <- ${text.take(300)}")
             if (target.method?.startsWith("Debugger.setBreakpoint") == true) {
                 recentCommands += "  -> ${(message["result"] ?: message["error"]).toString().take(300)}"
+                if (target.method == "Debugger.setBreakpointByUrl" && triedOnNextLine(target, message)) return
+                (message["result"] as? JsonObject)?.let { result ->
+                    val bp = result["breakpointId"].str() ?: return@let
+                    val locations = (result["locations"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { locationOf(it as? JsonObject) }
+                    if (locations.isNotEmpty()) breakpointLocations[bp] = locations
+                }
             }
             target.connection.send(JsonObject(message + ("id" to JsonPrimitive(target.originalId))).toString())
         } else if (message["method"] != null) {
             var outgoing = text
+            if (message["method"].str() == "Debugger.breakpointResolved") {
+                val params = message["params"] as? JsonObject
+                val bp = params?.get("breakpointId").str()
+                val location = locationOf(params?.get("location") as? JsonObject)
+                if (bp != null && location != null) breakpointLocations.merge(bp, listOf(location)) { a, b -> a + b }
+            }
             if (message["method"].str() == "Debugger.paused") {
                 pausedEvents.incrementAndGet()
-                val withUrls = withExceptionValue(withCallFrameUrls(message))
+                val withUrls = withHitBreakpoints(withExceptionValue(withCallFrameUrls(message)))
                 val frame = ((withUrls["params"] as? JsonObject)?.get("callFrames") as? kotlinx.serialization.json.JsonArray)?.firstOrNull() as? JsonObject
                 recentCommands += "  paused at ${frame?.get("location")} url=${frame?.get("url").str()?.take(60)} fn=${frame?.get("functionName").str()} reason=${(message["params"] as? JsonObject)?.get("reason").str()}"
+                docksideLogger<CdpProxy>().info("Paused (${(message["params"] as? JsonObject)?.get("reason").str()}) at ${frame?.get("location")} in ${frame?.get("functionName").str()}; ${frontends.size} frontends")
                 outgoing = withUrls.toString()
             }
             if (message["method"].str() == "Debugger.scriptParsed") {
@@ -240,6 +329,7 @@ class CdpProxy(private val upstream: CdpClient, private val title: String, priva
                 if (url != null && "/src/" in url) recentCommands += "  scriptParsed ${scriptId} ${url.take(70)} map=${params?.get("sourceMapURL").str()?.take(50)}"
                 outgoing = withAbsoluteSourcePaths(message).toString()
             }
+            trace.debug("frontend :$port <- event ${message["method"].str()}")
             frontends.forEach { it.send(outgoing) }
         }
     }
@@ -253,5 +343,8 @@ class CdpProxy(private val upstream: CdpClient, private val title: String, priva
 
     companion object {
         const val PAGE_ID = "dockside-app"
+
+        /** How many lines further a breakpoint that does not resolve is tried. */
+        const val MAX_SLIDE = 3
     }
 }

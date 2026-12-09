@@ -1,5 +1,7 @@
 package dev.dockside.cdp
 
+import dev.dockside.core.host.docksideLogger
+
 import dev.dockside.core.host.docksideLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.BufferOverflow
@@ -87,7 +89,8 @@ class CdpClient private constructor(private val url: String) {
     }
 
     private fun dispatch(text: String) {
-        rawListener?.invoke(text)
+        // A listener that throws must not stop the reading: onText would never ask for the next message.
+        rawListener?.let { listener -> runCatching { listener(text) }.onFailure { docksideLogger<CdpClient>().warn("The DevTools proxy failed on a message", it) } }
         val message = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
         val id = message["id"]?.jsonPrimitive?.content?.toIntOrNull()
         if (id != null) {
