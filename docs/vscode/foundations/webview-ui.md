@@ -39,18 +39,18 @@ frame socket directly.
 
 ### Hosting
 
-- **Webview views** (`registerWebviewViewProvider`) for the views in the `dockside` container
-  ([extension-shell.md](extension-shell.md)).
-- **Webview panels** (`createWebviewPanel`) in the editor area for wide tools (flame graph, bundle treemap,
-  bug report preview) and for a second device.
+- **The Dockside panel** (`createWebviewPanel`, view type `dockside.panel`) in the editor area beside the code:
+  the device and the tool groups in one page ([extension-shell.md](extension-shell.md)). No webview views.
+- **More webview panels** for wide tools that want their own tab (flame graph, bundle treemap, bug report
+  preview) and for a second device.
 - One HTML shell for all of them: the extension writes a page with a nonce, the bundle's script and CSS through
   `webview.asWebviewUri`, and the view's name; the bundle mounts that view.
 - `localResourceRoots` limited to the extension's `media/` (built webview assets). Verified with Context7.
 - Content Security Policy at the top of `<head>` (verified with Context7: CSP meta tag, `webview.cspSource`):
   `default-src 'none'; script-src 'nonce-…'; style-src ${cspSource}; img-src ${cspSource} data: blob:;
   font-src ${cspSource}; connect-src ws://127.0.0.1:<frame port>`.
-- Hidden views are destroyed and rebuilt from saved state (`vscode.getState` / `setState`) rather than kept with
-  `retainContextWhenHidden`, except the device view, which keeps its socket (to decide after measuring).
+- The Dockside panel uses `retainContextWhenHidden`, so the frame socket and the output buffers survive when
+  another editor tab covers it. Its page state (`setState`) holds the split, the group and the tabs.
 
 ### Framework and build
 
@@ -84,14 +84,22 @@ frame socket directly.
   - extension: `vscode/src/webview/host.ts` (shell), `vscode/webview/` (React sources).
   - test: a view loads with no CSP violation in the webview developer tools.
 - [ ] **Message bus**: typed `rpc.request`, `rpc.on`, subscriptions, forwarding to the daemon. Done
-  (`webview/bus.ts`, `src/views/DocksideView.ts`); its unit tests with a fake `postMessage` are still to write.
+  (`webview/bus.ts`, `src/views/DocksidePanel.ts`; messages sent before the page announces `ready` are queued);
+  its unit tests with a fake `postMessage` are still to write.
   - core: none.
   - protocol: `events.subscribe` / `events.unsubscribe` when a view is shown or hidden.
   - extension: a router per view; requests time out after 30 s with a visible error.
   - test: unit tests with a fake `postMessage` on both sides.
 - [ ] **Theme**: a base stylesheet on `--vscode-*` variables, density matching VS Code's lists.
   - test: screenshots of one panel in Light+, Dark+ and High Contrast.
-- [x] **Tabs** (from `ToolTabs.kt`): a tab strip per group, lazy panels, last tab in view state (`webview/ToolGroup.tsx`; `editor.showTab` selects one).
+- [x] **Tabs** (from `ToolTabs.kt`): a group row and a tab row, lazy panels, last group and tabs in page state
+  (`webview/ToolTabs.tsx`; `editor.showTab` and `view/showTab` select one).
+- [x] **Icons**: VS Code's codicons (`@vscode/codicons`, the font bundled into `media/` by esbuild), so toolbar
+  buttons look like VS Code's own (`webview/Toolbar.tsx`).
+- [x] **Process output** (Metro, Build): an ANSI renderer (`webview/output/ansi.ts`: SGR colours mapped to
+  `--vscode-terminal-ansi*`, 256 and RGB colours, carriage-return redraws, erase line and screen, 10 000 lines
+  kept) and a view that follows the end (`webview/output/OutputView.tsx`).
+  - test: `test/unit/ansi.test.ts`.
   - test: switching tabs does not rebuild the hidden ones until shown.
 - [ ] **Virtualized table**: sortable, filterable, resizable columns, thousands of rows (logs, network,
   timeline, storage).

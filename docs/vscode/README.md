@@ -35,8 +35,8 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 - Each document follows [_template.md](_template.md) and keeps its eight headings.
 - Daemon requests are named `<domain>.<verb>` (`device.list`, `network.setRules`). Events are named
   `<domain>/<event>` (`device/frame`, `log/entry`).
-- VS Code command ids are `dockside.<verb>`, settings are `dockside.<area>.<name>`, and the views container
-  is `dockside`.
+- VS Code command ids are `dockside.<verb>`, settings are `dockside.<area>.<name>`, and the Dockside
+  panel's webview type is `dockside.panel`.
 - Paths are relative to the repository root.
 
 ## Decisions that affect several documents

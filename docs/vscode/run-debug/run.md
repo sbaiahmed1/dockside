@@ -1,8 +1,8 @@
 # Run
 
-**Phase:** P1 · **Status:** in progress (`feature/vscode-run`: the daemon's `run` domain and the extension's
-commands, status item and terminals are in; the acceptance below has not been run on a device yet, see
-"Progress notes")
+**Phase:** P1 · **Status:** in progress (`feature/vscode-run`: the daemon's `run` domain, the extension's
+commands and status item, and the Output tabs of the Dockside panel are in; acceptance steps 1–3 pass on an iOS
+simulator, see "Progress notes")
 
 ## Goal
 
@@ -10,8 +10,8 @@ From VS Code the developer runs the app on the selected device with one command:
 the device, starts (or reuses) Metro on a free port, skips the native build when the native fingerprint has not
 changed, builds and installs otherwise, and launches the app pointed at that Metro. Rebuild and Run forces the
 build, Stop cancels it, Reload JS and Open Dev Menu talk to the running app, Back to App closes a component
-preview. Metro, Build and Native Logs output appear in VS Code (OutputChannel or pseudoterminal) instead of
-IntelliJ consoles. The run pipeline itself (`AppRunner`, `MetroService`, `BuildCache`) is reused from `core`.
+preview. Metro, Build and Native Logs output appear in the Output group of the Dockside panel, as in WebStorm,
+and can also be opened in a VS Code terminal. The run pipeline itself (`AppRunner`, `MetroService`, `BuildCache`) is reused from `core`.
 
 ## JetBrains reference
 
@@ -69,10 +69,11 @@ IntelliJ consoles. The run pipeline itself (`AppRunner`, `MetroService`, `BuildC
   question; a global one is not added.
 - Status bar: a run item showing `RunState` (spinner + step while working, the device when launched, an error icon
   when failed; click shows the Build output).
-- Output: one pseudoterminal-backed `Terminal` per kind (*Dockside: Metro*, *Dockside: Build*), so ANSI colours from
-  Metro and Gradle render; a plain `OutputChannel` would show escape codes. Each new process clears its terminal,
-  as `ProcessConsoleTab` does. A bundler reused from outside shows the note in place of output.
-- The device view toolbar has the same buttons (Run, Rebuild and Run, Stop, Reload, Dev Menu, Back to App).
+- Output: the Metro and Build tabs of the panel's Output group render the output with its ANSI colours (a plain
+  `OutputChannel` would show escape codes). Each new process clears its tab, as `ProcessConsoleTab` does. A
+  bundler reused from outside shows the note in place of output. *Show Run Output in a Terminal* opens the same
+  output in a pseudoterminal (*Dockside: Metro*, *Dockside: Build*).
+- The panel's app toolbar has the same buttons (Run, Rebuild and Run, Stop, Reload, Dev Menu).
 
 ## Sub-features
 
@@ -132,12 +133,13 @@ IntelliJ consoles. The run pipeline itself (`AppRunner`, `MetroService`, `BuildC
   - protocol: `run.closePreview`.
   - extension: `dockside.backToApp`, visible while a preview is shown (`dockside.previewShown` context key).
   - test: covered by the previews document.
-- [ ] **Build and Metro output**: one terminal per kind, cleared per process, log files kept (`RunLog`).
+- [x] **Build and Metro output**: one Output tab per kind, cleared per process, log files kept (`RunLog`).
   - core: `RunLog` under the daemon's log folder.
   - protocol: `process/started`, `process/output`, `process/exited`.
-  - extension: `vscode.window.createTerminal({ name, pty })` with a `Pseudoterminal` that writes the text with
-    `\n` → `\r\n`; *Open Log File* in the terminal's title menu is not possible, so a command
-    `dockside.openRunLog` opens `logFile`.
+  - extension: the extension keeps each kind's output (`ProcessTerminal`) and forwards it to the panel
+    (`view.output` for the text so far, `view/output` events after). Each tab has *Open Log File*
+    (`dockside.openRunLog`) and *Open in Terminal* (`dockside.openOutputInTerminal`: a `Pseudoterminal` that
+    writes the text with `\n` → `\r\n`).
   - test: `RunLogTest`; e2e: Metro output contains "Waiting on" (Expo) after Run.
 
 ## Depends on
@@ -170,8 +172,6 @@ On `examples/expo-app`:
 
 - VS Code started from the Dock or Finder does not get the shell PATH: the PATH probe must cover nvm, fnm, Volta
   and Homebrew. Same risk as WebStorm, handled there by `EnvironmentUtil`.
-- Pseudoterminals do not keep output when closed; whether the Build terminal should reopen itself on failure is to
-  decide.
 - Should Run also be a `launch.json` configuration (`"type": "dockside"`) so F5 works? It would need a debug adapter
   or a `DebugConfigurationProvider` that runs `run.start` then attaches js-debug; see [debugger.md](debugger.md).
 - Several VS Code windows on one repository share one daemon or start one each; Metro ports must not clash (the
@@ -190,18 +190,21 @@ Done on `feature/vscode-run`:
 - extension: `src/run/`. Commands `dockside.run`, `rebuildAndRun`, `stop`, `reload`, `openDevMenu`, `relaunch`
   (new), `backToApp`, `showMetroOutput`, `showBuildOutput`, `openRunLog`. The run status item: *Run*, the step
   with a spinner, *Reload* once launched, or an error. Context keys `dockside.isRunning` and
-  `dockside.isLaunched` (new). The device view's title bar has Run or Stop and Reload, with the rest in its
-  `…` menu. Files are saved before a run.
-- Terminals: *Dockside: Metro* and *Dockside: Build* are pseudoterminals. Each keeps the output since its
-  process started (1 MB at most) and writes it again when reopened. So the open question about losing output
-  when a terminal is closed is settled: nothing is lost.
-- Tests: the unit tests for the output buffer (CRLF, a progress line, the limit). Integration checks:
-  `run.getState`, Reload without a bundler, and both terminals opening.
+  `dockside.isLaunched` (new). Files are saved before a run.
+- Output: the extension keeps each process's output since it started (1 MB at most). The panel's Metro and Build
+  tabs show it, and *Show Run Output in a Terminal* writes it into a pseudoterminal, so nothing is lost when a tab
+  or terminal is closed.
+- Tests: unit tests for the output buffer (CRLF, a progress line, the limit) and the ANSI renderer. Integration
+  checks: `run.getState`, Reload without a bundler, the panel, and a terminal opening. With
+  `DOCKSIDE_E2E_DEVICE=<udid>` they also run the app, run it again without a build, reload, and stop during a
+  rebuild (they rebuild and relaunch the app, so they need a simulator nobody else is using).
 
 Still to do:
 
-- Run the acceptance on a device. The integration tests do not run `dockside.run`, because it relaunches (and may
-  rebuild and reinstall) the app on the simulator. It needs a simulator that nobody else is using.
+- Acceptance steps 4 and 5 (a bundler started outside Dockside, an Android emulator).
+
+Decisions:
+
 - The settings keep the names from [settings](../foundations/settings.md) as they are today: `dockside.app.root`,
   `dockside.build.*` and `dockside.metro.*`, not `dockside.run.*`. The Node interpreter is `dockside.node.path`
   (machine-overridable), which the daemon gets in hello and core reads through `NodeLocator`. No login-shell PATH
@@ -209,5 +212,8 @@ Still to do:
   daemon inherits it from the extension host.
 - *Back to App* shows while the app is launched; `dockside.previewShown` comes with
   [component previews](../inspect/component-previews.md).
-- The run buttons are in the view's title bar, not inside the webview.
+- The run buttons are in the panel's app toolbar, as in WebStorm (the views and their title bars are gone).
+- Checked on the iPhone 17 simulator in VS Code 1.149: the panel opens beside the code; picking the device starts
+  the stream and enables the toolbar; Run shows the step in the status line and the status bar; the Metro tab
+  shows Expo's output and the Build tab xcodebuild's, live; Stop ends the build and our Metro.
 - No keybinding for Reload.

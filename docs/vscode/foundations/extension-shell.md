@@ -1,14 +1,14 @@
 # Extension shell
 
 **Phase:** P0 · **Status:** in progress (`vscode/` on `feature/vscode-extension-shell`: activation, app
-detection, the daemon's lifecycle, the four views, the device status bar item, the `editor.*` answers and
-workspace trust; the device view streams and takes touches, buttons and keys)
+detection, the daemon's lifecycle, the Dockside panel, the device status bar item, the `editor.*` answers and
+workspace trust; the device side streams and takes touches, buttons and keys)
 
 ## Goal
 
 The VS Code extension's frame: it activates in a React Native or Expo workspace, finds the app, starts and
-watches the daemon, and gives Dockside its place in the window (a views container, status bar items,
-commands). Every feature document plugs into this shell. In the JetBrains plugin the same role is played by
+watches the daemon, and gives Dockside its place in the window (one Dockside panel beside the editor, status
+bar items, commands). Every feature document plugs into this shell. In the JetBrains plugin the same role is played by
 `plugin.xml`, the tool window factory and the project services the IDE creates on demand.
 
 ## JetBrains reference
@@ -50,13 +50,17 @@ Nothing new in `core`. The daemon needs:
   the exact minimum is set by the newest API the features use.
 - `activationEvents`: `workspaceContains:package.json` (verified with Context7: `workspaceContains:<glob>`),
   then the extension checks for `react-native` itself, as `RnProjectDetector` does.
-- `viewsContainers.activitybar`: `dockside` (title "Dockside", a single-colour SVG icon). Views in it, all
-  webview views:
-  - `dockside.device`: the device screen, its toolbar and the device picker;
-  - `dockside.inspect`, `dockside.data`, `dockside.ship`: one view per group, with the group's tools as tabs
-    (the same order as `DocksideToolWindowFactory`).
-  - The Output group becomes output channels or terminals, decided in `run-debug/run.md`.
-  Users can move the container to the secondary side bar to get the JetBrains layout (device on the right).
+- No views container. VS Code only puts contributed views in the activity bar or the bottom panel, stacked one
+  above the other, so it cannot lay out the device beside the tools as the JetBrains tool window does. Dockside is
+  instead one webview panel, `dockside.panel` (title "Dockside"), opened in the editor area beside the code
+  (`ViewColumn.Beside`, `retainContextWhenHidden`):
+  - left, the device: picker, app toolbar (Run, Rebuild and Run, Stop, Reload, Dev Menu, Shut Down), screen
+    toolbar (Home, Back, App Switcher, rotate, lock), the screen, and a status line;
+  - right, the four groups Inspect, Data, Output, Ship, each with its tools as tabs, in the order of
+    `DocksideToolWindowFactory`. Output holds Metro, Build and Native Logs, as in WebStorm;
+  - a splitter between them (42 % device by default, kept in the page state; double-click resets).
+  The panel opens by itself the first time a workspace activates; after that VS Code restores it with the
+  editors (`registerWebviewPanelSerializer`, activation event `onWebviewPanel:dockside.panel`).
 - `commands` (all `dockside.<verb>`), with `"category": "Dockside"`:
   `dockside.run`, `dockside.rebuildAndRun`, `dockside.stop`, `dockside.reload`, `dockside.devMenu`,
   `dockside.selectDevice`, `dockside.selectFlavor`, `dockside.showDevice`, `dockside.showTool` (argument: tab
@@ -105,13 +109,14 @@ Nothing new in `core`. The daemon needs:
     restarts up to three times with a growing delay, then shows an error with "Restart" and "Show Log".
     `deactivate` sends `daemon.shutdown` and kills the process after 3 s.
   - test: kill the daemon by PID; it comes back and the device view reconnects.
-- [x] **Views container and lazy views**: the four views above, each loading its webview only when shown. The last
-  tab of a group is kept in the webview's state (`setState`), which VS Code keeps per view.
+- [x] **Dockside panel**: the device and the tool groups side by side in one webview panel beside the editor. The
+  split, the group and each group's last tab are kept in the webview's state (`setState`); a tab is built the
+  first time it is shown and then stays mounted.
   - core: none.
   - protocol: none.
-  - extension: one `WebviewViewProvider` per view ([webview-ui.md](webview-ui.md)); the last tab of each
-    group remembered in `workspaceState` (as `ToolTabs.kt` remembers it).
-  - test: opening the container creates only the visible views.
+  - extension: `src/views/DocksidePanel.ts` (create, restore, forward requests and events, queue messages until
+    the page says `ready`); `webview/main.tsx` (split), `webview/ToolTabs.tsx` (groups and tabs).
+  - test: integration check that the panel opens once, beside the editor, as a `dockside.panel` webview tab.
 - [ ] **Commands, menus and keybindings** listed above. Done: `selectDevice`, `shutdownDevice` (new), `showDevice`,
   `showTool`, `restartDaemon`, `showDaemonLog`, `openSettings`; the others come with run, flavours, Claude and
   health.
@@ -164,6 +169,6 @@ Nothing new in `core`. The daemon needs:
 - Whether the extension host's `process.env` on macOS always holds the login shell's PATH (needed to find
   `node`, `npx`, `pod`, `adb`) when VS Code starts from the Dock is not verified. If not, the daemon keeps
   `ShellEnvironment`'s own login-shell lookup ([core-extraction.md](core-extraction.md)).
-- One views container cannot show the device and a tool side by side the way the JetBrains tool window does.
-  Options: device in the container and tools in a webview panel in the editor area, or the reverse. Decide with
-  the device and styles documents.
+- Settled: one views container cannot show the device and a tool side by side, so Dockside is a single webview
+  panel in the editor area (see "VS Code surface"). The cost: it takes an editor column, and closing it is closing
+  a tab (*Show Dockside*, or clicking the device status item, opens it again).

@@ -88,9 +88,9 @@ and toolbar are new (a webview).
 
 ## VS Code surface
 
-- A webview view `dockside.device` in the `dockside` views container (sidebar or secondary sidebar, movable to the
-  panel), built with the [webview kit](../foundations/webview-ui.md): device picker, `<canvas>` screen, the two
-  toolbar rows of `DevicePanel.kt`, a status line.
+- The left side of the Dockside panel (`dockside.panel`, beside the editor), built with the
+  [webview kit](../foundations/webview-ui.md): device picker, the two toolbar rows of `DevicePanel.kt`, the
+  `<canvas>` screen, a status line.
 - Commands: `dockside.selectDevice` (QuickPick of `device.list`), `dockside.refreshDevices`, `dockside.bootDevice`,
   `dockside.shutdownDevice`, `dockside.pressHome`, `dockside.pressBack`, `dockside.pressAppSwitch`,
   `dockside.pressLock`, `dockside.volumeUp`, `dockside.volumeDown`, `dockside.rotateDevice`,
@@ -194,7 +194,7 @@ and toolbar are new (a webview).
   WebSocket.
 - [foundations/daemon-packaging.md](../foundations/daemon-packaging.md): where `dockside-sim-helper` and the gRPC
   libraries ship.
-- [foundations/extension-shell.md](../foundations/extension-shell.md): views container, status bar, daemon lifecycle.
+- [foundations/extension-shell.md](../foundations/extension-shell.md): Dockside panel, status bar, daemon lifecycle.
 - [foundations/webview-ui.md](../foundations/webview-ui.md): webview kit, toolbar, theming, message bus.
 - [foundations/settings.md](../foundations/settings.md) and [foundations/testing.md](../foundations/testing.md).
 

@@ -76,7 +76,8 @@ stdio JSON-RPC to the extension, which forwards what a webview needs by `postMes
 
 ## VS Code surface
 
-- One views container `dockside` holding webview views, plus webview panels for wide tools
+- One Dockside webview panel beside the editor (device and tool groups side by side), plus webview panels for
+  wide tools
   ([extension-shell.md](extension-shell.md), [webview-ui.md](webview-ui.md)).
 - Editor features (CodeLens, Diagnostics, CodeActions, `WorkspaceEdit`) are implemented in the extension
   ([editor-integration.md](editor-integration.md)).

@@ -133,7 +133,7 @@ addresses the value for `components.edit`); `Frame` is
 - [foundations/core-extraction.md](../foundations/core-extraction.md) (`components/`, `inspector/`, `runtime/`)
 - [foundations/daemon-protocol.md](../foundations/daemon-protocol.md)
 - [foundations/webview-ui.md](../foundations/webview-ui.md) (virtualized tree, JSON tree, inline editor)
-- [foundations/extension-shell.md](../foundations/extension-shell.md) (views container, view visibility)
+- [foundations/extension-shell.md](../foundations/extension-shell.md) (Dockside panel, tab visibility)
 - [run-debug/device.md](../run-debug/device.md) (highlight overlay), [run-debug/run.md](../run-debug/run.md)
 - [element-inspector.md](element-inspector.md), [styles.md](styles.md)
 
