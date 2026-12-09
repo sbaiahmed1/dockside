@@ -388,6 +388,49 @@ exports.run = async function () {
       }
     });
 
+    // docs/vscode/run-debug/crashes.md, acceptance 1 to 4. The app is crashed by hand (a signal on iOS, `am crash` on
+    // Android), then run again so the next checks have it.
+    check('finds a native crash of the app, with its report, and runs it again', async () => {
+      const c = daemon.connection;
+      const device = await c.request('device.list', {}).then((r) => r.devices.find((d) => d.id === e2eDevice));
+      const { execFileSync } = require('node:child_process');
+      // Only an app that was connected is watched: a crash before the app connects is listed on Refresh, not announced.
+      await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+      const before = new Set((await c.request('crash.list', { refresh: true })).crashes.map((x) => x.id));
+      const changed = [];
+      const off = c.on('crash/changed', (r) => changed.push({ at: Date.now(), crashes: r.crashes }));
+      const start = Date.now();
+      try {
+        if (device.platform === 'ios') {
+          const line = execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8' }).split('\n')
+            .find((l) => l.includes(`/Devices/${e2eDevice}/data/Containers/Bundle/Application/`) && /\.app\/expoapp(\s|$)/.test(l.trim()));
+          assert.ok(line, 'the app\'s process was not found');
+          process.kill(Number(line.trim().split(/\s+/)[0]), 'SIGSEGV');
+        } else {
+          const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || path.join(require('node:os').homedir(), 'Library/Android/sdk');
+          execFileSync(path.join(sdk, 'platform-tools', 'adb'), ['shell', 'am', 'crash', 'dev.dockside.examples.expoapp']);
+        }
+        // The service reads the device from 2 s after the app is seen gone, then every 2 s for 30 s: iOS writes the .ips late.
+        const isNew = (list) => list.find((x) => !before.has(x.id));
+        const announced = await waitFor('the crash to be found after the app stopped answering', () => changed.map((e) => isNew(e.crashes)).find(Boolean), 60000).catch(() => undefined);
+        const crash = announced ?? await waitFor('the crash on a refresh', async () => isNew((await c.request('crash.list', { refresh: true })).crashes), 60000);
+        console.log(`      ${announced ? 'found by the watcher' : 'found on a refresh only'} after ${((Date.now() - start) / 1000).toFixed(1)} s: ${crash.title}${crash.reason ? `: ${crash.reason.slice(0, 80)}` : ''}; ${crash.frames.length} frames`);
+        assert.strictEqual(crash.platform, device.platform);
+        assert.ok(crash.frames.length > 0, 'no frames');
+        if (device.platform === 'ios') assert.strictEqual(crash.title, 'SIGSEGV');
+        const { raw } = await c.request('crash.report', { id: crash.id });
+        assert.ok(raw.length > 100, 'empty report');
+      } finally {
+        off.dispose();
+      }
+      // Run again: the earlier crashes stay listed and no new one comes.
+      events.length = 0;
+      const count = (await c.request('crash.list', {})).crashes.length;
+      await vscode.commands.executeCommand('dockside.run');
+      await waitRun('the app to launch again', (e) => e.event === 'run/state' && e.payload.state === 'launched', 5 * 60000);
+      assert.strictEqual((await c.request('crash.list', { refresh: true })).crashes.length, count);
+    });
+
     check('attaches js-debug, stops at breakpoints and exceptions in the sources, and reattaches', async () => {
       const c = daemon.connection;
       const { execFileSync } = require('node:child_process');
