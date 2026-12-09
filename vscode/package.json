@@ -245,6 +245,30 @@
         "icon": "$(export)"
       },
       {
+        "command": "dockside.startCpuProfile",
+        "title": "Performance: Profile CPU",
+        "category": "Dockside",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "dockside.stopCpuProfile",
+        "title": "Performance: Stop CPU Profile",
+        "category": "Dockside",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "dockside.openCpuProfile",
+        "title": "Performance: Open CPU Profile…",
+        "category": "Dockside",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "dockside.revealCpuProfile",
+        "title": "Performance: Show the CPU Profile File",
+        "category": "Dockside",
+        "icon": "$(file)"
+      },
+      {
         "command": "dockside.animations.setSlowNative",
         "title": "Animations: Slow Android Native Animations",
         "category": "Dockside"
@@ -867,6 +891,22 @@
         {
           "command": "dockside.exportBugReport",
           "when": "dockside.daemonRunning && dockside.timelineHasCapture"
+        },
+        {
+          "command": "dockside.startCpuProfile",
+          "when": "dockside.daemonRunning && !dockside.cpuRecording"
+        },
+        {
+          "command": "dockside.stopCpuProfile",
+          "when": "dockside.daemonRunning && dockside.cpuRecording"
+        },
+        {
+          "command": "dockside.openCpuProfile",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.revealCpuProfile",
+          "when": "dockside.daemonRunning"
         }
       ]
     },

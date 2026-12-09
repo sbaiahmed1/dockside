@@ -11,6 +11,7 @@ import { DesignView } from './design/DesignView';
 import { AnimationsView } from './animation/AnimationsView';
 import { CrashesView } from './crashes/CrashesView';
 import { TimelineView } from './timeline/TimelineView';
+import { PerformanceView } from './perf/PerformanceView';
 import { LogsView } from './logs/LogsView';
 import { NetworkView } from './network/NetworkView';
 import { OutputView } from './output/OutputView';
@@ -73,6 +74,7 @@ function Tool({ name, active }: { name: string; active: boolean }) {
   if (name === 'Design') return <DesignView active={active} />;
   if (name === 'Animations') return <AnimationsView active={active} />;
   if (name === 'Timeline') return <TimelineView active={active} />;
+  if (name === 'Performance') return <PerformanceView active={active} />;
   if (name === 'Metro') return <OutputView kind="metro" />;
   if (name === 'Build') return <OutputView kind="build" />;
   if (name === 'Native Logs') return <OutputView kind="nativeLog" />;

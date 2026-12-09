@@ -5,6 +5,7 @@ import { A11yControl } from './a11y/A11yControl';
 import { DesignControl } from './design/DesignControl';
 import { AnimationControl } from './animation/AnimationControl';
 import { TimelineControl } from './timeline/TimelineControl';
+import { CpuControl } from './perf/CpuControl';
 import { DaemonClient, settingsOf, type DaemonState } from './daemon/DaemonClient';
 import { DebuggerControl } from './debugger/Debugger';
 import { bindEditorRequests, createCodeModel } from './editor/handlers';
@@ -103,8 +104,9 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const design = new DesignControl(() => daemon, context.secrets, (tab) => void showTool(tab), (text) => panel!.post({ type: 'event', event: 'view/designStatus', payload: { text } }));
   const animations = new AnimationControl(() => daemon, (tab) => void showTool(tab));
   const timeline = new TimelineControl(() => daemon, (tab) => void showTool(tab), (action) => panel!.post({ type: 'event', event: 'view/timeline', payload: { action } }));
+  const cpu = new CpuControl(() => daemon, (tab) => void showTool(tab));
   const code = createCodeModel();
-  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, { dispose: () => code.dispose() });
+  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, { dispose: () => code.dispose() });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),

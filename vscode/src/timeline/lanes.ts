@@ -128,13 +128,4 @@ export function clip(text: string, maxChars: number): string {
   return text.length <= maxChars ? text : maxChars <= 1 ? '…' : `${text.slice(0, maxChars - 1)}…`;
 }
 
-/** Colours of the CPU spans by kind, light and dark, as the plugin's cpuColor. */
-export const CPU_COLORS: Record<string, [string, string]> = {
-  gc: ['#E6A23C', '#8A6420'],
-  engine: ['#C8C8C8', '#5A5A5A'],
-  ours: ['#F08C5A', '#A4502A'],
-  'react-native': ['#7FB3E0', '#2F5F8A'],
-  react: ['#9FD3E8', '#2E6E80'],
-  library: ['#B9A7DA', '#5B4A80'],
-  other: ['#F2C46D', '#8A6D2A'],
-};
+export { CPU_COLORS } from '../perf/flame';
