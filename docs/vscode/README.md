@@ -122,7 +122,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | CPU profiler | [understand/cpu-profiler.md](understand/cpu-profiler.md) | P3 | `perf/CpuProfiler.kt` | webview, open file at line | done |
 | Performance | [understand/performance.md](understand/performance.md) | P3 | `perf/`, `renders/` | webview | done |
 | State | [understand/state.md](understand/state.md) | P3 | `state/` | webview | done |
-| Storage | [understand/storage.md](understand/storage.md) | P3 | `storage/` | webview | not started |
+| Storage | [understand/storage.md](understand/storage.md) | P3 | `storage/` | webview | done |
 | App tab | [understand/app-tab.md](understand/app-tab.md) | P3 | `apptools/` | webview | not started |
 | Recording | [understand/recording.md](understand/recording.md) | P3 | `recording/` | save dialog, notifications | not started |
 | Store checks | [ship/store-checks.md](ship/store-checks.md) | P4 | `release/` | webview, open file at line | not started |

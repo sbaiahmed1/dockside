@@ -1,6 +1,6 @@
 # Storage
 
-**Phase:** P3 · **Status:** not started
+**Phase:** P3 · **Status:** done
 
 ## Goal
 
@@ -69,32 +69,43 @@ No events: the view reads on **Refresh** and after each change, as today.
 
 ## Sub-features
 
-- [ ] **List the stores and databases**: Async Storage, each MMKV store (ids found from the device's `mmkv`
+- [x] **List the stores and databases**: Async Storage, each MMKV store (ids found from the device's `mmkv`
       folder), SecureStore keys the app used, expo-sqlite databases (from the app and the device folder).
   - core: `StorageService.list()` and `deviceFiles`.
   - protocol: `storage.list`.
   - extension: picker with counts; status "No Async Storage, MMKV, SecureStore or expo-sqlite in the app." when empty.
   - test: core test with a fake bridge and fake device listing (iOS folder and Android `run-as` output).
-- [ ] **Key-value table and details**: Key / Value / Type; the same key stays selected after a refresh; the value
+  - done: `storage.list` (`StorageDomain`) over the existing core `StorageService`; the picker counts entries. The core
+    fake-bridge test was not written (see Gaps); the integration test lists the stores on both platforms.
+- [x] **Key-value table and details**: Key / Value / Type; the same key stays selected after a refresh; the value
       as a JSON tree with JSON-in-strings decoded ("JSON string") or as Raw; title with store, type and size.
   - extension: table + details pane from the webview kit; size formatting as `NetworkPanel.formatSize`.
   - test: webview unit test on a recorded `storage.list` payload, including a redux-persist value.
-- [ ] **Add, edit, delete keys** (SecureStore: look up a key by name).
+  - done: `webview/storage/StorageView.tsx` with `src/storage/values.ts` (size, meta, cells); the tree is the State
+    one (`StateTree`), with Tree / Raw / Copy. `test/unit/storageValues.test.ts` covers the redux-persist decoding.
+- [x] **Add, edit, delete keys** (SecureStore: look up a key by name).
   - core: `set`, `watchSecureKey`; `StorageValues.save`.
   - protocol: `storage.set`, `storage.watchSecureKey`.
   - extension: input boxes, the `dockside-storage:` editor, modal confirm; double-click a value edits it.
   - test: core unit test of the compact rule (compact stays compact, pretty stays pretty, plain text unchanged);
     `@vscode/test-electron` test that saving the virtual document sends `storage.set`.
-- [ ] **SQLite browser**: tables and views from `sqlite_master` (first one opened), a click shows the first 100 rows,
+  - done: `StorageValues` in core (`StorageValuesTest`), `storage.set` with `original` applies it in the daemon;
+    `src/storage/StorageControl.ts` is the `dockside-storage:` file system and the four commands. The integration
+    test edits `user` in an editor tab, saves it and reads it back compact.
+- [x] **SQLite browser**: tables and views from `sqlite_master` (first one opened), a click shows the first 100 rows,
       NULL greyed, numbers right, the selected row as fields with JSON cells unfolding.
   - core: `query`.
   - protocol: `storage.query`.
   - extension: tables list, table renderer, row details as fields.
   - test: protocol test against a fixture database answered by a fake bridge.
-- [ ] **SQL box**: any statement; "N row(s)" for a query, "N row(s) changed" for a write, "SQL error: …".
+  - done: `storage.query`; tables list, rows table (NULL greyed, numbers right) and the row as fields in the tree.
+    Tested against the example app's `lab.db` (integration), not a fake bridge.
+- [x] **SQL box**: any statement; "N row(s)" for a query, "N row(s) changed" for a write, "SQL error: …".
   - extension: input + **Run** (Enter runs).
   - test: webview unit test of the status texts.
-- [ ] **MCP tools `rn_storage` and `rn_sqlite`** keep working when VS Code hosts the daemon.
+  - done: `queryStatus` (unit test); the daemon answers "SQL error: …" (DaemonTest and integration).
+- [x] **MCP tools `rn_storage` and `rn_sqlite`** keep working when VS Code hosts the daemon.
+  - done: they still call `StorageService`; only its `set` gained a `(kind, id, key, value)` overload.
 
 ## Depends on
 
@@ -119,7 +130,48 @@ SQLite, `launches` in MMKV, `src/shop/dev-tools.ts`):
 5. Pick the database: its tables are listed, the first one shows up to 100 rows; select a row with a JSON column:
    it unfolds. Run `UPDATE … SET …`: "1 row(s) changed".
 
+## Settled during the work
+
+- Storage is the **Storage** tab of the Dockside panel (Data group), not a view of its own. Its toolbar holds
+  **Refresh**, **Add**, **Edit Value** and **Delete**, then the source picker; a status line under it.
+- The compact-or-pretty rule is `StorageValues` in core. The daemon applies it when `storage.set` carries the
+  `original` text, and refuses broken JSON with "This is no longer valid JSON" before it needs the app. The rule
+  changed in one way, in both IDEs: a value stored pretty is now saved as written, not re-indented.
+- The protocol answers `{ stores, databases }` or `{ error }`, and `storage.set` / `storage.query` answer with an
+  `error` text rather than failing, like the other domains.
+- The `dockside-storage:` file system reports any path it cannot parse as a folder, because VS Code checks the
+  parent folders before it writes a file.
+- Commands run from the palette or the view title ask the tab for the selected key (`view/storage` event); the row's
+  context menu passes the key through `data-vscode-context`.
+- The JSON tree is the State one, so **Copy Value** and **Copy Path** come with it.
+
+## Acceptance results
+
+- **Integration** (`@vscode/test-electron`, check "finds StorageLab's stores, edits a value in an editor, and runs SQL
+  on its database"): iOS (iPhone 17) 17 passed, 26 skipped by the usual filter, 0 failed; Android
+  (Medium_Phone_API_37.0) the same.
+  - Step 1: iOS lists Async Storage (3), MMKV · mmkv.default (3), MMKV · cache (1), MMKV · shop-settings (2),
+    SecureStore (keys the app used) (1) and `lab.db`; Android lists Async Storage (4) and `lab.db` and `shop.db`
+    (found with `run-as`).
+  - Step 3: `user` opens indented in an editor, `plan` changed and saved, stored as `{"name":"Ada","plan":"team"}`;
+    writing broken JSON is refused.
+  - Step 4: `dockside.e2e` added then removed; SecureStore `token` looked up → `secret-123`.
+  - Step 5: `lab.db` lists `notes`, 2 rows; an `UPDATE` reports 1 row changed; a bad statement gives "SQL error: …".
+- **By hand** (iOS, dark theme, VS Code 1.149.1): the Storage tab lists Async Storage with JSON values summarised on
+  one line; selecting `user` shows "user · Async Storage · 28 B" and the tree; a double-click opens `user.json` in an
+  editor tab (breadcrumb `asyncStorage › - › user.json`, JSON mode). Picking `SQLite · lab.db` shows the `notes`
+  table, "2 row(s)", ids aligned right and the SQL box filled with `SELECT * FROM "notes" LIMIT 100`.
+- Step 2 (redux-persist "JSON string") is not in the example app; the decoding is covered by the unit test only.
+
 ## Gaps, risks, open questions
+
+- Webview context menus (**Edit Value**, **Delete Key** on a row) are native menus that argent cannot see: not
+  checked by hand.
+- No core test with a fake bridge for `list` / `deviceFiles`; covered by the integration run on both platforms.
+- The webview's `editable` uses `JSON.parse`, so integers past 2^53 lose precision in the indented text; the daemon
+  saves the edited text, so this only matters when such a number is edited.
+- The plugin's `ValueEditDialog` now uses `StorageValues`; `:plugin:compileKotlin` passes, but its tests and runIde
+  were not run while WebStorm was open.
 
 - The `FileSystemProvider` editor is an assumption: check that `writeFile` on save, read-only fallback for
   SecureStore when the app refuses, and closing the tab after the app reloads behave well (not verified). Simpler
