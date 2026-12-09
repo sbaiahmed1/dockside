@@ -740,6 +740,108 @@ exports.run = async function () {
       }
     });
 
+    // docs/vscode/inspect/accessibility.md, acceptance 1 to 8: the checks as you type and their fixes, the audit of the
+    // lab screen, its issues in the editor, the outline, the baseline, the exports and a full audit that puts the device
+    // back. The baseline file and the reports are removed.
+    check('audits the accessibility lab, shows its issues in the editor, and puts the device back after a full audit', async () => {
+      const c = daemon.connection;
+      const fs = require('node:fs');
+      const os = require('node:os');
+      const { execFileSync } = require('node:child_process');
+      const outlines = [];
+      const sub = c.on('a11y/outline', (e) => outlines.push(e));
+      const baseline = path.join(api.app.root, '.dockside', 'accessibility-baseline.json');
+      const hadBaseline = fs.existsSync(baseline);
+      const reports = fs.mkdtempSync(path.join(os.tmpdir(), 'dockside-a11y-'));
+      const lab = path.join(api.app.root, 'src', 'app', 'a11y-lab.tsx');
+      const ours = (uri) => vscode.languages.getDiagnostics(uri).filter((d) => d.source === 'Dockside');
+      try {
+        // 1: as you type, on the lab's code, with the reference and a fix.
+        const document = await vscode.workspace.openTextDocument(lab);
+        await vscode.window.showTextDocument(document);
+        const typed = await waitFor('the checks as you type', async () => {
+          const found = ours(document.uri).filter((d) => !d.message.startsWith('Accessibility:'));
+          return found.some((d) => d.code === 'keyboard-unreachable' && /WCAG/.test(d.message)) ? found : undefined;
+        }, 15000);
+        const unreachable = typed.find((d) => d.code === 'keyboard-unreachable');
+        // VS Code cancels a request when the file's code action providers change (the built-in ones register as the
+        // file opens): asked again, as the light bulb does.
+        const actions = await waitFor('the quick fixes', async () => {
+          const found = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', document.uri, unreachable.range).catch(() => []);
+          return found.some((a) => a.title === 'Remove focusable') ? found : undefined;
+        }, 10000);
+        assert.ok(actions.some((a) => a.title === 'Remove focusable'), actions.map((a) => a.title).join(', '));
+        const fixAll = await waitFor('the fix-all on save', async () => {
+          const found = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', document.uri, unreachable.range, 'source.fixAll.dockside').catch(() => []);
+          return found.find((a) => a.title === 'Fix all accessibility problems in this file');
+        }, 10000);
+        assert.ok(fixAll.edit.size === 1 && fixAll.edit.get(document.uri).length > 0, `${fixAll.edit.get(document.uri).length} edits for ${typed.length} problems`);
+        // 2: the audit of the lab screen: issues, the screen reader's order and the native tree.
+        // Opened again while waiting: right after a launch the app's router may not take it yet.
+        let tries = 0;
+        await waitFor('the lab shown', async () => {
+          if (tries++ % 6 === 0) await c.request('router.open', { target: '/a11y-lab' });
+          return /a11y-lab/.test((await c.request('router.state', {})).current?.display ?? '') || undefined;
+        }, 30000);
+        await new Promise((r) => setTimeout(r, 1500));
+        const audited = await c.request('a11y.audit', { scope: 'screen' });
+        const result = audited.result;
+        assert.ok(result && result.issues.length > 0, JSON.stringify(audited).slice(0, 300));
+        assert.ok(result.focus.length > 0);
+        // 3: the issues on the JSX that creates them, and the code opened from one.
+        const located = await waitFor('the audit in the editor', async () => {
+          const r = await c.request('a11y.locations', {});
+          return r.locations.some((l) => l.file === lab) ? r.locations : undefined;
+        }, 20000);
+        await waitFor('an audit diagnostic', async () => ours(document.uri).some((d) => d.message.startsWith('Accessibility:')) || undefined, 10000);
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+        const one = located.find((l) => l.file === lab);
+        assert.strictEqual((await c.request('a11y.open', { issue: one.index })).opened, true);
+        await waitFor('the lab opened', async () => vscode.window.activeTextEditor?.document.uri.fsPath === lab || undefined, 10000);
+        // 4: outlined on the device: one box per issue with a frame.
+        await c.request('a11y.setOutlined', { on: true });
+        const boxes = await waitFor('the outline', async () => outlines.find((o) => o.on), 5000);
+        assert.strictEqual(boxes.boxes.length, result.issues.filter((i) => i.frame).length);
+        await c.request('a11y.setOutlined', { on: false });
+        // 5: a baseline, then the same screen again: nothing new.
+        assert.strictEqual((await c.request('a11y.saveBaseline', {})).path, baseline);
+        const again = (await c.request('a11y.audit', { scope: 'screen' })).result;
+        assert.ok(again.comparison, 'no comparison with the baseline');
+        // 6: the three reports.
+        for (const name of ['accessibility.html', 'accessibility.json', 'accessibility.xml']) {
+          const exported = await c.request('a11y.export', { path: path.join(reports, name) });
+          assert.ok(fs.statSync(exported.path).size > 200, name);
+        }
+        assert.ok(JSON.parse(fs.readFileSync(path.join(reports, 'accessibility.json'), 'utf8')));
+        // 7: a full audit in dark mode only: the appearance is put back.
+        const device = await c.request('device.list', {}).then((r) => r.devices.find((d) => d.id === e2eDevice));
+        const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || path.join(os.homedir(), 'Library/Android/sdk');
+        const dark = () => (device.platform === 'ios'
+          ? execFileSync('xcrun', ['simctl', 'ui', e2eDevice, 'appearance'], { encoding: 'utf8' }).trim() === 'dark'
+          : /yes/.test(execFileSync(path.join(sdk, 'platform-tools', 'adb'), ['shell', 'cmd', 'uimode', 'night'], { encoding: 'utf8' })));
+        const wasDark = dark();
+        const full = (await c.request('a11y.audit', { scope: 'full', steps: ['dark'] })).result;
+        assert.ok(full && full.full, 'not a full audit');
+        assert.strictEqual(dark(), wasDark);
+        // 8: cancelled while it runs.
+        const running = c.request('a11y.audit', { scope: 'full', steps: ['motion', 'dark'] });
+        await waitFor('the full audit running', async () => (await c.request('a11y.getTask', {})).task || undefined, 10000);
+        await c.request('a11y.cancel', {});
+        assert.strictEqual((await running).stopped, true);
+        assert.strictEqual(dark(), wasDark);
+        console.log(`      ${typed.length} problems as you type; ${result.issues.length} issues, ${result.focus.length} ${result.screenReader} stops, `
+          + `native tree ${result.native ? result.native.length : 'unavailable'}; ${located.length} in the code; ${boxes.boxes.length} outlined; full audit ${full.issues.length} issues`);
+      } finally {
+        sub.dispose();
+        await c.request('a11y.cancel', {}).catch(() => undefined);
+        await c.request('a11y.setOutlined', { on: false }).catch(() => undefined);
+        if (!hadBaseline) fs.rmSync(baseline, { force: true });
+        fs.rmSync(reports, { recursive: true, force: true });
+        await c.request('router.open', { target: '/' }).catch(() => undefined);
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      }
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
