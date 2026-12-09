@@ -1373,6 +1373,59 @@ export interface StartupRuns {
   runs: StartupRunInfo[];
 }
 
+export interface StateChangeInfo {
+  path: unknown[];
+  pathText: string;
+  kind: string;
+  before?: unknown;
+  after?: unknown;
+}
+
+export interface StateEntryInfo {
+  seq: number;
+  time: number;
+  label: string;
+  thunk: boolean;
+  payload?: unknown;
+  changes: StateChangeInfo[];
+  changeCount: number;
+}
+
+export interface StateEntryParams {
+  id: string;
+  seq: number;
+}
+
+export interface StateJson {
+  json?: string;
+  error?: string;
+}
+
+export interface StateQueryParams {
+  id: string;
+  action: string;
+  key: string;
+}
+
+export interface StateResult {
+  ok: boolean;
+  error?: string;
+}
+
+export interface StateSourceInfo {
+  id: string;
+  kind: string;
+  name: string;
+  canJump: boolean;
+  state: string;
+  history: StateEntryInfo[];
+}
+
+export interface StateSources {
+  sources?: StateSourceInfo[];
+  error?: string;
+}
+
 export interface StoredSecret {
   key: string;
   value?: string;
@@ -1683,6 +1736,10 @@ export interface Requests {
   "perf.startRenderProfile": { params: Empty; result: PerfResult };
   "perf.stopRenderProfile": { params: Empty; result: RenderProfileResult };
   "perf.openSite": { params: OpenSiteParams; result: SiteOpened };
+  "state.list": { params: Empty; result: StateSources };
+  "state.stateAt": { params: StateEntryParams; result: StateJson };
+  "state.jump": { params: StateEntryParams; result: StateResult };
+  "state.query": { params: StateQueryParams; result: StateResult };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };

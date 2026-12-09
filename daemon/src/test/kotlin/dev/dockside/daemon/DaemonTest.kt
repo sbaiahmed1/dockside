@@ -9,8 +9,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -95,7 +97,7 @@ class DaemonTest {
     private fun reply(id: Int): JsonObject {
         while (true) {
             val message = next()
-            if (message["id"]?.jsonPrimitive?.int == id) return message
+            if (message["id"]?.jsonPrimitive?.intOrNull == id) return message
         }
     }
 
@@ -495,6 +497,40 @@ class DaemonTest {
         assertEquals(notConnected, reply(9)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
         client.write("""{"jsonrpc":"2.0","id":10,"method":"startup.list","params":{}}""")
         assertEquals(0, reply(10)["result"]!!.jsonObject["runs"]!!.jsonArray.size)
+    }
+
+    @Test
+    fun `state tools are refused without the app, a bad query key first, and a store is told with its changes`() {
+        hello(1)
+        reply(1)
+        val notConnected = "The app is not connected. Run it first."
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"state.list","params":{}}""")
+        assertEquals(notConnected, reply(2)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"state.stateAt","params":{"id":"redux:0","seq":1}}""")
+        assertEquals(notConnected, reply(3)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"state.jump","params":{"id":"redux:0","seq":1}}""")
+        assertEquals(notConnected, reply(4)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"state.query","params":{"id":"rq:0","action":"refetch","key":"[profile"}}""")
+        assertEquals("The query key is not JSON, e.g. [\"profile\"].", reply(5)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"state.query","params":{"id":"rq:0","action":"refetch","key":"[\"profile\"]"}}""")
+        assertEquals(notConnected, reply(6)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+
+        val change = dev.dockside.state.StateService.Change(
+            listOf(JsonPrimitive("clients"), JsonPrimitive("list"), JsonPrimitive(1)), "changed", JsonNull, JsonPrimitive("Grace"),
+        )
+        val source = dev.dockside.state.StateService.Source(
+            "redux:0", "redux", "store", false, """{"clients":{}}""",
+            listOf(dev.dockside.state.StateService.Entry(3, 1000, "clients/select", false, null, listOf(change), 1)),
+        )
+        val told = dev.dockside.daemon.rpc.protocolJson.encodeToJsonElement(
+            dev.dockside.daemon.protocol.StateSourceInfo.serializer(), dev.dockside.daemon.domains.StateDomain.sourceOf(source),
+        ).jsonObject
+        val c = told["history"]!!.jsonArray[0].jsonObject["changes"]!!.jsonArray[0].jsonObject
+        assertEquals("clients.list[1]", c["pathText"]!!.jsonPrimitive.content)
+        // A value that was null is told as null; an absent one (added or removed) is left out.
+        assertEquals(JsonNull, c["before"])
+        assertEquals("Grace", c["after"]!!.jsonPrimitive.content)
+        assertEquals(null, told["history"]!!.jsonArray[0].jsonObject["payload"])
     }
 
     @Test

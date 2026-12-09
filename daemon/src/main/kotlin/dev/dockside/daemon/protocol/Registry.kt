@@ -36,6 +36,7 @@ object Registry {
         *TimelineProtocol.all.toTypedArray(),
         *CpuProtocol.all.toTypedArray(),
         *PerfProtocol.all.toTypedArray(),
+        *StateProtocol.all.toTypedArray(),
         *MemoryProtocol.all.toTypedArray(),
         *StartupProtocol.all.toTypedArray(),
         *RendersProtocol.all.toTypedArray(),
