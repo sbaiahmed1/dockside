@@ -895,6 +895,64 @@ exports.run = async function () {
       }
     });
 
+    // docs/vscode/inspect/animations.md, acceptance 1 to 5: the clock is Reanimated's on the device (its answers come
+    // from the UI runtime), the scale is read back from the emulator, the touch areas from the app.
+    check('slows, pauses and steps Reanimated, keeps the speed after a reload, and lists the touch areas', async () => {
+      const c = daemon.connection;
+      const { execFileSync } = require('node:child_process');
+      const device = await c.request('device.list', {}).then((r) => r.devices.find((d) => d.id === e2eDevice));
+      const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || path.join(require('node:os').homedir(), 'Library/Android/sdk');
+      const adb = (...args) => execFileSync(path.join(sdk, 'platform-tools', 'adb'), args, { encoding: 'utf8' });
+      // Dockside names an emulator by its AVD; adb by its serial.
+      const serial = () => adb('devices').split('\n').map((l) => l.split('\t')[0]).filter((s) => s.startsWith('emulator-'))
+        .find((s) => adb('-s', s, 'emu', 'avd', 'name').split('\n')[0].trim() === e2eDevice) ?? e2eDevice;
+      const scale = () => adb('-s', serial(), 'shell', 'settings', 'get', 'global', 'animator_duration_scale').trim();
+      try {
+        await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+        await c.request('router.open', { target: '/' });
+        await vscode.commands.executeCommand('dockside.animations.setSlowNative', true);
+        const slow = await waitFor('the clock at ¼×', async () => {
+          const r = await c.request('animation.setSpeed', { speed: 0.25 });
+          return !r.error && r;
+        }, 20000);
+        assert.strictEqual(slow.speed, 0.25);
+        if (device.platform === 'android') await waitFor('the animation scale at 4', () => Number(scale()) === 4 || undefined, 5000);
+        const paused = await c.request('animation.setPaused', { paused: true });
+        assert.ok(paused.paused && !paused.error, JSON.stringify(paused));
+        const stepped = await c.request('animation.step', { frames: 10 });
+        assert.ok(stepped.paused && !stepped.error && stepped.speed === 0.25, JSON.stringify(stepped));
+        const running = await c.request('animation.setPaused', { paused: false });
+        assert.ok(!running.paused && running.speed === 0.25, JSON.stringify(running));
+        // A reload starts a new UI runtime: the speed is put back 1.5 s after the app connects again.
+        assert.ok((await c.request('run.reload', {})).delivered, 'Reload was not delivered');
+        await new Promise((r) => setTimeout(r, 2000));
+        await waitFor('the app to connect again', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+        await new Promise((r) => setTimeout(r, 2500));
+        const after = (await c.request('animation.state', {})).clock;
+        assert.ok(after.speed === 0.25 && !after.error, JSON.stringify(after));
+
+        await c.request('touchAreas.setShown', { on: true });
+        const areas = await waitFor('the tab bar\'s touch areas', async () => {
+          const t = (await c.request('animation.state', {})).touchAreas;
+          return t.shown && t.areas.length >= 4 && t;
+        }, 20000);
+        assert.strictEqual(areas.minimum, device.platform === 'android' ? 48 : 44);
+        for (const a of areas.areas) assert.ok(a.width > 0 && a.hit.width >= a.frame.width, JSON.stringify(a));
+        await c.request('touchAreas.select', { id: areas.areas[0].id });
+        const opened = await c.request('touchAreas.open', { id: areas.areas[0].id });
+        assert.ok(opened.opened || opened.message, JSON.stringify(opened));
+        const kinds = [...new Set(areas.areas.map((a) => a.kind))].join(', ');
+        console.log(`      ${areas.areas.length} touch areas (${kinds}); open: ${opened.opened ? 'opened' : opened.message}`);
+        const normal = await c.request('animation.reset', {});
+        assert.ok(normal.speed === 1 && !normal.paused, JSON.stringify(normal));
+        if (device.platform === 'android') await waitFor('the animation scale at 1', () => Number(scale()) === 1 || undefined, 5000);
+      } finally {
+        await c.request('touchAreas.select', {}).catch(() => undefined);
+        await c.request('touchAreas.setShown', { on: false }).catch(() => undefined);
+        await c.request('animation.reset', {}).catch(() => undefined);
+      }
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
