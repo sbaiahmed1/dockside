@@ -138,6 +138,44 @@ exports.run = async function () {
     assert.fail('the flavours were still listed after the scripts were removed');
   });
 
+  // Workspace settings land in the example app's .vscode/settings.json: it is put back as it was after each check.
+  const withSettings = async (f) => {
+    const file = path.join(api.app.root, '.vscode', 'settings.json');
+    const original = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : undefined;
+    try {
+      return await f((key, value) => vscode.workspace.getConfiguration('dockside').update(key, value, vscode.ConfigurationTarget.Workspace));
+    } finally {
+      if (original === undefined) fs.rmSync(file, { force: true });
+      else fs.writeFileSync(file, original);
+      await waitFor('the settings to be back', async () => (await daemon.connection.request('settings.get', {})).metroPort === 0, 10000).catch(() => undefined);
+    }
+  };
+
+  check('applies settings without restarting the daemon, and keeps the flavour out of them', async () => {
+    const pid = daemon.state.pid;
+    const settings = () => daemon.connection.request('settings.get', {});
+    await withSettings(async (set) => {
+      await set('metro.port', 8090);
+      await set('debugger.autoAttach', false);
+      await set('metro.env', { DOCKSIDE_CHECK: '1' });
+      await waitFor('the daemon to have the new settings', async () => {
+        const s = await settings();
+        return s.metroPort === 8090 && s.autoAttachDebugger === false && s.metroEnv?.DOCKSIDE_CHECK === '1';
+      }, 10000);
+      // Back to the defaults: settings.update carries every setting, so a removed one reaches the daemon too.
+      await set('metro.port', undefined);
+      await set('debugger.autoAttach', undefined);
+      await set('metro.env', undefined);
+      await waitFor('the daemon to have the defaults again', async () => {
+        const s = await settings();
+        return s.metroPort === 0 && s.autoAttachDebugger === true && Object.keys(s.metroEnv ?? {}).length === 0;
+      }, 10000);
+    });
+    assert.strictEqual(daemon.state.pid, pid, 'the daemon was restarted');
+    const file = path.join(api.app.root, '.vscode', 'settings.json');
+    assert.ok(!(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('flavor')), 'a flavour was written to settings.json');
+  });
+
   // Opt-in: the acceptance of docs/vscode/run-debug/run.md on a device nobody else uses (it boots it, and builds,
   // installs and relaunches the app on it). DOCKSIDE_E2E_DEVICE=<simulator UDID or emulator id>.
   const e2eDevice = process.env.DOCKSIDE_E2E_DEVICE;
@@ -438,6 +476,60 @@ exports.run = async function () {
 
     // docs/vscode/run-debug/flavours.md, acceptance 3 and 4: the flavour's variables reach Metro, and switching
     // flavour builds again and restarts Dockside's Metro on the same port.
+    check('starts Metro on the port set in the settings', async () => {
+      await vscode.commands.executeCommand('dockside.stop');
+      await withSettings(async (set) => {
+        await set('metro.port', 8090);
+        await waitFor('the daemon to have port 8090', async () => (await daemon.connection.request('settings.get', {})).metroPort === 8090, 10000);
+        events.length = 0;
+        await vscode.commands.executeCommand('dockside.run');
+        await waitRun('the app to launch', (e) => e.event === 'run/state' && e.payload.state === 'launched', 30 * 60000);
+        const { metro } = await daemon.connection.request('run.getState', {});
+        assert.strictEqual(metro.port, 8090, `Metro is on ${metro.port}`);
+        await vscode.commands.executeCommand('dockside.stop');
+      });
+    });
+
+    check('runs a custom build command and installs the app it prints', async () => {
+      const { execFileSync } = require('node:child_process');
+      const os = require('node:os');
+      const { run } = await daemon.connection.request('run.getState', {});
+      const appId = run?.appId ?? events.find((e) => e.event === 'run/state' && e.payload.state === 'launched')?.payload.appId;
+      assert.ok(appId, 'no app id from the earlier runs');
+      const device = await daemon.connection.request('device.list', {}).then((r) => r.devices.find((d) => d.id === e2eDevice));
+      // The "build" copies the app installed by the earlier runs, and prints where.
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dockside-custom-'));
+      let built;
+      if (device.platform === 'ios') {
+        const installed = execFileSync('xcrun', ['simctl', 'get_app_container', e2eDevice, appId, 'app'], { encoding: 'utf8' }).trim();
+        built = path.join(dir, path.basename(installed));
+        execFileSync('cp', ['-R', installed, built]);
+      } else {
+        const adb = path.join(process.env.ANDROID_HOME ?? path.join(os.homedir(), 'Library/Android/sdk'), 'platform-tools', 'adb');
+        const remote = execFileSync(adb, ['shell', 'pm', 'path', appId], { encoding: 'utf8' }).split('\n')[0].replace(/^package:/, '').trim();
+        built = path.join(dir, 'app.apk');
+        execFileSync(adb, ['pull', remote, built]);
+      }
+      const command = `echo "building for $DOCKSIDE_DEVICE_ID"; echo '${built}'`;
+      try {
+        await withSettings(async (set) => {
+          await set('build.mode', 'custom');
+          await set(device.platform === 'ios' ? 'build.iosCommand' : 'build.androidCommand', command);
+          await waitFor('the daemon to have the custom build', async () => (await daemon.connection.request('settings.get', {})).buildMode === 'custom', 10000);
+          events.length = 0;
+          await vscode.commands.executeCommand('dockside.rebuildAndRun');
+          await waitRun('the custom-built app to launch', (e) => e.event === 'run/state' && e.payload.state === 'launched', 10 * 60000);
+          const steps = runSteps();
+          assert.ok(steps.some((s) => /^Building/.test(s)) && steps.some((s) => /^Installing/.test(s)), `no build or install step: ${steps.join(', ')}`);
+          console.log(`      installed ${built}`);
+          await vscode.commands.executeCommand('dockside.stop');
+        });
+        await waitFor('the daemon to have the default build mode', async () => (await daemon.connection.request('settings.get', {})).buildMode === 'auto', 10000);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+
     check('runs the chosen flavour, then another, with its variables in Metro', async () => {
       const { execFileSync } = require('node:child_process');
       const file = path.join(api.app.root, 'package.json');
