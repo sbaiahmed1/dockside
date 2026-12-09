@@ -1,14 +1,15 @@
-// The Dockside panel: one webview in the editor area, beside the code, laid out as the JetBrains tool window
-// (the device on the left, the tools in groups of tabs on the right). It forwards the webview's requests to the
-// daemon, its subscribed events back, and answers the few `view.*` requests the extension keeps
-// (docs/vscode/foundations/webview-ui.md, "Message bus").
+// The Dockside panel: one webview view in the Secondary Side Bar, docked on the right as the JetBrains tool window is
+// (the device, then the tools in groups of tabs). It forwards the webview's requests to the daemon, its subscribed
+// events back, and answers the few `view.*` requests the extension keeps (docs/vscode/foundations/webview-ui.md,
+// "Message bus").
 import * as vscode from 'vscode';
 import type { DaemonClient, DaemonState } from '../daemon/DaemonClient';
 import { ErrorCodes, RpcError } from '../rpc/connection';
 import type { PanelVisible, ToExtension, ToWebview, ViewConfig } from '../webview-messages';
 import { page } from './page';
 
-export const PANEL_TYPE = 'dockside.panel';
+/** The webview view, in the `dockside` view container of the Secondary Side Bar (package.json). */
+export const VIEW_ID = 'dockside.panel';
 
 export interface Blocker {
   /** Why the panel cannot work, or undefined when it can. */
@@ -19,8 +20,8 @@ export interface Blocker {
 /** Requests the extension answers itself (the run's output it keeps). */
 export type LocalRequests = Record<string, (params: unknown) => unknown | Promise<unknown>>;
 
-export class DocksidePanel implements vscode.WebviewPanelSerializer, vscode.Disposable {
-  private panel?: vscode.WebviewPanel;
+export class DocksidePanel implements vscode.WebviewViewProvider, vscode.Disposable {
+  private panel?: vscode.WebviewView;
   private readonly subscribed = new Set<string>();
   private readonly disposables: vscode.Disposable[] = [];
   private readonly panelDisposables: vscode.Disposable[] = [];
@@ -39,30 +40,39 @@ export class DocksidePanel implements vscode.WebviewPanelSerializer, vscode.Disp
     this.disposables.push(onDaemonChange(() => this.render()), blocker.onDidChange(() => this.render()));
   }
 
+  /** The view has a page (VS Code resolved it and has not disposed of it). */
   get isOpen(): boolean {
     return !!this.panel;
   }
 
-  /** Open and in front in its editor group. */
+  /** Shown: its side bar is open and Dockside is the view in front there. */
   get visible(): boolean {
     return !!this.panel?.visible;
   }
 
-  /** Opens the panel beside the editor, or shows it where it is. */
+  /** Shows the view in its side bar, opening the bar if needed. */
   show(preserveFocus = false): void {
     if (this.panel) {
-      this.panel.reveal(undefined, preserveFocus);
+      this.panel.show(preserveFocus);
       return;
     }
-    const panel = vscode.window.createWebviewPanel(PANEL_TYPE, 'Dockside', { viewColumn: vscode.ViewColumn.Beside, preserveFocus }, this.options());
-    this.attach(panel);
+    // Not resolved yet: the view's focus command opens the bar and resolves it.
+    void Promise.resolve(vscode.commands.executeCommand(`${VIEW_ID}.focus`)).then(() => {
+      if (preserveFocus) return vscode.commands.executeCommand('workbench.action.focusActiveEditorGroup');
+    });
   }
 
-  /** VS Code reopening the panel after a reload. */
-  async deserializeWebviewPanel(panel: vscode.WebviewPanel): Promise<void> {
-    panel.webview.options = this.options();
-    this.attach(panel);
+  /** VS Code creating the view's page: the first time it is shown, and again after it was disposed. */
+  resolveWebviewView(view: vscode.WebviewView): void {
+    view.webview.options = {
+      enableScripts: true,
+      localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, 'media')],
+    };
+    this.attach(view);
   }
+
+  /** How the view is registered: its page and the frame socket stay alive while another view is in front. */
+  static readonly registration: { webviewOptions: { retainContextWhenHidden: boolean } } = { webviewOptions: { retainContextWhenHidden: true } };
 
   /** Sends a message to the page; kept until it is ready. */
   post(message: ToWebview): void {
@@ -81,22 +91,13 @@ export class DocksidePanel implements vscode.WebviewPanelSerializer, vscode.Disp
     this.post({ type: 'event', event: 'view/showTab', payload: { tab } });
   }
 
-  private options(): vscode.WebviewPanelOptions & vscode.WebviewOptions {
-    return {
-      enableScripts: true,
-      // The frame socket and the tools' state stay alive while another editor tab is in front.
-      retainContextWhenHidden: true,
-      localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, 'media')],
-    };
-  }
-
-  private attach(panel: vscode.WebviewPanel): void {
+  private attach(panel: vscode.WebviewView): void {
     this.panel = panel;
-    panel.iconPath = vscode.Uri.joinPath(this.extensionUri, 'media', 'dockside.svg');
     this.panelDisposables.push(
       panel.webview.onDidReceiveMessage((m: ToExtension) => this.receive(m)),
-      // With the context retained, a page behind another editor tab still runs: it lowers the stream to 2 fps.
-      panel.onDidChangeViewState(() => this.postVisible()),
+      // With the context retained, a page behind another view or in a closed bar still runs: it lowers the stream
+      // to 2 fps.
+      panel.onDidChangeVisibility(() => this.postVisible()),
       panel.onDidDispose(() => {
         this.panel = undefined;
         this.unsubscribeAll();
@@ -192,7 +193,6 @@ export class DocksidePanel implements vscode.WebviewPanelSerializer, vscode.Disp
   }
 
   dispose(): void {
-    this.panel?.dispose();
     this.connectionListener?.dispose();
     for (const d of this.disposables) d.dispose();
   }

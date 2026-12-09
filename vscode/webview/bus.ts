@@ -73,7 +73,9 @@ export function command(command: string, ...args: unknown[]): void {
 
 /** The page's saved state (the split, the group and tab chosen): VS Code keeps it with the panel. */
 export interface PageState {
+  /** The divider: the device's share of the width side by side, of the height when the tools are below. */
   split?: number;
+  splitDown?: number;
   group?: string;
   tabs?: Record<string, string>;
   /** The Logs tab's level and timestamps. */

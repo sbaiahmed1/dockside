@@ -15,7 +15,7 @@ import { NetworkControl } from './network/NetworkControl';
 import { registerCrashCommands } from './crash/CrashCommands';
 import { RouterControl } from './router/RouterControl';
 import { DeviceStatus } from './status';
-import { DocksidePanel, PANEL_TYPE, type Blocker } from './views/DocksidePanel';
+import { DocksidePanel, VIEW_ID, type Blocker } from './views/DocksidePanel';
 import type { OutputAppended, OutputKind } from './webview-messages';
 
 let daemon: DaemonClient | undefined;
@@ -24,6 +24,8 @@ let daemon: DaemonClient | undefined;
 export interface DocksideApi {
   readonly app: DetectedApp | undefined;
   daemon(): DaemonClient | undefined;
+  /** The panel's view: whether VS Code made its page, and whether it is in front (for the tests). */
+  panel(): { open: boolean; visible: boolean };
 }
 
 export function activate(context: vscode.ExtensionContext): DocksideApi {
@@ -31,6 +33,8 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const found = findApp();
   void vscode.commands.executeCommand('setContext', 'dockside.hasApp', !!found);
   const rootProblem = found ? undefined : configuredRootProblem();
+  // The panel's view is listed where there is an app, or a setting that points at none (to say why).
+  void vscode.commands.executeCommand('setContext', 'dockside.showPanel', !!found || !!rootProblem);
   if (rootProblem) {
     output.appendLine(rootProblem);
     void vscode.window.showWarningMessage(rootProblem, 'Open Settings').then((c) => c && openSettings('dockside.app.root'));
@@ -61,7 +65,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
     panel!.post({ type: 'event', event: 'view/output', payload: { kind, text } satisfies OutputAppended }));
   context.subscriptions.push(
     output, daemonChanged, blockerChanged, status, runner, flavors, debug, panel, forwardOutput('metro'), forwardOutput('build'), forwardOutput('nativeLog'),
-    vscode.window.registerWebviewPanelSerializer(PANEL_TYPE, panel),
+    vscode.window.registerWebviewViewProvider(VIEW_ID, panel, DocksidePanel.registration),
   );
 
   const showTool = async (tab: string) => panel!.showTab(tab);
@@ -144,13 +148,13 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   );
   if (found) output.appendLine(`React Native app: ${found.app.root} (${found.app.kind}, react-native ${found.app.reactNativeVersion})`);
   start();
-  // Like the JetBrains tool window, the panel is there the first time; after that it is where the developer left
-  // it (VS Code restores it through the serializer, or not if they closed it).
+  // Like the JetBrains tool window, the panel is in front the first time; after that VS Code keeps the side bar as
+  // the developer left it.
   if (found && !context.workspaceState.get<boolean>('dockside.panelShown')) {
     void context.workspaceState.update('dockside.panelShown', true);
     setTimeout(() => { if (!panel!.isOpen) panel!.show(true); }, 0);
   }
-  return { app: found?.app, daemon: () => daemon };
+  return { app: found?.app, daemon: () => daemon, panel: () => ({ open: !!panel?.isOpen, visible: !!panel?.visible }) };
 }
 
 export async function deactivate(): Promise<void> {
@@ -184,17 +188,14 @@ function findApp(): { folder: vscode.WorkspaceFolder; app: DetectedApp } | undef
 }
 
 /**
- * Opens [file] at [line] (1-based, as Metro reports it) and [column] (0-based), in an editor group that does not
- * hold the Dockside panel: a link clicked in the panel would otherwise cover it.
+ * Opens [file] at [line] (1-based, as Metro reports it) and [column] (0-based) in the active editor group: the panel
+ * is in the side bar, so no editor covers it.
  */
 async function openSource(file: string, line: number, column = 0): Promise<void> {
-  const holdsPanel = (g: vscode.TabGroup) => g.tabs.some((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith(PANEL_TYPE));
-  const groups = vscode.window.tabGroups.all;
-  const other = groups.find((g) => g.isActive && !holdsPanel(g)) ?? groups.find((g) => !holdsPanel(g));
   const position = new vscode.Position(Math.max(0, line - 1), Math.max(0, column));
   await vscode.window.showTextDocument(vscode.Uri.file(file), {
     selection: new vscode.Range(position, position),
-    viewColumn: other?.viewColumn ?? vscode.ViewColumn.Beside,
+    viewColumn: vscode.ViewColumn.Active,
     preview: true,
   });
 }
