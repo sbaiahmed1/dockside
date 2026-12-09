@@ -62,6 +62,10 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
       await vscode.env.clipboard.writeText(String((params as { text: string }).text));
       return {};
     },
+    'view.warn': (params) => {
+      void vscode.window.showWarningMessage(String((params as { message: string }).message));
+      return {};
+    },
   });
   const forwardOutput = (kind: OutputKind) => runner.terminals.of(kind).onDidWrite((text) =>
     panel!.post({ type: 'event', event: 'view/output', payload: { kind, text } satisfies OutputAppended }));

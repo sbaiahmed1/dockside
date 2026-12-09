@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { TOOL_GROUPS, type ToolGroupName } from '../src/webview-messages';
 import { onRaw, pageState, savePageState } from './bus';
+import { ComponentsView } from './components/ComponentsView';
 import { CrashesView } from './crashes/CrashesView';
 import { LogsView } from './logs/LogsView';
 import { NetworkView } from './network/NetworkView';
@@ -51,14 +52,15 @@ export function ToolTabs() {
       </div>
       {[...opened].map((t) => (
         <div key={t} className="tab-panel" role="tabpanel" hidden={t !== tab}>
-          <Tool name={t} />
+          <Tool name={t} active={t === tab} />
         </div>
       ))}
     </div>
   );
 }
 
-function Tool({ name }: { name: string }) {
+function Tool({ name, active }: { name: string; active: boolean }) {
+  if (name === 'Components') return <ComponentsView active={active} />;
   if (name === 'Metro') return <OutputView kind="metro" />;
   if (name === 'Build') return <OutputView kind="build" />;
   if (name === 'Native Logs') return <OutputView kind="nativeLog" />;

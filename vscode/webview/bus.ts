@@ -79,6 +79,8 @@ export interface PageState {
   group?: string;
   tabs?: Record<string, string>;
   /** The Logs tab's level and timestamps. */
+  /** The Components tab's Show Host Views. */
+  componentsHost?: boolean;
   logs?: { min: import('../src/protocol/generated').LogLevel; timestamps: boolean };
 }
 

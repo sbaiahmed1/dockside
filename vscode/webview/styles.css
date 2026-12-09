@@ -306,3 +306,19 @@ i.download.failed { background: var(--vscode-errorForeground); }
 .hierarchy-menu button.host, .hierarchy-menu button:disabled { color: var(--vscode-disabledForeground); }
 .hierarchy-menu button.primary span:first-child { font-weight: 600; }
 .hierarchy-menu button:disabled { cursor: default; }
+
+.components { height: 100%; display: flex; flex-direction: column; }
+.components-split { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.component-list { flex: 0 1 55%; min-height: 60px; overflow: auto; outline: none; position: relative; }
+.component-row { position: absolute; left: 0; right: 0; min-width: max-content; height: 22px; display: flex; align-items: center; gap: 4px; white-space: nowrap; cursor: default; }
+.component-row:hover { background: var(--vscode-list-hoverBackground); }
+.component-row.selected { background: var(--vscode-list-inactiveSelectionBackground); color: var(--vscode-list-inactiveSelectionForeground, inherit); }
+.component-list:focus .component-row.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.component-row .twisty { flex: none; width: 16px; display: inline-flex; }
+.component-name.host { color: var(--vscode-descriptionForeground); }
+.component-details { flex: 1 1 45%; min-height: 60px; overflow: auto; padding: 4px 8px; border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent)); }
+.component-title { padding: 2px 0; }
+.component-links { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 2px 0; }
+.json-row.section .json-key { font-weight: 600; color: inherit; }
+.value-editor { font: inherit; flex: 1; min-width: 80px; margin-left: 4px; background: var(--vscode-input-background); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-focusBorder); }
+.value-editor.invalid { border-color: var(--vscode-inputValidation-errorBorder); }

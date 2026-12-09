@@ -100,6 +100,9 @@ export class DocksidePanel implements vscode.WebviewViewProvider, vscode.Disposa
       panel.onDidChangeVisibility(() => this.postVisible()),
       panel.onDidDispose(() => {
         this.panel = undefined;
+        // A closed page cannot say it stopped watching the component tree.
+        const client = this.daemon();
+        if (client?.state.kind === 'running') void client.connection.requestRaw('components.watch', { owner: 'panel', on: false }).catch(() => undefined);
         this.unsubscribeAll();
         this.connectionListener?.dispose();
         this.connectionListener = undefined;
