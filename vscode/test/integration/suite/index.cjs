@@ -100,6 +100,21 @@ exports.run = async function () {
     assert.notStrictEqual(editor.viewColumn, panelGroup.viewColumn, 'the file opened over the Dockside panel');
   });
 
+  // docs/vscode/run-debug/device.md, "StreamDemand": the panel's frame socket asks for the full rate only while
+  // the panel is in front of its editor group.
+  check('lowers the stream to 2 fps while the panel is hidden, and back when it is shown', async () => {
+    const fullRate = async () => (await daemon.connection.request('device.getState', {})).fullRate;
+    await vscode.commands.executeCommand('dockside.showDevice');
+    await waitFor('the full rate with the panel shown', fullRate, 10000);
+    const panelGroup = vscode.window.tabGroups.all.find((g) => g.tabs.some((t) => t.input instanceof vscode.TabInputWebview && t.input.viewType.endsWith('dockside.panel')));
+    const file = path.join(api.app.root, 'package.json');
+    await vscode.window.showTextDocument(vscode.Uri.file(file), { viewColumn: panelGroup.viewColumn, preview: false });
+    await waitFor('2 fps with the panel hidden', async () => !(await fullRate()), 10000);
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    await vscode.commands.executeCommand('dockside.showDevice');
+    await waitFor('the full rate again', fullRate, 10000);
+  });
+
   // docs/vscode/run-debug/flavours.md, acceptance 1, 2 and the remembered choice. The example app has no flavours:
   // two scripts are added to its package.json for the check, and the file is put back after it.
   check('finds flavours when they appear, remembers the choice, and drops them when they go', async () => {
@@ -566,6 +581,71 @@ exports.run = async function () {
         await daemon.connection.request('flavor.list', { refresh: true }).catch(() => undefined);
         await vscode.commands.executeCommand('dockside.stop');
       }
+    });
+  }
+
+  if (e2eDevice) {
+    const streaming = (what, read) => waitFor(what, async () => {
+      const s = await read();
+      if (s?.state === 'failed') assert.fail(`${what}: ${s.message}`);
+      return s?.state === 'streaming' ? s : undefined;
+    }, 5 * 60000);
+
+    // docs/vscode/run-debug/device.md, acceptance 2 to 4 (what can be checked without looking at the screen).
+    check('presses hardware buttons, rotates and types on the device', async () => {
+      const c = daemon.connection;
+      if ((await c.request('device.getState', {})).selected?.id !== e2eDevice) await c.request('device.select', { id: e2eDevice });
+      const session = await streaming('the device to stream', async () => (await c.request('device.getState', {})).session);
+      const caps = session.capabilities;
+      console.log(`      ${session.device.name}: ${caps.backend}, buttons ${caps.buttons.join(', ')}, rotation ${caps.rotation}, multitouch ${caps.multiTouch}`);
+      for (const button of ['volumeUp', 'volumeDown'].filter((b) => caps.buttons.includes(b))) await c.request('device.button', { button });
+      if (caps.rotation) {
+        await c.request('device.rotate', { turns: 1 });
+        await c.request('device.rotate', { turns: -1 });
+      } else {
+        await assert.rejects(c.request('device.rotate', { turns: 1 }));
+      }
+      await c.request('device.key', { key: 'escape' });
+      await assert.rejects(c.request('device.key', {}), /Give key or text/);
+    });
+
+    // docs/vscode/run-debug/device.md, acceptance 6. DOCKSIDE_E2E_MIRROR=<a second device nobody else uses>.
+    const mirrorDevice = process.env.DOCKSIDE_E2E_MIRROR;
+    if (mirrorDevice) {
+      check(`mirrors to ${mirrorDevice}, then stops`, async () => {
+        const c = daemon.connection;
+        const mirrored = [];
+        const off = c.on('device/mirror', ({ session }) => mirrored.push(session));
+        try {
+          await assert.rejects(c.request('device.startMirror', { id: e2eDevice }), /already shown/);
+          await c.request('device.startMirror', { id: mirrorDevice });
+          const session = await streaming('the mirror to stream', async () => (await c.request('device.getState', {})).mirror);
+          assert.strictEqual(session.device.id, mirrorDevice, `mirroring ${session.device.id}`);
+          console.log(`      ${session.device.name}: ${session.capabilities.backend}`);
+          assert.ok(mirrored.some((s) => s?.state === 'streaming'), 'no device/mirror event');
+          await vscode.commands.executeCommand('dockside.stopMirror');
+          await waitFor('the mirror to stop', async () => !(await c.request('device.getState', {})).mirror, 10000);
+          // The event follows the state: wait for it. A null session is left out of the message, so it reads undefined.
+          await waitFor('the device/mirror event of the stop', () => mirrored.length > 1 && mirrored[mirrored.length - 1] == null, 5000);
+        } finally {
+          off.dispose();
+          await c.request('device.stopMirror', {}).catch(() => undefined);
+        }
+      });
+    }
+
+    // docs/vscode/run-debug/device.md, acceptance 7: last, as it stops the app.
+    check('shuts the device down, and Start Device boots it again', async () => {
+      const c = daemon.connection;
+      await vscode.commands.executeCommand('dockside.stop');
+      await c.request('device.shutdown', {});
+      await waitFor('the device to be off', async () => {
+        const s = await c.request('device.getState', {});
+        return s.selected?.id === e2eDevice && !s.selected.running && !s.session;
+      }, 2 * 60000);
+      await vscode.commands.executeCommand('dockside.startDevice');
+      const session = await streaming('the device to stream again', async () => (await c.request('device.getState', {})).session);
+      assert.strictEqual(session.device.id, e2eDevice);
     });
   }
 
