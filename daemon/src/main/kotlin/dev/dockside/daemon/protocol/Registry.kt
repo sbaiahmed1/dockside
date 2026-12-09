@@ -24,6 +24,7 @@ object Registry {
         NetworkProtocol.draft, NetworkProtocol.curl, NetworkProtocol.resend,
         CrashProtocol.list, CrashProtocol.report,
         RouterProtocol.state, RouterProtocol.open, RouterProtocol.back, RouterProtocol.refreshRoutes,
+        *DeviceSettingsProtocol.all.toTypedArray(),
         DebuggerProtocol.attach, DebuggerProtocol.detach, DebuggerProtocol.sessionEnded, DebuggerProtocol.getState, DebuggerProtocol.status,
     )
 

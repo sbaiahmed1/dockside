@@ -197,6 +197,25 @@ class DaemonTest {
     }
 
     @Test
+    fun `device settings list what they offer and refuse bad values before touching a device`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"deviceSettings.capabilities","params":{}}""")
+        val caps = reply(2)["result"]!!.jsonObject
+        assertEquals(listOf("Paris", "New York", "Tokyo", "San Francisco"), caps["locationPresets"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content })
+        assertEquals(7, caps["textSizes"]!!.jsonArray.size)
+        assertEquals(9, caps["permissions"]!!.jsonArray.size)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"deviceSettings.setLocale","params":{"locale":"not a locale"}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(3)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"deviceSettings.openUrl","params":{"url":"explore"}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(4)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"deviceSettings.setPermission","params":{"permission":"TELEPATHY","action":"GRANT"}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(5)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"deviceSettings.setLocation","params":{"latitude":120,"longitude":0}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(6)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+    }
+
+    @Test
     fun `the project key is stable and safe as a folder name`() {
         val key = Daemon.projectKey(File("/Users/me/My App"))
         assertEquals(key, Daemon.projectKey(File("/Users/me/My App")))

@@ -7,8 +7,14 @@ export interface Activity {
   text?: string;
 }
 
+export type AppearanceMode = "LIGHT" | "DARK";
+
 export interface Applied {
   applied: boolean;
+}
+
+export interface BiometricScan {
+  match: boolean;
 }
 
 export type BuildMode = "auto" | "expo" | "reactNativeCli" | "custom";
@@ -21,6 +27,11 @@ export type Button = "home" | "back" | "appSwitch" | "lock" | "volumeUp" | "volu
 
 export interface ButtonPress {
   button: Button;
+}
+
+export interface Choice {
+  id: string;
+  label: string;
 }
 
 export interface ClientInfo {
@@ -109,6 +120,18 @@ export interface DeviceId {
 export interface DeviceList {
   devices: Device[];
   problems: string[];
+}
+
+export interface DeviceSettingsCapabilities {
+  platform?: Platform;
+  deviceId?: string;
+  deviceName?: string;
+  physicalIos: boolean;
+  androidPhone: boolean;
+  biometricName: string;
+  locationPresets: LocationChoice[];
+  textSizes: Choice[];
+  permissions: Choice[];
 }
 
 export interface DeviceState {
@@ -238,6 +261,12 @@ export interface Location {
   column?: number;
 }
 
+export interface LocationChoice {
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
 export type LogLevel = "debug" | "log" | "info" | "warn" | "error";
 
 export interface LogLine {
@@ -310,11 +339,21 @@ export interface OpenRoute {
   target: string;
 }
 
+export interface OpenUrl {
+  url: string;
+}
+
 export type OutputStream = "stdout" | "stderr" | "system";
+
+export interface PasteText {
+  text: string;
+}
 
 export interface Paths {
   paths?: string[];
 }
+
+export type PermissionChange = "GRANT" | "REVOKE" | "RESET";
 
 export type Phase = "down" | "move" | "up";
 
@@ -515,8 +554,30 @@ export interface SessionChanged {
 
 export type SessionState = "starting" | "streaming" | "failed" | "closed";
 
+export interface SetAppearance {
+  appearance: AppearanceMode;
+}
+
+export interface SetEnrolled {
+  enrolled: boolean;
+}
+
+export interface SetLocale {
+  locale: string;
+}
+
+export interface SetLocation {
+  latitude: number;
+  longitude: number;
+}
+
 export interface SetLoss {
   percent: number;
+}
+
+export interface SetPermission {
+  permission: string;
+  action: PermissionChange;
 }
 
 export interface SetProfile {
@@ -525,6 +586,10 @@ export interface SetProfile {
 
 export interface SetRules {
   rules: NetworkRule[];
+}
+
+export interface SetTextSize {
+  size: string;
 }
 
 export interface SettingsParams {
@@ -556,6 +621,10 @@ export interface StoredSecret {
 
 export interface Tab {
   tab: string;
+}
+
+export interface Toggle {
+  on: boolean;
 }
 
 export interface Topics {
@@ -627,6 +696,19 @@ export interface Requests {
   "router.open": { params: OpenRoute; result: Empty };
   "router.back": { params: Empty; result: Empty };
   "router.refreshRoutes": { params: Empty; result: RouteList };
+  "deviceSettings.capabilities": { params: Empty; result: DeviceSettingsCapabilities };
+  "deviceSettings.setAppearance": { params: SetAppearance; result: Empty };
+  "deviceSettings.setTextSize": { params: SetTextSize; result: Empty };
+  "deviceSettings.setIncreaseContrast": { params: Toggle; result: Empty };
+  "deviceSettings.setCleanStatusBar": { params: Toggle; result: Empty };
+  "deviceSettings.setLocale": { params: SetLocale; result: Empty };
+  "deviceSettings.resetLocale": { params: Empty; result: Empty };
+  "deviceSettings.setLocation": { params: SetLocation; result: Empty };
+  "deviceSettings.setPermission": { params: SetPermission; result: Empty };
+  "deviceSettings.setBiometricEnrolled": { params: SetEnrolled; result: Empty };
+  "deviceSettings.biometricScan": { params: BiometricScan; result: Empty };
+  "deviceSettings.paste": { params: PasteText; result: Empty };
+  "deviceSettings.openUrl": { params: OpenUrl; result: Empty };
   "debugger.attach": { params: Empty; result: Empty };
   "debugger.detach": { params: Empty; result: Empty };
   "debugger.sessionEnded": { params: DebugSessionId; result: Empty };
