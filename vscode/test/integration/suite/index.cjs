@@ -233,6 +233,26 @@ exports.run = async function () {
     assert.ok(!(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('flavor')), 'a flavour was written to settings.json');
   });
 
+  // docs/vscode/ship/eas.md, acceptance 1 and 2: the real EAS CLI on the example app (no eas.json, not linked to an
+  // EAS project). Logged in or not, Refresh ends with a readable status, never a JSON-RPC error.
+  check('reads the EAS account, offers the usual profiles without eas.json, and logs in from a terminal', async () => {
+    const { profiles } = await daemon.connection.request('eas.profiles', {});
+    assert.deepStrictEqual(profiles, []);
+    const state = await vscode.commands.executeCommand('dockside.easRefresh');
+    console.log(`      EAS: ${state.status}`);
+    assert.strictEqual(state.busy, undefined);
+    if (state.notLoggedIn) assert.match(state.status, /^Not logged in to Expo/);
+    else assert.ok(state.account && /^(Logged in as|The app is not linked to an EAS project)/.test(state.status), state.status);
+    assert.strictEqual(await vscode.commands.executeCommand('dockside.easOpenBuild', 'not a url'), false);
+    const opened = new Promise((resolve) => {
+      const sub = vscode.window.onDidOpenTerminal((t) => { if (t.name === 'EAS login') { sub.dispose(); resolve(t); } });
+    });
+    await vscode.commands.executeCommand('dockside.easLogin');
+    const terminal = await opened;
+    assert.strictEqual(terminal.creationOptions.cwd, api.app.root);
+    terminal.dispose();
+  });
+
   // docs/vscode/ship/translations.md, acceptance 1, 2 and 5, and "Unsaved editor text is what is read".
   check('lists the lab translations with their problems, writes a missing value saved and undoable, and marks text not translated', async () => {
     const fr = path.join(api.app.root, 'src', 'lab', 'i18n', 'locales', 'fr.json');
