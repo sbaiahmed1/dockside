@@ -731,6 +731,61 @@ class DaemonTest {
     }
 
     @Test
+    fun `app size lists the project's builds, sends 200 files per category, and compares with the previous report`() {
+        File(root, "package.json").writeText("""{"name":"shop","dependencies":{"expo":"~54.0.0","react-native":"0.81.0"}}""")
+        fun apk(extra: Int) = File(root, "app-release.apk").also { file ->
+            java.util.zip.ZipOutputStream(file.outputStream()).use { z ->
+                val files = (0 until 250).associate { "assets/images/i$it.png" to ByteArray(100 + it) { b -> (b * 31 + it).toByte() } } +
+                    mapOf("classes.dex" to ByteArray(4_000 + extra) { (it * 7).toByte() })
+                files.forEach { (path, bytes) -> z.putNextEntry(java.util.zip.ZipEntry(path)); z.write(bytes); z.closeEntry() }
+            }
+        }
+        val first = apk(0)
+        first.setLastModified(1_000_000_000_000)
+        File(root, "notes.txt").writeText("not an app")
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"appSize.get","params":{}}""")
+        assertEquals(null, reply(2)["result"]!!.jsonObject["report"])
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"appSize.builds","params":{}}""")
+        val build = reply(3)["result"]!!.jsonObject["builds"]!!.jsonArray.single().jsonObject
+        assertEquals(first.absolutePath, build["path"]!!.jsonPrimitive.content)
+        assertEquals("apk", build["kind"]!!.jsonPrimitive.content)
+        assertEquals(1_000_000_000_000, build["modified"]!!.jsonPrimitive.long)
+
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"appSize.analyze","params":{"path":${JsonPrimitive(first.absolutePath)}}}""")
+        val (answer, event) = replyAndEvent(4, "appSize/result")
+        val result = answer["result"]!!.jsonObject
+        assertEquals(null, result["error"])
+        assertEquals(null, result["previous"])
+        val report = result["report"]!!.jsonObject
+        assertEquals("apk", report["kind"]!!.jsonPrimitive.content)
+        assertEquals("APK", report["kindLabel"]!!.jsonPrimitive.content)
+        val images = report["categories"]!!.jsonArray.map { it.jsonObject }.single { it["items"]!!.jsonArray.size == 200 }
+        assertEquals(50, images["more"]!!.jsonObject["count"]!!.jsonPrimitive.int)
+        val sent = images["items"]!!.jsonArray.sumOf { it.jsonObject["compressed"]!!.jsonPrimitive.long } + images["more"]!!.jsonObject["compressed"]!!.jsonPrimitive.long
+        assertEquals(images["compressed"]!!.jsonPrimitive.long, sent)
+        assertEquals(result, event)
+        assertTrue(File(root, ".dockside/size/android.json").isFile)
+
+        // A rebuild: compared with the first report.
+        apk(20_000).setLastModified(1_000_000_100_000)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"appSize.analyze","params":{"path":${JsonPrimitive(first.absolutePath)}}}""")
+        val again = reply(5)["result"]!!.jsonObject
+        val previous = again["previous"]!!.jsonObject
+        assertEquals(report["compressed"], previous["compressed"])
+        assertEquals(1_000_000_000_000, previous["time"]!!.jsonPrimitive.long)
+        assertTrue(again["report"]!!.jsonObject["compressed"]!!.jsonPrimitive.long > previous["compressed"]!!.jsonPrimitive.long)
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"appSize.get","params":{}}""")
+        assertEquals(again, reply(6)["result"]!!.jsonObject)
+
+        client.write("""{"jsonrpc":"2.0","id":7,"method":"appSize.analyze","params":{"path":${JsonPrimitive(File(root, "notes.txt").absolutePath)}}}""")
+        assertEquals("notes.txt is not an APK, AAB, IPA, .app or .xcarchive.", reply(7)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":8,"method":"appSize.analyze","params":{"path":${JsonPrimitive(File(root, "gone.apk").absolutePath)}}}""")
+        assertEquals("gone.apk does not exist.", reply(8)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun `a capture is exported as one HTML file with its default name, and bad targets are refused`() {
         hello(1)
         reply(1)

@@ -41,6 +41,81 @@ data class ReleaseChecks(
 @Serializable
 data class ReleaseStatus(val text: String? = null)
 
+@Serializable
+enum class AppSizeKind { @SerialName("apk") APK, @SerialName("aab") AAB, @SerialName("ipa") IPA, @SerialName("app") APP, @SerialName("xcarchive") XCARCHIVE }
+
+/** A built app of the project; [modified] in milliseconds since the epoch. */
+@Serializable
+data class AppSizeBuild(val path: String, val kind: AppSizeKind, val modified: Long)
+
+@Serializable
+data class AppSizeBuilds(val builds: List<AppSizeBuild> = emptyList())
+
+@Serializable
+data class AppSizePath(val path: String)
+
+/** A file of the app (its path inside it); sizes in bytes. */
+@Serializable
+data class AppSizeItem(val path: String, val compressed: Long, val raw: Long)
+
+/** The files left out of a category after its first [AppSizeProtocol.ITEMS], summed. */
+@Serializable
+data class AppSizeMore(val count: Int, val compressed: Long, val raw: Long)
+
+/** A category, largest first, with its largest files. */
+@Serializable
+data class AppSizeCategory(val name: String, val compressed: Long, val raw: Long, val items: List<AppSizeItem>, val more: AppSizeMore? = null)
+
+@Serializable
+data class AppSizeFact(val name: String, val value: String)
+
+/**
+ * A built app's size: compressed is about the download, raw about the install; [download] is, for an AAB, about
+ * what Google Play sends one arm64 phone.
+ */
+@Serializable
+data class AppSizeReport(
+    val path: String,
+    val kind: AppSizeKind,
+    /** "APK", "Android App Bundle", "IPA", ".app", "Xcode archive". */
+    val kindLabel: String,
+    val compressed: Long,
+    val raw: Long,
+    val download: Long? = null,
+    val categories: List<AppSizeCategory>,
+    val notes: List<String> = emptyList(),
+    val facts: List<AppSizeFact> = emptyList(),
+)
+
+/** The previous report of the same platform, as kept in `.dockside/size/<platform>.json`. */
+@Serializable
+data class AppSizeSnapshot(val file: String, val time: Long, val compressed: Long, val raw: Long, val categories: Map<String, Long>)
+
+/** A report and the one it is compared with; or why the build could not be read. */
+@Serializable
+data class AppSizeResult(val report: AppSizeReport? = null, val previous: AppSizeSnapshot? = null, val error: String? = null)
+
+/** Ship → Release → App Size (docs/vscode/ship/app-size.md), over core's ReleaseService and AppSize. */
+object AppSizeProtocol {
+    /** Items sent per category, as many as the plugin's tree shows; the rest are summed in [AppSizeCategory.more]. */
+    const val ITEMS = 200
+
+    /** The project's built apps: Gradle outputs, Xcode products and archives, IPAs, newest first. */
+    val builds = Method("appSize.builds", EMPTY, AppSizeBuilds.serializer())
+
+    /** Analyzes a built app, compares it with the platform's previous report and keeps this one. */
+    val analyze = Method("appSize.analyze", AppSizePath.serializer(), AppSizeResult.serializer())
+
+    /** The last report in this project, or an empty result when none was made since the daemon started. */
+    val get = Method("appSize.get", EMPTY, AppSizeResult.serializer())
+
+    /** The last report, sent whenever an analysis finishes (from any client, the MCP tool too). */
+    val result = Event("appSize/result", AppSizeResult.serializer())
+
+    val all = listOf(builds, analyze, get)
+    val events = listOf(result)
+}
+
 /** The Ship → Release tab (docs/vscode/ship/store-checks.md, security-checks.md), over core's ReleaseService. */
 object ReleaseProtocol {
     /** Reads the project (no device, no network) for what App Store Connect and Google Play check. */
