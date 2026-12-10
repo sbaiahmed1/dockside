@@ -392,6 +392,39 @@ class DaemonTest {
     }
 
     @Test
+    fun `new architecture reports the project without a running app and scans an editor's text`() {
+        File(root, "package.json").writeText("""{"name":"app","dependencies":{"react-native":"0.84.0","old-native-lib":"1"}}""")
+        File(root, "node_modules/react-native").mkdirs()
+        File(root, "node_modules/react-native/package.json").writeText("""{"version":"0.84.0"}""")
+        File(root, "node_modules/old-native-lib/android").mkdirs()
+        File(root, "node_modules/old-native-lib/package.json").writeText("""{"version":"2.0.0"}""")
+        File(root, "src").mkdirs()
+        File(root, "src/Map.tsx").writeText("import { NativeModules } from 'react-native';\nNativeModules.Map.zoom(2);\n")
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"arch.report","params":{}}""")
+        val report = reply(2)["result"]!!.jsonObject
+        assertEquals(null, report["running"]?.takeIf { it !is kotlinx.serialization.json.JsonNull })
+        assertEquals(true, report["config"]!!.jsonObject["alwaysOn"]!!.jsonPrimitive.content.toBoolean())
+        val lib = report["libraries"]!!.jsonArray.single().jsonObject
+        assertEquals("old-native-lib", lib["name"]!!.jsonPrimitive.content)
+        assertEquals("INTEROP_ONLY", lib["support"]!!.jsonPrimitive.content)
+        val use = report["legacyUses"]!!.jsonArray.single().jsonObject
+        assertEquals(File(root, "src/Map.tsx").absolutePath, use["file"]!!.jsonPrimitive.content)
+        assertEquals(2, use["line"]!!.jsonPrimitive.content.toInt())
+        assertEquals(0, use["column"]!!.jsonPrimitive.content.toInt())
+        assertEquals("NativeModules.Map", use["api"]!!.jsonPrimitive.content)
+        assertEquals("The app is not running: run it to see what it uses.", report["summary"]!!.jsonArray.first().jsonPrimitive.content)
+        // An editor's text: the use in a comment is skipped.
+        val text = "const a = findNodeHandle(r);\n// findNodeHandle(r);\n  r.current.setNativeProps({});\n"
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"arch.scanText","params":{"path":${kotlinx.serialization.json.JsonPrimitive(File(root, "src/B.tsx").absolutePath)},"text":${kotlinx.serialization.json.JsonPrimitive(text)}}}""")
+        val uses = reply(3)["result"]!!.jsonObject["uses"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("findNodeHandle" to (1 to 10), "setNativeProps" to (3 to 11)), uses.map { it["api"]!!.jsonPrimitive.content to (it["line"]!!.jsonPrimitive.content.toInt() to it["column"]!!.jsonPrimitive.content.toInt()) })
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"arch.scanText","params":{"path":"B.tsx","text":""}}""")
+        assertEquals(-32602, reply(4)["error"]!!.jsonObject["code"]!!.jsonPrimitive.content.toInt())
+    }
+
+    @Test
     fun `health checks the project, plans an upgrade from npm, and refuses what is not on offer`() {
         File(root, "package.json").writeText("""{"name":"app","dependencies":{"react-native":"0.84.0","expo":"~57.0.3","expo-video":"~56.0.0"}}""")
         File(root, "node_modules/expo").mkdirs()

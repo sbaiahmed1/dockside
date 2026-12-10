@@ -302,6 +302,58 @@ export interface Applied {
   applied: boolean;
 }
 
+export interface ArchConfig {
+  reactNative?: string;
+  alwaysOn: boolean;
+  settings: ArchSetting[];
+  disabledIn: string[];
+}
+
+export interface ArchLegacyUse {
+  file: string;
+  line: number;
+  column: number;
+  api: string;
+  message: string;
+}
+
+export interface ArchLibrary {
+  name: string;
+  version?: string;
+  support: string;
+  supportLabel: string;
+  ok: boolean;
+}
+
+export interface ArchReport {
+  running?: ArchRunning;
+  config?: ArchConfig;
+  libraries?: ArchLibrary[];
+  legacyUses?: ArchLegacyUse[];
+  summary?: string[];
+}
+
+export interface ArchRunning {
+  fabric: boolean;
+  turboModules: boolean;
+  bridgeless: boolean;
+  reactNative?: string;
+}
+
+export interface ArchScanParams {
+  path: string;
+  text: string;
+}
+
+export interface ArchSetting {
+  where: string;
+  value?: boolean;
+}
+
+export interface ArchUses {
+  uses: ArchLegacyUse[];
+}
+
 export interface BaselineSaved {
   saved: number;
   dir?: string;
@@ -2328,6 +2380,8 @@ export interface Requests {
   "health.applied": { params: HealthPackageJson; result: HealthText };
   "health.nativeDiff": { params: Empty; result: HealthText };
   "health.apply": { params: Empty; result: HealthApplyResult };
+  "arch.report": { params: Empty; result: ArchReport };
+  "arch.scanText": { params: ArchScanParams; result: ArchUses };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };

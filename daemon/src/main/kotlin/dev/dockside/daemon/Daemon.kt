@@ -17,6 +17,7 @@ import dev.dockside.daemon.domains.RecordingDomain
 import dev.dockside.daemon.domains.TestingDomain
 import dev.dockside.daemon.domains.BundleDomain
 import dev.dockside.daemon.domains.EasDomain
+import dev.dockside.daemon.domains.ArchDomain
 import dev.dockside.daemon.domains.HealthDomain
 import dev.dockside.daemon.domains.L10nDomain
 import dev.dockside.daemon.domains.ReleaseDomain
@@ -114,7 +115,7 @@ class Daemon(
         setViewport = { w, h -> context?.let { DeviceManager.getInstance(it).setViewport(w, h) } },
         onTouch = { slot, event -> if (slot == Slot.MAIN) context?.let { DeviceDomain.touched(it, event) } },
     )
-    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext), DebuggerDomain(::requireContext), NetworkDomain(::requireContext), CrashDomain(::requireContext), RouterDomain(::requireContext), DeviceSettingsDomain(::requireContext), InspectorDomain(::requireContext), ComponentsDomain(::requireContext), StyleDomain(::requireContext), PreviewDomain(::requireContext), A11yDomain(::requireContext), DesignDomain(::requireContext), AnimationDomain(::requireContext), TimelineDomain(::requireContext), CpuDomain(::requireContext), PerfDomain(::requireContext), StateDomain(::requireContext), StorageDomain(::requireContext), AppToolsDomain(::requireContext), RecordingDomain(::requireContext), TestingDomain(::requireContext), ReleaseDomain(::requireContext), BundleDomain(::requireContext), L10nDomain(::requireContext), EasDomain(::requireContext), HealthDomain(::requireContext))
+    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext), DebuggerDomain(::requireContext), NetworkDomain(::requireContext), CrashDomain(::requireContext), RouterDomain(::requireContext), DeviceSettingsDomain(::requireContext), InspectorDomain(::requireContext), ComponentsDomain(::requireContext), StyleDomain(::requireContext), PreviewDomain(::requireContext), A11yDomain(::requireContext), DesignDomain(::requireContext), AnimationDomain(::requireContext), TimelineDomain(::requireContext), CpuDomain(::requireContext), PerfDomain(::requireContext), StateDomain(::requireContext), StorageDomain(::requireContext), AppToolsDomain(::requireContext), RecordingDomain(::requireContext), TestingDomain(::requireContext), ReleaseDomain(::requireContext), BundleDomain(::requireContext), L10nDomain(::requireContext), EasDomain(::requireContext), HealthDomain(::requireContext), ArchDomain(::requireContext))
 
     init {
         // The iOS simulator's JPEG frames go to the webview as they came.
