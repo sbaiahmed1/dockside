@@ -18,25 +18,31 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 
-/** The Ship → Release tab's checks (docs/vscode/ship/store-checks.md), over core [ReleaseService]. */
+/** The Ship → Release tab's checks (docs/vscode/ship/store-checks.md, security-checks.md), over core [ReleaseService]. */
 class ReleaseDomain(private val context: () -> DocksideContext) : Domain {
     private fun service() = ReleaseService.getInstance(context())
 
     override fun register(connection: RpcConnection) {
-        connection.handle(ReleaseProtocol.storeChecks) {
-            val checks = runCatching { service().storeChecks() }
-                .getOrElse { return@handle ReleaseChecks(error = "The checks failed: ${it.message ?: it.javaClass.simpleName}") }
-            checks?.let(::wire) ?: ReleaseChecks(error = NO_APP)
-        }
+        connection.handle(ReleaseProtocol.storeChecks) { run { service().storeChecks() } }
         connection.handle(ReleaseProtocol.getStoreChecks) { service().store.value?.let(::wire) ?: ReleaseChecks() }
+        connection.handle(ReleaseProtocol.securityChecks) { run { service().securityChecks() } }
+        connection.handle(ReleaseProtocol.getSecurityChecks) { service().security.value?.let(::wire) ?: ReleaseChecks() }
+        connection.handle(ReleaseProtocol.getStatus) { ReleaseStatus(service().status.value) }
     }
 
     override fun start(ctx: DocksideContext, events: EventHub) {
         val service = ReleaseService.getInstance(ctx)
         service.store.filterNotNull().onEach { events.send(ReleaseProtocol.storeChecked, wire(it)) }.launchIn(ctx.scope)
+        service.security.filterNotNull().onEach { events.send(ReleaseProtocol.securityChecked, wire(it)) }.launchIn(ctx.scope)
         // The first value is the idle null: only changes are sent.
         service.status.drop(1).onEach { events.send(ReleaseProtocol.status, ReleaseStatus(it)) }.launchIn(ctx.scope)
     }
+
+    private suspend fun run(checks: suspend () -> ReleaseService.Checks?): ReleaseChecks =
+        runCatching { checks() }.fold(
+            onSuccess = { it?.let(::wire) ?: ReleaseChecks(error = NO_APP) },
+            onFailure = { ReleaseChecks(error = "The checks failed: ${it.message ?: it.javaClass.simpleName}") },
+        )
 
     companion object {
         const val NO_APP = "No React Native app in this project."

@@ -41,7 +41,7 @@ data class ReleaseChecks(
 @Serializable
 data class ReleaseStatus(val text: String? = null)
 
-/** The Ship → Release tab (docs/vscode/ship/store-checks.md), over core's ReleaseService. */
+/** The Ship → Release tab (docs/vscode/ship/store-checks.md, security-checks.md), over core's ReleaseService. */
 object ReleaseProtocol {
     /** Reads the project (no device, no network) for what App Store Connect and Google Play check. */
     val storeChecks = Method("release.storeChecks", EMPTY, ReleaseChecks.serializer())
@@ -49,10 +49,23 @@ object ReleaseProtocol {
     /** The last store checks run in this project, or an empty result with no summary when none has run yet. */
     val getStoreChecks = Method("release.getStoreChecks", EMPTY, ReleaseChecks.serializer())
 
+    /**
+     * The project's files, then, when the app runs, its production bundle (built by Metro, traced through the
+     * source map), its storage and the requests the network service recorded. Secrets are only ever sent shortened.
+     */
+    val securityChecks = Method("release.securityChecks", EMPTY, ReleaseChecks.serializer())
+
+    /** The last security checks run in this project, or an empty result with no summary when none has run yet. */
+    val getSecurityChecks = Method("release.getSecurityChecks", EMPTY, ReleaseChecks.serializer())
+
+    /** What the checks are doing now, for a view opened during a run. */
+    val getStatus = Method("release.getStatus", EMPTY, ReleaseStatus.serializer())
+
     /** The last store checks, sent whenever a run finishes (from any client, the MCP tool too). */
     val storeChecked = Event("release/storeChecks", ReleaseChecks.serializer())
+    val securityChecked = Event("release/securityChecks", ReleaseChecks.serializer())
     val status = Event("release/status", ReleaseStatus.serializer())
 
-    val all = listOf(storeChecks, getStoreChecks)
-    val events = listOf(storeChecked, status)
+    val all = listOf(storeChecks, getStoreChecks, securityChecks, getSecurityChecks, getStatus)
+    val events = listOf(storeChecked, securityChecked, status)
 }

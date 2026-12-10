@@ -704,6 +704,33 @@ class DaemonTest {
     }
 
     @Test
+    fun `security checks read the project without the app, with secrets shortened and the not-running note`() {
+        File(root, "package.json").writeText("""{"name":"shop","dependencies":{"expo":"~54.0.0","react-native":"0.81.0"}}""")
+        File(root, "src").mkdirs()
+        File(root, "src/keys.ts").writeText("export const a = 1;\nexport const AWS_KEY = 'AKIAIOSFODNN7EXAMPLE';\n")
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"release.getSecurityChecks","params":{}}""")
+        assertEquals("", reply(2)["result"]!!.jsonObject["summary"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"release.securityChecks","params":{}}""")
+        val (answer, event) = replyAndEvent(3, "release/securityChecks")
+        val result = answer["result"]!!.jsonObject
+        assertEquals(null, result["error"])
+        val notes = result["notes"]!!.jsonArray.map { it.jsonPrimitive.content }
+        assertTrue(notes.toString(), notes.any { it.startsWith("The app is not running") })
+        val key = result["findings"]!!.jsonArray.map { it.jsonObject }.single { it["file"]?.jsonPrimitive?.content?.endsWith("keys.ts") == true }
+        assertEquals("Secrets", key["area"]!!.jsonPrimitive.content)
+        assertEquals(2, key["line"]!!.jsonPrimitive.int)
+        assertTrue(key["detail"]!!.jsonPrimitive.content, key["detail"]!!.jsonPrimitive.content.startsWith("AKIAIO…LE"))
+        assertTrue("the whole key was sent", !answer.toString().contains("AKIAIOSFODNN7EXAMPLE"))
+        assertEquals(result["findings"], event["findings"])
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"release.getSecurityChecks","params":{}}""")
+        assertEquals(result, reply(4)["result"]!!.jsonObject)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"release.getStatus","params":{}}""")
+        assertEquals(null, reply(5)["result"]!!.jsonObject["text"])
+    }
+
+    @Test
     fun `a capture is exported as one HTML file with its default name, and bad targets are refused`() {
         hello(1)
         reply(1)
