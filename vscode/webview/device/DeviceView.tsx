@@ -41,6 +41,15 @@ export function DeviceView() {
   const [metro, setMetro] = useState<MetroStatus>({ state: 'stopped', external: false });
   const [flavor, setFlavor] = useState<FlavorState | undefined>();
   const [mirror, setMirror] = useState<Session | undefined>();
+  /** Why the mirror no longer shows what the main device does, when it does not. */
+  const [outOfSync, setOutOfSync] = useState<string | undefined>();
+  /** A Maestro flow being recorded from this view's input. */
+  const [testRecording, setTestRecording] = useState<{ recording: boolean; steps: number }>({ recording: false, steps: 0 });
+  const mirrorId = mirror?.device.id;
+  useEffect(() => {
+    setOutOfSync(undefined);
+    if (mirrorId) void request('mirror.getSync', {}).then((e) => setOutOfSync(e.inSync ? undefined : e.reason ?? undefined), () => undefined);
+  }, [mirrorId]);
   const [panelVisible, setPanelVisible] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [inspecting, setInspecting] = useState(false);
@@ -96,8 +105,11 @@ export function DeviceView() {
       on('a11y/result', (e) => setA11yBoxes(boxesOf(e))),
       on('touchAreas/list', setTouch),
       on('recording/state', (e) => setRecording(e.recording)),
+      on('mirror/sync', (e) => setOutOfSync(e.inSync ? undefined : e.reason ?? 'the mirror shows another screen')),
+      on('test/recording', (e) => setTestRecording({ recording: e.recording, steps: e.steps ?? 0 })),
     ];
     void request('recording.getState', {}).then((e) => setRecording(e.recording), () => undefined);
+    void request('test.getState', {}).then((e) => setTestRecording({ recording: e.recording, steps: e.steps ?? 0 }), () => undefined);
     void request('animation.state', {}).then((s) => setTouch(s.touchAreas), () => undefined);
     void request('a11y.get', {}).then((e) => setA11yBoxes(boxesOf(e)), () => undefined);
     void request('preview.getOpen', {}).then((e) => setPreview(e.preview?.title), () => undefined);
@@ -203,6 +215,10 @@ export function DeviceView() {
         {mirror
           ? <ToolbarButton icon="close" title={`Stop Mirroring to ${mirror.device.name}`} onClick={() => command('dockside.stopMirror')} />
           : <ToolbarButton icon="split-horizontal" title="Mirror to Another Device" disabled={!caps?.interactive} onClick={() => command('dockside.mirrorToDevice')} />}
+        {testRecording.recording
+          ? <ToolbarButton icon="beaker-stop" title={`Stop Recording Test (${testRecording.steps} ${testRecording.steps === 1 ? 'step' : 'steps'}) and save it`} className="recording-stop" onClick={() => command('dockside.stopRecordingTest')} />
+          : <ToolbarButton icon="beaker" title="Record Test: taps, swipes and typing on the device as a Maestro flow" disabled={!caps?.interactive} onClick={() => command('dockside.recordTest')} />}
+        <ToolbarButton icon="run-all" title="Run Test…: play a Maestro flow (.maestro/*.yaml) on the device" disabled={!caps?.interactive || testRecording.recording} onClick={() => command('dockside.runTest')} />
         <ToolbarButton icon="inspect" title="Inspect Element (⌘⌥I)" checked={inspecting} disabled={!caps}
           onClick={() => setMode(!inspecting)} />
         <ToolbarButton icon="settings-gear" title="Device Settings" className="device-settings-toggle" checked={settingsOpen}
@@ -264,6 +280,13 @@ export function DeviceView() {
           <Screen slot="mirror" session={mirror} visible={panelVisible} interactive={false} label={`${mirror.device.name} screen (mirrored)`} />
           {mirror.state !== 'streaming' && (
             <div className="placeholder"><p>{mirror.state === 'failed' ? mirror.message ?? `Could not show ${mirror.device.name}.` : `Connecting to ${mirror.device.name}…`}</p></div>
+          )}
+          {outOfSync && (
+            <div className="mirror-sync" role="alert" title={outOfSync}>
+              <Icon name="warning" />
+              <span className="mirror-sync-text">Out of sync: {outOfSync}</span>
+              <button className="link-button" onClick={() => void request('mirror.resync', {}).catch(() => undefined)}>Resync</button>
+            </div>
           )}
         </div>
       )}

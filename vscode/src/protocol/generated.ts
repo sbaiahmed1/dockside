@@ -657,6 +657,10 @@ export interface Flex {
   mainGap?: number;
 }
 
+export interface FlowsDir {
+  dir?: string;
+}
+
 export interface FollowStatus {
   text?: string;
 }
@@ -848,6 +852,11 @@ export interface MetroStatus {
   external?: boolean;
   note?: string;
   message?: string;
+}
+
+export interface MirrorSyncState {
+  inSync: boolean;
+  reason?: string;
 }
 
 export interface NativeNote {
@@ -1115,6 +1124,11 @@ export interface Range {
   end: Position;
 }
 
+export interface RecordedTest {
+  steps: number;
+  yaml: string;
+}
+
 export interface RecordingFile {
   path?: string;
   width?: number;
@@ -1276,6 +1290,20 @@ export interface RunStatus {
   device?: Device;
   appId?: string;
   message?: string;
+}
+
+export interface RunTestParams {
+  file?: string;
+  yaml?: string;
+}
+
+export interface SaveTestParams {
+  name: string;
+}
+
+export interface SavedTest {
+  file?: string;
+  error?: string;
 }
 
 export interface ScreenshotParams {
@@ -1559,6 +1587,21 @@ export interface Styles {
 
 export interface Tab {
   tab: string;
+}
+
+export interface TestProgress {
+  text: string;
+}
+
+export interface TestRecording {
+  recording: boolean;
+  steps?: number;
+}
+
+export interface TestResult {
+  passed: boolean;
+  log: string[];
+  error?: string;
 }
 
 export interface TimelineCaptureInfo {
@@ -1864,6 +1907,14 @@ export interface Requests {
   "recording.stop": { params: Empty; result: RecordingFile };
   "recording.saveReplay": { params: Empty; result: RecordingFile };
   "recording.getState": { params: Empty; result: RecordingState };
+  "mirror.resync": { params: Empty; result: Empty };
+  "mirror.getSync": { params: Empty; result: MirrorSyncState };
+  "test.startRecording": { params: Empty; result: TestRecording };
+  "test.stopRecording": { params: Empty; result: RecordedTest };
+  "test.save": { params: SaveTestParams; result: SavedTest };
+  "test.run": { params: RunTestParams; result: TestResult };
+  "test.getState": { params: Empty; result: TestRecording };
+  "test.flowsDir": { params: Empty; result: FlowsDir };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };
@@ -1935,6 +1986,9 @@ export interface Events {
   "cpu/state": CpuState;
   "cpu/profile": CpuProfileChanged;
   "recording/state": RecordingState;
+  "mirror/sync": MirrorSyncState;
+  "test/recording": TestRecording;
+  "test/progress": TestProgress;
   "perf/state": PerfState;
   "perf/points": PerfPoints;
   "perf/slow": PerfSlow;

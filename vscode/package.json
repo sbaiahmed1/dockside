@@ -731,6 +731,35 @@
         "title": "Save Replay (Last 30 Seconds)",
         "category": "Dockside",
         "icon": "$(history)"
+      },
+      {
+        "command": "dockside.recordTest",
+        "title": "Record Test",
+        "category": "Dockside",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "dockside.stopRecordingTest",
+        "title": "Stop Recording Test",
+        "category": "Dockside",
+        "icon": "$(beaker-stop)"
+      },
+      {
+        "command": "dockside.toggleTestRecording",
+        "title": "Record Test / Stop Recording Test",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.runTest",
+        "title": "Run Test on Device…",
+        "category": "Dockside",
+        "icon": "$(run-all)"
+      },
+      {
+        "command": "dockside.resyncMirror",
+        "title": "Resync Mirror",
+        "category": "Dockside",
+        "icon": "$(sync)"
       }
     ],
     "menus": {
@@ -1194,6 +1223,26 @@
         {
           "command": "dockside.saveReplay",
           "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.recordTest",
+          "when": "dockside.daemonRunning && !dockside.recordingTest"
+        },
+        {
+          "command": "dockside.stopRecordingTest",
+          "when": "dockside.daemonRunning && dockside.recordingTest"
+        },
+        {
+          "command": "dockside.toggleTestRecording",
+          "when": "false"
+        },
+        {
+          "command": "dockside.runTest",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.resyncMirror",
+          "when": "dockside.daemonRunning && dockside.mirroring"
         }
       ],
       "webview/context": [
@@ -1221,6 +1270,13 @@
           "command": "dockside.deleteStorageKey",
           "when": "webviewId == 'dockside.panel' && webviewSection == 'storageKey'",
           "group": "1_edit@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "dockside.runTest",
+          "when": "dockside.daemonRunning && resourceDirname =~ /[\\\\/]\\.maestro$/ && resourceExtname =~ /^\\.ya?ml$/",
+          "group": "navigation"
         }
       ]
     },
