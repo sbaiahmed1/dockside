@@ -69,15 +69,7 @@ class PushService(private val ctx: DocksideContext) {
         val extra = runCatching { CdpClient.json.parseToJsonElement(data.ifBlank { "{}" }).jsonObject }.getOrElse { return Sent(false, "The data is not a JSON object") }
         return when (device.platform) {
             DevicePlatform.IOS -> {
-                val payload = buildJsonObject {
-                    put("aps", buildJsonObject {
-                        put("alert", buildJsonObject { put("title", title); put("body", body) })
-                        put("sound", "default")
-                    })
-                    // expo-notifications reads the data from "body" (Expo's push format) and top-level keys.
-                    put("body", extra)
-                    extra.forEach { (k, v) -> put(k, v) }
-                }
+                val payload = iosPayload(title, body, extra)
                 val file = File.createTempFile("dockside-push", ".apns").apply { writeText(payload.toString()); deleteOnExit() }
                 val result = Cli.run("xcrun", "simctl", "push", device.id, appId, file.path, timeout = 60.seconds)
                 val error = result.stderr.ifBlank { result.stdout }.trim()
@@ -108,5 +100,15 @@ class PushService(private val ctx: DocksideContext) {
     companion object : ServiceKey<PushService>(::PushService) {
         private const val KEY = "dockside.push.presets"
         private val json = Json { ignoreUnknownKeys = true }
+
+        /** The APNs payload `simctl push` sends. expo-notifications reads the data from "body" (Expo's push format) and top-level keys. */
+        fun iosPayload(title: String, body: String, extra: JsonObject): JsonObject = buildJsonObject {
+            put("aps", buildJsonObject {
+                put("alert", buildJsonObject { put("title", title); put("body", body) })
+                put("sound", "default")
+            })
+            put("body", extra)
+            extra.forEach { (k, v) -> put(k, v) }
+        }
     }
 }
