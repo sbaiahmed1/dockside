@@ -1,5 +1,6 @@
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
+import java.util.zip.ZipFile
 import javax.inject.Inject
 
 // The standalone process that serves `core` to the VS Code extension
@@ -93,6 +94,8 @@ val runtimeModules = listOf(
     "jdk.httpserver", "jdk.unsupported",
     "jdk.naming.dns", "jdk.crypto.ec", "jdk.zipfs",
 )
+// The Developer ID that signs the bundle on macOS (as for the plugin's sim-helper); unset: no signing.
+val signIdentity: String = providers.environmentVariable("DOCKSIDE_SIGN_IDENTITY").getOrElse("")
 val jdkHome = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
     .map { it.metadata.installationPath.asFile }
 val installDir = layout.buildDirectory.dir("install/dockside-daemon")
@@ -220,8 +223,53 @@ val stageBundle = tasks.register<Sync>("stageBundle") {
     from(jlinkRuntime) { into("runtime") }
     from(notices) { rename { "NOTICES.txt" } }
     into(bundleDir)
+    // jlink writes some files read-only (legal/): writable copies can be replaced by the next build and signed.
+    eachFile {
+        val mode = permissions.toUnixNumeric()
+        if (mode and 0b010_000_000 == 0) permissions { unix(mode or 0b010_000_000) }
+    }
     // The archive is made afterwards by trainClassArchive; Sync must not delete it on the next run.
     preserve { include("dockside.jsa") }
+    // With DOCKSIDE_SIGN_IDENTITY on a Mac, every native file the bundle holds is signed for notarization: the
+    // runtime's (Temurin's own signatures are replaced) and the macOS libraries inside the jars (Netty's TLS
+    // library in grpc-netty-shaded, which the notary service finds there too). Without it, Temurin's signatures
+    // stay and the jars are left as they are: enough on the machine that built them.
+    val identity = signIdentity
+    val mac = hostTarget.startsWith("darwin")
+    val entitlements = layout.projectDirectory.file("runtime.entitlements").asFile
+    val dir = bundleDir.map { it.asFile }
+    val scratch = layout.buildDirectory.dir("bundle/signing").map { it.asFile }
+    inputs.property("signIdentity", identity)
+    inputs.file(entitlements)
+    doLast {
+        if (!mac || identity.isBlank()) return@doLast
+        fun run(cwd: File?, vararg command: String) {
+            val process = ProcessBuilder(*command).directory(cwd).redirectErrorStream(true).start()
+            val out = process.inputStream.readBytes().decodeToString()
+            if (process.waitFor() != 0) throw GradleException("${command.joinToString(" ")} failed:\n$out")
+        }
+        fun sign(file: File, withEntitlements: Boolean) = run(null, "codesign", "--force", "--options", "runtime",
+            "--timestamp", *(if (withEntitlements) arrayOf("--entitlements", entitlements.path) else emptyArray()),
+            "--sign", identity, file.path)
+        fun isMachO(file: File): Boolean {
+            if (!file.isFile || file.length() < 4) return false
+            val magic = file.inputStream().use { it.readNBytes(4) }.joinToString("") { "%02x".format(it) }
+            return magic in setOf("cffaedfe", "cefaedfe", "feedfacf", "feedface", "cafebabe")
+        }
+        val root = dir.get()
+        File(root, "runtime").walkTopDown().filter(::isMachO).forEach { sign(it, withEntitlements = it.canExecute()) }
+        val work = scratch.get()
+        File(root, "lib").listFiles { f -> f.name.endsWith(".jar") }!!.forEach { jar ->
+            val natives = ZipFile(jar).use { zip ->
+                zip.entries().asSequence().map { it.name }.filter { it.endsWith(".jnilib") || it.endsWith(".dylib") }.toList()
+            }
+            if (natives.isEmpty()) return@forEach
+            work.deleteRecursively()
+            run(null, "unzip", "-q", "-o", jar.path, *natives.toTypedArray(), "-d", work.path)
+            natives.forEach { sign(File(work, it), withEntitlements = false) }
+            run(work, "zip", "-q", jar.path, *natives.toTypedArray())
+        }
+    }
 }
 
 val trainClassArchive = tasks.register<TrainClassArchive>("trainClassArchive") {
