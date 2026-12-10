@@ -65,6 +65,9 @@
                     anchor="right"
                     icon="/icons/toolWindow.svg"/>
         <notificationGroup id="Dockside" displayType="BALLOON"/>
+        <!-- The bundler's port in the status bar while it runs; a click shows its output. -->
+        <statusBarWidgetFactory id="dev.dockside.metro" implementation="dev.dockside.ui.MetroStatusWidgetFactory"
+                                order="after positionWidget"/>
         <projectConfigurable parentId="tools" id="dev.dockside.settings" displayName="Dockside"
                              instance="dev.dockside.ide.settings.DocksideConfigurable" nonDefaultProject="true"/>
         <codeInsight.lineMarkerProvider language="JavaScript"
