@@ -133,6 +133,7 @@ class HealthService(private val ctx: DocksideContext) {
                 TextEdit(0, text.length, UpgradeAssistant.applied(text, plan))
             }
             if (written) install(app, plan)
+            else _upgrade.value = Upgrade.Failed("package.json was not changed (the edit was refused or the file could not be read): nothing was installed.")
         }
     }
 

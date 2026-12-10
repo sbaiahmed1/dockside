@@ -19,14 +19,19 @@ object ProjectHealth {
 
     data class Issue(val kind: Kind, val file: File, val key: String, val message: String, val expected: String? = null, val error: Boolean = false)
 
-    fun check(root: File): List<Issue> = versions(root) + plugins(root)
+    /** [packageJson] and [appJson], when given, are read in place of the files (an editor's unsaved text). */
+    fun check(root: File, packageJson: String? = null, appJson: String? = null): List<Issue> =
+        versions(root, packageJson) + plugins(root, appJson, packageJson)
 
     private fun json(file: File): JsonObject? = runCatching { CdpClient.json.parseToJsonElement(file.readText()).jsonObject }.getOrNull()
 
+    private fun json(file: File, text: String?): JsonObject? =
+        if (text == null) json(file) else runCatching { CdpClient.json.parseToJsonElement(text).jsonObject }.getOrNull()
+
     /** Dependencies whose range in package.json does not allow the version the Expo SDK expects. */
-    fun versions(root: File): List<Issue> {
+    fun versions(root: File, packageJson: String? = null): List<Issue> {
         val pkgFile = File(root, "package.json")
-        val pkg = json(pkgFile) ?: return emptyList()
+        val pkg = json(pkgFile, packageJson) ?: return emptyList()
         val expectedAll = json(File(root, "node_modules/expo/bundledNativeModules.json")) ?: return emptyList()
         val sdk = json(File(root, "node_modules/expo/package.json"))?.get("version")?.jsonPrimitive?.contentOrNull?.substringBefore('.')
         val out = mutableListOf<Issue>()
@@ -52,9 +57,9 @@ object ProjectHealth {
     }
 
     /** app.json plugins that are not installed, and installed packages with a config plugin not listed. */
-    fun plugins(root: File): List<Issue> {
+    fun plugins(root: File, appJson: String? = null, packageJson: String? = null): List<Issue> {
         val appFile = File(root, "app.json")
-        val app = json(appFile) ?: return emptyList()
+        val app = json(appFile, appJson) ?: return emptyList()
         val expo = app["expo"] as? JsonObject ?: app
         val listed = (expo["plugins"] as? JsonArray).orEmpty().mapNotNull { entry ->
             when (entry) {
@@ -70,7 +75,7 @@ object ProjectHealth {
             else File(root, "node_modules/${plugin.substringBefore("/build").removeSuffix("/app.plugin")}").exists() || File(root, "node_modules/$plugin").exists()
             if (!exists) out += Issue(Kind.PLUGIN_MISSING, appFile, plugin, "Config plugin $plugin is not installed: prebuild fails. Install it (npx expo install $plugin) or remove it.", error = true)
         }
-        val pkg = json(File(root, "package.json"))
+        val pkg = json(File(root, "package.json"), packageJson)
         val deps = (pkg?.get("dependencies") as? JsonObject)?.keys.orEmpty()
         for (dep in deps) {
             if (dep in listed || dep == "expo") continue
