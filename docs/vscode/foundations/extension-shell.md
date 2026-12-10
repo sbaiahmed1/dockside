@@ -81,7 +81,7 @@ Nothing new in `core`. The daemon needs:
 | Device | `$(device-mobile) iPhone 17 Pro` or "No device" (`status.ts`) | `dockside.showDevice` |
 | Flavour | `$(layers) staging` (hidden when the app has no flavours; `Flavors.ts`) | `dockside.selectFlavor` |
 | Run | `$(play) Run`, spinning while working, error when failed (`RunStatusItem.ts`); Metro's port and state in the tooltip | see [run.md](../run-debug/run.md) |
-| Bundler | `$(server-process) Metro :8081`, spinning while starting, warning when failed; hidden while no Metro runs (`metroItem.ts`) | `dockside.showMetroOutput` |
+| Bundler | `$(server-process) Metro :8081`, spinning while starting, warning when failed; hidden while no Metro runs (`metroItem.ts`). WebStorm has the same item, a status bar widget (`plugin/.../ui/MetroStatusWidget.kt`) that opens the Metro tab | `dockside.showMetroOutput` |
 
 Features add network, inspector follow, recording, test recording and test run items.
 
