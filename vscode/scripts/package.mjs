@@ -45,6 +45,38 @@ if (darwin) {
 // Everything staged goes in: the stage holds nothing else.
 fs.writeFileSync(path.join(stage, '.vscodeignore'), '');
 
+// 3b. On macOS with DOCKSIDE_SIGN_IDENTITY and DOCKSIDE_NOTARY_PROFILE (`xcrun notarytool store-credentials`):
+// check the Developer ID signatures, then have Apple notarize the daemon and the helper. A bare executable cannot
+// be stapled: Gatekeeper looks the ticket up online, as for the plugin's helper.
+const identity = process.env.DOCKSIDE_SIGN_IDENTITY ?? '';
+const profile = process.env.DOCKSIDE_NOTARY_PROFILE ?? '';
+if (darwin && profile && !identity) throw new Error('DOCKSIDE_NOTARY_PROFILE needs DOCKSIDE_SIGN_IDENTITY: Apple notarizes Developer ID signed code only.');
+if (darwin && identity) {
+  const signed = ['bin/dockside-sim-helper', 'daemon/runtime/bin/java', 'daemon/runtime/lib/jspawnhelper', 'daemon/runtime/lib/server/libjvm.dylib'];
+  for (const file of signed) {
+    execFileSync('codesign', ['--verify', '--strict', path.join(stage, file)]);
+    // codesign writes the details to stderr.
+    const details = execFileSync('sh', ['-c', 'codesign -dvv "$0" 2>&1', path.join(stage, file)], { encoding: 'utf8' });
+    if (!details.includes(`Authority=${identity}`)) throw new Error(`${file} is not signed with ${identity}.`);
+  }
+  if (profile) {
+    // The whole stage in one ZIP: the notary service checks the code in it (including inside the jars).
+    const zip = path.join(vscodeDir, 'build', `notarize-${target}.zip`);
+    fs.rmSync(zip, { force: true });
+    execFileSync('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', stage, zip]);
+    console.log('Notarizing the daemon and the helper (a few minutes)...');
+    const result = JSON.parse(execFileSync('xcrun', ['notarytool', 'submit', zip, '--keychain-profile', profile, '--wait', '--output-format', 'json'], { encoding: 'utf8' }));
+    if (result.status !== 'Accepted') {
+      const log = execFileSync('xcrun', ['notarytool', 'log', result.id, '--keychain-profile', profile], { encoding: 'utf8' });
+      throw new Error(`Apple did not accept the submission (${result.status}):\n${log}`);
+    }
+    console.log(`Accepted by Apple: submission ${result.id}.`);
+    fs.rmSync(zip, { force: true });
+  }
+} else if (darwin) {
+  console.log('Not signed with a Developer ID (DOCKSIDE_SIGN_IDENTITY unset): this VSIX runs on this Mac only.');
+}
+
 // 4. Package.
 const out = path.join(vscodeDir, 'build', `${pkg.name}-${target}-${pkg.version}.vsix`);
 fs.rmSync(out, { force: true });
