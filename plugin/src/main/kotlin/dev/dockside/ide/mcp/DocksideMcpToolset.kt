@@ -41,7 +41,7 @@ class DocksideMcpToolset : McpToolset {
     suspend fun listDevices(): String = run("rn_list_devices")
 
     @McpTool(name = "rn_select_device")
-    @McpDescription("Selects a device (booting it if needed) and shows it in the Dockside tool window.")
+    @McpDescription("Selects a device (booting it if needed) and shows it in the Dockside view.")
     suspend fun selectDevice(@McpDescription("Device id from rn_list_devices (simulator UDID or AVD name)") id: String): String =
         run("rn_select_device", "id" to id)
 

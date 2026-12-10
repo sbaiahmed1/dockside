@@ -12,7 +12,7 @@
         },
         {
             "name": "rn_select_device",
-            "description": "Selects a device (booting it if needed) and shows it in the Dockside tool window.",
+            "description": "Selects a device (booting it if needed) and shows it in the Dockside view.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

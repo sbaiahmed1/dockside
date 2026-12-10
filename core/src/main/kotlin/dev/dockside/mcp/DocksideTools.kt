@@ -74,7 +74,7 @@ object DocksideTools {
 
     internal fun requireSession(ctx: DocksideContext) =
         DeviceManager.getInstance(ctx).session.value?.takeIf { it.status.value is SessionStatus.Streaming }
-            ?: throw ToolError("No device is streaming. Select a device in the Dockside tool window or call rn_select_device.")
+            ?: throw ToolError("No device is streaming. Select a device in the Dockside view or call rn_select_device.")
 
     internal fun requireApp(ctx: DocksideContext) {
         if (RuntimeBridge.getInstance(ctx).client == null) throw ToolError("The app is not connected. Run it first.")
@@ -94,7 +94,7 @@ object DocksideTools {
             if (problems.isEmpty()) list else list + "\n\nProblems:\n" + problems.joinToString("\n")
         },
 
-        tool("rn_select_device", "Selects a device (booting it if needed) and shows it in the Dockside tool window.",
+        tool("rn_select_device", "Selects a device (booting it if needed) and shows it in the Dockside view.",
             str("id", "Device id from rn_list_devices (simulator UDID or AVD name)")) { ctx, args ->
             val id = args.string("id")
             val manager = DeviceManager.getInstance(ctx)

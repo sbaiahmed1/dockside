@@ -89,4 +89,11 @@ class ClaudeSetupTest {
         val missing = ClaudeSetup.addToClaudeCode(launch, null).exceptionOrNull()!!.message!!
         assertTrue(missing, missing.contains("claude mcp add --scope user dockside -- /n/npx -y dockside-mcp"))
     }
+
+    @Test
+    fun `finds Claude Desktop's configuration on macOS, Windows and Linux`() {
+        assertEquals(File("/Users/me/Library/Application Support/Claude/claude_desktop_config.json"), ClaudeSetup.claudeDesktopConfig("Mac OS X", "/Users/me", null))
+        assertEquals(File("C:/Users/me/AppData/Roaming/Claude/claude_desktop_config.json"), ClaudeSetup.claudeDesktopConfig("Windows 11", "C:/Users/me", "C:/Users/me/AppData/Roaming"))
+        assertEquals(File("/home/me/.config/Claude/claude_desktop_config.json"), ClaudeSetup.claudeDesktopConfig("Linux", "/home/me", null))
+    }
 }

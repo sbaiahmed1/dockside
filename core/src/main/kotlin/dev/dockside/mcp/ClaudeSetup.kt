@@ -80,8 +80,16 @@ object ClaudeSetup {
         "Added to Claude Code for all your projects. Start a new Claude Code session to use it."
     }
 
-    fun claudeDesktopConfig(): File =
-        File(System.getProperty("user.home"), "Library/Application Support/Claude/claude_desktop_config.json")
+    /** Claude Desktop's configuration file: in Application Support on macOS, `%APPDATA%\Claude` on Windows, `~/.config/Claude` elsewhere. */
+    fun claudeDesktopConfig(
+        os: String = System.getProperty("os.name"),
+        home: String = System.getProperty("user.home"),
+        appData: String? = System.getenv("APPDATA"),
+    ): File = when {
+        os.startsWith("Mac") -> File(home, "Library/Application Support/Claude/claude_desktop_config.json")
+        os.startsWith("Windows") -> File(appData ?: "$home/AppData/Roaming", "Claude/claude_desktop_config.json")
+        else -> File(home, ".config/Claude/claude_desktop_config.json")
+    }
 
     /** [config] (Claude Desktop's configuration, or null when there is none) with Dockside added; the rest is kept. */
     fun withDockside(config: String?, launch: Launch): String {
