@@ -695,6 +695,61 @@ export interface DraftOf {
   draft: RequestDraft;
 }
 
+export interface EasAccount {
+  account?: string;
+}
+
+export interface EasBuild {
+  id: string;
+  platform: string;
+  status: string;
+  profile?: string;
+  appVersion?: string;
+  createdAt?: string;
+  artifact?: string;
+  error?: string;
+}
+
+export interface EasBuilds {
+  ok: boolean;
+  builds?: EasBuild[];
+  message?: string;
+}
+
+export interface EasLimit {
+  limit?: number;
+}
+
+export interface EasProfiles {
+  profiles: string[];
+}
+
+export interface EasPublishUpdateParams {
+  branch: string;
+  message: string;
+}
+
+export interface EasStartBuildParams {
+  platform: string;
+  profile: string;
+}
+
+export interface EasUpdate {
+  id: string;
+  group?: string;
+  branch?: string;
+  message?: string;
+  platform?: string;
+  createdAt?: string;
+  runtimeVersion?: string;
+}
+
+export interface EasUpdates {
+  ok: boolean;
+  updates?: EasUpdate[];
+  message?: string;
+}
+
 export interface Edit {
   path: string;
   range: Range;
@@ -2157,6 +2212,12 @@ export interface Requests {
   "l10n.untranslated": { params: L10nLocale; result: L10nTexts };
   "l10n.pseudoLayout": { params: Empty; result: L10nLayout };
   "l10n.setPseudo": { params: L10nPseudo; result: Empty };
+  "eas.whoami": { params: Empty; result: EasAccount };
+  "eas.profiles": { params: Empty; result: EasProfiles };
+  "eas.builds": { params: EasLimit; result: EasBuilds };
+  "eas.updates": { params: EasLimit; result: EasUpdates };
+  "eas.startBuild": { params: EasStartBuildParams; result: EasBuilds };
+  "eas.publishUpdate": { params: EasPublishUpdateParams; result: EasUpdates };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };
@@ -2237,6 +2298,7 @@ export interface Events {
   "appSize/result": AppSizeResult;
   "bundle/analysis": BundleAnalysis;
   "bundle/status": BundleStatus;
+  "eas/account": EasAccount;
   "perf/state": PerfState;
   "perf/points": PerfPoints;
   "perf/slow": PerfSlow;

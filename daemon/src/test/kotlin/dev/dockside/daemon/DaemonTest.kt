@@ -343,6 +343,55 @@ class DaemonTest {
     }
 
     @Test
+    fun `eas lists builds and updates from the cli's json, and its failures are answers`() {
+        File(root, "package.json").writeText("""{"name":"app","dependencies":{"react-native":"0.81.0","expo":"54.0.0"}}""")
+        File(root, "eas.json").writeText("""{"cli":{},"build":{"development":{},"preview":{}}}""")
+        // A recorded EAS CLI: notices before the JSON, as the real one prints them; "update" fails as when logged out.
+        File(root, "node_modules/eas-cli/bin").mkdirs()
+        File(root, "node_modules/eas-cli/bin/run").writeText(
+            """
+            const [cmd, ...args] = process.argv.slice(2);
+            if (cmd === 'whoami') console.log('jane\njane@example.com');
+            else if (cmd === 'build:list') console.log('★ eas-cli@99 is now available.\n' + JSON.stringify([
+              { id: 'b1', platform: 'IOS', status: 'FINISHED', buildProfile: 'development', appVersion: '1.0.0', createdAt: '2026-12-01T10:00:00Z', artifacts: { buildUrl: 'https://expo.dev/b1.tar.gz' } },
+              { id: 'b2', platform: 'ANDROID', status: 'ERRORED', buildProfile: 'preview', error: { message: 'Gradle failed' } },
+            ]));
+            else if (cmd === 'update:list') console.log(JSON.stringify({ currentPage: [{ id: 'u1', group: 'g1', branch: 'preview', message: 'Fix', platforms: 'android, ios', runtimeVersion: '1.0.0' }] }));
+            else if (cmd === 'build') console.log(JSON.stringify([{ id: 'b3', platform: args[1].toUpperCase(), status: 'NEW', buildProfile: args[3] }]));
+            else { console.error('An Expo user account is required to proceed. Log in with eas login'); process.exit(1); }
+            """.trimIndent(),
+        )
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"eas.profiles","params":{}}""")
+        assertEquals(listOf("development", "preview"), reply(2)["result"]!!.jsonObject["profiles"]!!.jsonArray.map { it.jsonPrimitive.content })
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"eas.whoami","params":{}}""")
+        assertEquals("jane", reply(3)["result"]!!.jsonObject["account"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"eas.builds","params":{}}""")
+        val builds = reply(4)["result"]!!.jsonObject
+        assertEquals(true, builds["ok"]!!.jsonPrimitive.boolean)
+        val (b1, b2) = builds["builds"]!!.jsonArray.map { it.jsonObject }
+        assertEquals("ios", b1["platform"]!!.jsonPrimitive.content)
+        assertEquals("finished", b1["status"]!!.jsonPrimitive.content)
+        assertEquals("https://expo.dev/b1.tar.gz", b1["artifact"]!!.jsonPrimitive.content)
+        assertEquals("Gradle failed", b2["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"eas.updates","params":{"limit":5}}""")
+        val update = reply(5)["result"]!!.jsonObject["updates"]!!.jsonArray.single().jsonObject
+        assertEquals("preview", update["branch"]!!.jsonPrimitive.content)
+        assertEquals("android, ios", update["platform"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"eas.startBuild","params":{"platform":"android","profile":"preview"}}""")
+        val started = reply(6)["result"]!!.jsonObject["builds"]!!.jsonArray.single().jsonObject
+        assertEquals("b3", started["id"]!!.jsonPrimitive.content)
+        assertEquals("android", started["platform"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":7,"method":"eas.publishUpdate","params":{"branch":"preview","message":"Fix"}}""")
+        val failed = reply(7)["result"]!!.jsonObject
+        assertEquals(false, failed["ok"]!!.jsonPrimitive.boolean)
+        assertEquals("Not logged in to Expo: run `npx eas-cli login` in a terminal, then refresh.", failed["message"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":8,"method":"eas.startBuild","params":{"platform":"web","profile":"preview"}}""")
+        assertEquals(RpcErrors.INVALID_PARAMS, reply(8)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+    }
+
+    @Test
     fun `the accessibility audit answers without an app`() {
         hello(1)
         reply(1)
