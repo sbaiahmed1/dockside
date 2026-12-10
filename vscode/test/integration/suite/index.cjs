@@ -1403,6 +1403,70 @@ exports.run = async function () {
       console.log(`      ${tools.commands.length} commands, ${tools.panels.length} panels; cart 3 → 0; Orders at line ${orders.location.line}; App lane: ${notes.map((e) => e.title).join(', ')}`);
     });
 
+    // docs/vscode/run-debug/mirror-and-test-recording.md, acceptance 4 and 5: input sent as the device view sends it is
+    // recorded, saved to .maestro/ through Stop Recording Test, and flows play through Dockside's input.
+    check('records taps and typing as a Maestro flow, saves it to .maestro, and plays flows on the device', async () => {
+      const c = daemon.connection;
+      const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+      await waitFor('the app to connect', async () => (await c.request('debugger.getState', {})).canAttach, 60000);
+      await c.request('router.open', { target: '/explore' });
+      await waitFor('the Explore screen', async () => (await c.request('router.state', {})).current?.display === '/explore' || undefined, 15000).catch(() => undefined);
+      await pause(1500);
+      const { dir } = await c.request('test.flowsDir', {});
+      assert.ok(dir && dir.endsWith(path.join('expo-app', '.maestro')), `flows folder ${dir}`);
+      const file = path.join(dir, 'vscode-check.yaml');
+      const states = [];
+      const sub = c.on('test/recording', (s) => states.push(s));
+      try {
+        // 4: two taps, typed text and an erase, as the webview sends them; the recorder names each tap by what is under it.
+        await vscode.commands.executeCommand('dockside.recordTest');
+        assert.ok((await c.request('test.getState', {})).recording, 'not recording');
+        for (const y of [0.3, 0.42]) {
+          for (const phase of ['down', 'up']) await c.request('device.touch', { phase, points: [{ x: 0.5, y }] });
+          await pause(900);
+        }
+        await c.request('device.key', { text: 'ab' });
+        await c.request('device.key', { text: 'c' });
+        await c.request('device.key', { key: 'backspace' });
+        await waitFor('four steps', async () => ((await c.request('test.getState', {})).steps >= 4) || undefined, 10000);
+        assert.ok(states.some((s) => s.recording && s.steps >= 1), JSON.stringify(states));
+        const saved = await vscode.commands.executeCommand('dockside.stopRecordingTest', 'vscode-check');
+        assert.strictEqual(saved, file);
+        assert.strictEqual(vscode.window.activeTextEditor?.document.uri.fsPath, file);
+        const yaml = fs.readFileSync(file, 'utf8');
+        assert.match(yaml, /^appId: \S+$/m);
+        assert.strictEqual((yaml.match(/^- tapOn:/gm) ?? []).length, 2, yaml);
+        assert.match(yaml, /^- inputText: "abc"$/m);
+        assert.match(yaml, /^- eraseText: 1$/m);
+        assert.ok(!(await c.request('test.getState', {})).recording);
+        await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+        // 5: a flow found by text plays and passes; one whose element is not on the screen fails at that step.
+        await c.request('router.open', { target: '/explore' });
+        await pause(1500);
+        const progress = [];
+        const sub2 = c.on('test/progress', (p) => progress.push(p.text));
+        const good = path.join(dir, 'vscode-run.yaml');
+        fs.writeFileSync(good, 'appId: dev.dockside.examples.expoapp\n---\n- tapOn: "File-based routing"\n- tapOn: "File-based routing"\n');
+        try {
+          const passed = await vscode.commands.executeCommand('dockside.runTest', good);
+          assert.ok(passed.passed, JSON.stringify(passed));
+          assert.strictEqual(passed.log.length, 2);
+          assert.ok(progress.some((t) => t.startsWith('Running vscode-run.yaml: 1.')), JSON.stringify(progress));
+          const failed = await c.request('test.run', { yaml: 'appId: a\n---\n- tapOn: "Nothing called this"\n' });
+          assert.ok(!failed.passed);
+          assert.match(failed.log[failed.log.length - 1], /not found/);
+          console.log(`      recorded ${yaml.split('\n').filter((l) => l.startsWith('- ')).join(' | ')}; ran ${passed.log.join(' | ')}; failed ${failed.log[failed.log.length - 1]}`);
+        } finally {
+          sub2.dispose();
+          fs.rmSync(good, { force: true });
+        }
+      } finally {
+        sub.dispose();
+        if ((await c.request('test.getState', {})).recording) await c.request('test.stopRecording', {});
+        fs.rmSync(file, { force: true });
+      }
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
@@ -1816,6 +1880,9 @@ exports.run = async function () {
           assert.strictEqual(session.device.id, mirrorDevice, `mirroring ${session.device.id}`);
           console.log(`      ${session.device.name}: ${session.capabilities.backend}`);
           assert.ok(mirrored.some((s) => s?.state === 'streaming'), 'no device/mirror event');
+          // mirror-and-test-recording.md: a new mirror starts in sync, and Resync is accepted.
+          assert.ok((await c.request('mirror.getSync', {})).inSync, 'a new mirror is out of sync');
+          await vscode.commands.executeCommand('dockside.resyncMirror');
           await vscode.commands.executeCommand('dockside.stopMirror');
           await waitFor('the mirror to stop', async () => !(await c.request('device.getState', {})).mirror, 10000);
           // The event follows the state: wait for it. A null session is left out of the message, so it reads undefined.
