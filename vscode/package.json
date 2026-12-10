@@ -697,6 +697,24 @@
         "icon": "$(shield)"
       },
       {
+        "command": "dockside.analyzeAppSize",
+        "title": "Analyze App Size",
+        "category": "Dockside",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "dockside.appSizeRecentBuilds",
+        "title": "App Size: Recent Builds",
+        "category": "Dockside",
+        "icon": "$(history)"
+      },
+      {
+        "command": "dockside.analyzeAppSizeAgain",
+        "title": "App Size: Analyze Again",
+        "category": "Dockside",
+        "icon": "$(refresh)"
+      },
+      {
         "command": "dockside.openFinding",
         "title": "Open Release Finding",
         "category": "Dockside"
@@ -1218,6 +1236,18 @@
           "when": "dockside.daemonRunning"
         },
         {
+          "command": "dockside.analyzeAppSize",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.appSizeRecentBuilds",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.analyzeAppSizeAgain",
+          "when": "dockside.daemonRunning"
+        },
+        {
           "command": "dockside.openFinding",
           "when": "false"
         },
@@ -1272,6 +1302,13 @@
         {
           "command": "dockside.resyncMirror",
           "when": "dockside.daemonRunning && dockside.mirroring"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "dockside.analyzeAppSize",
+          "when": "dockside.daemonRunning && resourceExtname =~ /^\\.(apk|aab|ipa|app|xcarchive)$/i",
+          "group": "navigation@90"
         }
       ],
       "webview/context": [

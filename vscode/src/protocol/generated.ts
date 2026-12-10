@@ -217,6 +217,73 @@ export interface AppRunParams {
   args?: Record<string, string>;
 }
 
+export interface AppSizeBuild {
+  path: string;
+  kind: AppSizeKind;
+  modified: number;
+}
+
+export interface AppSizeBuilds {
+  builds?: AppSizeBuild[];
+}
+
+export interface AppSizeCategory {
+  name: string;
+  compressed: number;
+  raw: number;
+  items: AppSizeItem[];
+  more?: AppSizeMore;
+}
+
+export interface AppSizeFact {
+  name: string;
+  value: string;
+}
+
+export interface AppSizeItem {
+  path: string;
+  compressed: number;
+  raw: number;
+}
+
+export type AppSizeKind = "apk" | "aab" | "ipa" | "app" | "xcarchive";
+
+export interface AppSizeMore {
+  count: number;
+  compressed: number;
+  raw: number;
+}
+
+export interface AppSizePath {
+  path: string;
+}
+
+export interface AppSizeReport {
+  path: string;
+  kind: AppSizeKind;
+  kindLabel: string;
+  compressed: number;
+  raw: number;
+  download?: number;
+  categories: AppSizeCategory[];
+  notes?: string[];
+  facts?: AppSizeFact[];
+}
+
+export interface AppSizeResult {
+  report?: AppSizeReport;
+  previous?: AppSizeSnapshot;
+  error?: string;
+}
+
+export interface AppSizeSnapshot {
+  file: string;
+  time: number;
+  compressed: number;
+  raw: number;
+  categories: Record<string, number>;
+}
+
 export interface AppToolResult {
   ok: boolean;
   value?: string;
@@ -1945,6 +2012,9 @@ export interface Requests {
   "release.securityChecks": { params: Empty; result: ReleaseChecks };
   "release.getSecurityChecks": { params: Empty; result: ReleaseChecks };
   "release.getStatus": { params: Empty; result: ReleaseStatus };
+  "appSize.builds": { params: Empty; result: AppSizeBuilds };
+  "appSize.analyze": { params: AppSizePath; result: AppSizeResult };
+  "appSize.get": { params: Empty; result: AppSizeResult };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };
@@ -2022,6 +2092,7 @@ export interface Events {
   "release/storeChecks": ReleaseChecks;
   "release/securityChecks": ReleaseChecks;
   "release/status": ReleaseStatus;
+  "appSize/result": AppSizeResult;
   "perf/state": PerfState;
   "perf/points": PerfPoints;
   "perf/slow": PerfSlow;

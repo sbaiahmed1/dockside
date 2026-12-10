@@ -607,3 +607,11 @@ body.vscode-light .render-outline, body.vscode-high-contrast-light .render-outli
 .release-severity.warning { color: var(--vscode-editorWarning-foreground); }
 .release-severity.info { color: var(--vscode-editorInfo-foreground); }
 .release-severity.ok { color: var(--vscode-testing-iconPassed, var(--vscode-terminal-ansiGreen)); }
+.size-row .release-title { flex: 0 0 auto; }
+.size-item { padding-left: 26px; }
+.size-number { margin-left: 6px; white-space: nowrap; }
+.size-share { white-space: nowrap; }
+.size-grew { color: var(--vscode-editorError-foreground); white-space: nowrap; }
+.size-shrank { font-style: italic; white-space: nowrap; }
+.size-notes { margin: 4px 0; padding-left: 18px; }
+.size-notes li { margin: 2px 0; }
