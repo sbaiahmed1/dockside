@@ -1,6 +1,6 @@
 # New Architecture
 
-**Phase:** P4 · **Status:** not started
+**Phase:** P4 · **Status:** done
 
 ## Goal
 
@@ -36,9 +36,9 @@ is read locally. This is the JetBrains New Arch tab and the `DocksideLegacyArchi
 
 ## Core work
 
-- `NewArchitecture.kt` moves to `core` unchanged (with `ProjectHealth.Semver`, see
+- `NewArchitecture.kt` is in `core` (with `ProjectHealth.Semver`, see
   [expo-health-upgrade.md](expo-health-upgrade.md)).
-- A small core `ArchitectureReport` assembles what `ArchitecturePanel.refresh()` assembles today: config, libraries,
+- A small core `ArchitectureReport` (`core/src/main/kotlin/dev/dockside/health/ArchitectureReport.kt`) assembles what `ArchitecturePanel.refresh()` assembles today: config, libraries,
   legacy uses, and the runtime's `archInfo` (null when the app is not running). The summary strings move with it so
   both IDEs show the same text.
 - The editor hint is not PSI-specific: it runs `NewArchitecture.scan(file, text)` (regexes) on the text. Two options:
@@ -48,49 +48,49 @@ is read locally. This is the JetBrains New Arch tab and the `DocksideLegacyArchi
 
 | Daemon method or event | Kind | Params → result / payload |
 |---|---|---|
-| `arch.report` | request | `{}` → `{ running: { fabric, turboModules, bridgeless, reactNative? } \| null, config: { reactNative?, alwaysOn, settings: [{ where, value }] }, libraries: [{ name, version?, support, supportLabel, ok }], legacyUses: LegacyUse[], summary: string[] }` |
+| `arch.report` | request | `{}` → `{ running: { fabric, turboModules, bridgeless, reactNative? } \| null, config: { reactNative?, alwaysOn, settings: [{ where, value }], disabledIn: string[] }, libraries: [{ name, version?, support, supportLabel, ok }], legacyUses: LegacyUse[], summary: string[] }` (without an app: `summary` ["No React Native app in this project."] only) |
 | `arch.scanText` | request | `{ path, text }` → `{ uses: LegacyUse[] }` |
 
 `LegacyUse` = `{ file, line, column, api, message }` (line 1-based, column 0-based, as in Kotlin).
 
 ## VS Code surface
 
-- A **New Arch** webview view in the `dockside` container: summary, two lists. Clicking a legacy use calls
-  `showTextDocument` with the selection at `(line - 1, column)`.
-- Command: `dockside.checkNewArchitecture` (**Check Again**); the view also refreshes when it becomes visible
-  (`WebviewView.onDidChangeVisibility`), as the Swing tab does on show.
+- A **New Arch** tab under Ship in the Dockside webview: Check Again, summary, two lists. Clicking a legacy use runs
+  `dockside.openSource` (selection at `(line - 1, column)`).
+- Command: `dockside.checkNewArchitecture` ("Dockside: Check New Architecture"): shows the tab and reads the report
+  again; the tab also reads it each time it is shown, as the Swing tab does.
 - Diagnostics: `DiagnosticCollection` `dockside.arch` for `javascript`, `javascriptreact`, `typescript`,
-  `typescriptreact` documents outside `node_modules` that contain `react-native`; severity `Hint` (or
-  `Information`, same decision as in [translations.md](translations.md)), message "Old architecture: …", code
-  `dockside.legacyArchitecture`, range from line/column to the end of the matched API name.
+  `typescriptreact` documents outside `node_modules` (and not `.d.ts`) that contain `react-native`; severity
+  `Information` (as in [translations.md](translations.md)), message "Old architecture: …", code
+  `dockside.legacyArchitecture`, range over the matched API name (past the dot of `.setNativeProps`).
 - Setting: `dockside.arch.legacyApiHints` (boolean, default true).
 
 ## Sub-features
 
-- [ ] **What the running app uses** (Fabric, TurboModules, bridgeless, React Native version).
+- [x] **What the running app uses** (Fabric, TurboModules, bridgeless, React Native version). (done: asked only when the app is connected; see Acceptance results for the run)
   - core: runtime call `archInfo` in `ArchitectureReport`.
   - protocol: `arch.report.running`.
   - extension: running line; "The app is not running: run it to see what it uses."
   - test: contract test with a fake runtime answer; by hand on both platforms.
-- [ ] **What the project sets** (`newArchEnabled` in gradle.properties, Podfile.properties.json, app.json; always
-      on from 0.82).
+- [x] **What the project sets** (`newArchEnabled` in gradle.properties, Podfile.properties.json, app.json; always
+      on from 0.82). (done)
   - core: `NewArchitecture.config`, `Config.alwaysOn`, `disabledSomewhere`.
   - test: `NewArchitectureTest.kt` on `core`.
-- [ ] **Libraries with native code** and their support, interop-only first.
+- [x] **Libraries with native code** and their support, interop-only first. (done: interop-only ones tagged "interop only")
   - core: `NewArchitecture.libraries`.
   - extension: list with labels; interop-only ones marked.
   - test: unit tests (made-up project with each kind of library).
-- [ ] **Old-architecture APIs in the app's code**, comments skipped; click opens the line.
+- [x] **Old-architecture APIs in the app's code**, comments skipped; click opens the line. (done: the integration check opens a use at its line and column)
   - core: `NewArchitecture.legacyUses`, `scan`.
   - protocol: `arch.report.legacyUses`.
   - extension: list, `showTextDocument` at line and column.
   - test: unit tests; `@vscode/test-electron` test that clicking opens the right position.
-- [ ] **Editor hint as you type**.
+- [x] **Editor hint as you type**. (done: the plugin's inspection cases are in `arch.test.ts` and the integration check)
   - core: `scan` via `arch.scanText`.
   - extension: debounced `onDidChangeTextDocument`, `DiagnosticCollection`; skip `node_modules` and files without
     `react-native`.
   - test: port `LegacyArchitectureInspectionTest.kt` cases to an extension test (same inputs, same ranges).
-- [ ] **Summary lines** identical in both IDEs.
+- [x] **Summary lines** identical in both IDEs. (done in core; the plugin's panel still builds its own, with bold, see Settled)
   - core: summary strings built in `ArchitectureReport`.
 
 ## Depends on
@@ -115,11 +115,37 @@ On `examples/expo-app`:
    clicking opens each at its column. Delete the file.
 4. Compare with the JetBrains New Arch tab on the same checkout: same libraries and classifications.
 
+## Settled during the work
+
+- **New Arch is a Ship tab** of the Dockside webview, not a separate webview view.
+- **One scan for both IDEs**: the hint calls `arch.scanText` 300 ms after typing stops; a result for an older
+  version of the document is dropped. Severity `Information`, as the translations hint.
+- **Summary strings in core** (`ArchitectureReport.summary`, plain text). The plugin's `ArchitecturePanel` was left
+  as it is (its lines have HTML bold); moving it onto the core strings is a later change to the plugin.
+- **The running line** comes from `archInfo` only when the runtime is connected; a failed call reads as not running.
+- **Setting** `dockside.arch.legacyApiHints` (default on) turns the hints off.
+- **Shared fix**: a command that shows a tab before VS Code has created the Dockside view now lands on that tab (the
+  panel keeps the tab and sends it once the view exists); before, the first such command left the last tab in front.
+
+## Acceptance results
+
+1. Passed: without the app running, the tab shows "The app is not running…", "React Native 0.88.1: the old
+   architecture was removed in 0.82, the New Architecture is always on.", "All 30 libraries with native code
+   support the New Architecture." and no old-architecture API (by hand, and the integration check on the report).
+2. Passed on iOS (iPhone 17 simulator): with the example app running, Check Again shows "Running React Native
+   0.88.1: Fabric ✓ · TurboModules ✓ · Bridgeless ✓". Android was not run.
+3. Passed on a scratch `.tsx` outside the example app (integration check): `NativeModules.Foo`, `findNodeHandle`
+   and `setNativeProps` are marked over their names, the one in a comment is not, an emoji earlier on the line does
+   not shift the range; opening a use puts the cursor at its column; the setting turns the hints off.
+4. Not run: the JetBrains tab was not compared (WebStorm is in use). Both read the same core `NewArchitecture`.
+
+Checks: core health tests, daemon 69/0, vitest 217, integration 19/0.
+
 ## Gaps, risks, open questions
 
 - **Daemon round trip per edit** for the hint: cheap but adds latency; if it shows, port `scan` to TS with a shared
   fixture test.
 - **Diagnostic severity**: no "weak warning" in VS Code; `Hint` is barely visible. Same decision as translations.
-- **Column units**: Kotlin columns are UTF-16 offsets within the line, which match VS Code `Position.character`.
-  Verify with a line containing an emoji before the match.
+- **Column units**: Kotlin columns are UTF-16 offsets within the line, which match VS Code `Position.character`
+  (checked with an emoji before the match).
 - `archInfo` depends on Metro module ids to find `ReactNativeVersion.js`; unchanged from JetBrains.

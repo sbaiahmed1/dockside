@@ -133,6 +133,6 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Screen tour | [ship/screen-tour.md](ship/screen-tour.md) | P4 | `preview/ScreenTour.kt` | webview | done |
 | EAS | [ship/eas.md](ship/eas.md) | P4 | `eas/` | webview | done |
 | Expo health and upgrade | [ship/expo-health-upgrade.md](ship/expo-health-upgrade.md) | P4 | `health/` | Diagnostics on package.json, `vscode.diff` | done |
-| New Architecture | [ship/new-architecture.md](ship/new-architecture.md) | P4 | `health/NewArchitecture.kt` | Diagnostics | not started |
+| New Architecture | [ship/new-architecture.md](ship/new-architecture.md) | P4 | `health/NewArchitecture.kt` | Diagnostics | done |
 | Push and links | [ship/push-and-links.md](ship/push-and-links.md) | P4 | `settings/PushService.kt` | webview | not started |
 | MCP for agents | [agents/mcp.md](agents/mcp.md) | P4 | `mcp/` | MCP server definition | not started |
