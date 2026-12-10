@@ -1,0 +1,24 @@
+The Dockside daemon bundles the libraries below, unmodified, in daemon/lib, and a Java runtime made with jlink
+from Eclipse Temurin (OpenJDK) in daemon/runtime, whose own notices are in daemon/runtime/legal.
+The build fails when a bundled jar is not listed here (checkNotices in daemon/build.gradle.kts).
+
+Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+  kotlin-stdlib, kotlinx-coroutines-core-jvm, kotlinx-serialization-core-jvm, kotlinx-serialization-json-jvm,
+  annotations (org.jetbrains)                          JetBrains s.r.o. and contributors
+  grpc-api, grpc-context, grpc-core, grpc-netty-shaded, grpc-protobuf, grpc-protobuf-lite, grpc-stub,
+  grpc-util                                            The gRPC Authors
+  Netty (relocated inside grpc-netty-shaded)           The Netty Project
+  proto-google-common-protos, guava, failureaccess, listenablefuture, error_prone_annotations, gson,
+  j2objc-annotations, annotations (com.google.android) Google LLC
+  perfmark-api                                         Carl Mastrangelo
+
+BSD 3-Clause License (https://opensource.org/license/bsd-3-clause)
+  protobuf-java                                        Google LLC
+  jsr305                                               FindBugs (findbugs.sourceforge.net)
+
+MIT License (https://opensource.org/license/mit)
+  checker-qual                                         The Checker Framework developers
+  animal-sniffer-annotations                           codehaus.org (MojoHaus)
+
+CDDL 1.1 or GPL 2.0 with the Classpath Exception (https://oss.oracle.com/licenses/CDDL+GPL-1.1)
+  javax.annotation-api                                 Oracle and/or its affiliates
