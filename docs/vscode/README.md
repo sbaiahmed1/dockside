@@ -130,7 +130,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | App size | [ship/app-size.md](ship/app-size.md) | P4 | `release/AppSize.kt` | webview | done |
 | Bundle analysis | [ship/bundle-analysis.md](ship/bundle-analysis.md) | P4 | `bundle/` | webview | done |
 | Translations | [ship/translations.md](ship/translations.md) | P4 | `l10n/` | Diagnostics, webview | done |
-| Screen tour | [ship/screen-tour.md](ship/screen-tour.md) | P4 | `preview/ScreenTour.kt` | webview | not started |
+| Screen tour | [ship/screen-tour.md](ship/screen-tour.md) | P4 | `preview/ScreenTour.kt` | webview | done |
 | EAS | [ship/eas.md](ship/eas.md) | P4 | `eas/` | webview | not started |
 | Expo health and upgrade | [ship/expo-health-upgrade.md](ship/expo-health-upgrade.md) | P4 | `health/` | Diagnostics on package.json, `vscode.diff` | not started |
 | New Architecture | [ship/new-architecture.md](ship/new-architecture.md) | P4 | `health/NewArchitecture.kt` | Diagnostics | not started |

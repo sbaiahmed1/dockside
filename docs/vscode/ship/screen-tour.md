@@ -1,6 +1,6 @@
 # Screen tour
 
-**Phase:** P4 · **Status:** not started
+**Phase:** P4 · **Status:** done
 
 ## Goal
 
@@ -68,37 +68,37 @@ the JetBrains Previews tab → Screen Tour (`docs/plugin-roadmap-2.md`, item 2).
 
 ## Sub-features
 
-- [ ] **Plan the tour**: routes from the router, routes with `[` left out and listed.
+- [x] **Plan the tour** (done: `tour.plan` → `{ routes, skipped }`; the confirmation names them; core `ScreenTour` was already in `core`): routes from the router, routes with `[` left out and listed.
   - core: `ScreenTour.plan()`.
   - protocol: `tour.plan`.
   - extension: shown in the confirmation before a run ("6 routes, 1 left out: /shop/[id]").
   - test: core unit test on a router route list.
-- [ ] **Animations off and app reloaded** before the first picture; display settings and route restored after,
+- [x] **Animations off and app reloaded** (done: core unchanged; checked by hand on iOS after a full tour and after Stop) before the first picture; display settings and route restored after,
       also when stopped.
   - core: `run` with `settings.setReduceMotion(true)`, `reloadApp()`, `restoreDisplay(original)` in
     `NonCancellable`.
   - test: by hand on both platforms; after Stop, appearance and Reduce Motion are back.
-- [ ] **Visit each route in light and dark mode** through Expo Router inside the app (not deep links), waiting
+- [x] **Visit each route in light and dark mode** (done: progress goes through the shared `preview/task` event, not `tour/progress`) through Expo Router inside the app (not deep links), waiting
       for the router to report it; redirects reported.
   - core: `visit`, `redirectSummary`.
   - protocol: `tour/progress`.
   - test: `ScreenTourTest.kt` for `redirectSummary`.
-- [ ] **Moving pixels ignored**: a second picture a second later; mask saved with the baseline.
+- [x] **Moving pixels ignored** (done: core unchanged; `ScreenTourTest` runs in `core`): a second picture a second later; mask saved with the baseline.
   - core: `movingPixels`, `.moving.png` masks.
   - test: `ScreenTourTest.kt` on `core`.
-- [ ] **Save Baseline** per device in `.dockside/tour/<device>` (folder cleared first).
+- [x] **Save Baseline** (done: `tour.saveBaseline`; the status line is the daemon's `note`) per device in `.dockside/tour/<device>` (folder cleared first).
   - core: `saveBaseline`.
   - protocol: `tour.saveBaseline`.
   - extension: status line with the folder; problems listed.
-- [ ] **Compare with Baseline**: changed share per screen, diff picture, missing baseline reported.
+- [x] **Compare with Baseline** (done: `tour.compare`; diffs of changed screens are written to the daemon's temp folder, not `.dockside`, and shown through the Previews view's image request): changed share per screen, diff picture, missing baseline reported.
   - core: `compare`, `compareStop`, diff thumbnails written to files.
   - protocol: `tour.compare` with `diffPath`.
   - extension: results list worst first; detail shows the diff image.
   - test: contract test with a fake capture source (two fixed images) checks `changedShare` and that `diffPath`
     exists.
-- [ ] **Red error overlays dismissed** between screens (`dismissErrorOverlays`).
+- [x] **Red error overlays dismissed** (done: core unchanged) between screens (`dismissErrorOverlays`).
   - core: unchanged.
-- [ ] **Stop**: cancels, device put back.
+- [x] **Stop** (done: the shared `preview.stop`; also `dockside.tourStop` and the notification's Cancel): cancels, device put back.
   - protocol: `tour.stop` / `$/cancelRequest`.
   - extension: Stop button and the progress notification's Cancel.
 
@@ -127,12 +127,44 @@ On `examples/expo-app`, app run from VS Code:
 5. Repeat 1-3 on the Android emulator (about 1% for the `/explore` change).
 6. Revert the title edit.
 
+## Settled during the work
+
+- **Methods in the preview domain**: `tour.plan`, `tour.saveBaseline` and `tour.compare` live in `PreviewDomain`
+  next to the component previews, and share their one long task: progress is the `preview/task` event, Stop is
+  `preview.stop`, and the last results are `preview.results`. No `tour.stop` and no `tour/progress`. Both tour
+  methods return `PreviewComparisons` with `kind: "screens"` and a `note`, the status line computed in the daemon
+  ("Saved 20 pictures of 10 routes in …; left out (they take parameters): …", "2 of 20 screens changed (open one
+  to see what changed)").
+- **Results stored before the task ends**: the page reads `preview.results` when the `preview/task` end event
+  comes, so the tour result (or the "stopped" result) is stored inside the long task, before that event. Found by
+  hand: the page first showed the previous run's note.
+- **Runs from commands**: the menu items call `dockside.tourSaveBaseline` / `dockside.tourCompare`, which run
+  through the extension's own connection (no 30 s webview timeout) with a notification whose Cancel stops the
+  tour. Before a run, a modal names the routes and those left out.
+- **No app, no tour**: with no routes (app not running, or no Expo Router), the daemon answers at once with a note
+  and leaves the device alone, instead of reloading and waiting 60 s.
+- **Diff pictures**: only changed screens get one, written to the daemon's temp folder (deleted on exit) and shown
+  in the Previews view's picture pane. Nothing is written under `.dockside` besides the baseline, so no
+  `localResourceRoots` change. No button opens the full baseline PNG.
+- **Tour menu**: a toolbar button in Previews opens Save Baseline / Compare with Baseline; it closes on a click
+  elsewhere or Escape, and the picture pane is drawn above it.
+
+## Acceptance results
+
+1. Done on the iPhone 17 simulator: the confirmation listed 10 routes and `/shop/[id]`, `/shop/order/[id]` left
+   out; progress showed each route ("Tour: /dev-lab, dark (3 of 10)…"); the status said "Saved 20 pictures of 10
+   routes in …/examples/expo-app/.dockside/tour/iPhone_17; left out (they take parameters): /shop/[id],
+   /shop/order/[id]". Appearance (light) and Reduce Motion (0) were as before the tour.
+2. Done: "0 of 20 screens changed".
+3. Done: with the `/explore` title changed, "2 of 20 screens changed": `/explore` light and dark at 0.69% each,
+   every other screen unchanged; the diff shows the title in red.
+4. Done: Stop during a Compare ended it ("Stopped. The device's settings were put back."), with the app on `/`,
+   light, Reduce Motion 0.
+5. Not done (Android emulator).
+6. Done: the title edit reverted.
+
 ## Gaps, risks, open questions
 
-- **Duration and the extension host**: tours take minutes; the request must not hit a default JSON-RPC timeout.
-  Agree on "no timeout, cancellable" for this kind of request in `foundations/daemon-protocol.md`.
-- **Images over the protocol**: writing diff thumbnails to `.dockside` is simple, but leaves files behind; clear
-  `compare/` at the start of each comparison.
-- **Webview image access**: loading from the workspace's `.dockside` needs that folder in `localResourceRoots`;
-  not verified for multi-root workspaces where the app is not the first folder.
+- **Duration**: settled by running the tour from commands on the extension's connection (see above).
+- **Android**: not checked by hand yet (acceptance 5).
 - **Headless AWT** in a native-image daemon (see `foundations/daemon-packaging.md`).
