@@ -1,16 +1,20 @@
-// The run item in the status bar and the `dockside.isRunning` context key (docs/vscode/run-debug/run.md,
-// "VS Code surface").
+// The run and bundler items in the status bar and the `dockside.isRunning` context key
+// (docs/vscode/run-debug/run.md, "VS Code surface"; docs/vscode/foundations/extension-shell.md, "Status bar").
 import * as vscode from 'vscode';
 import type { MetroStatus, RunStatus } from '../protocol/generated';
+import { metroItem } from './metroItem';
 
 export class RunStatusItem implements vscode.Disposable {
   private readonly item = vscode.window.createStatusBarItem('dockside.run', vscode.StatusBarAlignment.Left, 49);
+  private readonly bundler = vscode.window.createStatusBarItem('dockside.metro', vscode.StatusBarAlignment.Left, 48);
   private run: RunStatus = { state: 'idle' };
   private metro: MetroStatus = { state: 'stopped', external: false };
   private daemonRunning = false;
 
   constructor() {
     this.item.name = 'Dockside Run';
+    this.bundler.name = 'Dockside Metro';
+    this.bundler.command = 'dockside.showMetroOutput';
     this.render();
   }
 
@@ -38,6 +42,14 @@ export class RunStatusItem implements vscode.Disposable {
   private render(): void {
     void vscode.commands.executeCommand('setContext', 'dockside.isRunning', this.daemonRunning && this.isRunning);
     void vscode.commands.executeCommand('setContext', 'dockside.isLaunched', this.daemonRunning && this.run.state === 'launched');
+    const bundler = this.daemonRunning ? metroItem(this.metro) : undefined;
+    if (bundler) {
+      this.bundler.text = bundler.text;
+      this.bundler.tooltip = bundler.tooltip;
+      this.bundler.show();
+    } else {
+      this.bundler.hide();
+    }
     if (!this.daemonRunning) {
       this.item.hide();
       return;
@@ -79,5 +91,6 @@ export class RunStatusItem implements vscode.Disposable {
 
   dispose(): void {
     this.item.dispose();
+    this.bundler.dispose();
   }
 }
