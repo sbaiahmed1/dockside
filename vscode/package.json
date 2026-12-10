@@ -822,6 +822,41 @@
         "category": "Dockside"
       },
       {
+        "command": "dockside.runExpoDoctor",
+        "title": "Run Expo Doctor",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.upgrade",
+        "title": "Upgrade Expo / React Native…",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.healthShowDiff",
+        "title": "Health: Show the package.json Diff of the Upgrade",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.healthTemplateDiff",
+        "title": "Health: Show React Native's Template Changes",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.healthReleaseNotes",
+        "title": "Health: Open the Release Notes",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.healthApply",
+        "title": "Health: Apply and Install the Upgrade",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.healthIssues",
+        "title": "Health: Project Issues of a File",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.openFinding",
         "title": "Open Release Finding",
         "category": "Dockside"
@@ -1431,6 +1466,34 @@
           "when": "false"
         },
         {
+          "command": "dockside.runExpoDoctor",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.upgrade",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.healthShowDiff",
+          "when": "false"
+        },
+        {
+          "command": "dockside.healthTemplateDiff",
+          "when": "false"
+        },
+        {
+          "command": "dockside.healthReleaseNotes",
+          "when": "false"
+        },
+        {
+          "command": "dockside.healthApply",
+          "when": "false"
+        },
+        {
+          "command": "dockside.healthIssues",
+          "when": "false"
+        },
+        {
           "command": "dockside.openFinding",
           "when": "false"
         },
@@ -1686,5 +1749,8 @@
     "react-dom": "19.3.1",
     "typescript": "5.9.3",
     "vitest": "3.2.4"
+  },
+  "dependencies": {
+    "jsonc-parser": "^3.3.1"
   }
 }

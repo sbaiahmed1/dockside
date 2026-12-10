@@ -15,6 +15,7 @@ import { ReleaseControl } from './release/ReleaseControl';
 import { BundleControl } from './bundle/BundleControl';
 import { L10nControl } from './l10n/L10nControl';
 import { EasControl } from './eas/EasControl';
+import { HealthControl } from './health/HealthControl';
 import { AppToolsControl } from './apptools/AppToolsControl';
 import { DaemonClient, settingsOf, type DaemonState } from './daemon/DaemonClient';
 import { DebuggerControl } from './debugger/Debugger';
@@ -129,8 +130,9 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const bundle = new BundleControl(() => daemon, (tab) => void showTool(tab), (state) => panel!.post({ type: 'event', event: 'view/bundle', payload: state }));
   const l10n = new L10nControl(() => daemon, (tab) => void showTool(tab), (state) => panel!.post({ type: 'event', event: 'view/l10n', payload: state }));
   const eas = new EasControl(() => daemon, (tab) => void showTool(tab), (state) => panel!.post({ type: 'event', event: 'view/eas', payload: state }), () => found?.app.root);
+  const health = new HealthControl(() => daemon, (tab) => void showTool(tab), () => found?.app.root);
   const appTools = new AppToolsControl(() => daemon, (tab) => void showTool(tab), (action) => panel!.post({ type: 'event', event: 'view/appTools', payload: action }));
-  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, stateControl, storage, appTools, recording, testing, release, bundle, l10n, eas, { dispose: () => code.dispose() });
+  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, stateControl, storage, appTools, recording, testing, release, bundle, l10n, eas, health, { dispose: () => code.dispose() });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),
@@ -158,6 +160,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         previews.bind(connection),
         a11y.bind(connection),
         l10n.bind(connection),
+        health.bind(connection),
         animations.bind(connection),
         timeline.bind(connection),
         perf.bind(connection),

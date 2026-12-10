@@ -233,6 +233,72 @@ exports.run = async function () {
     assert.ok(!(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('flavor')), 'a flavour was written to settings.json');
   });
 
+  // docs/vscode/ship/expo-health-upgrade.md, acceptance 2 and 3 (on a throwaway app, never on the example), and the
+  // package.json diff of a plan when a newer version exists.
+  check('marks project health problems, fixes each one before saving, and leaves the example app clean', async () => {
+    const os = require('node:os');
+    const issues = (doc) => vscode.commands.executeCommand('dockside.healthIssues', doc.uri);
+    const fixFirst = async (doc, title) => {
+      const placed = vscode.languages.getDiagnostics(doc.uri).filter((d) => d.source === 'Dockside');
+      assert.ok(placed.length, `no diagnostic in ${path.basename(doc.uri.fsPath)}`);
+      const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', doc.uri, placed[0].range);
+      const action = actions.find((a) => a.title === title);
+      assert.ok(action, `no "${title}" in ${actions.map((a) => a.title).join(', ')}`);
+      assert.ok(await vscode.workspace.applyEdit(action.edit));
+    };
+    // The example app: nothing to report.
+    for (const name of ['package.json', 'app.json']) {
+      const doc = await vscode.workspace.openTextDocument(path.join(api.app.root, name));
+      await vscode.window.showTextDocument(doc);
+      const r = await daemon.connection.request('health.check', { root: api.app.root, packageJson: name === 'package.json' ? doc.getText() : undefined });
+      assert.deepStrictEqual(r.issues, []);
+      await new Promise((r) => setTimeout(r, 800));
+      assert.deepStrictEqual(vscode.languages.getDiagnostics(doc.uri).filter((d) => d.source === 'Dockside'), []);
+    }
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dockside-health-'));
+    const write = (file, text) => { fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); fs.writeFileSync(path.join(root, file), text); };
+    try {
+      write('package.json', '{\n  "name": "app",\n  "dependencies": {\n    "expo": "~58.0.26",\n    "expo-video": "~57.0.0",\n    "expo-camera": "~58.0.3"\n  }\n}\n');
+      write('app.json', '{\n  "expo": {\n    "name": "app",\n    "plugins": [\n      "expo-router",\n      ["expo-missing-thing", { "x": 1 }]\n    ]\n  }\n}\n');
+      write('node_modules/expo/package.json', '{"version":"58.0.26"}');
+      write('node_modules/expo/bundledNativeModules.json', '{"expo-video":"~58.0.14","expo-camera":"~58.0.3"}');
+      write('node_modules/expo-video/package.json', '{"version":"58.0.14"}');
+      write('node_modules/expo-camera/package.json', '{"version":"58.0.3"}');
+      write('node_modules/expo-camera/app.plugin.js', 'module.exports = {};');
+      write('node_modules/expo-router/package.json', '{"version":"58.0.32"}');
+
+      const pkg = await vscode.workspace.openTextDocument(path.join(root, 'package.json'));
+      await vscode.window.showTextDocument(pkg);
+      await waitFor('the version diagnostic', async () => (await issues(pkg)).some((i) => i.key === 'expo-video'), 20000);
+      const version = vscode.languages.getDiagnostics(pkg.uri).find((d) => d.source === 'Dockside');
+      assert.strictEqual(pkg.getText(version.range), '"~57.0.0"');
+      assert.strictEqual(version.severity, vscode.DiagnosticSeverity.Warning);
+      await fixFirst(pkg, 'Change to ~58.0.14');
+      assert.ok(pkg.getText().includes('"expo-video": "~58.0.14"'));
+      // Fixed in the unsaved text: the diagnostic goes away before saving.
+      assert.ok(pkg.isDirty);
+      await waitFor('the version diagnostic to go', async () => (await issues(pkg)).length === 0, 20000);
+
+      const app = await vscode.workspace.openTextDocument(path.join(root, 'app.json'));
+      await vscode.window.showTextDocument(app);
+      await waitFor('the plugin diagnostics', async () => (await issues(app)).length === 2, 20000);
+      const missing = vscode.languages.getDiagnostics(app.uri).find((d) => d.code === 'pluginMissing');
+      assert.strictEqual(app.getText(missing.range), '"expo-missing-thing"');
+      assert.strictEqual(missing.severity, vscode.DiagnosticSeverity.Error);
+      await fixFirst(app, 'Remove expo-missing-thing from plugins');
+      await waitFor('one plugin diagnostic left', async () => (await issues(app)).length === 1, 20000);
+      await fixFirst(app, 'Add expo-camera to plugins');
+      await waitFor('the plugin diagnostics to go', async () => (await issues(app)).length === 0, 20000);
+      assert.deepStrictEqual(JSON.parse(app.getText()).expo.plugins, ['expo-router', 'expo-camera']);
+      for (const doc of [pkg, app]) {
+        await vscode.window.showTextDocument(doc);
+        await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   // docs/vscode/ship/eas.md, acceptance 1 and 2: the real EAS CLI on the example app (no eas.json, not linked to an
   // EAS project). Logged in or not, Refresh ends with a readable status, never a JSON-RPC error.
   check('reads the EAS account, offers the usual profiles without eas.json, and logs in from a terminal', async () => {
