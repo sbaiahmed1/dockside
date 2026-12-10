@@ -20,6 +20,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -64,8 +65,12 @@ class DaemonTest {
 
     @Test
     fun `hello builds the project and answers the daemon's facts`() {
+        File(root, ".tandem/size").mkdirs()
         hello(1)
         val result = next()["result"]!!.jsonObject
+        // The old data folder of the plugin's Tandem days is renamed, as WebStorm does.
+        assertTrue(File(root, ".dockside/size").isDirectory)
+        assertFalse(File(root, ".tandem").exists())
         assertEquals(1, result["protocol"]!!.jsonPrimitive.int)
         val capabilities = result["capabilities"]!!.jsonArray.map { it.jsonPrimitive.content }
         if (System.getProperty("os.name").startsWith("Mac")) assertTrue(capabilities.toString(), "ios" in capabilities)
@@ -1115,7 +1120,8 @@ class DaemonTest {
     @Test
     fun `agents reach the daemon's MCP endpoint with its key, from loopback only, and the instance file names vscode`() {
         hello(1)
-        reply(1)
+        val hello = reply(1)["result"]!!.jsonObject
+        assertTrue("mcp" in hello["capabilities"]!!.jsonArray.map { it.jsonPrimitive.content })
         client.write("""{"jsonrpc":"2.0","id":2,"method":"mcp.info","params":{}}""")
         val info = reply(2)["result"]!!.jsonObject
         val url = info["url"]!!.jsonPrimitive.content
@@ -1128,6 +1134,7 @@ class DaemonTest {
         assertEquals("vscode", instance["ide"]!!.jsonPrimitive.content)
         assertEquals(token, instance["token"]!!.jsonPrimitive.content)
         assertEquals(url, "http://127.0.0.1:${instance["port"]!!.jsonPrimitive.int}/mcp")
+        assertEquals(instance["port"]!!.jsonPrimitive.int, hello["mcpPort"]!!.jsonPrimitive.int)
         assertEquals(root.path, instance["projects"]!!.jsonArray.single().jsonObject["path"]!!.jsonPrimitive.content)
         if (!System.getProperty("os.name").startsWith("Windows")) {
             assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file.toPath())))

@@ -1,5 +1,6 @@
 package dev.dockside.daemon
 
+import dev.dockside.DataFolderMigration
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.NodeLocator
 import dev.dockside.core.host.Os
@@ -176,6 +177,8 @@ class Daemon(
         val root = (params.root?.let(::File) ?: options.root)?.absoluteFile
             ?: throw RpcException(RpcErrors.INVALID_PARAMS, "No app folder: give root in daemon.hello or --root.")
         if (!root.isDirectory) throw RpcException(RpcErrors.INVALID_PARAMS, "$root is not a folder.")
+        // The plugin was called Tandem: its project data folder `.tandem` becomes `.dockside`, as in WebStorm.
+        if (runCatching { DataFolderMigration.migrate(root) }.getOrDefault(false)) log.info("Renamed .tandem to .dockside in $root")
         val key = projectKey(root)
         nodePath = params.settings.nodePath.orEmpty()
         val ctx = DocksideContext(
@@ -210,9 +213,11 @@ class Daemon(
                     add("physicalIphone")
                 }
                 if (AndroidSdk.locate() != null) add("android")
+                if (mcp != null) add("mcp")
             },
             frames = FrameSocket(frames.port, frames.key),
             runtimePort = runCatching { RuntimeSockets.getInstance().port }.getOrNull(),
+            mcpPort = mcp?.port,
             problems = devices.problems.value,
         )
     }
