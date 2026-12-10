@@ -685,6 +685,17 @@
         "icon": "$(trash)"
       },
       {
+        "command": "dockside.runStoreChecks",
+        "title": "Run Store Checks",
+        "category": "Dockside",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "dockside.openFinding",
+        "title": "Open Release Finding",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.refreshAppTools",
         "title": "App: Refresh Commands and Panels",
         "category": "Dockside",
@@ -1191,6 +1202,14 @@
         {
           "command": "dockside.deleteStorageKey",
           "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.runStoreChecks",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.openFinding",
+          "when": "false"
         },
         {
           "command": "dockside.refreshAppTools",

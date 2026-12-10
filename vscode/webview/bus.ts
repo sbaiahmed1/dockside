@@ -84,6 +84,9 @@ export interface PageState {
   logs?: { min: import('../src/protocol/generated').LogLevel; timestamps: boolean };
   /** The Accessibility tab's severities turned off. */
   a11yHidden?: string[];
+  /** The Release tab's inner tab, and Store Checks' Show Passed Checks. */
+  releaseTab?: string;
+  releaseShowPassed?: boolean;
   /** The device view's colour vision. */
   vision?: string;
 }

@@ -628,6 +628,10 @@ export interface FilePath {
   path: string;
 }
 
+export type FindingPlatform = "ios" | "android" | "both";
+
+export type FindingSeverity = "error" | "warning" | "info" | "ok";
+
 export interface FlavorItem {
   name: string;
   env: Record<string, string>;
@@ -1160,6 +1164,27 @@ export interface Relaunched {
 export interface Release {
   id: number;
   proceed: boolean;
+}
+
+export interface ReleaseChecks {
+  findings?: ReleaseFinding[];
+  notes?: string[];
+  summary?: string;
+  error?: string;
+}
+
+export interface ReleaseFinding {
+  severity: FindingSeverity;
+  area: string;
+  platform: FindingPlatform;
+  title: string;
+  detail?: string;
+  file?: string;
+  line?: number;
+}
+
+export interface ReleaseStatus {
+  text?: string;
 }
 
 export interface RenderOutlineItem {
@@ -1915,6 +1940,8 @@ export interface Requests {
   "test.run": { params: RunTestParams; result: TestResult };
   "test.getState": { params: Empty; result: TestRecording };
   "test.flowsDir": { params: Empty; result: FlowsDir };
+  "release.storeChecks": { params: Empty; result: ReleaseChecks };
+  "release.getStoreChecks": { params: Empty; result: ReleaseChecks };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };
@@ -1989,6 +2016,8 @@ export interface Events {
   "mirror/sync": MirrorSyncState;
   "test/recording": TestRecording;
   "test/progress": TestProgress;
+  "release/storeChecks": ReleaseChecks;
+  "release/status": ReleaseStatus;
   "perf/state": PerfState;
   "perf/points": PerfPoints;
   "perf/slow": PerfSlow;

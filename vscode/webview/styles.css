@@ -583,3 +583,27 @@ body.vscode-light .render-outline, body.vscode-high-contrast-light .render-outli
 .toolbar-button.recording-stop .codicon { color: var(--vscode-errorForeground, #f14c4c); }
 .mirror-sync { display: flex; align-items: center; gap: 4px; padding: 2px 6px; font-size: 0.92em; color: var(--vscode-editorWarning-foreground); background: var(--vscode-inputValidation-warningBackground, transparent); }
 .mirror-sync-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Ship → Release (docs/vscode/ship/store-checks.md) */
+.release { height: 100%; display: flex; flex-direction: column; }
+.release-empty { padding: 8px; }
+.release-checks { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.release-summary { padding: 2px 8px 4px; font-size: 0.92em; color: var(--vscode-descriptionForeground); }
+.release-split { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.release-tree { flex: 1 1 65%; min-height: 60px; overflow: auto; }
+.release-detail { flex: 1 1 35%; min-height: 60px; overflow: auto; padding: 4px 8px; border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent)); }
+.release-detail p { margin: 4px 0; }
+.release-detail-text { white-space: pre-wrap; }
+.release-row { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 6px; white-space: nowrap; cursor: default; user-select: none; }
+.release-row:hover { background: var(--vscode-list-hoverBackground); }
+.release-row.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.release-row.selected .muted-inline, .release-row.selected .release-where { color: inherit; }
+.release-row:focus { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.release-finding { padding-left: 42px; }
+.release-title { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.release-where { color: var(--vscode-textLink-foreground); }
+.release-severity { display: inline-flex; }
+.release-severity.error { color: var(--vscode-editorError-foreground); }
+.release-severity.warning { color: var(--vscode-editorWarning-foreground); }
+.release-severity.info { color: var(--vscode-editorInfo-foreground); }
+.release-severity.ok { color: var(--vscode-testing-iconPassed, var(--vscode-terminal-ansiGreen)); }
