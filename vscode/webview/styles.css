@@ -375,7 +375,7 @@ i.download.failed { background: var(--vscode-errorForeground); }
 .preview-result { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .preview-result.changed { font-weight: 600; }
 .preview-results-empty { padding-top: 4px; }
-.preview-image { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; background: var(--vscode-editor-background); }
+.preview-image { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--vscode-editor-background); }
 .preview-image-bar { display: flex; align-items: center; gap: 8px; padding: 2px 4px 2px 8px; border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent)); }
 .preview-image-bar .muted-inline { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .preview-image-body { flex: 1; overflow: auto; padding: 8px; }
@@ -651,3 +651,9 @@ body.vscode-light .render-outline, body.vscode-high-contrast-light .render-outli
 .l10n-table td.l10n-code { color: var(--vscode-descriptionForeground); font-style: italic; }
 .l10n-table td.l10n-warning { color: var(--vscode-editorWarning-foreground); }
 .l10n-table td.l10n-placeholders { text-decoration: underline wavy var(--vscode-errorForeground); }
+
+/* Screen Tour menu (Previews toolbar) */
+.tour-menu { position: relative; display: inline-flex; }
+.tour-menu-items { position: absolute; top: 100%; left: 0; z-index: 10; display: flex; flex-direction: column; min-width: 14em; padding: 2px 0; background: var(--vscode-menu-background, var(--vscode-editorWidget-background)); color: var(--vscode-menu-foreground, inherit); border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, transparent)); box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0,0,0,.36)); }
+.tour-menu-items button { text-align: left; background: none; border: none; color: inherit; padding: 4px 12px; cursor: pointer; font: inherit; }
+.tour-menu-items button:hover, .tour-menu-items button:focus { background: var(--vscode-menu-selectionBackground, var(--vscode-list-hoverBackground)); color: var(--vscode-menu-selectionForeground, inherit); }

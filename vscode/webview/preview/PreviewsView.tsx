@@ -1,6 +1,7 @@
 // The Previews tab (docs/vscode/inspect/component-previews.md; the plugin's PreviewsPanel): the previews the app
 // registered, the selected one's props as a form edited live on the device, the Preview Matrix, and the visual
-// regression against saved pictures. Screen Tour has its own document (ship/screen-tour.md).
+// regression against saved pictures, and the Screen Tour (ship/screen-tour.md) through its commands, which ask first
+// and show the progress; its results and status line come back here like the previews' ones.
 import { useEffect, useRef, useState } from 'react';
 import type { Preview, PreviewComparison, PreviewComparisons, PreviewProp, PreviewTask } from '../../src/protocol/generated';
 import { command, on, onRaw, request, requestRaw } from '../bus';
@@ -23,6 +24,7 @@ export function PreviewsView({ active }: { active: boolean }) {
   const [status, setStatus] = useState<string>();
   const [results, setResults] = useState<PreviewComparisons>({ results: [] });
   const [shown, setShown] = useState<Shown>();
+  const [tourMenu, setTourMenu] = useState(false);
   const selectedRef = useRef(selected);
   selectedRef.current = selected;
   const listRef = useRef(previews);
@@ -58,7 +60,8 @@ export function PreviewsView({ active }: { active: boolean }) {
       on('preview/open', (o) => setOpen(o.preview ?? undefined)),
       on('preview/task', (t) => {
         setTask(t);
-        if (!t.task) void request('preview.results', {}).then(setResults, () => undefined);
+        // A tour runs from its commands: its status line comes with its results.
+        if (!t.task) void request('preview.results', {}).then((r) => { setResults(r); if (r.kind === 'screens') setStatus(undefined); }, () => undefined);
       }),
       on('run/state', later),
       onRaw('view/previewsChanged', later),
@@ -73,6 +76,16 @@ export function PreviewsView({ active }: { active: boolean }) {
     };
   }, []);
   useEffect(() => { if (active) void refreshRef.current(); }, [active]);
+  // The tour menu closes on a click anywhere else, or Escape wherever the focus is.
+  const tourMenuRef = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!tourMenu) return;
+    const click = (e: MouseEvent) => { if (!tourMenuRef.current?.contains(e.target as Node)) setTourMenu(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setTourMenu(false); };
+    document.addEventListener('mousedown', click);
+    document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('mousedown', click); document.removeEventListener('keydown', key); };
+  }, [tourMenu]);
 
   const choose = (id: string) => {
     setSelected(id);
@@ -117,6 +130,7 @@ export function PreviewsView({ active }: { active: boolean }) {
   };
   const compare = async () => {
     setStatus(undefined);
+    setTourMenu(false);
     try {
       const c = await request('preview.compare', {});
       setResults(c);
@@ -140,11 +154,23 @@ export function PreviewsView({ active }: { active: boolean }) {
         <ToolbarButton icon="save-all" title="Previews: Save Baseline (pictures in .dockside/previews to compare with later)" disabled={running} onClick={() => void saveBaseline()} />
         <ToolbarButton icon="diff" title="Previews: Compare with Baseline" disabled={running} onClick={() => void compare()} />
         <span className="toolbar-separator" />
+        <span className="tour-menu" ref={tourMenuRef}>
+          <ToolbarButton icon="list-flat" title="Screen Tour: visit every route of the app in light and dark mode, to catch screens that changed" disabled={running} onClick={() => setTourMenu(!tourMenu)} />
+          {tourMenu && (
+            <div className="tour-menu-items" role="menu">
+              <button role="menuitem" title="Visit every route in light and dark mode and keep the pictures (.dockside/tour) to compare with later"
+                onClick={() => { setTourMenu(false); command('dockside.tourSaveBaseline'); }}>Save Baseline</button>
+              <button role="menuitem" title="Visit every route again and show the screens that changed since the baseline"
+                onClick={() => { setTourMenu(false); command('dockside.tourCompare'); }}>Compare with Baseline</button>
+            </div>
+          )}
+        </span>
+        <span className="toolbar-separator" />
         <ToolbarButton icon="debug-stop" title="Stop: the device is put back as it was" disabled={!running} onClick={() => void request('preview.stop', {}).catch(() => undefined)} />
       </div>
-      {(running || status || open) && (
+      {(running || status || results.note || open) && (
         <div className="preview-status" role="status">
-          {running ? `${task.task}: ${task.text ?? ''}` : status ?? (open ? `Showing ${open.title} on the device.` : '')}
+          {running ? `${task.task}: ${task.text ?? ''}` : status ?? results.note ?? (open ? `Showing ${open.title} on the device.` : '')}
         </div>
       )}
       <div className="components-split">
@@ -238,10 +264,13 @@ function PropField({ prop, onSet }: { prop: PreviewProp; onSet(value: unknown): 
 }
 
 function Results({ results, onShow, onOpen }: { results: PreviewComparisons; onShow(r: PreviewComparison): void; onOpen(id: string): void }) {
-  if (!results.results.length) return <div className="muted preview-results-empty">Compare with Baseline lists the previews here.</div>;
+  const screens = results.kind === 'screens';
+  if (!results.results.length) {
+    return <div className="muted preview-results-empty">{screens ? (results.stopped ? "The Screen Tour was stopped: the device's settings were put back." : 'No screen to list from the last Screen Tour.') : 'Compare with Baseline lists the previews here.'}</div>;
+  }
   return (
     <div className="preview-results">
-      <div className="component-title">Compared with the baseline{results.stopped ? ' (stopped before the end)' : ''}:</div>
+      <div className="component-title">{screens ? 'Screen Tour' : 'Compared with the baseline'}{results.stopped ? ' (stopped before the end)' : ''}:</div>
       {results.results.map((r, i) => (
         <div key={`${r.preview}-${i}`} className={r.changed ? 'preview-result changed' : 'preview-result'}>
           <span aria-hidden>{r.changed ? '⚠' : '✓'}</span>

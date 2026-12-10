@@ -348,6 +348,21 @@
         "category": "Dockside"
       },
       {
+        "command": "dockside.tourSaveBaseline",
+        "title": "Screen Tour: Save Baseline",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.tourCompare",
+        "title": "Screen Tour: Compare with Baseline",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.tourStop",
+        "title": "Screen Tour: Stop",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.run",
         "title": "Run App",
         "category": "Dockside",
@@ -883,6 +898,18 @@
         },
         {
           "command": "dockside.preview.stop",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.tourSaveBaseline",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.tourCompare",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.tourStop",
           "when": "dockside.daemonRunning"
         },
         {

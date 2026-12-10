@@ -1,13 +1,16 @@
 // Component previews outside the Previews tab (docs/vscode/inspect/component-previews.md): a "Show preview" lens
 // above each `preview(…)` call (the plugin's gutter icon, PreviewLineMarkerProvider), and the commands that save
-// or compare the baselines, with their progress as a notification that can stop them.
+// or compare the baselines and run the Screen Tour (docs/vscode/ship/screen-tour.md), with their progress as a
+// notification that can stop them.
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import type { DaemonClient } from '../daemon/DaemonClient';
 import { importsPreview, parse, previewCalls } from '../editor/codeModel';
+import type { PreviewComparisons } from '../protocol/generated';
 import type { RpcConnection } from '../rpc/connection';
+import { tourMessage, tourQuestion } from './tour';
 
 const SELECTOR: vscode.DocumentSelector = ['typescriptreact', 'javascriptreact', 'typescript', 'javascript'].map((language) => ({ language, scheme: 'file' }));
 
@@ -57,6 +60,9 @@ export class PreviewControl implements vscode.Disposable {
       vscode.commands.registerCommand('dockside.preview.saveBaseline', () => this.saveBaseline()),
       vscode.commands.registerCommand('dockside.preview.compareBaseline', () => this.compare()),
       vscode.commands.registerCommand('dockside.preview.stop', () => this.connection()?.request('preview.stop', {})),
+      vscode.commands.registerCommand('dockside.tourSaveBaseline', () => this.tour('save')),
+      vscode.commands.registerCommand('dockside.tourCompare', () => this.tour('compare')),
+      vscode.commands.registerCommand('dockside.tourStop', () => this.connection()?.request('preview.stop', {})),
     );
   }
 
@@ -104,6 +110,29 @@ export class PreviewControl implements vscode.Disposable {
     void vscode.window.showInformationMessage(compared.stopped
       ? 'Stopped. The device\'s settings were put back.'
       : `${changed} of ${compared.results.length} previews changed: the Previews tab lists them.`);
+  }
+
+  /** Screen Tour: asks first (it takes minutes and changes the device), then runs with its progress. */
+  private async tour(action: 'save' | 'compare'): Promise<PreviewComparisons | undefined> {
+    const connection = this.connection();
+    if (!connection) {
+      void vscode.window.showWarningMessage('Screen Tour: Dockside is not running.');
+      return undefined;
+    }
+    const plan = await connection.request('tour.plan', {}).catch(() => ({ routes: [], skipped: [] }));
+    if (plan.routes.length) {
+      const start = action === 'save' ? 'Save Baseline' : 'Compare';
+      const answer = await vscode.window.showInformationMessage(tourQuestion(plan, action), { modal: true }, start);
+      if (answer !== start) return undefined;
+    }
+    const title = action === 'save' ? 'Screen Tour: Save Baseline' : 'Screen Tour: Compare with Baseline';
+    const result = await this.long(title, (c) => c.request(action === 'save' ? 'tour.saveBaseline' : 'tour.compare', {}));
+    if (!result) return undefined;
+    this.showTool('Previews');
+    const message = tourMessage(result);
+    if (!result.stopped && !plan.routes.length) void vscode.window.showWarningMessage(message);
+    else void vscode.window.showInformationMessage(message);
+    return result;
   }
 
   /** [run] under a notification that shows the daemon's progress and whose Cancel stops the task. */
