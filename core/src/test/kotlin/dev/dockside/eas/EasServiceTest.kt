@@ -39,6 +39,22 @@ class EasServiceTest {
         file.delete()
     }
 
+    @Test
+    fun testReadsTheAccountFromWhoami() {
+        assertEquals("jane", EasService.accountOf(0, "jane\njane@example.com\n"))
+        assertEquals("jane", EasService.accountOf(0, "npm warn exec The following package was not found\n★ eas-cli@99 is now available.\njane\n"))
+        assertNull(EasService.accountOf(1, "Not logged in\n"))
+        assertNull(EasService.accountOf(0, "Not logged in\n"))
+        assertNull(EasService.accountOf(0, ""))
+    }
+
+    @Test
+    fun testShortensTheCliProblems() {
+        assertEquals("Not logged in to Expo: run `npx eas-cli login` in a terminal, then refresh.", EasService.problem("npm warn deprecated glob\nError: build:list command failed.\nYou must be logged in to use this command. Run eas login"))
+        assertEquals("The app is not linked to an EAS project: run `npx eas-cli init` (and `eas build:configure`).", EasService.problem("EAS project not configured.\nMust configure EAS project by running 'eas init' before this command can be run in non-interactive mode."))
+        assertEquals("b c d e", EasService.problem("a\nb\n\nc\nd\ne"))
+    }
+
     /** Uses the network and the real EAS CLI: this machine is not logged in to Expo. */
     @Test
     fun testReportsThatNoOneIsLoggedIn() {

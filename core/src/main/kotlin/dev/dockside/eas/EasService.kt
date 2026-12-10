@@ -56,8 +56,7 @@ class EasService(private val ctx: DocksideContext) {
 
     suspend fun whoami(): String? {
         val (code, out) = eas("whoami")
-        val name = out.lines().map { it.trim() }.lastOrNull { it.isNotEmpty() && !it.startsWith("npm ") && !it.startsWith("★") }
-        return (if (code == 0 && name != null && !name.startsWith("Not logged in")) name.substringBefore(" ") else null).also { _account.value = it }
+        return accountOf(code, out).also { _account.value = it }
     }
 
     /** The build profiles of eas.json (development, preview, production…). */
@@ -95,6 +94,15 @@ class EasService(private val ctx: DocksideContext) {
         fun profilesOf(easJson: File): List<String> = runCatching {
             (CdpClient.json.parseToJsonElement(easJson.readText()).jsonObject["build"] as? JsonObject)?.keys?.toList()
         }.getOrNull().orEmpty()
+
+        /**
+         * The account name in `eas whoami`'s output: its first line (recent CLIs print the email on the next one),
+         * after any npm or update notices; null when not logged in.
+         */
+        fun accountOf(code: Int, out: String): String? {
+            val name = out.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("npm ") && !it.startsWith("★") }
+            return if (code == 0 && name != null && !name.startsWith("Not logged in")) name.substringBefore(" ") else null
+        }
 
         /** The CLI's reason, shortened (not logged in, no project id, …). */
         fun problem(out: String): String {
