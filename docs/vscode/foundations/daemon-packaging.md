@@ -1,7 +1,7 @@
 # Daemon packaging
 
-**Phase:** P0 · **Status:** in progress (distribution and the `a11y` subcommand done; no bundled runtime yet, so the VSIX
-carries no daemon)
+**Phase:** P0 · **Status:** in progress (the darwin-arm64 VSIX with the daemon, its runtime and class archive is built
+and tested on this Mac; Developer ID signing, notarization, the other targets and CI remain)
 
 ## Goal
 
@@ -39,10 +39,16 @@ From the imports of the packages that move to `core` ([core-extraction.md](core-
 | `java.net.http` | `HttpClient` (Metro status, symbolication, Figma, CDP WebSocket in `project/Metro.kt` and `cdp/`) |
 | `jdk.httpserver` | `com.sun.net.httpserver` (MCP endpoint in `mcp/DocksideMcpServer.kt`) |
 | `java.desktop` | `java.awt.image` and `javax.imageio` (frames, contrast, motion, previews, recordings, store icons) |
-| `java.xml` | `javax.xml.parsers` (one use in `release/`) |
-| `java.management` | the low-memory trigger (`MemoryMXBean`) that replaces `LowMemoryWatcher` |
+| `java.xml` | `javax.xml.parsers` (one use in `release/`); comes with `java.desktop` |
 | `jdk.unsupported` | Netty inside `grpc-netty-shaded` uses `sun.misc.Unsafe` |
-| `jdk.crypto.ec` | TLS to HTTPS services (Figma API, Expo) |
+| `java.compiler`, `java.instrument`, `java.naming`, `java.sql` | named by `jdeps` for the gRPC, Guava and Gson jars |
+| `jdk.naming.dns` | the JNDI DNS provider Netty resolves names with (a service: `jdeps` cannot see it) |
+| `jdk.crypto.ec` | TLS to HTTPS services (Figma API, Expo); a service as well |
+| `jdk.zipfs` | the zip file system provider; a service as well |
+
+The list is `runtimeModules` in `daemon/build.gradle.kts`. `checkRuntimeModules` runs `jdeps --print-module-deps`
+on the jars and fails the build when it names a module the list leaves out. `java.management` is not needed: no
+code uses `MemoryMXBean` (the low-memory trigger was never written).
 
 Libraries: `core`'s jar, Kotlin standard library, kotlinx-coroutines, kotlinx-serialization-json,
 `grpc-netty-shaded`, `grpc-stub`, `grpc-protobuf`, `protobuf-java`, `javax.annotation-api`.
@@ -129,23 +135,28 @@ Reuse the existing tasks and secrets (`DOCKSIDE_SIGN_IDENTITY`, `DOCKSIDE_NOTARY
   - extension: runs `bin/dockside-daemon` with those arguments, `JAVA_HOME` from the bundled runtime or
     `dockside.daemon.javaHome`.
   - test: start it by hand and answer `daemon.hello`.
-- [ ] **jlink runtime per target** (missing: no jlink task; the extension side is ready) with the module list above.
+- [x] **jlink runtime per target** (done: `:daemon:jlinkRuntime`, host target only; checked by `:daemon:checkRuntimeModules`)
+  with the module list above.
   - core: none.
   - protocol: none.
   - extension: none.
   - test: `jdeps --print-module-deps` on the jars matches the list; a missing module fails the build.
-- [ ] **AppCDS archive** (missing) made at build time.
+- [x] **AppCDS archive** (done: `:daemon:trainClassArchive`, `dockside.jsa`; the extension passes it and restores the jar
+  times it checks) made at build time.
   - core: none.
   - protocol: none.
   - extension: passes `-XX:SharedArchiveFile`.
   - test: time from spawn to `daemon.hello` answered, with and without the archive, on an Apple silicon Mac.
-- [ ] **Signing and notarization** (missing for the runtime; only `signSimHelper` / `notarizeSimHelper` exist, in `plugin/build.gradle.kts`) of the runtime with the helper.
+- [ ] **Signing and notarization** (partly: the runtime keeps the Eclipse Foundation's Developer ID signatures, the
+  VSIX has the ad hoc signed helper; Developer ID signing and notarization of the VSIX contents are not done) of the
+  runtime with the helper.
   - core: none.
   - protocol: none.
   - extension: none.
   - test: `codesign --verify --deep --strict` and `spctl --assess` on the unpacked VSIX contents; a fresh macOS
     user account starts the daemon from an installed VSIX without a Gatekeeper prompt.
-- [ ] **Platform-specific VSIX** (missing: `package` is `vsce package --no-dependencies` with no `--target`, `@vscode/vsce` is not a dependency, and `.vscodeignore` ships no `daemon/` or `bin/`) for each target.
+- [ ] **Platform-specific VSIX** (partly: `npm run package` builds and checks the VSIX of the machine's own target;
+  darwin-x64, linux-x64, win32-x64 and the CI jobs are missing) for each target.
   - core: none.
   - protocol: none.
   - extension: `vsce package --target …` in CI ([build-ci-release.md](build-ci-release.md)).
@@ -159,8 +170,61 @@ Reuse the existing tasks and secrets (`DOCKSIDE_SIGN_IDENTITY`, `DOCKSIDE_NOTARY
   - extension: none. A launcher script `bin/dockside-daemon` in the distribution so CI can call it without
     VS Code; publishing it outside the VSIX (a ZIP on GitHub Releases) is an open question.
   - test: the report on `examples/expo-app` matches the plugin's `runA11yAudit` report.
-- [ ] **Startup and memory budget** (missing: no measured numbers yet) measured and written down here.
+- [x] **Startup and memory budget** (done: see "Measured" below) measured and written down here.
   - test: cold start under 1.5 s and idle memory under 250 MB on an Apple silicon Mac, as a first target.
+
+## Settled
+
+- **Build.** `./gradlew :daemon:bundle` writes `daemon/build/bundle/<target>/daemon`. It holds `bin/` and `lib/` from
+  `installDist`, `runtime/` from `jlinkRuntime`, `NOTICES.txt` and `dockside.jsa`. Only the host's target can be built.
+  The Temurin JDK has no `jmods` folder, so jlink links from the JDK's own runtime image. Each target needs a machine
+  of its own OS and CPU, and `-Ptarget=<another>` fails and says so.
+- **Runtime.** It is 80 MB on disk, with `--strip-debug --no-man-pages --no-header-files --compress zip-6` and
+  `--generate-cds-archive`. The last one is the base class archive that the daemon's archive builds on.
+- **Class archive.**
+  - `trainClassArchive` runs the bundled daemon once over stdio with `-XX:ArchiveClassesAtExit`. The run sends
+    `daemon.hello` on an empty folder, then `device.list`, `mcp.info` and `daemon.shutdown`.
+  - The archive records each jar's modification time and refuses jars whose time changed. Unpacking a VSIX gives
+    them the time of the install. So the build stamps the jars with a fixed time (2000-01-01, `JAR_TIME_MS`), and
+    `prepareBundle` in `launch.ts` puts it back before each start.
+  - The extension passes `-XX:SharedArchiveFile` only to the bundled launcher on the bundled runtime.
+  - An archive the JVM cannot use is skipped with a warning. The launcher sends the JVM's warnings to stderr
+    (`-Xlog:all=warning:stderr`), because by default they go to stdout, which carries JSON-RPC.
+- **Modes.** `vsce` keeps the files' modes, and VS Code's install keeps them too: the launcher, `java`, `jspawnhelper`
+  and the helper arrive executable. `prepareBundle` sets them again anyway, as the plugin does for its helper. The
+  signing task copies the helper without its executable bit, so the package script sets it on the staged copy.
+- **Packaging.**
+  - `npm run package [-- --target <t>]` runs `vscode/scripts/package.mjs`. It builds the daemon bundle and the signed
+    helper, then the extension.
+  - It stages everything in `vscode/build/vsix/<target>`, never in `vscode/` itself, so a development host keeps
+    using `daemon/build/install`.
+  - It runs `vsce package --target` (`@vscode/vsce` 4.1.1) to `vscode/build/dockside-<target>-<version>.vsix`.
+  - Then it checks the VSIX: the extension bundles, the runtime, the archive, the jars and the notices are present,
+    and the launcher, `java`, `jspawnhelper` and the helper are executable.
+  - `package.json` now names the repository, so `vsce` runs without asking anything.
+- **Notices.** `daemon/THIRD_PARTY_NOTICES` lists the bundled jars and their licences, and ships as
+  `daemon/NOTICES.txt`. `checkNotices` fails the build when a jar is not named in it. The runtime keeps its `legal/`
+  folder.
+- **Signatures.**
+  - jlink copies Temurin's native files unchanged. All 31 Mach-O files in `runtime/` keep valid Developer ID
+    signatures of the Eclipse Foundation (team `JCDTMS22B4`), with a timestamp and the hardened runtime.
+  - `bin/java` already has `com.apple.security.cs.allow-jit`.
+  - No ad hoc signing is needed to run it. Files installed from a local VSIX carry `com.apple.provenance` but no
+    quarantine attribute.
+
+### Measured
+
+These numbers are from an Apple silicon Mac, Temurin 25.0.5, and VS Code 1.149.1 with the darwin-arm64 VSIX
+installed in a fresh profile.
+
+| | Result | Budget |
+|---|---|---|
+| VSIX | 73.6 MB, 188 files; unpacked: runtime 80 MB, jars 30 MB, `dockside.jsa` 14 MB, extension 11 MB | not set |
+| Spawn to `daemon.hello` answered, standalone, median of 5 | 0.50 s with the archive, 0.59 s without; same on an empty folder and on `examples/expo-app` | — |
+| Spawn to `daemon.hello` in VS Code (the extension's "ready in") | 1.32 s on a second start; 2.56 s on the first start after install (cold disk, and the start competes with VS Code's own) | 1.5 s |
+| Resident memory | 121 MB 3 s after hello with the archive (141 MB without); 133 MB idle after 40 s in VS Code | 250 MB |
+
+With the archive, 1,641 classes come from `dockside.jsa` and almost none from the jars.
 
 ## Depends on
 
@@ -172,15 +236,33 @@ Reuse the existing tasks and secrets (`DOCKSIDE_SIGN_IDENTITY`, `DOCKSIDE_NOTARY
   the device list appears, the iOS simulator streams, and macOS shows no security prompt.
 - Same on an Intel Mac with the darwin-x64 VSIX.
 
+### Results
+
+Run on this Mac on 2026-12-10, on branch `feature/vscode-packaging`.
+
+1. Partly: the darwin-arm64 VSIX was installed in VS Code 1.149.1 with a fresh profile and extensions folder, with
+   no development path and the daemon settings left empty. Opening `examples/expo-app` started
+   `<extension>/daemon/runtime/bin/java` with the archive, and the jars got the build time back. The daemon was
+   "ready in" 1.32 s on the second start, and listed the iOS simulators, the physical iPhones and the Android AVD.
+   Not run: a Mac with no JDK, a Developer ID signed and notarized VSIX, and a downloaded copy (quarantine).
+2. Not run: no Intel Mac, and no darwin-x64 build.
+3. Added: the integration suite (21 tests) passes with the daemon on the linked runtime
+   (`DOCKSIDE_JAVA_HOME=daemon/build/bundle/darwin-arm64/daemon/runtime`). A small program on the runtime makes an
+   HTTPS/2 request, loads the DNS provider and writes PNG images headless. gRPC to a running emulator is covered
+   only by the module check.
+
 ## Gaps, risks, open questions
 
-- Size and startup numbers above are estimates. Measure them in P0 before the recommendation is final.
-- Whether files extracted from a VSIX installed by VS Code carry the quarantine attribute (which would make
-  Gatekeeper check notarization) is not verified. Notarize anyway.
-- Whether the executable bit survives `vsce` packaging and VS Code's install is not verified, and the extension
-  does not set it yet (`launch.ts` has no chmod).
-- Cross-target jlink (making the linux and windows runtimes on a macOS runner from those platforms' `jmods`) is
-  not verified. Fallback: build each runtime on a runner of its own OS.
-- GraalVM native-image facts in the table (AWT on macOS, Netty metadata for the shaded package) are not
-  verified with Context7; they only matter if native-image is reconsidered.
-- The VS Code Marketplace and Open VSX size limits for a VSIX of this size are not verified.
+- **Signing (needs the owner).** Either keep the Eclipse Foundation's signatures on the runtime and notarize the
+  contents as they are (notarization accepts any valid Developer ID signature with a timestamp and the hardened
+  runtime; to verify with a first submission), or re-sign everything with `DOCKSIDE_SIGN_IDENTITY`. Either way the
+  helper needs Developer ID signing, and the VSIX contents need one notarization (`notarizeDaemon`, not written).
+- Whether files extracted from a VSIX that VS Code downloads from the Marketplace carry the quarantine attribute is
+  still not verified. A local install does not set it. Notarize anyway.
+- Other targets: darwin-x64, linux-x64 and win32-x64 runtimes and archives are built on runners of those platforms;
+  not done. Windows also needs `prepareBundle`'s jar times (the archive is checked the same way there).
+- The first start after an install is 2.6 s, over the 1.5 s budget. Most of it is the cold disk and the window's
+  own start, not the JVM. Starting the daemon later in activation, or after the window is up, may hide it.
+- GraalVM native-image facts in the table (AWT on macOS, Netty metadata for the shaded package) are not verified
+  with Context7; they only matter if native-image is reconsidered.
+- The VS Code Marketplace and Open VSX size limits for a 74 MB VSIX are not verified.

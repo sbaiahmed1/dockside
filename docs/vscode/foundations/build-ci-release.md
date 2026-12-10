@@ -52,12 +52,14 @@ vscode/
   webview/               React sources
   media/                 built webview assets, icons
   test/                  unit (vitest) and integration (`test/integration/run.mjs` with @vscode/test-electron)
+  scripts/package.mjs    the platform-specific VSIX of the machine's target (`npm run package`)
   .release-it.json       (not yet)
   CHANGELOG.md           (not yet)
 ```
 
 npm scripts: `generate`, `build`, `watch`, `typecheck`, `test` (vitest), `test:integration` (`run.mjs`),
-`package` (`vsce package --no-dependencies` today; `--target $TARGET` to add). No `lint`: no npm package here
+`package` (`scripts/package.mjs`: the daemon bundle, then `vsce package --no-dependencies --target <host target>`, see
+[daemon-packaging.md](daemon-packaging.md)). No `lint`: no npm package here
 uses ESLint. Versions of shared dev tools match the repository's other packages
 (`esbuild` 0.25.10, `typescript` 5.9.3, `vitest` 3.2.4, `release-it` 21.1.2,
 `@release-it/conventional-changelog` 12.0.2, from `packages/mcp/package.json`).
@@ -110,8 +112,9 @@ added yet.
   - extension: `package.json`, esbuild config, TypeScript.
   - test: `npm run build` produces `dist/extension.js` and `media/webview.js`.
 - [ ] **Gradle tasks for core and daemon** listed under Core work. Done: `:core:test`, `:daemon:test`,
-  `:daemon:generateProtocolTypes`, `:daemon:installDist`. Missing: `:daemon:bundle`, `:daemon:signDaemonRuntime`,
-  `:daemon:notarizeDaemon` (they need [daemon-packaging.md](daemon-packaging.md)).
+  `:daemon:generateProtocolTypes`, `:daemon:installDist`, `:daemon:bundle` (with `checkNotices`,
+  `checkRuntimeModules`, `jlinkRuntime`, `trainClassArchive`). Missing: `:daemon:notarizeDaemon`, and a
+  `:daemon:signDaemonRuntime` only if the runtime is re-signed (see [daemon-packaging.md](daemon-packaging.md)).
   - core: `:core:test`.
   - protocol: `:daemon:generateProtocolTypes`.
   - extension: none.
@@ -120,7 +123,8 @@ added yet.
   workflows are `plugin.yml` (build and sign, no tests), `marketplace.yml`, `github-packages.yml`, `website.yml`.
   - test: a failing unit test in any of `core`, `daemon`, `plugin`, `vscode`, `runtime-js`, `packages/mcp`
     fails the job.
-- [ ] **CI package job** with the VSIX checks and the `vscode-latest` pre-release (missing; needs `:daemon:bundle`).
+- [ ] **CI package job** with the VSIX checks and the `vscode-latest` pre-release (missing: the job itself; `npm run
+  package` already builds and checks the VSIX of the runner's target).
   - test: the VSIX from the pre-release installs with "Install from VSIX…" and starts on a clean Mac.
 - [ ] **release-it for `vscode/`** and the tag workflow (missing: no `vscode/.release-it.json`, no `release` scripts).
   - test: `npm run release:dry` in `vscode/` lists the expected commits and next version.
