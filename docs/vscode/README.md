@@ -109,7 +109,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Crashes | [run-debug/crashes.md](run-debug/crashes.md) | P2 | `crash/` | notifications | done |
 | Router | [run-debug/router.md](run-debug/router.md) | P2 | `router/` | webview | done |
 | Device settings | [run-debug/device-settings.md](run-debug/device-settings.md) | P2 | `settings/DeviceSettingsService.kt` | QuickPick or webview | done |
-| Mirror and test recording | [run-debug/mirror-and-test-recording.md](run-debug/mirror-and-test-recording.md) | P3 | `testing/` | webview | not started |
+| Mirror and test recording | [run-debug/mirror-and-test-recording.md](run-debug/mirror-and-test-recording.md) | P3 | `testing/` | webview | done |
 | Element inspector | [inspect/element-inspector.md](inspect/element-inspector.md) | P2 | `inspector/` | selection events, TS AST | done |
 | Components tree | [inspect/components-tree.md](inspect/components-tree.md) | P2 | `components/` | webview | done |
 | Styles | [inspect/styles.md](inspect/styles.md) | P2 | `style/`, `overlay/LayoutOverlayService.kt` | TS AST, `WorkspaceEdit` | done |

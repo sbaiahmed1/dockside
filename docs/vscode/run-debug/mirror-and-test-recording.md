@@ -1,6 +1,6 @@
 # Mirror and test recording
 
-**Phase:** P3 · **Status:** not started
+**Phase:** P3 · **Status:** done
 
 ## Goal
 
@@ -75,50 +75,74 @@ unchanged; the extension adds the toggles, the save prompt and the out-of-sync b
 
 ## Sub-features
 
-- [ ] **Mirrored taps by element**: presses reported by the main app repeated on the mirror's same element; taps on
+- [x] **Mirrored taps by element**: presses reported by the main app repeated on the mirror's same element; taps on
   native-only UI by component, label or position.
   - core: `MirrorService` unchanged; called from the daemon's input handlers.
   - protocol: none beyond `device.touch` (main session).
   - extension: none.
   - test: `runtime-js/test/mirror.test.ts`; manual on iOS + Android.
-- [ ] **Same screen before a press**: the mirror is navigated to the main app's route before the tap.
+  - done: `DeviceDomain.touched` sends every touch on the main device (from `device.touch` or the frame socket) to
+    `MirrorService.onTouch`, `FlowRecorder.onTouch` and the timeline; the touch itself goes to the main device only
+    (`DeviceManager.input(mirror = false)`). By hand, a tap on "Android, iOS, and web support" on the iPhone
+    expanded the same row on the emulator, where "Images" sat at that place.
+- [x] **Same screen before a press**: the mirror is navigated to the main app's route before the tap.
   - core: `sameScreen`, `navigateTo`, `waitForScreen` unchanged.
   - protocol: none.
   - extension: none.
   - test: manual: navigate on the main device quickly, the mirror follows.
-- [ ] **Scroll sync**: list positions streamed from the main app, no gesture replay.
+  - done: core unchanged. By hand, Resync took the emulator from Home to the iPhone's `/explore`.
+- [x] **Scroll sync**: list positions streamed from the main app, no gesture replay.
   - core: `pumpScrolls` unchanged.
   - protocol: none.
   - extension: none.
   - test: manual: fling the home list on one platform, the other stops on the same row.
-- [ ] **Typing mirrored**: keys after a tap wait for that tap.
+  - done: core unchanged. By hand, Resync scrolled the emulator's Shop list back to the iPhone's position; a fling
+    followed row by row was not checked by hand.
+- [x] **Typing mirrored**: keys after a tap wait for that tap.
   - core: `MirrorService.onKey`.
   - protocol: `device.key`.
   - extension: none.
   - test: manual.
-- [ ] **Out of sync and Resync**: the bar shows why; Resync brings the mirror to the main device's screen and
+  - done: `device.key` already went through `MirrorService.onKey` (`mirroring()` in `DeviceDomain`); not checked
+    by hand here.
+- [x] **Out of sync and Resync**: the bar shows why; Resync brings the mirror to the main device's screen and
   scroll positions.
   - core: `sync`, `resync`.
   - protocol: `mirror/sync`, `mirror.resync`.
   - extension: warning bar under the mirror canvas; `dockside.resyncMirror`.
   - test: contract test that a forced out-of-sync emits `mirror/sync`.
-- [ ] **Record a Maestro flow**: taps (by testID, then text, then point), long presses, swipes, typed text and
+  - done: `mirror/sync` `{ inSync, reason? }` and `mirror.getSync` (for a view opened later); the bar sits under the
+    mirror canvas with the reason (ellipsized, full text in the tooltip) and a *Resync* link. The daemon test
+    checks `mirror.getSync` reads in sync with no mirror; the integration check (with `DOCKSIDE_E2E_MIRROR`) that a
+    new mirror is in sync and Resync is accepted; the bar itself by hand.
+- [x] **Record a Maestro flow**: taps (by testID, then text, then point), long presses, swipes, typed text and
   erasing merged, keys, Back and other buttons.
   - core: `FlowRecorder.start/stop/onTouch/onKey/onButton/yaml`.
   - protocol: `test.startRecording`, `test.stopRecording`, `test/recording`.
   - extension: toggle, recording indicator.
   - test: `FlowRecorderTest` on `core`.
-- [ ] **Save to `.maestro/`**: named file, opened in the editor.
+  - done: the integration check records two taps, "ab", "c" and Backspace through `device.touch` and `device.key`
+    and finds two `tapOn`, `inputText: "abc"` and `eraseText: 1`. A daemon test sends a swipe over the frame
+    socket while recording and expects one step (it failed before the routing fix). The Record Test toggle (a
+    beaker) sits in the device toolbar; the status bar shows "● Test · N steps" while recording.
+- [x] **Save to `.maestro/`**: named file, opened in the editor.
   - core: `save(name)`.
   - protocol: `test.save`.
   - extension: InputBox, `showTextDocument`.
   - test: e2e: record two taps, save, the file exists with `appId` and two `tapOn` steps.
-- [ ] **Run a flow through Dockside's input**: the steps Dockside writes and simple hand-written ones; elements
+  - done: `test.save` answers `{ file }` or `{ error }` ("Give the flow a name.", "Nothing was recorded.");
+    `test.flowsDir` gives the folder. By hand, two taps on the device view saved `check.yaml` with
+    `tapOn: "click me"` and `tapOn: id: "tab-explore"`, opened in the editor.
+- [x] **Run a flow through Dockside's input**: the steps Dockside writes and simple hand-written ones; elements
   found with `findElement`; pass or fail with a log.
   - core: `parse`, `run`.
   - protocol: `test.run`, `test/progress`.
   - extension: QuickPick or the active file; progress in the status bar; result message with *Show Log*.
   - test: e2e: run `examples/expo-app/.maestro/flow-app.yaml` on the simulator; it passes.
+  - done: `dockside.runTest` takes a file, the active `.maestro` file, or a QuickPick of `**/.maestro/*.yaml`; a
+    run button in the editor title of `.maestro/*.yaml` files and in the device toolbar. Progress in the status bar,
+    the result as a message with *Show Log* (the "Dockside Tests" output channel). By hand, "check.yaml passed
+    (2 steps)"; the integration check plays a recorded flow and expects a failing one to fail.
 
 ## Depends on
 
@@ -143,11 +167,49 @@ On `examples/expo-app`:
    `examples/expo-app/.maestro/flow-app.yaml` the same way.
 6. Repeat 4–5 on the Android emulator.
 
+## Settled during the work
+
+- Touches reach the mirror and the recorder in the daemon, for every client: `DeviceDomain.touched` is called by
+  the `device.touch` handler and by the frame socket's `onTouch` (main slot). Before the fix, frame-socket touches
+  (all the device view's) were mirrored by position and never recorded; the integration checks, which send
+  `device.touch`, could not see it.
+- The mirror service starts with the first mirror (as the JetBrains device panel does), so the first tap already
+  goes by element; `mirror/sync` is sent from then on.
+- Added beyond the table: `mirror.getSync`, `test.getState` (for a view opened during a recording) and
+  `test.flowsDir`. `mirror/sync` is `{ inSync: boolean, reason? }` rather than a state string.
+- Failures are answered as `{ error }` in the result, like the other domains: "Nothing was recorded.", "Give the
+  flow a name.", "No device is running. Select one first.", "The flow has no steps Dockside can play.".
+- Record Test and Run Test are device toolbar buttons rather than overflow items; `dockside.toggleTestRecording`
+  is there for keybindings.
+- A run button in the editor title of `.maestro/*.yaml` files instead of a CodeLens; no test controller (parity
+  first).
+- The sync bar's column may shrink (`min-width: 0`): a long reason no longer squeezes the main device's screen.
+
+## Acceptance results
+
+- **Integration** (`@vscode/test-electron`, check "records taps and typing as a Maestro flow, saves it to .maestro,
+  and plays flows on the device", usual skip filter): iOS (iPhone 17) 12 passed, Android (Medium_Phone_API_37.0)
+  12 passed. With `DOCKSIDE_E2E_MIRROR`, the device check also mirrors, reads in sync, resyncs and stops.
+- **Daemon tests**: 60 of 60 pass, among them the testing domain without a device and the frame-socket recording.
+- **By hand** (VS Code 1.149.1, iPhone 17 mirrored to Medium Phone API 37.0, both apps from the same Metro):
+  1. *Mirror to Another Device* lists the emulator; both screens show side by side.
+  2. Taps follow by element (the expanded row above); Shop on the iPhone opens Shop on the emulator.
+  3. With the emulator's Shop list scrolled away by hand, a tap on Apple's heart on the iPhone shows "Out of sync:
+     skipped: Pressable is off the mirror's screen"; *Resync* scrolls the emulator back and clears the bar.
+  4. *Record Test*, two taps on the device view: "Test · 2 steps"; stop, name `check`: `check.yaml` opens with the
+     two `tapOn` steps.
+  5. *Run Test on Device…* on `check.yaml`: "check.yaml passed (2 steps)" with *Show Log*.
+  6. *Stop Mirroring* returns to one screen.
+
 ## Gaps, risks, open questions
 
-- Mirror correctness depends on low input latency to the main device and quick runtime calls to both; the extra hop
-  through the extension host (see [device.md](device.md)) must not make presses arrive late on the mirror. Measure
-  "time from finger up to mirrored tap" (`MirrorService` keeps it for tests) against the JetBrains numbers.
-- A CodeLens on Maestro YAML files and a test controller (`vscode.tests.createTestController`) listing `.maestro/`
-  flows in the Testing view would be natural in VS Code; not in the JetBrains plugin. Decide whether P3 includes it.
-- Running with the real Maestro CLI (`maestro test`) when installed is not offered today either; keep parity first.
+- Mirror latency ("time from finger up to mirrored tap", `MirrorService.lastLatencyMs`) is not measured against the
+  JetBrains numbers yet.
+- Core heuristics, shared with JetBrains: an element covered by an overlay (a row under the Android tab bar) counts
+  as visible, so the mirror taps the overlay and stays "in sync"; a tap with no reported press that finds nothing
+  on the mirror is skipped without marking it out of sync; Resync restores the screen and scroll positions, not app
+  state (a favourite set on one device only stays so).
+- The out-of-sync bar is checked by hand only; the integration mirror check needs `DOCKSIDE_E2E_MIRROR` and a second
+  device.
+- Running with the real Maestro CLI (`maestro test`) is not offered, as in the plugin; a test controller listing
+  `.maestro/` flows in the Testing view is left out for parity.
