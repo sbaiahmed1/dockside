@@ -1497,6 +1497,28 @@ exports.run = async function () {
       await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
     });
 
+    // docs/vscode/ship/security-checks.md: the project's secrets, shortened, with the notes of what was skipped; the
+    // lab key (AWS's documentation example) in dev-lab.tsx, from the code or, with the app running, from the bundle.
+    check('runs the security checks and never sends a whole secret', async () => {
+      const c = daemon.connection;
+      const seen = [];
+      const off = c.on('release/securityChecks', (e) => seen.push(e));
+      const result = await vscode.commands.executeCommand('dockside.runSecurityChecks');
+      assert.ok(result && !result.error, JSON.stringify(result?.error));
+      await waitFor('the release/securityChecks event', async () => seen.length || undefined, 10000);
+      off.dispose();
+      assert.deepStrictEqual(seen.at(-1).findings, result.findings);
+      assert.match(result.summary, /^\d+ errors?, \d+ warnings?, \d+ notes?, \d+ passed$/);
+      const lab = result.findings.find((f) => f.area === 'Secrets' && f.file?.endsWith(path.join('src', 'app', 'dev-lab.tsx')));
+      assert.ok(lab, result.findings.map((f) => `${f.title} ${f.file ?? ''}`).join(' | '));
+      assert.ok(lab.line > 0 && lab.detail.startsWith('AKIAIO…'), JSON.stringify(lab));
+      assert.ok(!JSON.stringify(result).includes('AKIAIOSFODNN7EXAMPLE'), 'a whole secret was sent');
+      const running = (await c.request('run.getState', {})).run.state === 'launched';
+      if (!running) assert.ok(result.notes.some((n) => n.startsWith('The app is not running')), JSON.stringify(result.notes));
+      console.log(`      ${result.summary}; ${lab.title}${running ? '' : ' (app not running)'}`);
+      assert.deepStrictEqual(await c.request('release.getSecurityChecks', {}), result);
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {

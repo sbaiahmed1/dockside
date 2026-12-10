@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ReleaseFinding } from '../../src/protocol/generated';
 import { areasOf, isImage, whereOf } from '../../src/release/checks';
@@ -48,5 +50,19 @@ describe('finding locations', () => {
   it('opens images in the image preview', () => {
     expect(isImage('/app/assets/icon.PNG')).toBe(true);
     expect(isImage('/app/android/app/src/main/AndroidManifest.xml')).toBe(false);
+  });
+});
+
+describe('checks kinds', () => {
+  it('names a contributed command and its own daemon methods per kind', async () => {
+    const { CHECKS } = await import('../../src/release/checks');
+    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8'));
+    const commands = new Set(pkg.contributes.commands.map((c: { command: string }) => c.command));
+    for (const spec of Object.values(CHECKS)) {
+      expect(commands.has(spec.command)).toBe(true);
+      expect(spec.run.startsWith('release.')).toBe(true);
+      expect(spec.event).toBe(spec.run.replace('.', '/'));
+    }
+    expect(new Set(Object.values(CHECKS).map((s) => s.tab)).size).toBe(2);
   });
 });
