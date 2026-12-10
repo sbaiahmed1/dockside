@@ -786,6 +786,38 @@ class DaemonTest {
     }
 
     @Test
+    fun `bundle analysis says to run the app first, and sends 200 files per package`() {
+        File(root, "package.json").writeText("""{"name":"shop","dependencies":{"expo":"~54.0.0","react-native":"0.81.0"}}""")
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"bundle.get","params":{}}""")
+        val empty = reply(2)["result"]!!.jsonObject
+        assertEquals(null, empty["analysis"])
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"bundle.analyze","params":{}}""")
+        val (answer, event) = replyAndEvent(3, "bundle/status")
+        val status = answer["result"]!!.jsonObject["status"]!!.jsonPrimitive.content
+        assertTrue(status, status.startsWith("Run the app first"))
+        assertEquals(status, event["text"]!!.jsonPrimitive.content)
+
+        // The wire form of an analysis: the files of a package past 200 are summed.
+        val files = (0 until 250).map { dev.dockside.bundle.BundleAnalyzer.FileSize("node_modules/big/f$it.js", 1_000L + it) }
+        val analysis = dev.dockside.bundle.BundleAnalyzer.Analysis("http://localhost:8081/index.bundle", 400_000, 1_000, listOf(
+            dev.dockside.bundle.BundleAnalyzer.PackageSize("big", files.sumOf { it.bytes }, files),
+            dev.dockside.bundle.BundleAnalyzer.PackageSize("moment", 70_000, listOf(dev.dockside.bundle.BundleAnalyzer.FileSize("/p/shop/node_modules/moment/moment.js", 70_000)), "dayjs", 2),
+        ))
+        val wire = dev.dockside.daemon.domains.BundleDomain.wire(analysis, "/p/shop")
+        val big = wire.packages[0]
+        assertEquals(200, big.files.size)
+        assertEquals(250, big.fileCount)
+        assertEquals(50, big.more!!.count)
+        assertEquals(big.bytes, big.files.sumOf { it.bytes } + big.more!!.bytes)
+        assertEquals(2, wire.packages[1].copies)
+        assertEquals("dayjs", wire.packages[1].advice)
+        assertEquals(null, wire.packages[1].more)
+        assertEquals("node_modules/moment/moment.js", wire.packages[1].files.single().path)
+    }
+
+    @Test
     fun `a capture is exported as one HTML file with its default name, and bad targets are refused`() {
         hello(1)
         reply(1)
