@@ -1467,6 +1467,36 @@ exports.run = async function () {
       }
     });
 
+    // docs/vscode/ship/store-checks.md, acceptance 1-3: the checks read only the project, in the order and with the
+    // summary the daemon gives, and a finding opens its file at the line. The ios and android folders are generated
+    // (prebuild), so only what the example's config itself causes is asserted.
+    check('runs the store checks on the project and opens a finding at its line', async () => {
+      const c = daemon.connection;
+      const seen = [];
+      const off = c.on('release/storeChecks', (e) => seen.push(e));
+      const result = await vscode.commands.executeCommand('dockside.runStoreChecks');
+      assert.ok(result && !result.error, JSON.stringify(result?.error));
+      await waitFor('the release/storeChecks event', async () => seen.length || undefined, 10000);
+      off.dispose();
+      assert.deepStrictEqual(seen.at(-1).findings, result.findings);
+      assert.match(result.summary, /^\d+ errors?, \d+ warnings?, \d+ notes?, \d+ passed$/);
+      const ranks = result.findings.map((f) => ['error', 'warning', 'info', 'ok'].indexOf(f.severity));
+      assert.deepStrictEqual(ranks, [...ranks].sort((a, b) => a - b));
+      const find = (title) => result.findings.find((f) => title.test(f.title));
+      for (const title of [/^Release builds are signed with the debug key$/, /^CAMERA is never used$/, /^SYSTEM_ALERT_WINDOW in release builds$/, /^NSMotionUsageDescription: .* is too generic$/]) {
+        assert.ok(find(title), `${title} in ${result.findings.map((f) => f.title).join(' | ')}`);
+      }
+      assert.deepStrictEqual(await c.request('release.getStoreChecks', {}), result);
+
+      const camera = find(/^CAMERA is never used$/);
+      assert.ok(camera.file.endsWith('AndroidManifest.xml') && camera.line > 0, JSON.stringify(camera));
+      await vscode.commands.executeCommand('dockside.openFinding', camera.file, camera.line);
+      const editor = vscode.window.activeTextEditor;
+      assert.strictEqual(editor?.document.uri.fsPath, camera.file);
+      assert.strictEqual(editor.selection.active.line, camera.line - 1);
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
