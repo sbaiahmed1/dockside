@@ -1519,6 +1519,46 @@ exports.run = async function () {
       assert.deepStrictEqual(await c.request('release.getSecurityChecks', {}), result);
     });
 
+    // docs/vscode/ship/app-size.md: a built app (here a small simulator .app folder, measured by deflating its files),
+    // read through Analyze App Size, then again after a rebuild: the second report is compared with the first.
+    check('analyzes a built app and compares a rebuild with the previous report', async () => {
+      const c = daemon.connection;
+      const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dockside-size-'));
+      const app = path.join(dir, 'Shop.app');
+      fs.mkdirSync(path.join(app, 'Frameworks'), { recursive: true });
+      fs.writeFileSync(path.join(app, 'Info.plist'), '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleShortVersionString</key><string>1.0</string><key>CFBundleExecutable</key><string>Shop</string></dict></plist>');
+      fs.writeFileSync(path.join(app, 'Shop'), Buffer.alloc(50_000, 7));
+      fs.writeFileSync(path.join(app, 'main.jsbundle'), 'var a = 1;\n'.repeat(2_000));
+      // The reports join the project's iOS history: put it back afterwards, so Shop.app is not compared with a real build.
+      const history = path.join(vscode.workspace.workspaceFolders[0].uri.fsPath, '.dockside', 'size', 'ios.json');
+      const kept = fs.existsSync(history) ? fs.readFileSync(history) : undefined;
+      try {
+        const seen = [];
+        const off = c.on('appSize/result', (e) => seen.push(e));
+        const first = await vscode.commands.executeCommand('dockside.analyzeAppSize', app);
+        assert.ok(first?.report && !first.error, JSON.stringify(first?.error));
+        assert.strictEqual(first.report.kind, 'app');
+        assert.ok(first.report.categories.some((cat) => cat.name === 'JavaScript bundle'), first.report.categories.map((cat) => cat.name).join(', '));
+        fs.writeFileSync(path.join(app, 'main.jsbundle'), 'var a = 1;\n'.repeat(20_000));
+        const later = new Date(Date.now() + 60_000);
+        fs.utimesSync(app, later, later);
+        const second = await vscode.commands.executeCommand('dockside.analyzeAppSizeAgain');
+        await waitFor('the appSize/result events', async () => (seen.length >= 2 ? true : undefined), 10000);
+        off.dispose();
+        assert.ok(second?.previous, 'the rebuild is compared with the first report');
+        assert.strictEqual(second.previous.compressed, first.report.compressed);
+        assert.ok(second.report.compressed > first.report.compressed);
+        assert.deepStrictEqual(seen.at(-1), second);
+        const bad = await vscode.commands.executeCommand('dockside.analyzeAppSize', path.join(app, 'Info.plist'));
+        assert.ok(!bad.report && /is not an APK, AAB, IPA, .app or .xcarchive/.test(bad.error), JSON.stringify(bad));
+        console.log(`      ${first.report.kindLabel} ${first.report.compressed} B, then ${second.report.compressed} B`);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+        if (kept) fs.writeFileSync(history, kept);
+        else fs.rmSync(history, { force: true });
+      }
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
