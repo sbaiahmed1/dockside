@@ -852,6 +852,106 @@ export interface HandledRequest {
   millis: number;
 }
 
+export interface HealthApplyResult {
+  started: boolean;
+  message?: string;
+}
+
+export interface HealthChange {
+  name: string;
+  from: string;
+  to: string;
+}
+
+export interface HealthCheckParams {
+  root?: string;
+  packageJson?: string;
+  appJson?: string;
+}
+
+export interface HealthDoctor {
+  state: string;
+  exitCode?: number;
+  passed?: boolean;
+  summary?: string;
+  output?: string;
+}
+
+export interface HealthIssue {
+  kind: string;
+  file: string;
+  key: string;
+  message: string;
+  expected?: string;
+  error?: boolean;
+}
+
+export interface HealthIssues {
+  issues: HealthIssue[];
+}
+
+export interface HealthOutput {
+  text: string;
+  reset?: boolean;
+}
+
+export interface HealthPackageJson {
+  packageJson: string;
+}
+
+export interface HealthPlan {
+  target: string;
+  changes: HealthChange[];
+  notes: string;
+  nativeDiffUrl?: string;
+}
+
+export interface HealthState {
+  versions: HealthVersions;
+  doctor: HealthDoctor;
+  targets: HealthTargets;
+  upgrade: HealthUpgrade;
+  output: string;
+}
+
+export interface HealthTarget {
+  version: string;
+  series: string;
+  recommended: boolean;
+  latest: boolean;
+  reactNative?: string;
+}
+
+export interface HealthTargetParams {
+  target: string;
+}
+
+export interface HealthTargets {
+  state: string;
+  expo?: boolean;
+  current?: string;
+  targets?: HealthTarget[];
+  message?: string;
+}
+
+export interface HealthText {
+  text?: string;
+}
+
+export interface HealthUpgrade {
+  state: string;
+  target?: string;
+  plan?: HealthPlan;
+  expo?: boolean;
+  ok?: boolean;
+  message?: string;
+}
+
+export interface HealthVersions {
+  expo?: string;
+  reactNative?: string;
+}
+
 export interface HeapCompareParams {
   limit?: number;
 }
@@ -2218,6 +2318,16 @@ export interface Requests {
   "eas.updates": { params: EasLimit; result: EasUpdates };
   "eas.startBuild": { params: EasStartBuildParams; result: EasBuilds };
   "eas.publishUpdate": { params: EasPublishUpdateParams; result: EasUpdates };
+  "health.get": { params: Empty; result: HealthState };
+  "health.check": { params: HealthCheckParams; result: HealthIssues };
+  "health.versions": { params: Empty; result: HealthVersions };
+  "health.runDoctor": { params: Empty; result: Empty };
+  "health.checkVersions": { params: Empty; result: Empty };
+  "health.plan": { params: HealthTargetParams; result: Empty };
+  "health.cancelPlan": { params: Empty; result: Empty };
+  "health.applied": { params: HealthPackageJson; result: HealthText };
+  "health.nativeDiff": { params: Empty; result: HealthText };
+  "health.apply": { params: Empty; result: HealthApplyResult };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };
@@ -2299,6 +2409,10 @@ export interface Events {
   "bundle/analysis": BundleAnalysis;
   "bundle/status": BundleStatus;
   "eas/account": EasAccount;
+  "health/doctor": HealthDoctor;
+  "health/targets": HealthTargets;
+  "health/upgrade": HealthUpgrade;
+  "health/installOutput": HealthOutput;
   "perf/state": PerfState;
   "perf/points": PerfPoints;
   "perf/slow": PerfSlow;

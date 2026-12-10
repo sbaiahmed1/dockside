@@ -17,6 +17,7 @@ import dev.dockside.daemon.domains.RecordingDomain
 import dev.dockside.daemon.domains.TestingDomain
 import dev.dockside.daemon.domains.BundleDomain
 import dev.dockside.daemon.domains.EasDomain
+import dev.dockside.daemon.domains.HealthDomain
 import dev.dockside.daemon.domains.L10nDomain
 import dev.dockside.daemon.domains.ReleaseDomain
 import dev.dockside.daemon.domains.TimelineDomain
@@ -113,7 +114,7 @@ class Daemon(
         setViewport = { w, h -> context?.let { DeviceManager.getInstance(it).setViewport(w, h) } },
         onTouch = { slot, event -> if (slot == Slot.MAIN) context?.let { DeviceDomain.touched(it, event) } },
     )
-    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext), DebuggerDomain(::requireContext), NetworkDomain(::requireContext), CrashDomain(::requireContext), RouterDomain(::requireContext), DeviceSettingsDomain(::requireContext), InspectorDomain(::requireContext), ComponentsDomain(::requireContext), StyleDomain(::requireContext), PreviewDomain(::requireContext), A11yDomain(::requireContext), DesignDomain(::requireContext), AnimationDomain(::requireContext), TimelineDomain(::requireContext), CpuDomain(::requireContext), PerfDomain(::requireContext), StateDomain(::requireContext), StorageDomain(::requireContext), AppToolsDomain(::requireContext), RecordingDomain(::requireContext), TestingDomain(::requireContext), ReleaseDomain(::requireContext), BundleDomain(::requireContext), L10nDomain(::requireContext), EasDomain(::requireContext))
+    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext), DebuggerDomain(::requireContext), NetworkDomain(::requireContext), CrashDomain(::requireContext), RouterDomain(::requireContext), DeviceSettingsDomain(::requireContext), InspectorDomain(::requireContext), ComponentsDomain(::requireContext), StyleDomain(::requireContext), PreviewDomain(::requireContext), A11yDomain(::requireContext), DesignDomain(::requireContext), AnimationDomain(::requireContext), TimelineDomain(::requireContext), CpuDomain(::requireContext), PerfDomain(::requireContext), StateDomain(::requireContext), StorageDomain(::requireContext), AppToolsDomain(::requireContext), RecordingDomain(::requireContext), TestingDomain(::requireContext), ReleaseDomain(::requireContext), BundleDomain(::requireContext), L10nDomain(::requireContext), EasDomain(::requireContext), HealthDomain(::requireContext))
 
     init {
         // The iOS simulator's JPEG frames go to the webview as they came.
@@ -208,7 +209,12 @@ class Daemon(
     /** The domains' events start after the hello answer, so the client always sees it first. */
     private fun startEvents() {
         val ctx = context ?: return
-        domains.forEach { it.start(ctx, events) }
+        // One domain that cannot start must not keep the others' events from starting.
+        domains.forEach { domain ->
+            runCatching { domain.start(ctx, events) }.onFailure {
+                log.warn("${domain::class.simpleName} could not start its events", it)
+            }
+        }
     }
 
     /** Closes the project (Metro, helpers, sessions) and the process-wide parts, then ends the process. */

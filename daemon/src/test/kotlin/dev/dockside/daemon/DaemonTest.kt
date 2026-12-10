@@ -392,6 +392,86 @@ class DaemonTest {
     }
 
     @Test
+    fun `health checks the project, plans an upgrade from npm, and refuses what is not on offer`() {
+        File(root, "package.json").writeText("""{"name":"app","dependencies":{"react-native":"0.84.0","expo":"~57.0.3","expo-video":"~56.0.0"}}""")
+        File(root, "node_modules/expo").mkdirs()
+        File(root, "node_modules/expo/package.json").writeText("""{"version":"57.0.3"}""")
+        File(root, "node_modules/expo/bundledNativeModules.json").writeText("""{"expo-video":"~57.0.2","react-native":"0.84.0"}""")
+        // npm and unpkg, served here.
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        val pages = mapOf(
+            "/expo" to """{"versions":{"57.0.3":{},"57.0.9":{},"58.0.26":{},"58.0.2":{"deprecated":"no"}}}""",
+            "/expo@58.0.26/bundledNativeModules.json" to """{"expo-video":"~58.0.14","react-native":"0.88.1"}""",
+            "/expo@57.0.9/bundledNativeModules.json" to """{"expo-video":"~57.0.2","react-native":"0.84.0"}""",
+        )
+        server.createContext("/") { exchange ->
+            val body = pages[exchange.requestURI.path]?.toByteArray()
+            exchange.sendResponseHeaders(if (body == null) 404 else 200, body?.size?.toLong() ?: -1)
+            body?.let { exchange.responseBody.write(it) }
+            exchange.close()
+        }
+        server.start()
+        val (registry, unpkg) = dev.dockside.health.UpgradeAssistant.registry to dev.dockside.health.UpgradeAssistant.unpkg
+        dev.dockside.health.UpgradeAssistant.registry = "http://127.0.0.1:${server.address.port}"
+        dev.dockside.health.UpgradeAssistant.unpkg = "http://127.0.0.1:${server.address.port}"
+        try {
+            hello(1)
+            reply(1)
+            client.write("""{"jsonrpc":"2.0","id":2,"method":"health.check","params":{}}""")
+            val issue = reply(2)["result"]!!.jsonObject["issues"]!!.jsonArray.single().jsonObject
+            assertEquals("version", issue["kind"]!!.jsonPrimitive.content)
+            assertEquals("expo-video", issue["key"]!!.jsonPrimitive.content)
+            assertEquals("~57.0.2", issue["expected"]!!.jsonPrimitive.content)
+            // An editor's unsaved text is read in place of the file.
+            val fixed = protocolJson.encodeToString(JsonPrimitive.serializer(), JsonPrimitive("""{"dependencies":{"expo":"~57.0.3","expo-video":"~57.0.2"}}"""))
+            client.write("""{"jsonrpc":"2.0","id":3,"method":"health.check","params":{"packageJson":$fixed}}""")
+            assertEquals(0, reply(3)["result"]!!.jsonObject["issues"]!!.jsonArray.size)
+            // Outside an Expo app: nothing.
+            val plain = Files.createTempDirectory("plain").toFile().apply { File(this, "package.json").writeText("{}") }
+            client.write("""{"jsonrpc":"2.0","id":4,"method":"health.check","params":{"root":"${plain.path}"}}""")
+            assertEquals(0, reply(4)["result"]!!.jsonObject["issues"]!!.jsonArray.size)
+            plain.deleteRecursively()
+
+            client.write("""{"jsonrpc":"2.0","id":5,"method":"health.get","params":{}}""")
+            val state = reply(5)["result"]!!.jsonObject
+            assertEquals("57.0.3", state["versions"]!!.jsonObject["expo"]!!.jsonPrimitive.content)
+            assertEquals("idle", state["doctor"]!!.jsonObject["state"]!!.jsonPrimitive.content)
+            assertEquals("none", state["upgrade"]!!.jsonObject["state"]!!.jsonPrimitive.content)
+            client.write("""{"jsonrpc":"2.0","id":6,"method":"health.plan","params":{"target":"58.0.26"}}""")
+            assertEquals(RpcErrors.INVALID_PARAMS, reply(6)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+            client.write("""{"jsonrpc":"2.0","id":7,"method":"health.apply","params":{}}""")
+            assertEquals(false, reply(7)["result"]!!.jsonObject["started"]!!.jsonPrimitive.boolean)
+
+            client.write("""{"jsonrpc":"2.0","id":8,"method":"health.checkVersions","params":{}}""")
+            val targets = replyAndEvent(8, "health/targets") { it["state"]!!.jsonPrimitive.content != "loading" }.second
+            assertEquals(targets.toString(), "loaded", targets["state"]!!.jsonPrimitive.content)
+            assertEquals(listOf("57.0.9", "58.0.26"), targets["targets"]!!.jsonArray.map { it.jsonObject["version"]!!.jsonPrimitive.content })
+            assertEquals("0.88.1", targets["targets"]!!.jsonArray[1].jsonObject["reactNative"]!!.jsonPrimitive.content)
+            assertEquals(true, targets["targets"]!!.jsonArray[1].jsonObject["recommended"]!!.jsonPrimitive.boolean)
+            client.write("""{"jsonrpc":"2.0","id":9,"method":"health.plan","params":{"target":"99.0.0"}}""")
+            assertEquals(RpcErrors.INVALID_PARAMS, reply(9)["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
+            client.write("""{"jsonrpc":"2.0","id":10,"method":"health.plan","params":{"target":"58.0.26"}}""")
+            val ready = replyAndEvent(10, "health/upgrade") { it["state"]!!.jsonPrimitive.content != "planning" }.second
+            assertEquals(ready.toString(), "ready", ready["state"]!!.jsonPrimitive.content)
+            val changes = ready["plan"]!!.jsonObject["changes"]!!.jsonArray.associate { it.jsonObject["name"]!!.jsonPrimitive.content to it.jsonObject["to"]!!.jsonPrimitive.content }
+            assertEquals(mapOf("react-native" to "0.88.1", "expo" to "~58.0.26", "expo-video" to "~58.0.14"), changes)
+            assertEquals("https://expo.dev/changelog/sdk-58", ready["plan"]!!.jsonObject["notes"]!!.jsonPrimitive.content)
+            val text = protocolJson.encodeToString(JsonPrimitive.serializer(), JsonPrimitive(File(root, "package.json").readText()))
+            client.write("""{"jsonrpc":"2.0","id":11,"method":"health.applied","params":{"packageJson":$text}}""")
+            val after = reply(11)["result"]!!.jsonObject["text"]!!.jsonPrimitive.content
+            assertTrue(after, "\"expo\":\"~58.0.26\"" in after && "\"expo-video\":\"~58.0.14\"" in after && "\"name\":\"app\"" in after)
+            client.write("""{"jsonrpc":"2.0","id":12,"method":"health.nativeDiff","params":{}}""")
+            assertEquals(null, reply(12)["result"]!!.jsonObject["text"])
+            client.write("""{"jsonrpc":"2.0","id":13,"method":"health.cancelPlan","params":{}}""")
+            replyAndEvent(13, "health/upgrade") { it["state"]!!.jsonPrimitive.content == "none" }
+        } finally {
+            dev.dockside.health.UpgradeAssistant.registry = registry
+            dev.dockside.health.UpgradeAssistant.unpkg = unpkg
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun `the accessibility audit answers without an app`() {
         hello(1)
         reply(1)
