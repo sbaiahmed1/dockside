@@ -1,6 +1,6 @@
 # Translations
 
-**Phase:** P4 · **Status:** not started
+**Phase:** P4 · **Status:** done
 
 ## Goal
 
@@ -116,7 +116,7 @@ one applying edits as a `WorkspaceEdit` and saving. Their names and shapes belon
 
 ## Sub-features
 
-- [ ] **Find catalogs without running the app**: JSON files named by language (`locales/fr.json`,
+- [x] **Find catalogs without running the app** (done: `l10n.scan` wraps core `TranslationService`; the Translations tab lists catalogs with key counts and "N to fix"; the example gives 2 catalogs, 27 keys, 6 to fix): JSON files named by language (`locales/fr.json`,
       `locales/fr/common.json`), objects keyed by language in TS/JS (functions shown as code), iOS
       `.lproj/*.strings`, Android `values-*/strings.xml` (`translatable="false"` respected); skipped folders
       (`node_modules`, `Pods`, `build`, …).
@@ -124,21 +124,21 @@ one applying edits as a `WorkspaceEdit` and saving. Their names and shapes belon
   - protocol: `l10n.scan` with the unsaved texts.
   - extension: Translations tab, catalog list with key counts and "N to fix".
   - test: `TranslationsTest.kt` on `core`; contract test on `examples/expo-app/src/lab/i18n`.
-- [ ] **Unsaved editor text is what is read**, as in JetBrains.
+- [x] **Unsaved editor text is what is read** (done: the daemon asks `editor.unsavedDocuments`; covered by the daemon test and the integration check), as in JetBrains.
   - extension: dirty `TextDocument`s sent in `unsaved`.
   - test: `@vscode/test-electron`: edit a catalog without saving, Refresh, the new value shows.
-- [ ] **Problems**: missing, empty, not in the source language, placeholders that differ (`{{name}}`, `{name}`,
+- [x] **Problems** (done: computed in the daemon, sent as `problems[key][language] = { problem, label, detail? }`; cells marked and titled in the grid): missing, empty, not in the source language, placeholders that differ (`{{name}}`, `{name}`,
       ICU, `%1$s`, `%@`), same as the source (acronyms and names left out).
   - core: `Translations.problem`, `placeholders`, `summary`.
   - extension: cell marks and the "Keys to fix" filter.
   - test: unit tests; webview test on a recorded payload.
-- [ ] **Unused keys**: no string literal or property refers to them; template-built keys (`` `status.${s}` ``)
+- [x] **Unused keys** (done: `unused` per catalog, "Unused keys" filter): no string literal or property refers to them; template-built keys (`` `status.${s}` ``)
       count as used.
   - core: `Translations.usage`, `unused`.
   - extension: "Unused keys" filter.
-- [ ] **Filters and search across catalogs**.
+- [x] **Filters and search across catalogs** (done: `rowsOf` in `src/l10n/l10n.ts`, unit-tested).
   - extension: webview only (filter + text match on key and values).
-- [ ] **Edit a value in place**: one undoable change, saved, indentation, quotes and trailing commas kept; a
+- [x] **Edit a value in place** (done: `l10n.setValue`; the daemon writes through `editor.applyEdits` and the extension saves the edited files; one undo step; integration-tested on `fr.json`): one undoable change, saved, indentation, quotes and trailing commas kept; a
       missing key added after the key before it in the source language (nested objects created); code values
       edited as code.
   - core: `Translations.setValue` via `l10n.planEdit`; the daemon re-scans if the text changed since the scan,
@@ -147,34 +147,34 @@ one applying edits as a `WorkspaceEdit` and saving. Their names and shapes belon
     `document.save()`; rescan.
   - test: `@vscode/test-electron`: write the missing French value of the example catalog, check the file's
     formatting, undo restores it.
-- [ ] **Open in Editor / double-click a key** opens the file at the entry.
+- [x] **Open in Editor / double-click a key** (done: `dockside.l10n.open` → `l10n.open`) opens the file at the entry.
   - extension: `showTextDocument` at `positionAt(start)`.
-- [ ] **Texts on Screen**: keys of the texts the device shows now (placeholders match any text) and texts in no
+- [x] **Texts on Screen** (done: `l10n.onScreen`; "On the screen" filter and the texts in no catalog in the status line; by hand with TranslationLab): keys of the texts the device shows now (placeholders match any text) and texts in no
       catalog.
   - core: `LocalizationService.texts`, `Translations.onScreen`.
   - protocol: `l10n.onScreen`.
   - extension: "On the screen" filter, plus a list of texts found in no catalog.
   - test: by hand with the TranslationLab preview.
-- [ ] **Switch Language / System Language**: the app's own language, the app restarts.
+- [x] **Switch Language / System Language** (done: through `deviceSettings.setLocale` / `resetLocale`): the app's own language, the app restarts.
   - core: `DeviceSettingsService.setLocale` / `resetLocale`.
   - protocol: `l10n.setLocale`, `l10n.resetLocale` (or the device-settings ones).
   - extension: commands and Screen tab buttons; status "The app now runs in fr-FR."
-- [ ] **Find Untranslated Text**: compares the screen in another language with now; restores the language, the
+- [x] **Find Untranslated Text** (done: `l10n.untranslated`; progress is the webview status line, not an event; not cancellable): compares the screen in another language with now; restores the language, the
       open preview or the route.
   - core: `LocalizationService.untranslated`.
   - protocol: `l10n.untranslated` with `l10n/status` progress; cancellable.
   - extension: results list "Not translated: "…"".
-- [ ] **Check Layout (Pseudo)**: accented, 40% longer texts; cut-off, overlap and off-screen issues.
+- [x] **Check Layout (Pseudo)** (done: `l10n.pseudoLayout`, issues as `A11yIssueItem`; one with a source opens it): accented, 40% longer texts; cut-off, overlap and off-screen issues.
   - core: `LocalizationService.pseudoLayout`, `AccessibilityService.parse`.
   - protocol: `l10n.pseudoLayout`.
   - extension: results list; an issue with a source location opens it.
-- [ ] **Pseudo text left on** (checkbox).
+- [x] **Pseudo text left on** (done: `l10n.setPseudo`; reset when a new daemon connects, turned off on dispose) (checkbox).
   - protocol: `l10n.setPseudo`.
   - extension: toggle; turned off when the view is disposed or the app restarts.
-- [ ] **"Text not translated" diagnostic** on literal `<Text>` strings in apps that use an i18n library.
+- [x] **"Text not translated" diagnostic** (done: `src/l10n/hardcodedText.ts`, collection `dockside.l10n`, Information; the Kotlin cases ported to `test/unit/l10n.test.ts`) on literal `<Text>` strings in apps that use an i18n library.
   - extension: TS compiler API pass (`foundations/editor-integration.md`), `DiagnosticCollection`.
   - test: port `HardcodedTextInspectionTest.kt` cases to a TS unit test (same fixtures).
-- [ ] **MCP `rn_translations`** lists problems and writes a value, through the daemon-to-extension edit request.
+- [ ] **MCP `rn_translations`** (not done: belongs to [../agents/mcp.md](../agents/mcp.md); the daemon side it needs, `l10n.scan` and `l10n.setValue` with the reverse editor requests, is in place) lists problems and writes a value, through the daemon-to-extension edit request.
   - test: MCP contract test with a fake extension end that applies edits.
 
 ## Depends on
@@ -206,6 +206,40 @@ On `examples/expo-app`:
 5. In a `.tsx` file of the example app that renders a literal `<Text>` string, the "Text not translated" hint appears.
 6. Repeat 3 and 4 on the Android emulator.
 
+## Settled during the work
+
+- **No `l10n.planEdit`**: `l10n.setValue { catalogId, language, key, value, raw }` → `{ written, scan }` runs core
+  `TranslationService.setValue` in the daemon, which reads unsaved text through `editor.unsavedDocuments` and writes
+  through `editor.applyEdits`. The extension's `editor.applyEdits` handler now saves the edited file documents
+  afterwards (JetBrains saves too, for Fast Refresh). The same path serves the MCP tool later.
+- **Methods**: `l10n.scan`, `l10n.setValue`, `l10n.open`, `l10n.onScreen`, `l10n.untranslated`, `l10n.pseudoLayout`,
+  `l10n.setPseudo`. The language is set with `deviceSettings.setLocale` / `resetLocale`; no `l10n.setLocale`,
+  `l10n.screenTexts` or `l10n/status`. The long requests go through the extension's own connection (no 30 s
+  webview timeout), and the status line is set by `L10nControl`.
+- **`usesI18n` in the extension**: `hardcodedText.ts` reads the nearest `package.json` itself; no `l10n.usesI18n`
+  in the daemon. Severity is `Information`. The `LIBRARIES` list has a test that keeps it equal to the Kotlin one.
+- **One view, not a separate webview**: Localization is a tab of Ship, with Screen and Translations sub-tabs.
+- **Grid not virtualized**: the first 1,000 rows render, with a line asking to filter for the rest. Cells are
+  selected with the arrow keys; double-click, Enter or F2 edits, Enter writes, Escape or blur cancels.
+- **Rescan on change**: a `FileSystemWatcher` rescans (debounced) when a scanned catalog file changes.
+- **Generated types**: `L10nScan` and `L10nLanguage.untranslatable` have no Kotlin defaults, so their TS fields
+  are not optional.
+
+## Acceptance results
+
+1. Done: Translations lists `src/lab/i18n/locales/*.json` and `src/shop/locales/*.json` ("2 catalog(s), 27 keys,
+   read in 61 ms", 6 to fix), and the integration check confirms the lab problems and the "Keys to fix" filter.
+2. Done by the integration check: the missing French value is written into `fr.json` with its formatting, saved,
+   and one undo restores it. Unsaved catalog text is read too.
+3. Done on the iPhone 17 simulator: with TranslationLab shown, Texts on Screen gave "4 key(s) on the screen
+   (matched in en 4, de 1); 1 text(s) in no catalog (written in the code?): "Written in the code"".
+4. Done on the iPhone 17 simulator with LocaleLab: Switch Language fr-FR ("The app now runs in fr-FR."), System
+   Language ("The app follows the system's language again."); Find Untranslated Text gave "Not translated:
+   "Settings"" and "Not translated: "Continue"", with LocaleLab shown again afterwards; Check Layout (Pseudo) gave
+   "Text clipped: "[Çööñţîñûé·]" is cut off: … needs about 97 pt and the view … gives it 80 pt", screen restored.
+5. Done by the integration check: a `.tsx` probe file with a literal `<Text>` string gets "Text not translated".
+6. Not done (Android emulator).
+
 ## Gaps, risks, open questions
 
 - **Offsets and encodings**: `Edit.offset` is a UTF-16 index into the text that was scanned (Kotlin `String`),
@@ -213,9 +247,8 @@ On `examples/expo-app`:
   `getText()`, or the file on disk with the same line endings). Verify with CRLF files.
 - **Save after edit**: auto-saving a document the user had dirty also saves their other unsaved changes in that
   file; JetBrains does the same. Keep, but say it in the docs.
-- **Daemon → extension requests** for MCP writes are not designed yet in `foundations/daemon-protocol.md`.
-- **Diagnostic severity**: VS Code has no "weak warning"; `Hint` shows only as dots. Decide between `Hint` and
-  `Information`.
+- **MCP**: `rn_translations` is left to the MCP feature; the daemon → extension requests it needs exist.
+- **Save after edit** applies to every `editor.applyEdits` now, not only translations.
 - **Large projects**: the JetBrains scan reads 50 catalogs and 1,658 keys each in 0.6 s; sending every dirty
   document on each scan is cheap, but the catalog payload can be several MB. Measure, and consider sending one
   catalog at a time on selection.

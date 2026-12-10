@@ -40,14 +40,13 @@ The inspection descriptions shown in the IDE's settings are in
 
 `core` keeps the logic that is not about syntax trees: `ProjectHealth`, `NewArchitecture.scan`, the
 upgrade plan, `StyleService.jsValue`, `DeclaredProps.classify` / `defaults` / `splitUnion` (pure text),
-`HardcodedTextInspection.usesI18n` (reads `package.json`). The daemon exposes them and calls the editor layer
+The daemon exposes them and calls the editor layer
 back:
 
 | Daemon method or event | Kind | Params → result / payload |
 |---|---|---|
 | `health.issues` | request | `{ path }` → `{ issues: [{ message, jsonPath, fix? }] }` |
 | `health.legacyApis` | request | `{ path, text }` → `{ uses: [{ line, column, message }] }` |
-| `l10n.usesI18n` | request | `{ path }` → `{ uses: boolean }` |
 | `a11y/locations` | event | `{ issues: [{ rule, message, severity, path, line }] }` (the last audit, mapped to source) |
 | `inspector.elementsAt` | request | `{ path, line, column }` → `{ elements: [{ id, name, host }] }` |
 | `editor.unsavedDocuments` | reverse request | `{ paths }` → `{ documents: [{ path, text }] }` |
@@ -88,7 +87,7 @@ back:
 | 5 | open location | `editor.openLocation`: `window.showTextDocument(uri, { selection })` |
 | 6 | a11y inspection | a `DiagnosticCollection` `dockside-a11y`, refreshed on `onDidChangeTextDocument` (debounced) and on open; severity Warning; `code` = rule id; `CodeActionProvider` returning `CodeActionKind.QuickFix` actions with a `WorkspaceEdit` per fix, plus "Fix all '<rule>' in file" |
 | 7 | audit annotator | the same collection, plus entries from `a11y/locations` at `tagAt(line)`; an issue already reported from the code is not shown twice (as the annotator skips it today) |
-| 9 | hardcoded text | `DiagnosticCollection` `dockside-l10n`, severity Hint or Information, on `JsxText` in files importing `react-native`, only when `l10n.usesI18n` is true |
+| 9 | hardcoded text | `DiagnosticCollection` `dockside.l10n`, severity Information, on `JsxText` in files importing `react-native`, only when the app uses an i18n library (read from `package.json` in the extension) |
 | 10 | translation edits | `editor.unsavedDocuments` (text of dirty `workspace.textDocuments` for the asked paths) and `editor.applyEdits` |
 | 11 | project health | `DiagnosticCollection` `dockside-health` on `package.json` and `app.json`, ranges found with `jsonc-parser` from `jsonPath`; CodeActions "Change to <version>", "Add <plugin> to plugins", "Remove <plugin> from plugins" built with `jsonc-parser` `modify` |
 | 12 | legacy architecture | `dockside-health` collection, Hint severity, from `health.legacyApis` on save and open |
@@ -166,10 +165,10 @@ identical; they come from the same table.
   - extension: collection `dockside-a11y`, the rules in TypeScript, CodeActions.
   - test: the cases of `plugin/src/test/kotlin/dev/dockside/a11y/editor/AccessibilityJsxInspectionTest.kt`
     as shared JSON, passing on both sides.
-- [ ] **Hardcoded text diagnostic** (use 9).
-  - core: `usesI18n`.
-  - protocol: `l10n.usesI18n`.
-  - extension: collection `dockside-l10n`.
+- [x] **Hardcoded text diagnostic** (use 9).
+  - done: `vscode/src/l10n/hardcodedText.ts` (`usesI18n` reads the nearest `package.json` in the extension, no
+    daemon method) and `vscode/src/l10n/L10nControl.ts` (collection `dockside.l10n`); see
+    [translations.md](../ship/translations.md).
   - test: the cases of `plugin/src/test/kotlin/dev/dockside/l10n/HardcodedTextInspectionTest.kt`.
 - [ ] **Project health diagnostics and fixes** (uses 11 and 12).
   - core: `ProjectHealth`, `NewArchitecture.scan`.
