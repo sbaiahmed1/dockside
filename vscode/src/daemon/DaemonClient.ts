@@ -6,7 +6,7 @@ import * as vscode from 'vscode';
 import { PROTOCOL_VERSION, type HelloResult, type SettingsParams } from '../protocol/generated';
 import { ErrorCodes, RpcConnection, RpcError } from '../rpc/connection';
 import { FLAVOR_KEY } from '../flavors/Flavors';
-import { HEALTHY_AFTER_MS, RESTART_DELAYS_MS, resolveLaunch } from './launch';
+import { prepareBundle, HEALTHY_AFTER_MS, RESTART_DELAYS_MS, resolveLaunch } from './launch';
 
 export type DaemonState =
   | { kind: 'stopped' }
@@ -52,6 +52,7 @@ export class DaemonClient implements vscode.Disposable {
     fs.mkdirSync(logDir, { recursive: true });
     let launch;
     try {
+      prepareBundle(this.context.extensionPath);
       launch = resolveLaunch(this.context.extensionPath, {
         daemonPath: config.get<string>('daemon.path', ''),
         javaHome: config.get<string>('daemon.javaHome', ''),

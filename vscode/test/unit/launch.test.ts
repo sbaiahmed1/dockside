@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { resolveLaunch } from '../../src/daemon/launch';
+import { JAR_TIME_MS, prepareBundle, resolveLaunch } from '../../src/daemon/launch';
 
 const made: string[] = [];
 afterAll(() => made.forEach((dir) => fs.rmSync(dir, { recursive: true, force: true })));
@@ -38,6 +38,23 @@ describe('resolveLaunch', () => {
     expect(custom.env.JAVA_HOME).toBe('/jdk');
     expect(custom.env.DOCKSIDE_DAEMON_OPTS).toBe('-Xmx512m "-Dname=a b"');
     expect(custom.args).not.toContain('--sim-helper');
+  });
+
+  it('passes the bundled class archive to the bundled daemon only', () => {
+    const ext = path.join(layout(['ext/daemon/bin/dockside-daemon', 'ext/daemon/runtime/bin/java', 'ext/daemon/dockside.jsa']), 'ext');
+    const archive = `-XX:SharedArchiveFile=${path.join(ext, 'daemon/dockside.jsa')}`;
+    expect(resolveLaunch(ext, { ...settings, jvmArgs: ['-Xmx512m'] }, { ...dirs, platform: 'linux' }).env.DOCKSIDE_DAEMON_OPTS).toBe(`${archive} -Xmx512m`);
+    // Another Java: the archive belongs to the bundled runtime.
+    expect(resolveLaunch(ext, { ...settings, javaHome: '/jdk' }, { ...dirs, platform: 'linux' }).env.DOCKSIDE_DAEMON_OPTS).toBeUndefined();
+  });
+
+  it('makes the bundled launcher, runtime and helper executable again, and gives the jars the build time', () => {
+    const ext = path.join(layout(['ext/daemon/bin/dockside-daemon', 'ext/daemon/runtime/bin/java', 'ext/daemon/runtime/lib/jspawnhelper', 'ext/bin/dockside-sim-helper', 'ext/daemon/lib/a.jar', 'ext/daemon/dockside.jsa']), 'ext');
+    prepareBundle(ext, 'darwin');
+    expect(fs.statSync(path.join(ext, 'daemon/lib/a.jar')).mtimeMs).toBe(JAR_TIME_MS);
+    for (const f of ['daemon/bin/dockside-daemon', 'daemon/runtime/bin/java', 'daemon/runtime/lib/jspawnhelper', 'bin/dockside-sim-helper']) {
+      expect(fs.statSync(path.join(ext, f)).mode & 0o111).toBe(0o111);
+    }
   });
 
   it('says how to build the daemon when there is none', () => {

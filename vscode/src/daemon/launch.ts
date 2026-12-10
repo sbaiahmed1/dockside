@@ -35,10 +35,19 @@ export function resolveLaunch(extensionPath: string, settings: LaunchSettings, o
     throw new Error(`The Dockside daemon was not found. Build it with \`./gradlew :daemon:installDist\` or set dockside.daemon.path.`);
   }
   const env: NodeJS.ProcessEnv = { ...(options.env ?? process.env) };
-  const runtime = path.join(extensionPath, 'daemon', 'runtime');
-  if (settings.javaHome.trim()) env.JAVA_HOME = settings.javaHome.trim();
-  else if (fs.existsSync(path.join(runtime, 'bin'))) env.JAVA_HOME = runtime;
-  if (settings.jvmArgs.length) env.DOCKSIDE_DAEMON_OPTS = settings.jvmArgs.map(quote).join(' ');
+  const bundled = path.join(extensionPath, 'daemon');
+  const runtime = path.join(bundled, 'runtime');
+  const jvmArgs = [...settings.jvmArgs];
+  if (settings.javaHome.trim()) {
+    env.JAVA_HOME = settings.javaHome.trim();
+  } else if (fs.existsSync(path.join(runtime, 'bin'))) {
+    env.JAVA_HOME = runtime;
+    // The class data archive made with this runtime at build time: a faster start. The JVM ignores an archive it
+    // cannot use, with a warning on stderr (the launcher sends the JVM's warnings there, away from JSON-RPC).
+    const archive = path.join(bundled, 'dockside.jsa');
+    if (launcher === path.join(bundled, 'bin', exe) && fs.existsSync(archive)) jvmArgs.unshift(`-XX:SharedArchiveFile=${archive}`);
+  }
+  if (jvmArgs.length) env.DOCKSIDE_DAEMON_OPTS = jvmArgs.map(quote).join(' ');
   const args = ['--stdio', '--data-dir', options.dataDir, '--log-dir', options.logDir];
   if (platform === 'darwin') {
     const helper = firstExisting([
@@ -49,6 +58,43 @@ export function resolveLaunch(extensionPath: string, settings: LaunchSettings, o
     if (helper) args.push('--sim-helper', helper);
   }
   return { command: launcher, args, env };
+}
+
+/** The modification time the build gives the bundled jars (JAR_TIME_MS in daemon/build.gradle.kts). */
+export const JAR_TIME_MS = 946684800000; // 2000-01-01T00:00:00Z
+
+/**
+ * Puts back what unpacking the VSIX may lose. The launcher, runtime and helper must be executable: whether the
+ * unpacking keeps mode bits is not something to count on. The class archive refuses jars whose modification time
+ * differs from the build's, and unpacking gives them the time of the install.
+ */
+export function prepareBundle(extensionPath: string, platform: NodeJS.Platform = process.platform): void {
+  const lib = path.join(extensionPath, 'daemon', 'lib');
+  if (fs.existsSync(path.join(extensionPath, 'daemon', 'dockside.jsa'))) {
+    for (const name of fs.readdirSync(lib).filter((n) => n.endsWith('.jar'))) {
+      const jar = path.join(lib, name);
+      try {
+        if (fs.statSync(jar).mtimeMs !== JAR_TIME_MS) fs.utimesSync(jar, JAR_TIME_MS / 1000, JAR_TIME_MS / 1000);
+      } catch {
+        // A read-only install: the daemon starts without the archive.
+      }
+    }
+  }
+  if (platform === 'win32') return;
+  const files = [
+    path.join(extensionPath, 'daemon', 'bin', 'dockside-daemon'),
+    path.join(extensionPath, 'daemon', 'runtime', 'bin', 'java'),
+    path.join(extensionPath, 'daemon', 'runtime', 'lib', 'jspawnhelper'),
+    path.join(extensionPath, 'bin', 'dockside-sim-helper'),
+  ];
+  for (const file of files) {
+    try {
+      const mode = fs.statSync(file).mode;
+      if ((mode & 0o111) !== 0o111) fs.chmodSync(file, mode | 0o755);
+    } catch {
+      // Not bundled (a build from the repository): nothing to do.
+    }
+  }
 }
 
 function firstExisting(paths: (string | undefined)[]): string | undefined {

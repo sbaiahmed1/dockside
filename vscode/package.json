@@ -6,6 +6,10 @@
   "private": true,
   "publisher": "dockside",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sbaiahmed1/dockside"
+  },
   "author": "Ahmed Sbai",
   "engines": {
     "vscode": "^1.106.0"
@@ -1791,7 +1795,7 @@
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p webview",
     "test": "vitest run",
     "test:integration": "npm run build && node test/integration/run.mjs",
-    "package": "vsce package --no-dependencies"
+    "package": "node scripts/package.mjs"
   },
   "devDependencies": {
     "@types/node": "22.18.6",
@@ -1800,6 +1804,7 @@
     "@types/vscode": "1.106.0",
     "@vscode/codicons": "0.0.46-24",
     "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
     "esbuild": "0.25.10",
     "react": "19.3.1",
     "react-dom": "19.3.1",
