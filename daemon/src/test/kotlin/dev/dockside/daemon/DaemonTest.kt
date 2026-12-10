@@ -425,6 +425,28 @@ class DaemonTest {
     }
 
     @Test
+    fun `push and links start from the app's scheme, keep saved presets and refuse a link without a scheme`() {
+        File(root, "package.json").writeText("""{"name":"app","dependencies":{"react-native":"0.84.0"}}""")
+        File(root, "app.json").writeText("""{"expo":{"name":"app","scheme":"demo"}}""")
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"push.presets","params":{}}""")
+        val first = reply(2)["result"]!!.jsonObject
+        assertEquals("demo", first["scheme"]!!.jsonPrimitive.content)
+        assertEquals(listOf("Open the home screen" to "demo://", "Order shipped" to ""), first["presets"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content to it.jsonObject["url"]!!.jsonPrimitive.content })
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"push.savePresets","params":{"presets":[{"name":"Explore","kind":"link","url":"demo://explore"}]}}""")
+        reply(3)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"push.presets","params":{}}""")
+        val saved = reply(4)["result"]!!.jsonObject["presets"]!!.jsonArray.single().jsonObject
+        assertEquals("demo://explore", saved["url"]!!.jsonPrimitive.content)
+        assertEquals("{}", saved["data"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"push.savePresets","params":{"presets":[{"name":" ","kind":"push"}]}}""")
+        assertEquals(-32602, reply(5)["error"]!!.jsonObject["code"]!!.jsonPrimitive.content.toInt())
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"push.openLink","params":{"url":"explore"}}""")
+        assertEquals(-32602, reply(6)["error"]!!.jsonObject["code"]!!.jsonPrimitive.content.toInt())
+    }
+
+    @Test
     fun `health checks the project, plans an upgrade from npm, and refuses what is not on offer`() {
         File(root, "package.json").writeText("""{"name":"app","dependencies":{"react-native":"0.84.0","expo":"~57.0.3","expo-video":"~56.0.0"}}""")
         File(root, "node_modules/expo").mkdirs()

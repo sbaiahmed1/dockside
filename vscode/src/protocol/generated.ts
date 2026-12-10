@@ -1522,6 +1522,36 @@ export interface PropDeclarations {
   props: PropDeclaration[];
 }
 
+export interface PushLink {
+  url: string;
+}
+
+export interface PushPreset {
+  name: string;
+  kind: string;
+  title?: string;
+  body?: string;
+  data?: string;
+  url?: string;
+}
+
+export interface PushPresets {
+  scheme?: string;
+  presets: PushPreset[];
+}
+
+export interface PushSendParams {
+  title: string;
+  body?: string;
+  data?: string;
+}
+
+export interface PushSent {
+  ok: boolean;
+  how: string;
+  notAllowed?: boolean;
+}
+
 export interface Range {
   start: Position;
   end: Position;
@@ -1719,6 +1749,10 @@ export interface RunStatus {
 export interface RunTestParams {
   file?: string;
   yaml?: string;
+}
+
+export interface SavePushPresets {
+  presets: PushPreset[];
 }
 
 export interface SaveTestParams {
@@ -2382,6 +2416,10 @@ export interface Requests {
   "health.apply": { params: Empty; result: HealthApplyResult };
   "arch.report": { params: Empty; result: ArchReport };
   "arch.scanText": { params: ArchScanParams; result: ArchUses };
+  "push.presets": { params: Empty; result: PushPresets };
+  "push.savePresets": { params: SavePushPresets; result: Empty };
+  "push.send": { params: PushSendParams; result: PushSent };
+  "push.openLink": { params: PushLink; result: Empty };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };
