@@ -28,4 +28,15 @@ class BundleAnalyzerTest {
         val url = BundleAnalyzer.productionUrl("http://127.0.0.1:8081/node_modules/expo-router/entry.bundle//&platform=ios&dev=true&lazy=true&minify=false&transform.engine=hermes&transform.bytecode=1&app=x")
         assertEquals("http://127.0.0.1:8081/node_modules/expo-router/entry.bundle?platform=ios&transform.engine=hermes&app=x&dev=false&minify=true&lazy=false&runModule=true&modulesOnly=false", url)
     }
+
+    @Test
+    fun `the source map is the one the bundle names, else the bundle URL's own`() {
+        val virtual = "http://127.0.0.1:8081/.expo/.virtual-metro-entry.bundle?platform=ios&dev=false"
+        val named = "http://127.0.0.1:8081/node_modules/expo-router/entry.map?platform=ios&dev=false"
+        assertEquals(named, BundleAnalyzer.mapUrl(virtual, "var a=1;\n//# sourceMappingURL=$named\n"))
+        assertEquals(named, BundleAnalyzer.mapUrl(virtual, "var a=1;\n//# sourceMappingURL=$named\n//# debugId=7526af18-a240-4ef7-8108-35d1103e206d\n"))
+        assertEquals("http://127.0.0.1:8081/index.map?platform=ios", BundleAnalyzer.mapUrl("http://127.0.0.1:8081/index.bundle?platform=ios", "var a=1;\n//# sourceMappingURL=/index.map?platform=ios"))
+        assertEquals("http://127.0.0.1:8081/.expo/.virtual-metro-entry.map?platform=ios&dev=false", BundleAnalyzer.mapUrl(virtual, "var a=1;"))
+        assertEquals("http://127.0.0.1:8081/.expo/.virtual-metro-entry.map?platform=ios&dev=false", BundleAnalyzer.mapUrl(virtual, "var a=1;\n//# sourceMappingURL=data:application/json;base64,e30="))
+    }
 }

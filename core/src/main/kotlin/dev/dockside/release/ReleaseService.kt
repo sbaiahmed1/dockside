@@ -59,7 +59,7 @@ class ReleaseService(private val ctx: DocksideContext) {
                     withContext(Dispatchers.IO) {
                         val url = BundleAnalyzer.productionUrl(running)
                         val bundle = BundleAnalyzer.fetch(url)
-                        val map = runCatching { BundleAnalyzer.fetch(BundleAnalyzer.mapUrl(url)) }.getOrNull()
+                        val map = runCatching { BundleAnalyzer.fetch(BundleAnalyzer.mapUrl(url, bundle)) }.getOrNull()
                         SecurityChecks.bundleSecrets(bundle, map, root)
                     }
                 }.onSuccess { findings += it }.onFailure { notes += "The production bundle could not be built: ${it.message}"; docksideLog().info(it) }

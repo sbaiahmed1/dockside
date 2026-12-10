@@ -59,6 +59,16 @@ object BundleAnalyzer {
 
     fun mapUrl(bundleUrl: String): String = bundleUrl.replaceFirst(".bundle", ".map")
 
+    /**
+     * The source map of [bundle], fetched from [bundleUrl]: the URL its last `sourceMappingURL` comment names, which a `debugId` comment may follow (Expo's
+     * `/.expo/.virtual-metro-entry.bundle` answers, but its `.map` is a 404: the comment names the real entry's map),
+     * else [mapUrl].
+     */
+    fun mapUrl(bundleUrl: String, bundle: String): String {
+        val named = Regex("""//# sourceMappingURL=(\S+)""").findAll(bundle.takeLast(4096)).lastOrNull()?.groupValues?.get(1)
+        return named?.takeUnless { it.startsWith("data:") }?.let { runCatching { URI(bundleUrl).resolve(it).toString() }.getOrNull() } ?: mapUrl(bundleUrl)
+    }
+
     suspend fun fetch(url: String): String {
         val request = HttpRequest.newBuilder(URI(url)).timeout(Duration.ofMinutes(5)).GET().build()
         val response = http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
@@ -69,7 +79,7 @@ object BundleAnalyzer {
     suspend fun analyze(runningUrl: String): Analysis {
         val url = productionUrl(runningUrl)
         val bundle = fetch(url)
-        val map = fetch(mapUrl(url))
+        val map = fetch(mapUrl(url, bundle))
         return analyze(url, bundle, map)
     }
 
