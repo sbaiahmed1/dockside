@@ -1,6 +1,6 @@
 # Expo health and upgrade
 
-**Phase:** P4 · **Status:** not started
+**Phase:** P4 · **Status:** done
 
 ## Goal
 
@@ -57,15 +57,16 @@ with VS Code APIs.
 - `ExpoDoctor.run(project)` → `ExpoDoctor.run(app)` on the core process runner and core `NodeCommands`.
 - `HealthService` → core `HealthService` on `DocksideContext`, keeping the three state machines; they are sent as
   events. Two things move out to the extension:
-  - writing `package.json` (`WriteCommandAction` on the `Document`) → the extension applies the new text with a
-    `WorkspaceEdit` and saves, then asks the daemon to install;
+  - writing `package.json` (`WriteCommandAction` on the `Document`) → `HealthService.apply` in the daemon edits it
+    through the editor (`ClientEditors`: one `WorkspaceEdit` applied and saved by the extension), then installs;
   - `packageJsonChange` is computed in the daemon from the text the extension sends (the open document's text, which
     may be unsaved), so the diff and the write use the same "before".
 - `install` streams output through the process runner as events.
 
 | Daemon method or event | Kind | Params → result / payload |
 |---|---|---|
-| `health.check` | request | `{ root? }` → `{ issues: [{ kind: "version" \| "pluginMissing" \| "pluginNotListed", file, key, message, expected?, error }] }` |
+| `health.get` | request | `{}` → `{ versions, doctor, targets, upgrade, output }` (the tab's state when it opens) |
+| `health.check` | request | `{ root?, packageJson?, appJson? }` (unsaved text in place of the files) → `{ issues: [{ kind: "version" \| "pluginMissing" \| "pluginNotListed", file, key, message, expected?, error }] }` |
 | `health.versions` | request | `{}` → `{ expo?, reactNative? }` |
 | `health.runDoctor` | request | `{}` → `{}` (result arrives as `health/doctor`) |
 | `health/doctor` | event | `{ state: "idle" \| "running" \| "notExpo" \| "done", exitCode?, output?, summary?, passed? }` |
@@ -73,16 +74,17 @@ with VS Code APIs.
 | `health/targets` | event | `{ state: "idle" \| "loading" \| "loaded" \| "failed", expo?, current?, targets?: Target[], message? }` |
 | `health.plan` | request | `{ target }` → `{}` |
 | `health.cancelPlan` | request | `{}` → `{}` |
-| `health.applied` | request | `{ packageJson: string, target }` → `{ text: string }` (the plan applied to the given text) |
-| `health.install` | request | `{ target }` → `{}` (after the extension has written package.json) |
+| `health.applied` | request | `{ packageJson }` → `{ text? }` (the ready plan applied to the given text) |
+| `health.nativeDiff` | request | `{}` → `{ text? }` (React Native's template diff of the plan) |
+| `health.apply` | request | `{}` → `{ started, message? }` (writes the ready plan into package.json, then installs) |
 | `health/upgrade` | event | `{ state: "none" \| "planning" \| "ready" \| "installing" \| "installed" \| "failed", target?, plan?: Plan, expo?, ok?, message? }` |
-| `health/installOutput` | event | `{ text }` (appended chunks, ANSI stripped) |
+| `health/installOutput` | event | `{ text, reset }` (appended chunks, ANSI stripped; `reset` replaces what was sent) |
 
-`Plan` = `{ target, changes: [{ name, from, to }], notes, nativeDiff?, nativeDiffUrl? }`.
+`Plan` = `{ target, changes: [{ name, from, to }], notes, nativeDiffUrl? }`.
 
 ## VS Code surface
 
-- A **Health** webview view in the `dockside` container: versions, Expo Doctor section, Upgrade section, install
+- A **Health** tab under Ship in the Dockside webview: versions, Expo Doctor section, Upgrade section, install
   output (as the JetBrains tab).
 - Commands (Command Palette, the equivalent of the Tools menu): `dockside.runExpoDoctor` ("Dockside: Run Expo
   Doctor"), `dockside.upgrade` ("Dockside: Upgrade Expo / React Native…"); both reveal the Health view first.
@@ -95,7 +97,7 @@ with VS Code APIs.
   `issue.error`, else `Warning`. Refreshed on open, on save, and when `node_modules/expo/package.json` changes
   (`FileSystemWatcher`).
 - **Code actions**: a `CodeActionProvider` for `{ language: "json", pattern: "**/{package,app}.json" }` with
-  `CodeActionKind.QuickFix`: "Set version to X" (replace the string), "Remove plugin X" (delete the element and its
+  `CodeActionKind.QuickFix`: "Change to X" (replace the string), "Remove X from plugins" (delete the element and its
   comma), "Add X to plugins" (insert into `expo.plugins`, creating the array if needed). Edits built with
   `jsonc-parser`'s `modify` + `applyEdits` so formatting is kept.
 - **Upgrade diff**: "Show the package.json diff" runs
@@ -105,57 +107,57 @@ with VS Code APIs.
 - **Template diff**: `workspace.openTextDocument({ content: plan.nativeDiff, language: "diff" })` then
   `showTextDocument` (in place of `LightVirtualFile`).
 - **Release notes**: `env.openExternal(plan.notes)`.
-- **Apply and Install**: `WorkspaceEdit.replace(fullRange, health.applied(text))`, `workspace.applyEdit`,
-  `document.save()`, then `health.install`. One undo restores `package.json` (not `node_modules`).
+- **Apply and Install**: `health.apply`; the daemon writes `package.json` through the editor (one `WorkspaceEdit`,
+  saved), then installs; a progress notification follows it. One undo restores `package.json` (not `node_modules`).
 
 ## Sub-features
 
-- [ ] **Version issues in package.json** (range excludes the SDK's expected version; installed version differs).
+- [x] **Version issues in package.json** (range excludes the SDK's expected version; installed version differs). (done: `health.check` with the documents' unsaved text; the fix is titled "Change to X", as the plugin's; `ProjectHealthTest`, `healthJson.test.ts` and the integration check apply it before saving)
   - core: `ProjectHealth.versions`, `Semver`.
   - protocol: `health.check`.
-  - extension: diagnostic on the version string; quick fix "Set version to X".
+  - extension: diagnostic on the version string; quick fix "Change to X".
   - test: `ProjectHealthTest.kt` on `core`; `@vscode/test-electron` test on a fixture project applies the fix.
-- [ ] **Config plugin not installed** (in `expo.plugins` of app.json) → remove it.
+- [x] **Config plugin not installed** (in `expo.plugins` of app.json) → remove it. (done: also an `["name", { options }]` entry; the whole entry goes with its comma)
   - core: `ProjectHealth.plugins`.
   - extension: diagnostic on the plugin string; quick fix removes the element and the comma.
   - test: fixture with a missing plugin.
-- [ ] **Package whose plugin sets permissions, not in `plugins`** → add it.
+- [x] **Package whose plugin sets permissions, not in `plugins`** → add it. (done: appended at the end of `plugins`, or the array created; a bare app.json without `expo` uses the top-level `plugins`)
   - core: `ProjectHealth.plugins`.
   - extension: diagnostic on the `plugins` / `expo` key; quick fix adds it (array created when missing).
   - test: fixture without `plugins`.
-- [ ] **Only for Expo apps**: nothing shown without `node_modules/expo` next to the file.
+- [x] **Only for Expo apps**: nothing shown without `node_modules/expo` next to the file. (done: checked in the extension and again in `health.check`, which returns no issues without it)
   - extension: check before publishing diagnostics.
-- [ ] **Run Expo Doctor** (`npx --yes expo-doctor`, `EXPO_NO_TELEMETRY=1`, `CI=1`), summary line, output.
+- [x] **Run Expo Doctor** (`npx --yes expo-doctor`, `EXPO_NO_TELEMETRY=1`, `CI=1`), summary line, output. (done: run by hand on the example app; no fake-`npx` contract test)
   - core: `ExpoDoctor.run` on the process runner.
   - protocol: `health.runDoctor`, `health/doctor`.
   - extension: command, button, OutputChannel; "not an Expo app" state.
   - test: contract test with a fake `npx` on the path.
-- [ ] **Current versions** (installed in `node_modules`, else declared).
+- [x] **Current versions** (installed in `node_modules`, else declared). (done: the line at the top of the Health tab, read again after an install)
   - core: `HealthService.versions`.
   - protocol: `health.versions`.
-- [ ] **Check for Newer Versions**: Expo SDKs (one per SDK, newest patch; each with its React Native) or React
-      Native minors; the next one recommended, the latest marked.
+- [x] **Check for Newer Versions**: Expo SDKs (one per SDK, newest patch; each with its React Native) or React
+      Native minors; the next one recommended, the latest marked. (done: the daemon contract test serves npm and unpkg from a local server)
   - core: `expoTargets`, `reactNativeTargets`, `reactNativeForExpo` (network: npm registry, unpkg).
   - protocol: `health.checkVersions`, `health/targets`.
   - extension: targets list.
   - test: `UpgradeAssistantTest.kt` (it already points the URLs at a local server).
-- [ ] **Review Upgrade (plan)**: package changes, notes link, native template diff when `ios/` and `android/` are
-      kept by hand.
+- [x] **Review Upgrade (plan)**: package changes, notes link, native template diff when `ios/` and `android/` are
+      kept by hand. (done: `health.plan` accepts only a version from the loaded list)
   - core: `expoPlan`, `reactNativePlan`.
   - protocol: `health.plan`, `health/upgrade` (ready with `plan`).
   - extension: plan table Package / Now / After the upgrade; links.
-- [ ] **package.json diff before writing**.
+- [x] **package.json diff before writing**. (done: checked by hand; the contract test covers `health.applied`, no test-electron check of the diff editor)
   - core: `UpgradeAssistant.applied` via `health.applied`.
   - extension: `vscode.diff` with a content provider for the right side.
   - test: `@vscode/test-electron`: the diff editor opens with the expected title and right-hand text.
-- [ ] **React Native's template changes** opened as a `.diff` document.
+- [x] **React Native's template changes** opened as a `.diff` document. (done: fetched on request with `health.nativeDiff`, not sent in events; not run, the example app is Expo)
   - extension: untitled document with language `diff`.
-- [ ] **Apply and Install**: version strings only, one undoable edit, saved; `npm install` (and `npx --yes expo
-      install --fix`); output streamed; versions checked again after a success.
+- [x] **Apply and Install**: version strings only, one undoable edit, saved; `npm install` (and `npx --yes expo
+      install --fix`); output streamed; versions checked again after a success. (done: in the daemon, see Settled; install not run end to end, see Acceptance results)
   - core: `install` via the process runner, `health/installOutput`, `health/upgrade` installed / ok.
-  - extension: `WorkspaceEdit` + save, then `health.install`; output area; progress notification.
+  - extension: `health.apply`; output area; progress notification.
   - test: contract test with a fake `npm`; by hand on a copy of the example app.
-- [ ] **Cancel** a ready or failed plan.
+- [x] **Cancel** a ready or failed plan. (done)
   - protocol: `health.cancelPlan`.
 
 ## Depends on
@@ -184,15 +186,44 @@ No device needed: these are project checks. On `examples/expo-app`:
    with output, and lists newer versions again. Undo in the editor restores `package.json`.
 5. For a React Native (non-Expo) target, the template diff opens as a `.diff` document.
 
+## Settled during the work
+
+- **Health is a Ship tab** of the Dockside webview, next to EAS, not a separate webview view.
+- **Apply runs in the daemon**: `health.apply` calls core `HealthService.apply`, which writes `package.json` through
+  the editor (the daemon's `ClientEditors` asks the extension for one `WorkspaceEdit`, saved), so one undo restores
+  it, then installs. The extension does not write the file itself; `health.applied` is used only for the diff. When
+  the edit is refused the upgrade fails with a message and nothing is installed.
+- **Diagnostics read unsaved text**: `health.check { root, packageJson, appJson }` takes the open documents' text
+  (`ProjectHealth.check` gained optional text parameters), refreshed 300 ms after a change, on open, on save and when
+  `node_modules/expo/package.json` changes. A quick fix clears its diagnostic before the file is saved.
+- **`jsonc-parser`** places the issues and builds the fixes with `modify`, keeping the file's indent. esbuild bundles
+  its ES modules build (an alias in `esbuild.mjs`): its `main` UMD build requires its parts at run time and broke the
+  bundle.
+- **`dockside.upgrade`** shows the tab and runs Check for Newer Versions.
+- **The daemon starts each domain's events on its own**: one domain that throws in `start` no longer stops the
+  others' events.
+
+## Acceptance results
+
+1. Run Expo Doctor on the example app, by hand in VS Code 1.149.1: the summary and output show in the tab. The result
+   is "19/20 checks passed": the example app's installed packages are behind SDK 58.1 (expo-doctor's own finding),
+   not a Dockside fault.
+2. Passed: integration check "marks project health problems…": `package.json` and `app.json` of the example app
+   have no Dockside diagnostic, and none show in the Problems count by hand.
+3. Passed on a temporary fixture outside the repo (same integration check): a version outside the SDK's range, a
+   plugin not installed and a permission plugin not listed each show a diagnostic in the right place; each quick fix
+   repairs it in the unsaved text and its diagnostic goes away.
+4. Partly: Check for Newer Versions lists SDK 58 (58.1.2) and SDK 59 (recommended, latest); Review Upgrade shows 28
+   changes; the package.json diff opens in VS Code's diff editor. Apply and Install was not run: it would need a
+   copy of the app with its `node_modules` and a real install. It goes through the plugin's own `HealthService.apply`.
+5. Not run: no React Native (non-Expo) app at hand.
+
+Checks: core health tests, daemon 68/0, vitest 214, integration 18/0.
+
 ## Gaps, risks, open questions
 
-- **`jsonc-parser`** is the parser VS Code's own JSON support is built on and is published on npm; using it in the
-  extension is assumed, not yet checked for bundle size with esbuild.
 - **Conflict with VS Code's npm features**: VS Code's built-in npm extension also adds hovers and code actions in
   `package.json`; check that both sets of quick fixes appear without clashing.
-- **Diagnostic freshness**: JetBrains runs the inspection on each analysis; here `health.check` reads files on disk,
-  so diagnostics on an unsaved, edited `package.json` may lag until save. Option: send the document text
-  (`health.check { packageJson, appJson }`); needs a small change in `ProjectHealth` to take text in place of files.
 - **Install from the daemon vs a terminal**: the install runs in the daemon (output in the view). Some users expect it
   in a terminal; possible later as a setting.
 - **`vscode.diff` right side**: needs a registered `TextDocumentContentProvider`; read-only by design, which matches
