@@ -113,8 +113,8 @@ added yet.
   - test: `npm run build` produces `dist/extension.js` and `media/webview.js`.
 - [ ] **Gradle tasks for core and daemon** listed under Core work. Done: `:core:test`, `:daemon:test`,
   `:daemon:generateProtocolTypes`, `:daemon:installDist`, `:daemon:bundle` (with `checkNotices`,
-  `checkRuntimeModules`, `jlinkRuntime`, `trainClassArchive`). Missing: `:daemon:notarizeDaemon`, and a
-  `:daemon:signDaemonRuntime` only if the runtime is re-signed (see [daemon-packaging.md](daemon-packaging.md)).
+  `checkRuntimeModules`, `jlinkRuntime`, `trainClassArchive`). Developer ID signing is part of
+  `stageBundle` and notarization part of `npm run package` (see [daemon-packaging.md](daemon-packaging.md)).
   - core: `:core:test`.
   - protocol: `:daemon:generateProtocolTypes`.
   - extension: none.

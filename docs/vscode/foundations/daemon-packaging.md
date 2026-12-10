@@ -1,7 +1,7 @@
 # Daemon packaging
 
 **Phase:** P0 · **Status:** in progress (the darwin-arm64 VSIX with the daemon, its runtime and class archive is built
-and tested on this Mac; Developer ID signing, notarization, the other targets and CI remain)
+signed with a Developer ID, notarized and tested on this Mac; the other targets and CI remain)
 
 ## Goal
 
@@ -147,9 +147,8 @@ Reuse the existing tasks and secrets (`DOCKSIDE_SIGN_IDENTITY`, `DOCKSIDE_NOTARY
   - protocol: none.
   - extension: passes `-XX:SharedArchiveFile`.
   - test: time from spawn to `daemon.hello` answered, with and without the archive, on an Apple silicon Mac.
-- [ ] **Signing and notarization** (partly: the runtime keeps the Eclipse Foundation's Developer ID signatures, the
-  VSIX has the ad hoc signed helper; Developer ID signing and notarization of the VSIX contents are not done) of the
-  runtime with the helper.
+- [x] **Signing and notarization** (done for darwin-arm64: `stageBundle` signs the runtime and the jars' macOS
+  libraries, `signSimHelper` the helper, and `npm run package` notarizes the stage) of the runtime with the helper.
   - core: none.
   - protocol: none.
   - extension: none.
@@ -206,11 +205,21 @@ Reuse the existing tasks and secrets (`DOCKSIDE_SIGN_IDENTITY`, `DOCKSIDE_NOTARY
   `daemon/NOTICES.txt`. `checkNotices` fails the build when a jar is not named in it. The runtime keeps its `legal/`
   folder.
 - **Signatures.**
-  - jlink copies Temurin's native files unchanged. All 31 Mach-O files in `runtime/` keep valid Developer ID
-    signatures of the Eclipse Foundation (team `JCDTMS22B4`), with a timestamp and the hardened runtime.
-  - `bin/java` already has `com.apple.security.cs.allow-jit`.
-  - No ad hoc signing is needed to run it. Files installed from a local VSIX carry `com.apple.provenance` but no
-    quarantine attribute.
+  - jlink copies Temurin's native files unchanged: without a signing identity, all 31 Mach-O files in `runtime/`
+    keep the Eclipse Foundation's Developer ID signatures (team `JCDTMS22B4`), enough to run on the building Mac.
+  - With `DOCKSIDE_SIGN_IDENTITY` (a "Developer ID Application" identity in the keychain), `stageBundle` signs, with
+    the hardened runtime and a timestamp:
+    - every Mach-O file under `runtime/`; executables get `daemon/runtime.entitlements` (`allow-jit`,
+      `allow-unsigned-executable-memory`, `disable-library-validation`: Temurin's set without the debugging ones);
+    - the macOS libraries inside the bundled copy of each jar. `grpc-netty-shaded` holds Netty's TLS library for
+      arm64 (ad hoc signed) and x86_64 (unsigned), and the notary service rejects unsigned code inside jars. The
+      jars in `installDist` are left as they are.
+  - The class archive is made after signing, so it matches the signed jars.
+  - `npm run package` with `DOCKSIDE_NOTARY_PROFILE` too (a `notarytool store-credentials` profile) checks the
+    signatures, sends the whole stage as one ZIP to `xcrun notarytool submit --wait`, and stops with Apple's log
+    unless the result is `Accepted`. Executables outside an app cannot be stapled: Gatekeeper looks the ticket up
+    online, as for the plugin's helper.
+  - Files installed from a local VSIX carry `com.apple.provenance` but no quarantine attribute.
 
 ### Measured
 
@@ -244,7 +253,12 @@ Run on this Mac on 2026-12-10, on branch `feature/vscode-packaging`.
    no development path and the daemon settings left empty. Opening `examples/expo-app` started
    `<extension>/daemon/runtime/bin/java` with the archive, and the jars got the build time back. The daemon was
    "ready in" 1.32 s on the second start, and listed the iOS simulators, the physical iPhones and the Android AVD.
-   Not run: a Mac with no JDK, a Developer ID signed and notarized VSIX, and a downloaded copy (quarantine).
+   Not run: a Mac with no JDK, and a downloaded copy (quarantine).
+   Signed and notarized on 2026-12-11: Apple accepted the first submission (about 30 minutes, a new team's first).
+   On the installed copy, the helper, `java`, `jspawnhelper` and `libjvm.dylib` pass `codesign --verify --strict`,
+   and `spctl --assess --type open --context context:primary-signature` answers "accepted, source=Notarized
+   Developer ID". All 31 runtime files and both Netty libraries carry the owner's team. The daemon was ready in
+   1.36 s in VS Code (122 MB) and listed the devices.
 2. Not run: no Intel Mac, and no darwin-x64 build.
 3. Added: the integration suite (21 tests) passes with the daemon on the linked runtime
    (`DOCKSIDE_JAVA_HOME=daemon/build/bundle/darwin-arm64/daemon/runtime`). A small program on the runtime makes an
@@ -253,10 +267,8 @@ Run on this Mac on 2026-12-10, on branch `feature/vscode-packaging`.
 
 ## Gaps, risks, open questions
 
-- **Signing (needs the owner).** Either keep the Eclipse Foundation's signatures on the runtime and notarize the
-  contents as they are (notarization accepts any valid Developer ID signature with a timestamp and the hardened
-  runtime; to verify with a first submission), or re-sign everything with `DOCKSIDE_SIGN_IDENTITY`. Either way the
-  helper needs Developer ID signing, and the VSIX contents need one notarization (`notarizeDaemon`, not written).
+- CI signing: the Developer ID certificate and the notary credentials have to reach the macOS runner as secrets
+  (a `.p12` imported into a temporary keychain, and an App Store Connect API key for `notarytool`); not set up.
 - Whether files extracted from a VSIX that VS Code downloads from the Marketplace carry the quarantine attribute is
   still not verified. A local install does not set it. Notarize anyway.
 - Other targets: darwin-x64, linux-x64 and win32-x64 runtimes and archives are built on runners of those platforms;
