@@ -128,7 +128,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Store checks | [ship/store-checks.md](ship/store-checks.md) | P4 | `release/` | webview, open file at line | done |
 | Security checks | [ship/security-checks.md](ship/security-checks.md) | P4 | `release/SecurityChecks.kt` | webview | done |
 | App size | [ship/app-size.md](ship/app-size.md) | P4 | `release/AppSize.kt` | webview | done |
-| Bundle analysis | [ship/bundle-analysis.md](ship/bundle-analysis.md) | P4 | `bundle/` | webview | not started |
+| Bundle analysis | [ship/bundle-analysis.md](ship/bundle-analysis.md) | P4 | `bundle/` | webview | done |
 | Translations | [ship/translations.md](ship/translations.md) | P4 | `l10n/` | Diagnostics, webview | not started |
 | Screen tour | [ship/screen-tour.md](ship/screen-tour.md) | P4 | `preview/ScreenTour.kt` | webview | not started |
 | EAS | [ship/eas.md](ship/eas.md) | P4 | `eas/` | webview | not started |
