@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { Bridge, PROTOCOL, type Deps, type Tool } from "../src/bridge.js";
-import { choose, NOT_RUNNING, readInstances, type Instance } from "../src/instances.js";
+import { choose, editorName, NOT_RUNNING, readInstances, type Instance } from "../src/instances.js";
 
 const instance = (over: Partial<Instance> = {}): Instance => ({
   pid: 1,
@@ -124,6 +124,19 @@ describe("the bridge", () => {
     expect(requests).toHaveLength(0);
   });
 
+  it("names VS Code when Dockside runs there", async () => {
+    const vscode = instance({ ide: "vscode", version: "0.4.0" });
+    const status = textOf((await setup({ running: [vscode] }).ask("tools/call", { name: "dockside_status" })).result);
+    expect(status).toContain("Connected to VS Code (Dockside 0.4.0");
+    const lost = setup({ running: [vscode], answer: () => new TypeError("fetch failed") });
+    expect(textOf((await lost.ask("tools/call", { name: "rn_tap", arguments: {} })).result)).toContain("Is VS Code still open with /work/app?");
+    const older = setup({ running: [instance({ ide: "vscode", protocol: PROTOCOL - 1, version: "0.0.1" })] });
+    expect(textOf((await older.ask("tools/call", { name: "rn_tap" })).result)).toContain("Update it in VS Code");
+    expect(editorName("WebStorm 2026.3.0.1")).toBe("WebStorm");
+    expect(editorName("IntelliJ IDEA 2026.3")).toBe("IntelliJ IDEA");
+    expect(editorName(undefined)).toBe("the IDE");
+  });
+
   it("tells the client the tools changed when Dockside starts", async () => {
     const t = setup({ running: [] });
     await t.ask("tools/list");
@@ -153,6 +166,16 @@ describe("finding Dockside", () => {
     const found = readInstances(dir, (pid) => pid !== 11);
     expect(found.map((i) => i.pid)).toEqual([10]);
     expect(readInstances(join(dir, "missing"))).toEqual([]);
+  });
+
+  it("reads an instance written by the VS Code daemon", () => {
+    const dir = mkdtempSync(join(tmpdir(), "dockside-"));
+    dirs.push(dir);
+    writeFileSync(join(dir, "20.json"), JSON.stringify({ pid: 20, port: 47823, token: "k", protocol: PROTOCOL, version: "0.4.0", ide: "vscode", projects: [{ name: "expo-app", path: "/work/expo-app" }] }));
+    const [found] = readInstances(dir, () => true);
+    expect(found.ide).toBe("vscode");
+    const c = choose([found, instance({ pid: 2, projects: [{ name: "other", path: "/work/other" }] })], "/work/expo-app/src");
+    expect("project" in c && c.instance.pid).toBe(20);
   });
 
   it("picks the innermost open project the agent works in", () => {

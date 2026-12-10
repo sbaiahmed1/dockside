@@ -1,4 +1,4 @@
-import { choose, NOT_RUNNING, type Choice, type Instance } from "./instances.js";
+import { choose, editorName, NOT_RUNNING, type Choice, type Instance } from "./instances.js";
 
 /** Version of what this package and the Dockside plugin say to each other (DocksideTools.PROTOCOL). */
 export const PROTOCOL = 1;
@@ -70,7 +70,7 @@ export class Bridge {
           capabilities: { tools: { listChanged: true } },
           serverInfo: { name: "dockside", version: this.deps.version },
           instructions:
-            "Tools of Dockside, the React Native and Expo plugin for WebStorm: see and drive the iOS simulator or Android emulator, run the app, read its logs and network traffic, inspect components. WebStorm must be open with the project.",
+            "Tools of Dockside, the React Native and Expo plugin for WebStorm and VS Code: see and drive the iOS simulator or Android emulator, run the app, read its logs and network traffic, inspect components. WebStorm or VS Code must be open with the project.",
         };
       case "ping":
         return {};
@@ -93,9 +93,13 @@ export class Bridge {
   /** Why the chosen instance can't be used with this package, if it can't. */
   private mismatch(instance: Instance): string | null {
     if (instance.protocol === PROTOCOL) return null;
+    const vscode = instance.ide === "vscode";
+    const dockside = vscode ? "the Dockside extension" : "the Dockside plugin";
     return instance.protocol > PROTOCOL
-      ? `This dockside-mcp (${this.deps.version}) is older than the Dockside plugin (${instance.version}). Update it: restart your MCP client so npx fetches dockside-mcp@latest, or run npm install -g dockside-mcp@latest if you installed it.`
-      : `The Dockside plugin (${instance.version}) is older than dockside-mcp (${this.deps.version}). Update the plugin in WebStorm: Settings | Plugins.`;
+      ? `This dockside-mcp (${this.deps.version}) is older than ${dockside} (${instance.version}). Update it: restart your MCP client so npx fetches dockside-mcp@latest, or run npm install -g dockside-mcp@latest if you installed it.`
+      : vscode
+        ? `The Dockside extension (${instance.version}) is older than dockside-mcp (${this.deps.version}). Update it in VS Code: Extensions view.`
+        : `The Dockside plugin (${instance.version}) is older than dockside-mcp (${this.deps.version}). Update the plugin in ${editorName(instance.ide)}: Settings | Plugins.`;
   }
 
   private async post(instance: Instance, project: string, method: string, params: object): Promise<any> {
@@ -142,7 +146,7 @@ export class Bridge {
       return await this.post(choice.instance, choice.project.path, "tools/call", { name, arguments: args });
     } catch (e) {
       const why = (e as Error).name === "TimeoutError" ? "did not answer in time" : `could not be reached (${(e as Error).message})`;
-      return failure(`Dockside ${why}. Is WebStorm still open with ${choice.project.path}?`);
+      return failure(`Dockside ${why}. Is ${editorName(choice.instance.ide)} still open with ${choice.project.path}?`);
     }
   }
 
@@ -152,7 +156,7 @@ export class Bridge {
     const lines = [`dockside-mcp ${this.deps.version} (protocol ${PROTOCOL}), for ${this.deps.wanted}`];
     if ("error" in choice) lines.push(choice.error);
     else {
-      lines.push(`Connected to ${choice.instance.ide ?? "the IDE"} (Dockside ${choice.instance.version}, protocol ${choice.instance.protocol}), project ${choice.project.path}.`);
+      lines.push(`Connected to ${choice.instance.ide === "vscode" ? "VS Code" : choice.instance.ide ?? "the IDE"} (Dockside ${choice.instance.version}, protocol ${choice.instance.protocol}), project ${choice.project.path}.`);
       const mismatch = this.mismatch(choice.instance);
       if (mismatch) lines.push(mismatch);
     }

@@ -16,7 +16,13 @@ export interface Instance {
 export type Choice = { instance: Instance; project: { name: string; path: string } } | { error: string };
 
 export const NOT_RUNNING =
-  "Dockside isn't running. Open your React Native project in WebStorm (with the Dockside plugin installed), then try again.";
+  "Dockside isn't running. Open your React Native project in WebStorm or VS Code with Dockside installed, then try again.";
+
+/** The editor an instance runs in, for messages: "VS Code", or the IDE's name without its version ("WebStorm"). */
+export function editorName(ide: string | undefined): string {
+  if (ide === "vscode") return "VS Code";
+  return ide?.replace(/\s+\d[\w.]*$/, "").trim() || "the IDE";
+}
 
 export function instancesDir(): string {
   return join(homedir(), ".dockside", "instances");
@@ -94,7 +100,7 @@ export function choose(instances: Instance[], wanted: string): Choice {
   if (all.length === 1) return all[0];
   return {
     error:
-      `Several projects are open in WebStorm (${all.map((c) => c.project.path).join(", ")}). ` +
+      `Several projects are open in Dockside (${all.map((c) => c.project.path).join(", ")}). ` +
       "Start the agent in one of them, or set DOCKSIDE_PROJECT to the one to use.",
   };
 }
