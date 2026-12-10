@@ -1,6 +1,7 @@
 # Daemon packaging
 
-**Phase:** P0 · **Status:** in progress (distribution and the `a11y` subcommand done)
+**Phase:** P0 · **Status:** in progress (distribution and the `a11y` subcommand done; no bundled runtime yet, so the VSIX
+carries no daemon)
 
 ## Goal
 
@@ -111,9 +112,10 @@ Reuse the existing tasks and secrets (`DOCKSIDE_SIGN_IDENTITY`, `DOCKSIDE_NOTARY
 
 ## VS Code surface
 
-- The extension resolves the daemon path from `context.extensionUri`, sets the executable bit on
-  `daemon/runtime/bin/java` and `bin/dockside-sim-helper` if needed (as `SimHelper.locate()` does), and
-  passes the helper's path to the daemon.
+- The extension (`vscode/src/daemon/launch.ts`) runs `<extension>/daemon/bin/dockside-daemon` with
+  `JAVA_HOME` set to `<extension>/daemon/runtime` when that folder exists, and passes the helper's path. It does
+  not set the executable bit yet.
+- `dockside.daemon.javaHome` points at a JDK when no runtime is bundled (development).
 - A setting `dockside.daemon.path` (machine scope) points at a daemon built from source, for development
   ([settings.md](settings.md)).
 - `dockside.daemon.jvmArgs` (machine scope, hidden from the Settings UI by default) for memory tuning.
@@ -124,25 +126,26 @@ Reuse the existing tasks and secrets (`DOCKSIDE_SIGN_IDENTITY`, `DOCKSIDE_NOTARY
   passes `--sun-misc-unsafe-memory-access=allow` for Netty, so JDK 25 writes no warnings to stderr.
   - core: none.
   - protocol: `--stdio`, `--root`, `--sim-helper`, `--data-dir`, `--log-dir` arguments.
-  - extension: starts `runtime/bin/java` with those arguments.
+  - extension: runs `bin/dockside-daemon` with those arguments, `JAVA_HOME` from the bundled runtime or
+    `dockside.daemon.javaHome`.
   - test: start it by hand and answer `daemon.hello`.
-- [ ] **jlink runtime per target** with the module list above.
+- [ ] **jlink runtime per target** (missing: no jlink task; the extension side is ready) with the module list above.
   - core: none.
   - protocol: none.
   - extension: none.
   - test: `jdeps --print-module-deps` on the jars matches the list; a missing module fails the build.
-- [ ] **AppCDS archive** made at build time.
+- [ ] **AppCDS archive** (missing) made at build time.
   - core: none.
   - protocol: none.
   - extension: passes `-XX:SharedArchiveFile`.
   - test: time from spawn to `daemon.hello` answered, with and without the archive, on an Apple silicon Mac.
-- [ ] **Signing and notarization** of the runtime with the helper.
+- [ ] **Signing and notarization** (missing for the runtime; only `signSimHelper` / `notarizeSimHelper` exist, in `plugin/build.gradle.kts`) of the runtime with the helper.
   - core: none.
   - protocol: none.
   - extension: none.
   - test: `codesign --verify --deep --strict` and `spctl --assess` on the unpacked VSIX contents; a fresh macOS
     user account starts the daemon from an installed VSIX without a Gatekeeper prompt.
-- [ ] **Platform-specific VSIX** for each target.
+- [ ] **Platform-specific VSIX** (missing: `package` is `vsce package --no-dependencies` with no `--target`, `@vscode/vsce` is not a dependency, and `.vscodeignore` ships no `daemon/` or `bin/`) for each target.
   - core: none.
   - protocol: none.
   - extension: `vsce package --target …` in CI ([build-ci-release.md](build-ci-release.md)).
@@ -156,7 +159,7 @@ Reuse the existing tasks and secrets (`DOCKSIDE_SIGN_IDENTITY`, `DOCKSIDE_NOTARY
   - extension: none. A launcher script `bin/dockside-daemon` in the distribution so CI can call it without
     VS Code; publishing it outside the VSIX (a ZIP on GitHub Releases) is an open question.
   - test: the report on `examples/expo-app` matches the plugin's `runA11yAudit` report.
-- [ ] **Startup and memory budget** measured and written down here.
+- [ ] **Startup and memory budget** (missing: no measured numbers yet) measured and written down here.
   - test: cold start under 1.5 s and idle memory under 250 MB on an Apple silicon Mac, as a first target.
 
 ## Depends on
@@ -174,8 +177,8 @@ Reuse the existing tasks and secrets (`DOCKSIDE_SIGN_IDENTITY`, `DOCKSIDE_NOTARY
 - Size and startup numbers above are estimates. Measure them in P0 before the recommendation is final.
 - Whether files extracted from a VSIX installed by VS Code carry the quarantine attribute (which would make
   Gatekeeper check notarization) is not verified. Notarize anyway.
-- Whether the executable bit survives `vsce` packaging and VS Code's install is not verified. The extension
-  sets it on activation either way.
+- Whether the executable bit survives `vsce` packaging and VS Code's install is not verified, and the extension
+  does not set it yet (`launch.ts` has no chmod).
 - Cross-target jlink (making the linux and windows runtimes on a macOS runner from those platforms' `jmods`) is
   not verified. Fallback: build each runtime on a runner of its own OS.
 - GraalVM native-image facts in the table (AWT on macOS, Netty metadata for the shaded package) are not

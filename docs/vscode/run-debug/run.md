@@ -1,8 +1,7 @@
 # Run
 
-**Phase:** P1 · **Status:** in progress (`feature/vscode-run`: the daemon's `run` domain, the extension's
-commands and status item, and the Output tabs of the Dockside panel are in; the acceptance passes on an iOS
-simulator and an Android emulator, see "Progress notes")
+**Phase:** P1 · **Status:** done (the acceptance passes on an iOS simulator and an Android emulator, see
+"Progress notes"; an iOS double run seen once is still open)
 
 ## Goal
 
@@ -38,12 +37,10 @@ and can also be opened in a VS Code terminal. The run pipeline itself (`AppRunne
   (see [core-extraction](../foundations/core-extraction.md)): start with env and cwd, stream stdout/stderr lines,
   exit code, kill the process tree. `AppRunner.buildProcess` and `MetroService.process` become
   `StateFlow<ManagedProcess?>`.
-- `EnvironmentUtil.getValue("PATH")` in `NodeCommands` becomes a login-shell PATH probe in core (VS Code started
-  from the Dock has a short PATH too). `configuredInterpreter()` (IDE Node interpreter) becomes the
-  `dockside.run.nodePath` setting.
+- `configuredInterpreter()` (IDE Node interpreter) becomes the `dockside.node.path` setting (`NodeLocator`). No
+  login-shell PATH probe was added (see Decisions).
 - `RunLog.folder()` uses `PathManager.getLogPath()` today; it moves under the daemon's log folder.
-- Notifications raised from core go out as a generic `ui/notify` event (see
-  [daemon-protocol](../foundations/daemon-protocol.md)).
+- Notifications raised from core go out as the `editor.notify` request (`EditorProtocol.kt`).
 
 | Daemon method or event | Kind | Params → result / payload |
 |---|---|---|
@@ -54,102 +51,104 @@ and can also be opened in a VS Code terminal. The run pipeline itself (`AppRunne
 | `run.relaunch` | request | `{}` → `{ relaunched: boolean }` |
 | `run.closePreview` | request | `{}` → `{}` (Back to App) |
 | `run.getState` | request | `{}` → `{ run, metro, buildNote, processes }` (for a client that connects while a run is going on) |
-| `run/state` | event | `{ state: "idle"\|"working"\|"launched"\|"failed", step?: string, device?: DeviceDescriptor, appId?: string, message?: string }` |
+| `run/state` | event | `{ state: "idle"\|"working"\|"launched"\|"failed", step?: string, device?: Device, appId?: string, message?: string }` |
 | `run/buildNote` | event | `{ text: string \| null }` ("No native build needed … fingerprint …") |
 | `metro/state` | event | `{ state: "stopped"\|"starting"\|"running"\|"failed", port?: number, external?: boolean, note?: string, message?: string }` |
-| `process/started` | event | `{ kind: "metro"\|"build", id: string, commandLine: string, logFile: string }` (`nativeLog` comes with [logs](logs.md)) |
-| `process/output` | event | `{ id: string, stream: "stdout"\|"stderr"\|"system", text: string }` (only while subscribed) |
+| `process/started` | event | `{ kind: "metro"\|"build"\|"nativeLog", id: string, commandLine: string, logFile: string \| null }` (no log file for `nativeLog`) |
+| `process/output` | event | `{ id: string, stream: "stdout"\|"stderr"\|"system", text: string }` (always sent) |
 | `process/exited` | event | `{ id: string, exitCode: number \| null }` |
 
 ## VS Code surface
 
 - Commands: `dockside.run` (*Run App*), `dockside.rebuildAndRun`, `dockside.stop`, `dockside.reload`,
-  `dockside.openDevMenu`, `dockside.backToApp`, `dockside.showMetroOutput`, `dockside.showBuildOutput`.
-- Default keybinding for `dockside.reload` when the device view has focus (`r`, as in the Metro terminal) is an open
+  `dockside.openDevMenu`, `dockside.relaunch`, `dockside.backToApp`, `dockside.showMetroOutput`,
+  `dockside.showBuildOutput`, `dockside.openRunLog`, `dockside.openOutputInTerminal`.
+- Default keybinding for `dockside.reload` when the device view has focus (`r`, as in Metro's own terminal) is an open
   question; a global one is not added.
 - Status bar: a run item showing `RunState` (spinner + step while working, the device when launched, an error icon
-  when failed; click shows the Build output).
+  when failed). A click shows the Build output while working or failed, reloads when launched, and runs when idle;
+  the tooltip carries Metro's port and state.
 - Output: the Metro and Build tabs of the panel's Output group render the output with its ANSI colours (a plain
   `OutputChannel` would show escape codes). Each new process clears its tab, as `ProcessConsoleTab` does. A
   bundler reused from outside shows the note in place of output. *Show Run Output in a Terminal* opens the same
-  output in a pseudoterminal (*Dockside: Metro*, *Dockside: Build*).
+  output in a pseudoterminal (*Dockside: Metro*, *Dockside: Build*, *Dockside: Native Logs*).
 - The panel's app toolbar has the same buttons (Run, Rebuild and Run, Stop, Reload, Dev Menu).
 
 ## Sub-features
 
-- [ ] **Run App**: find the app, start the device, start Metro, read the app's identity, check the fingerprint,
+- [x] **Run App** (done: core `AppRunner.run`/`runPipeline` on `ManagedProcess`; `run.start`, `run/state`, `run/buildNote`; `RunStatusItem`; e2e "runs the app"): find the app, start the device, start Metro, read the app's identity, check the fingerprint,
   build when needed, install, launch.
   - core: `AppRunner.runPipeline` unchanged on `ManagedProcess`.
   - protocol: `run.start`, `run/state`, `run/buildNote`.
   - extension: `dockside.run`, status bar progress, a "No React Native app found" error offering *Open Settings*
-    on `dockside.run.appRoot`.
-  - test: `AppRunnerIntegrationTest` on `core`; e2e: `dockside.run` on `examples/expo-app` reaches `launched`.
-- [ ] **Rebuild and Run**: the same with the fingerprint check skipped.
+    on `dockside.app.root`.
+  - test: `AppRunnerIntegrationTest` (still in `plugin/src/test`); e2e: `dockside.run` on `examples/expo-app` reaches `launched`.
+- [x] **Rebuild and Run** (done: `forceRebuild`; e2e "Rebuild and Run starts a build, and Stop ends it"): the same with the fingerprint check skipped.
   - core: `run(forceRebuild = true)`.
   - protocol: `run.start { forceRebuild: true }`.
   - extension: `dockside.rebuildAndRun`.
   - test: e2e checks a `process/started` with `kind: "build"` arrives even when the fingerprint matches.
-- [ ] **Stop**: cancel the pipeline and the build process; Metro started by Dockside stops too.
+- [x] **Stop** (done: `run.stop` → `AppRunner.cancel` + `MetroService.stop`; `ManagedProcessTest` kills a child tree): cancel the pipeline and the build process; Metro started by Dockside stops too.
   - core: `AppRunner.cancel`, `MetroService.stop`; `ManagedProcess.kill` takes the process tree (Gradle daemons
     stay, as today).
   - protocol: `run.stop`.
   - extension: `dockside.stop`, enabled while running or Metro is ours (`dockside.isRunning` context key).
   - test: unit test of `ManagedProcess` killing a child tree; manual: Stop during a Gradle build.
-- [ ] **Metro start with port selection**: reuse a bundler already serving this app (8081–8181, by
+- [x] **Metro start with port selection** (done: `MetroService.ensureRunning`; `metro/state` with `external` and note; `MetroDiscoveryTest`; e2e on the configured port): reuse a bundler already serving this app (8081–8181, by
   `X-React-Native-Project-Root`), else the port set by the developer, else the last automatic port when free, else
   the first free one from 8081; `--localhost` or `--lan` for a cabled iPhone; flavour change restarts it; restarts
   after an unexpected exit (3 times a minute at most); a reused external bundler is watched and replaced if it goes.
   - core: `MetroService` unchanged on `ManagedProcess`.
   - protocol: `metro/state` (with `external` and the note).
-  - extension: Metro terminal; status bar tooltip shows the port.
-  - test: `MetroDiscoveryTest`, `RecoveryIntegrationTest` on `core`.
-- [ ] **Fingerprint skip (`BuildCache`)**: no native build when the installed app was built from the same
+  - extension: the panel's Metro tab; status bar tooltip shows the port.
+  - test: `MetroDiscoveryTest`; `RecoveryIntegrationTest` still in `plugin/src/test`.
+- [x] **Fingerprint skip (`BuildCache`)** (done: store in the daemon's data folder; e2e "runs again without a native build"): no native build when the installed app was built from the same
   fingerprint (Expo fingerprint or the custom command) for this device and flavour.
   - core: `BuildCache` unchanged; its store moves to the daemon's data folder (keyed by app root hash as today).
   - protocol: `run/buildNote`.
-  - extension: the note is printed in the Build terminal, as today.
+  - extension: the note shows in the panel's Build tab.
   - test: e2e: Run twice; the second run has a build note and no build process.
-- [ ] **Boot device on run**: a stopped selected device is booted first.
+- [x] **Boot device on run** (done: `runPipeline` → `DeviceManager.startSelected`, step "Starting <name>…"): a stopped selected device is booted first.
   - core: `DeviceManager.startSelected`.
   - protocol: `run/state` step "Starting …", `device/activity`.
   - extension: nothing beyond the status bar.
   - test: manual with the simulator shut down.
-- [ ] **Launch pointed at our Metro**: iOS `RCT_jsLocation` launch argument and app default; dev-client
+- [x] **Launch pointed at our Metro** (done: unchanged core; `Simctl.writeAppDefault`, `adb reverse`, `Devicectl.launch`): iOS `RCT_jsLocation` launch argument and app default; dev-client
   `exp+<slug>://expo-development-client/?url=` link; Android `adb reverse` (and 8081 → port), `ACCESS_LOCAL_NETWORK`
   grant, `debug_http_host`, reverse tunnel kept while running; cabled iPhone through `devicectl` with the Mac's
   address.
   - core: unchanged.
   - protocol: none new.
   - extension: none.
-  - test: covered by `AppRunnerIntegrationTest`; manual on a port other than 8081 (set `dockside.run.metroPort`).
-- [ ] **Reload JS, Dev Menu, relaunch**: Metro's `/message` socket broadcast of `reload` and `devMenu`; relaunch
+  - test: covered by `AppRunnerIntegrationTest`; manual on a port other than 8081 (set `dockside.metro.port`).
+- [x] **Reload JS, Dev Menu, relaunch** (done: `MetroService.broadcast`, `AppRunner.relaunch`; commands and panel toolbar; e2e "reloads and opens the dev menu through the bundler"): Metro's `/message` socket broadcast of `reload` and `devMenu`; relaunch
   for settings read at start.
   - core: `AppRunner.reload/openDevMenu/relaunch`.
   - protocol: `run.reload`, `run.openDevMenu`, `run.relaunch`.
   - extension: commands and toolbar buttons; a warning when `delivered` is false.
   - test: manual: Reload changes the app after an edit; Dev Menu opens on both platforms.
-- [ ] **Back to App**: closes a component preview and shows the app again.
+- [x] **Back to App** (done: `run.closePreview` → `PreviewService.close`, `dockside.backToApp` in the palette while launched; no toolbar button): closes a component preview and shows the app again.
   - core: the preview service's close (see [component-previews](../inspect/component-previews.md)).
   - protocol: `run.closePreview`.
-  - extension: `dockside.backToApp`, visible while a preview is shown (`dockside.previewShown` context key).
+  - extension: `dockside.backToApp`, shown while the app is launched (`dockside.isLaunched`); there is no
+    `dockside.previewShown` key.
   - test: covered by the previews document.
 - [x] **Build and Metro output**: one Output tab per kind, cleared per process, log files kept (`RunLog`).
   - core: `RunLog` under the daemon's log folder.
   - protocol: `process/started`, `process/output`, `process/exited`.
   - extension: the extension keeps each kind's output (`ProcessTerminal`) and forwards it to the panel
     (`view.output` for the text so far, `view/output` events after). Each tab has *Open Log File*
-    (`dockside.openRunLog`) and *Open in Terminal* (`dockside.openOutputInTerminal`: a `Pseudoterminal` that
+    (`dockside.openRunLog`) and *Show in a Terminal* (`dockside.openOutputInTerminal`: a `Pseudoterminal` that
     writes the text with `\n` → `\r\n`).
   - test: `RunLogTest`; e2e: Metro output contains "Waiting on" (Expo) after Run.
 
 ## Depends on
 
-- [foundations/core-extraction.md](../foundations/core-extraction.md): `ManagedProcess`, `DocksideContext`, PATH probe.
+- [foundations/core-extraction.md](../foundations/core-extraction.md): `ManagedProcess`, `DocksideContext`.
 - [foundations/daemon-protocol.md](../foundations/daemon-protocol.md), [foundations/extension-shell.md](../foundations/extension-shell.md),
-  [foundations/settings.md](../foundations/settings.md) (`dockside.run.appRoot`, `dockside.run.buildMode`,
-  `dockside.run.metroPort`, `dockside.run.useFingerprintCache`, `dockside.run.customIosBuild`,
-  `dockside.run.customAndroidBuild`, `dockside.run.customFingerprint`, `dockside.run.metroEnv`,
-  `dockside.run.nodePath`), [foundations/testing.md](../foundations/testing.md).
+  [foundations/settings.md](../foundations/settings.md) (`dockside.app.root`, `dockside.build.mode`,
+  `dockside.build.iosCommand`, `dockside.build.androidCommand`, `dockside.build.fingerprintCache`,
+  `dockside.build.fingerprintCommand`, `dockside.metro.port`, `dockside.metro.env`, `dockside.node.path`), [foundations/testing.md](../foundations/testing.md).
 - [device.md](device.md) (selection and boot), [flavours.md](flavours.md) (env passed to every step).
 
 ## Acceptance
@@ -158,11 +157,11 @@ On `examples/expo-app`:
 
 1. iOS simulator selected, no Metro running: `Dockside: Run App`. The status bar walks through "Starting the
    bundler…", "Checking native fingerprint…", a build when the app is not installed, "Launching
-   dev.dockside.examples.expoapp…"; the app opens on the home screen. The Metro terminal shows Expo's output.
-2. Run again: the Build terminal shows "No native build needed", the app relaunches in a few seconds.
+   dev.dockside.examples.expoapp…"; the app opens on the home screen. The Metro tab shows Expo's output.
+2. Run again: the Build tab shows "No native build needed", the app relaunches in a few seconds.
 3. Edit a text in `examples/expo-app/src/app/index.tsx`: Fast Refresh shows it. `Dockside: Reload JS` reloads,
    `Dockside: Open Dev Menu` opens the menu.
-4. Start `npx expo start --port 8082` in a terminal first, then Run: Dockside reuses 8082 and the Metro terminal
+4. Start `npx expo start --port 8082` in a terminal first, then Run: Dockside reuses 8082 and the Metro tab
    shows the note about the external bundler.
 5. Android emulator selected: Run, then `adb kill-server` in a terminal; within seconds the app still reloads (the
    reverse tunnel is re-applied).
@@ -170,8 +169,10 @@ On `examples/expo-app`:
 
 ## Gaps, risks, open questions
 
-- VS Code started from the Dock or Finder does not get the shell PATH: the PATH probe must cover nvm, fnm, Volta
-  and Homebrew. Same risk as WebStorm, handled there by `EnvironmentUtil`.
+- VS Code started from the Dock or Finder does not get the shell PATH. There is no PATH probe; `NodeLocator`
+  finds Node and `dockside.node.path` overrides it (see Decisions).
+- `AppRunnerIntegrationTest` and `RecoveryIntegrationTest` are still in `plugin/src/test`, not ported to `core`.
+- `AppRunner`'s "no React Native app" error still says "Settings | Tools | Dockside" (JetBrains wording).
 - Should Run also be a `launch.json` configuration (`"type": "dockside"`) so F5 works? It would need a debug adapter
   or a `DebugConfigurationProvider` that runs `run.start` then attaches js-debug; see [debugger.md](debugger.md).
 - Several VS Code windows on one repository share one daemon or start one each; Metro ports must not clash (the

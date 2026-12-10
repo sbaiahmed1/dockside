@@ -1,6 +1,7 @@
 # Build, CI and release
 
-**Phase:** P0 · **Status:** not started
+**Phase:** P0 · **Status:** in progress (the `vscode/` scaffold and the Gradle protocol, test and `installDist` tasks
+exist; no CI runs tests, and nothing packages, releases or publishes the extension)
 
 ## Goal
 
@@ -50,14 +51,14 @@ vscode/
   src/                   extension host code
   webview/               React sources
   media/                 built webview assets, icons
-  test/                  unit (vitest) and integration (@vscode/test-cli) tests
-  .vscode-test.mjs
-  .release-it.json
-  CHANGELOG.md
+  test/                  unit (vitest) and integration (`test/integration/run.mjs` with @vscode/test-electron)
+  .release-it.json       (not yet)
+  CHANGELOG.md           (not yet)
 ```
 
-npm scripts: `build`, `watch`, `typecheck`, `lint`, `test` (vitest), `test:integration` (`vscode-test`),
-`package` (`vsce package --target $TARGET`). Versions of shared dev tools match the repository's other packages
+npm scripts: `generate`, `build`, `watch`, `typecheck`, `test` (vitest), `test:integration` (`run.mjs`),
+`package` (`vsce package --no-dependencies` today; `--target $TARGET` to add). No `lint`: no npm package here
+uses ESLint. Versions of shared dev tools match the repository's other packages
 (`esbuild` 0.25.10, `typescript` 5.9.3, `vitest` 3.2.4, `release-it` 21.1.2,
 `@release-it/conventional-changelog` 12.0.2, from `packages/mcp/package.json`).
 
@@ -67,7 +68,7 @@ On pushes to `main` and on pull requests touching `core/`, `daemon/`, `vscode/`,
 
 1. `test` job on `macos-latest`: JDK 25, Node 22, Gradle; `./gradlew :core:test :daemon:test
    :plugin:test`; `:daemon:generateProtocolTypes` then `git diff --exit-code vscode/src/protocol`;
-   `npm ci && npm run typecheck && npm run lint && npm test` in `vscode/`, `runtime-js/` and `packages/mcp/`;
+   `npm ci && npm run typecheck && npm test` in `vscode/`, `runtime-js/` and `packages/mcp/`;
    `npm run test:integration` in `vscode/` (VS Code downloaded by `@vscode/test-electron`).
 2. `package` job, matrix `darwin-arm64`, `darwin-x64` (later `linux-x64`, `win32-x64`): `:daemon:bundle`,
    signing and notarization when the secrets exist (ad hoc otherwise), `npm run package`; checks each VSIX
@@ -76,8 +77,9 @@ On pushes to `main` and on pull requests touching `core/`, `daemon/`, `vscode/`,
 3. On `main`: replaces a "Latest VS Code build" pre-release (tag `vscode-latest`) with the VSIX files, like
    `plugin-latest`.
 
-`plugin.yml` keeps building the plugin; its ZIP check also asserts that no gRPC, coroutines or serialization
-jar was bundled from `core` ([core-extraction.md](core-extraction.md)).
+`plugin.yml` keeps building the plugin. Its ZIP check looks for the helper and the runtime JS; a check that no
+gRPC, coroutines or serialization jar came in from `core` ([core-extraction.md](core-extraction.md)) is not
+added yet.
 
 ### Versions and releases
 
@@ -102,24 +104,27 @@ jar was bundled from `core` ([core-extraction.md](core-extraction.md)).
 
 ## Sub-features
 
-- [ ] **`vscode/` scaffold** with the scripts above.
+- [x] **`vscode/` scaffold** with the scripts above (done: `package.json`, `esbuild.mjs`, `tsconfig.json`, `vitest.config.mts`, `test/integration/run.mjs`; no ESLint, as in the other packages).
   - core: none.
   - protocol: none.
-  - extension: `package.json`, esbuild config, ESLint, TypeScript.
+  - extension: `package.json`, esbuild config, TypeScript.
   - test: `npm run build` produces `dist/extension.js` and `media/webview.js`.
-- [ ] **Gradle tasks for core and daemon** listed under Core work.
+- [ ] **Gradle tasks for core and daemon** listed under Core work. Done: `:core:test`, `:daemon:test`,
+  `:daemon:generateProtocolTypes`, `:daemon:installDist`. Missing: `:daemon:bundle`, `:daemon:signDaemonRuntime`,
+  `:daemon:notarizeDaemon` (they need [daemon-packaging.md](daemon-packaging.md)).
   - core: `:core:test`.
   - protocol: `:daemon:generateProtocolTypes`.
   - extension: none.
   - test: `./gradlew :daemon:bundle -Ptarget=darwin-arm64` on a Mac gives a runnable daemon.
-- [ ] **CI test job** (the first CI that runs tests in this repository).
+- [ ] **CI test job** (the first CI that runs tests in this repository). Missing: no `vscode.yml`; the
+  workflows are `plugin.yml` (build and sign, no tests), `marketplace.yml`, `github-packages.yml`, `website.yml`.
   - test: a failing unit test in any of `core`, `daemon`, `plugin`, `vscode`, `runtime-js`, `packages/mcp`
     fails the job.
-- [ ] **CI package job** with the VSIX checks and the `vscode-latest` pre-release.
+- [ ] **CI package job** with the VSIX checks and the `vscode-latest` pre-release (missing; needs `:daemon:bundle`).
   - test: the VSIX from the pre-release installs with "Install from VSIX…" and starts on a clean Mac.
-- [ ] **release-it for `vscode/`** and the tag workflow.
+- [ ] **release-it for `vscode/`** and the tag workflow (missing: no `vscode/.release-it.json`, no `release` scripts).
   - test: `npm run release:dry` in `vscode/` lists the expected commits and next version.
-- [ ] **Marketplace and Open VSX publishing** by hand.
+- [ ] **Marketplace and Open VSX publishing** by hand (missing: no `vscode-marketplace.yml`, no `vsce publish` or `ovsx`).
   - test: the first version published to both, then installed from each store.
 
 ## Depends on
@@ -143,6 +148,6 @@ jar was bundled from `core` ([core-extraction.md](core-extraction.md)).
 - release-it counts commits only in the package folder (`commitsPath`). The extension also changes when `core`
   or `daemon` change; whether `commitsPath` and `gitRawCommitsOpts.path` accept several folders is not verified.
   Fallback: a small script that adds those commits.
-- Publisher id, extension name and icon for the stores are not chosen yet.
+- Publisher id and extension name are both `dockside` in `vscode/package.json`; the store icon is not chosen yet.
 - macOS runners and notarization add minutes to every build; notarize only on tags and `main`, not on pull
   requests.

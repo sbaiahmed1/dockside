@@ -1,6 +1,7 @@
 # Webview UI kit
 
-**Phase:** P0 · **Status:** in progress (shell, message bus, tabs and the device canvas, in `vscode/webview/`)
+**Phase:** P0 · **Status:** in progress (most widgets built with the features; open: a virtualized table, one shared JSON
+tree, the bus tests, theme screenshots)
 
 ## Goal
 
@@ -42,7 +43,7 @@ frame socket directly.
 - **The Dockside panel** (`registerWebviewViewProvider`, webview view `dockside.panel`) in the Secondary Side
   Bar, on the right: the device and the tool groups in one page ([extension-shell.md](extension-shell.md)).
 - **More webview panels** for wide tools that want their own tab (flame graph, bundle treemap, bug report
-  preview) and for a second device.
+  preview) and for a second device. Not built: everything lives in the one `dockside.panel` view.
 - One HTML shell for all of them: the extension writes a page with a nonce, the bundle's script and CSS through
   `webview.asWebviewUri`, and the view's name; the bundle mounts that view.
 - `localResourceRoots` limited to the extension's `media/` (built webview assets). Verified with Context7.
@@ -62,7 +63,8 @@ frame socket directly.
   `--vscode-list-activeSelectionBackground`, …; verified with Context7). No colours written by hand, so light,
   dark and high contrast themes work.
 - Icons: `@vscode/codicons`.
-- Ready-made controls (buttons, text fields, dropdowns, tabs) from VSCode Elements (`@vscode-elements/elements`,
+- Ready-made controls (buttons, text fields, dropdowns, tabs) from VSCode Elements (not used in the end: the
+  controls are hand-written in `webview/`) (`@vscode-elements/elements`,
   web components that look like VS Code), wrapped for React. The older Webview UI Toolkit is not used (see
   gaps).
 
@@ -71,7 +73,8 @@ frame socket directly.
 - Typed requests and events between webview and extension, on `postMessage`, with the same names as the
   daemon protocol: a webview calls `rpc.request("network.setRules", …)`, the extension forwards it to the
   daemon and returns the answer; events the view subscribed to are forwarded the other way.
-- Webview-only messages use the domain `view` (`view.ready`, `view.openLocation`, `view.copy`).
+- Webview-only messages use the domain `view` (`view.copy`, `view.warn`, `view.writeStyle`, `view.image`, …);
+  source links use the `dockside.openSource` command.
 - Binary data (frames when the socket is not usable, screenshots, recordings) as `ArrayBuffer`, efficient with
   `engines.vscode` `^1.57.0` (verified with Context7).
 - Typed by the generated `Requests` and `Events` maps ([daemon-protocol.md](daemon-protocol.md)).
@@ -82,16 +85,16 @@ frame socket directly.
   for every view (227 KB minified with React); the view's config goes in a JSON script tag.
   - core: none.
   - protocol: none.
-  - extension: `vscode/src/webview/host.ts` (shell), `vscode/webview/` (React sources).
+  - extension: `vscode/src/views/page.ts` (shell), `vscode/webview/` (React sources).
   - test: a view loads with no CSP violation in the webview developer tools.
-- [ ] **Message bus**: typed `rpc.request`, `rpc.on`, subscriptions, forwarding to the daemon. Done
+- [ ] **Message bus** (built; missing: tests with a fake `postMessage`): typed `request`, `on`, subscriptions, forwarding to the daemon. Done
   (`webview/bus.ts`, `src/views/DocksidePanel.ts`; messages sent before the page announces `ready` are queued);
   its unit tests with a fake `postMessage` are still to write.
   - core: none.
   - protocol: `events.subscribe` / `events.unsubscribe` when a view is shown or hidden.
   - extension: a router per view; requests time out after 30 s with a visible error.
   - test: unit tests with a fake `postMessage` on both sides.
-- [ ] **Theme**: a base stylesheet on `--vscode-*` variables, density matching VS Code's lists.
+- [ ] **Theme** (built: `webview/styles.css` on `--vscode-*`; missing: Light+, Dark+ and High Contrast screenshot checks): a base stylesheet on `--vscode-*` variables, density matching VS Code's lists.
   - test: screenshots of one panel in Light+, Dark+ and High Contrast.
 - [x] **Tabs** (from `ToolTabs.kt`): a group row and a tab row, lazy panels, last group and tabs in page state
   (`webview/ToolTabs.tsx`; `editor.showTab` and `view/showTab` select one).
@@ -102,10 +105,10 @@ frame socket directly.
   kept) and a view that follows the end (`webview/output/OutputView.tsx`).
   - test: `test/unit/ansi.test.ts`.
   - test: switching tabs does not rebuild the hidden ones until shown.
-- [ ] **Virtualized table**: sortable, filterable, resizable columns, thousands of rows (logs, network,
+- [ ] **Virtualized table** (missing: logs are capped at 5000 entries, no windowing, sort or column resize): sortable, filterable, resizable columns, thousands of rows (logs, network,
   timeline, storage).
   - test: 50 000 log rows scroll smoothly; filter under 50 ms.
-- [ ] **JSON tree** (from `JsonTree.kt`): folding kept between values, long lists cut with "show more", Raw
+- [ ] **JSON tree** (partial: `webview/JsonTree.tsx` folds only; `state/StateTree.tsx` with `src/state/json.ts` has kept folds, "… N more", copy; no shared tree, `JsonTreeTest.kt` cases not ported) (from `JsonTree.kt`): folding kept between values, long lists cut with "show more", Raw
   view, copy value or path, "JSON string" decoding.
   - test: the cases of `JsonTreeTest.kt`, ported.
 - [x] **Device canvas** (from `DeviceScreen.kt`; checked by hand in VS Code 1.149 on the iPhone 18 Pro Max
@@ -114,18 +117,18 @@ frame socket directly.
   centre, as in the plugin),
   keyboard focus, size reported as the viewport; visibility reported for `StreamDemand`.
   - test: frame rate and input latency measured against the JetBrains panel.
-- [ ] **Overlay layer** (from `OverlayPainters.kt`): a second canvas over the device for outlines, boxes and
+- [x] **Overlay layer** (done as DOM/SVG layers: `DeviceView.tsx`, `style/LayoutLayer.tsx`, `design/layer.ts`; no rotation test) (from `OverlayPainters.kt`): a second canvas over the device for outlines, boxes and
   labels, in device coordinates.
   - test: the inspector outline lines up with the element at every rotation.
-- [ ] **Colour-vision filters** (from `ColorVision.kt`): SVG or CSS filters on the device canvas.
-- [ ] **Body view and box model** (from `BodyView.kt`, `BoxModelView.kt`).
-- [ ] **Charts**: live line graphs (FPS, CPU, memory), a time axis with lanes, a flame graph, a treemap. One
+- [x] **Colour-vision filters** (done: `webview/device/colorVision.ts`, SVG `feColorMatrix` as a CSS filter) (from `ColorVision.kt`): SVG or CSS filters on the device canvas.
+- [x] **Body view and box model** (done: `Body` in `network/NetworkView.tsx`, `style/boxModel.ts` + test) (from `BodyView.kt`, `BoxModelView.kt`).
+- [x] **Charts** (done per tool: `src/perf/charts.ts`, `flame.ts` + tests, canvases in `PerformanceView.tsx`, `TimelineView.tsx`, `Treemap` in `BundleView.tsx`): live line graphs (FPS, CPU, memory), a time axis with lanes, a flame graph, a treemap. One
   small canvas-based chart module; no large chart library.
   - test: the Performance graphs update at 1 Hz without dropping frames in the device view.
-- [ ] **Dialogs**: in-webview modals for multi-field editors (`ValueEditDialog`, `ResendDialog`,
+- [x] **Dialogs** (done differently: inline editors such as `RulesEditor`, `showInputBox` / `showQuickPick` for single values; no modals): in-webview modals for multi-field editors (`ValueEditDialog`, `ResendDialog`,
   `NetworkRulesDialog`); `showInputBox` / `showQuickPick` for single values.
-- [ ] **Open in editor links**: any `path:line` in a panel calls `view.openLocation`, which uses
-  `editor.openLocation`.
+- [x] **Open in editor links** (done: `command('dockside.openSource', file, line, column)` from Logs, Crashes,
+  Timeline, Performance, New Architecture, App tools and Previews; not in Network).
 
 ## Depends on
 

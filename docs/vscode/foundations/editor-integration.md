@@ -1,6 +1,7 @@
 # Editor integration
 
-**Phase:** P0 · **Status:** not started
+**Phase:** P0 · **Status:** done (the planned shared TypeScript layer became per-feature helpers; method names in the
+tables were the plan, the sub-features below name what was built)
 
 ## Goal
 
@@ -85,12 +86,12 @@ back:
 | 3 | `StyleService.writeToCode` | a command the Styles webview calls (`dockside.style.writeToCode { location, changes }`): finds the tag at the location, then the inline object, the `StyleSheet.create` entry, the array, or adds a style; one `WorkspaceEdit`; reports what was edited back to the webview |
 | 4 | caret follow | `window.onDidChangeTextEditorSelection` (debounced 150 ms), `tagAt` for the opening tag under the cursor, `inspector.elementsAt`, then select; a flag skips the selection change the extension caused itself (as `ignoreNextNavigation`); setting `dockside.inspector.followEditorCursor` |
 | 5 | open location | `editor.openLocation`: `window.showTextDocument(uri, { selection })` |
-| 6 | a11y inspection | a `DiagnosticCollection` `dockside-a11y`, refreshed on `onDidChangeTextDocument` (debounced) and on open; severity Warning; `code` = rule id; `CodeActionProvider` returning `CodeActionKind.QuickFix` actions with a `WorkspaceEdit` per fix, plus "Fix all '<rule>' in file" |
+| 6 | a11y inspection | a `DiagnosticCollection` `dockside-accessibility`, refreshed on `onDidChangeTextDocument` (debounced) and on open; severity Warning; `code` = rule id; `CodeActionProvider` returning `CodeActionKind.QuickFix` actions with a `WorkspaceEdit` per fix, plus "Fix all '<rule>' in file" |
 | 7 | audit annotator | the same collection, plus entries from `a11y/locations` at `tagAt(line)`; an issue already reported from the code is not shown twice (as the annotator skips it today) |
 | 9 | hardcoded text | `DiagnosticCollection` `dockside.l10n`, severity Information, on `JsxText` in files importing `react-native`, only when the app uses an i18n library (read from `package.json` in the extension) |
 | 10 | translation edits | `editor.unsavedDocuments` (text of dirty `workspace.textDocuments` for the asked paths) and `editor.applyEdits` |
-| 11 | project health | `DiagnosticCollection` `dockside-health` on `package.json` and `app.json`, ranges found with `jsonc-parser` from `jsonPath`; CodeActions "Change to <version>", "Add <plugin> to plugins", "Remove <plugin> from plugins" built with `jsonc-parser` `modify` |
-| 12 | legacy architecture | `dockside-health` collection, Hint severity, from `health.legacyApis` on save and open |
+| 11 | project health | `DiagnosticCollection` `dockside.health` on `package.json` and `app.json`, ranges found with `jsonc-parser` from `jsonPath`; CodeActions "Change to <version>", "Add <plugin> to plugins", "Remove <plugin> from plugins" built with `jsonc-parser` `modify` |
+| 12 | legacy architecture | `dockside.arch` collection, Information severity, from `arch.scanText` on save and open |
 | 13 | upgrade write | `vscode.diff` of the current file and the proposed text (a virtual document), then `editor.applyEdits` when accepted |
 
 ### Rule logic: one copy or two
@@ -112,19 +113,24 @@ identical; they come from the same table.
 
 ## Sub-features
 
-- [ ] **TypeScript layer**: parsing cache, JSX helpers, edit helpers.
+- [x] **TypeScript layer**: parsing cache, JSX helpers, edit helpers (done per feature, not as one module:
+  `editor/codeModel.ts`, `a11y/jsxA11y.ts`, `style/styleWriter.ts`, `inspector/jsx.ts` (the only cache, by text),
+  `health/healthJson.ts`; each with its unit tests).
   - core: none.
   - protocol: none.
-  - extension: `vscode/src/editor/ast.ts`, `jsx.ts`, `edits.ts`.
+  - extension: planned as `vscode/src/editor/ast.ts`, `jsx.ts`, `edits.ts`; not created.
   - test: unit tests on fixture files (inline styles, `StyleSheet.create`, arrays, wrappers, `memo`,
     `forwardRef`).
-- [ ] **Open location** (`editor.openLocation`).
+- [x] **Open location** (`editor.openLocation`) (done: `src/editor/handlers.ts`, core `Editors.openAtLine` via
+  `ClientEditors`; webview links use `dockside.openSource`; integration check "opens a log link in the editor").
   - core: `StackFrame` from the inspector and others.
   - protocol: `editor.openLocation`.
-  - extension: `showTextDocument` with a selection; 1-based lines from `core` converted.
+  - extension: `showTextDocument` with a selection; core converts to the protocol's 0-based lines.
   - test: a log link opens the right line.
-- [ ] **Unsaved documents and edits** (`editor.unsavedDocuments`, `editor.applyEdits`).
-  - core: `UnsavedTexts` and `SourceEdits` bindings in the daemon.
+- [x] **Unsaved documents and edits** (`editor.unsavedDocuments`, `editor.applyEdits`) (done: `src/editor/handlers.ts`,
+  one `WorkspaceEdit`, dirty files saved after; core `Editors` with `DiskEditors` fallback; used by translations
+  and the health upgrade).
+  - core: the `Editors` interface (`core/.../core/code/Editors.kt`), `ClientEditors` in the daemon.
   - protocol: the two reverse requests.
   - extension: reads `workspace.textDocuments` (dirty only); one `WorkspaceEdit` per request, `applied` from
     `workspace.applyEdit`.
@@ -133,8 +139,8 @@ identical; they come from the same table.
   - done: `PreviewLenses` in `vscode/src/preview/PreviewControl.ts`, command `dockside.preview.showAt`
     (`preview.showAt { file, line }`); see [component-previews.md](../inspect/component-previews.md).
   - core: none.
-  - protocol: `preview.show { path, line }` (in `inspect/component-previews.md`).
-  - extension: the `CodeLensProvider` and `dockside.preview.show`.
+  - protocol: `preview.showAt` (in `inspect/component-previews.md`).
+  - extension: the `CodeLensProvider` and `dockside.preview.showAt`.
   - test: a lens appears above each `preview(` call in `examples/expo-app`'s preview files; none for a
     `preview` that is not imported from `dockside-preview`.
 - [x] **Declared props** (use 2).
@@ -144,14 +150,17 @@ identical; they come from the same table.
   - protocol: `editor.declaredProps`, `editor.previewCallCount`.
   - extension: the AST walk and the type checker query.
   - test: the cases of `plugin/src/test/kotlin/dev/dockside/preview/DeclaredPropsTest.kt`, ported.
-- [ ] **Style write-back** (use 3).
+- [x] **Style write-back** (use 3) (done: `style/styleWriter.ts` `planStyleEdit`, `style/writeToCode.ts`, called
+  through the webview's `view.writeStyle`; refuses dirty files; `styleWriter.test.ts`).
   - core: `StyleService.location`, `jsValue`.
-  - protocol: `style.location` (in `inspect/styles.md`).
-  - extension: `dockside.style.writeToCode`.
+  - protocol: none; the webview sends `view.writeStyle { location, overrides }`.
+  - extension: `writeStyleToCode`.
   - test: inline, `StyleSheet.create`, array and new style cases; a removed property takes its comma.
-- [ ] **Follow editor cursor** (use 4).
-  - core: `ElementLocator.elementsAt`.
-  - protocol: `inspector.elementsAt`, `inspector.select`.
+- [x] **Follow editor cursor** (use 4) (done: `InspectorControl.cursorMoved` + `jsxTagAt`, `inspector.locateJsx`,
+  `inspector.setFollow`; debounce and self-move skip in core `ElementLocator`; setting
+  `dockside.inspector.followEditorCursor`).
+  - core: `ElementLocator`.
+  - protocol: `inspector.locateJsx`, `inspector.setFollow`.
   - extension: the selection listener and the self-move flag.
   - test: moving the cursor into a `<View>` outlines it on the device; opening code from a device click does
     not change the selection.
@@ -162,7 +171,7 @@ identical; they come from the same table.
     [accessibility.md](../inspect/accessibility.md).
   - core: `a11y/locations` event.
   - protocol: as above.
-  - extension: collection `dockside-a11y`, the rules in TypeScript, CodeActions.
+  - extension: collection `dockside-accessibility`, the rules in TypeScript, CodeActions.
   - test: the cases of `plugin/src/test/kotlin/dev/dockside/a11y/editor/AccessibilityJsxInspectionTest.kt`
     as shared JSON, passing on both sides.
 - [x] **Hardcoded text diagnostic** (use 9).
@@ -170,15 +179,18 @@ identical; they come from the same table.
     daemon method) and `vscode/src/l10n/L10nControl.ts` (collection `dockside.l10n`); see
     [translations.md](../ship/translations.md).
   - test: the cases of `plugin/src/test/kotlin/dev/dockside/l10n/HardcodedTextInspectionTest.kt`.
-- [ ] **Project health diagnostics and fixes** (uses 11 and 12).
+- [x] **Project health diagnostics and fixes** (uses 11 and 12) (done: `health/HealthControl.ts`, collection
+  `dockside.health` with QuickFixes, `healthJson.ts`; legacy APIs in `arch/ArchControl.ts`, collection
+  `dockside.arch`, Information).
   - core: `ProjectHealth`, `NewArchitecture.scan`.
-  - protocol: `health.issues`, `health.legacyApis`.
-  - extension: collection `dockside-health`, `jsonc-parser` edits.
+  - protocol: `health.check`, `arch.scanText`.
+  - extension: collections `dockside.health` and `dockside.arch`, `jsonc-parser` edits.
   - test: the cases of `plugin/src/test/kotlin/dev/dockside/health/ProjectHealthTest.kt` and
     `LegacyArchitectureInspectionTest.kt`.
-- [ ] **Upgrade preview** (use 13).
+- [x] **Upgrade preview** (use 13) (done: `HealthControl.showDiff`, a virtual document and `vscode.diff`;
+  `health.apply` writes through `editor.applyEdits`).
   - core: the upgrade plan with the new text.
-  - protocol: `health.planUpgrade`, then `editor.applyEdits`.
+  - protocol: `health.plan`, `health.applied`, then `health.apply` → `editor.applyEdits`.
   - extension: `vscode.diff` on a virtual document, then apply.
   - test: the diff opens; accepting writes `package.json`.
 

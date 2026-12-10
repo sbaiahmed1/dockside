@@ -1,6 +1,8 @@
 # Architecture
 
-**Phase:** P0 · **Status:** not started
+**Phase:** P0 · **Status:** in progress (layers built and the import boundary checked; one daemon per window, not per
+app folder; see the items below). The JetBrains reference section describes the code before the split: most of
+`plugin/src/main/kotlin/dev/dockside/` now lives in `core/src/main/kotlin/dev/dockside/`.
 
 ## Goal
 
@@ -63,7 +65,7 @@ Processes when VS Code runs Dockside:
 | Process | Started by | Lifetime | Talks to |
 |---|---|---|---|
 | VS Code extension host (Node.js) | VS Code | the window | daemon (stdio), webviews (postMessage) |
-| `dockside-daemon` (JVM or native image) | the extension | the window, one per workspace folder that holds an app | devices, Metro, app, helpers |
+| `dockside-daemon` (JVM or native image) | the extension | the window, for the first workspace folder that holds an app (one per folder is not built) | devices, Metro, app, helpers |
 | `dockside-sim-helper` | the daemon | one per streamed simulator | daemon (stdio) |
 | Metro | the daemon (or the user, reused) | until Stop or window close | app, daemon (HTTP, CDP) |
 | js-debug | VS Code, through `vscode.debug.startDebugging` | while attached | the daemon's `CdpProxy` port |
@@ -85,28 +87,33 @@ stdio JSON-RPC to the extension, which forwards what a webview needs by `postMes
 
 ## Sub-features
 
-- [ ] **Layer rules written down and enforced**: nobody adds an IDE import to `core` by mistake.
+- [ ] **Layer rules written down and enforced**: nobody adds an IDE import to `core` by mistake. Done:
+  `checkIntellijBoundary` in the root `build.gradle.kts` (no `com.intellij.` in `core/src`; exact list in
+  `plugin/intellij-imports.txt`), wired to `:plugin:check`. Missing: `javax.swing` / `java.awt` checks (core
+  already uses `java.awt.Color`, `Font`, `BasicStroke`), an ESLint rule in `vscode/`, and CI running `check`.
   - core: a Gradle check (or a test) that fails when a file under the `core` module imports `com.intellij`,
     `javax.swing` or `java.awt` other than `java.awt.image` (see the open question on AWT below).
   - protocol: none.
   - extension: an ESLint rule that forbids importing device or CDP code into `vscode/` (only the generated
     protocol types).
   - test: the check runs in CI ([build-ci-release.md](build-ci-release.md)).
-- [ ] **One daemon per app**: a workspace with several folders gets one daemon per folder that contains a
+- [ ] **One daemon per app** (missing: `findApp()` in `vscode/src/extension.ts` takes the first app folder and
+  starts one `DaemonClient`; `HelloParams.root` and `--root` exist): a workspace with several folders gets one daemon per folder that contains a
   React Native app (the same rule as `RnProjectDetector.candidates` in
   `plugin/src/main/kotlin/dev/dockside/project/RnProject.kt`).
   - core: `DocksideContext` carries one project root.
   - protocol: `daemon.hello` returns the root it serves.
   - extension: a map folder → daemon client.
   - test: a multi-root fixture with two apps starts two daemons.
-- [ ] **Shared ports across IDEs**: a JetBrains IDE and VS Code open on the same machine must not fight over
+- [ ] **Shared ports across IDEs** (mostly done: `RuntimeSockets` 47821 and `McpEndpoint` 47822 fall back to a
+  free port, Metro scans 8081–8181, `HelloResult` reports the ports; missing: a busy-port test): a JetBrains IDE and VS Code open on the same machine must not fight over
   47821 (runtime socket) and 47822 (MCP). Both already fall back to another port when the preferred one is
   taken; the daemon keeps that behaviour.
-  - core: unchanged (`RuntimeSockets`, `McpHttp`).
+  - core: unchanged (`RuntimeSockets`, `McpEndpoint` via `McpHost`).
   - protocol: the chosen ports are reported in `daemon.hello`.
   - extension: none.
   - test: start the daemon while the JetBrains sandbox runs; both work.
-- [ ] **Architecture diagram kept current**: this document and the diagram in `docs/vscode/README.md` change
+- [x] **Architecture diagram kept current** (done: the README diagram matches the layers here; nothing checks it): this document and the diagram in `docs/vscode/README.md` change
   together.
 
 ## Depends on
@@ -123,11 +130,12 @@ Nothing. Every other document depends on this one.
 
 - Two processes per window cost memory: a JVM daemon idles at roughly 100 to 200 MB (to be measured). See
   [daemon-packaging.md](daemon-packaging.md).
-- `core` still uses `java.awt.image.BufferedImage` and `javax.imageio` for frames, contrast checks
+- `core` still uses `java.awt.image.BufferedImage` and `javax.imageio` for frames, plus `java.awt.Color`, `Font`,
+  `BasicStroke` and `RenderingHints` for reports and preview captures, contrast checks
   (`a11y/PixelContrast.kt`), motion detection and previews. This is headless AWT and works in a plain JVM.
   It matters for GraalVM native-image (see packaging).
 - Remote development (SSH, containers, Codespaces) is out of scope: simulators run on the Mac that runs the
-  UI. The extension should declare itself a UI extension (`"extensionKind": ["ui"]`). Not verified with
-  Context7 yet.
+  UI. The extension should declare itself a UI extension (`"extensionKind": ["ui"]`); `vscode/package.json`
+  has no `extensionKind` yet. Not verified with Context7 yet.
 - A Windows or Linux user gets Android only. The daemon must start without `sim-helper` (it already does in
-  the plugin: `device/ios/IosDeviceProvider.kt` checks `SystemInfo.isMac`).
+  the plugin: `device/ios/IosDeviceProvider.kt`, now in core, checks `Os.isMac`).

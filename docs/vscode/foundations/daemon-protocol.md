@@ -1,8 +1,8 @@
 # Daemon protocol
 
-**Phase:** P0 · **Status:** in progress (transport, handshake, device and log domains, events, reverse requests,
-frame socket, type generation and the `a11y` command are on `feature/vscode-daemon`; the other domains come
-with their feature documents)
+**Phase:** P0 · **Status:** in progress (every domain is registered; open: the CI check of the generated types and the
+`a11y` report comparison). The domain list and example names below were the plan; `protocol/Registry.kt` is the
+source of truth.
 
 ## Goal
 
@@ -169,7 +169,8 @@ lines (`StackFrame.line`) converts at the daemon adapter.
 ## VS Code surface
 
 - A `DaemonClient` class in the extension (see [extension-shell.md](extension-shell.md)) with typed
-  `request`, `on` and `handle` (for `editor.*`), built on `vscode-jsonrpc` over the child process's streams.
+  `request`, `on` and `handle` (for `editor.*`), built on the extension's own `vscode/src/rpc/connection.ts` (no `vscode-jsonrpc`) over the child process's
+  streams.
 - A frame client in the webview kit (see [webview-ui.md](webview-ui.md)) that opens the frame socket, decodes
   each JPEG with `createImageBitmap` and draws it on a canvas.
 
@@ -179,15 +180,16 @@ lines (`StackFrame.line`) converts at the daemon adapter.
   - core: none.
   - protocol: a small JSON-RPC server in `daemon` on kotlinx.serialization (no reflection, see
     [daemon-packaging.md](daemon-packaging.md)); stdout taken for the protocol, `System.out` redirected.
-  - extension: `vscode-jsonrpc` `StreamMessageReader` / `StreamMessageWriter` on the child process.
+  - extension: `vscode/src/rpc/connection.ts` (`RpcConnection`) on the child process.
   - test: a contract test sends malformed input, an unknown method and a cancelled request.
 - [x] **Handshake**: `daemon.hello`, capabilities, `daemon.shutdown`, exit on stdin close.
   - core: `DocksideContext` built from the hello parameters.
   - protocol: the methods above and error `-32010`.
   - extension: refuses to continue on mismatch, with a message naming the versions.
   - test: a fake client with `protocol: 2` gets `-32010`; killing the client makes the daemon exit.
-- [ ] **Method and event registry**: every method the features need, listed in one place.
-  Done: `daemon`, `events`, `device` and `log` (`daemon/.../protocol/Registry.kt`); each feature adds its domain.
+- [x] **Method and event registry**: every method the features need, listed in one place (done:
+  `Registry.methods/reverse/events`, about 40 domains; `RegistryTest` checks names and that the daemon answers
+  every registry method and no other).
   - core: one adapter per service, mapping flows to events.
   - protocol: the registry; each feature document adds its methods to it.
   - extension: none beyond the generated types.
@@ -207,7 +209,7 @@ lines (`StackFrame.line`) converts at the daemon adapter.
 - [x] **Frame socket**: binary WebSocket with key and Origin checks, header as above, latest frame wins.
   Instead of an `EncodedFrame` type, core's `Frame` keeps the simulator's JPEG when `JpegFrames.keepEncoded` is
   set (the daemon sets it, the plugin does not). The viewport is applied again to each new session.
-  - core: `EncodedFrame` ([core-extraction.md](core-extraction.md)); binary send in `MiniWebSocketServer`.
+  - core: `Frame.jpeg` ([core-extraction.md](core-extraction.md)); binary send in `MiniWebSocketServer`.
   - protocol: the socket and the input messages.
   - extension: the frame client in the webview kit.
   - test: a test client gets frames with growing sequence numbers; a wrong key or Origin is refused.
@@ -253,7 +255,11 @@ lines (`StackFrame.line`) converts at the daemon adapter.
   60 fps; keep it as the fallback only.
 - The 20-byte header above was not used as is by the spike (it used a 24-byte header with an f64 send time to
   measure latency); the header layout itself is not at risk.
-- `vscode-jsonrpc` as the client library is an assumption, not checked with Context7.
+- The client library question is settled: the extension has its own `RpcConnection`.
+- `HelloResult.mcpPort` is never filled and the `mcp` capability is never announced, although the daemon now
+  hosts the MCP endpoint ([agents/mcp.md](../agents/mcp.md)); `mcp.info` has the port.
+- Error `-32800` (request cancelled) is used but not listed above; a request before `daemon.hello` gets `-32600`,
+  and a protocol mismatch exits with code 3.
 - `Content-Length` framing vs one JSON object per line: framing costs a little and survives a stray newline in
   a value; kept for that reason.
 - Touch latency through a WebSocket text message plus the daemon plus `sim-helper`'s stdin should match the

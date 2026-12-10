@@ -1,6 +1,7 @@
 # Core extraction
 
-**Phase:** P0 · **Status:** in progress (step 1 done: modules and boundary check)
+**Phase:** P0 · **Status:** in progress (stages A and B done; open: lazy frame decoding and the headless audit's report
+parity check)
 
 ## Goal
 
@@ -85,6 +86,8 @@ constraint pins them in one place.
 (`device/JpegFrames.kt`). The daemon must not decode and re-encode iOS frames. `core` adds an encoded form:
 `EncodedFrame(jpeg: ByteArray, width, height, rotation, seq)`, published next to the decoded one and decoded
 only when something in `core` reads pixels (audits, contrast, motion, recording) or the plugin paints.
+As built: no `EncodedFrame`; `Frame.jpeg` keeps the simulator's JPEG when `JpegFrames.keepEncoded` is on (the
+daemon turns it on), and frames are still decoded on publish.
 `device/android/EmulatorGrpcSession.kt` asks for `RGB888`; in the daemon those frames are JPEG-encoded once.
 `device/StreamDemand.kt` keys demand by window; in VS Code the key is the webview's visibility.
 
@@ -231,12 +234,16 @@ None directly. This work is what lets the daemon exist.
     - Smart casts do not cross modules: three UI sites read a property from `core` into a local first.
     - Step 13 had nothing to remove: services never got per-class `getInstance(project)` shims; the UI
       uses the one generic `ServiceKey<T>.getInstance(project)` in `host/DocksideCoreHost.kt`.
-- [ ] **Encoded frames**: `EncodedFrame` beside `Frame`, decoded lazily.
+- [ ] **Encoded frames**: `EncodedFrame` beside `Frame`, decoded lazily. Partial: `Frame.jpeg` with
+  `JpegFrames.keepEncoded`, iOS simulator only. Missing: lazy decoding, JPEG passthrough for a physical Android
+  phone (`PhoneScreens` decodes, the daemon re-encodes), and a test that an unread frame is never decoded.
   - core: iOS and physical Android sessions keep the JPEG they receive; emulator frames encoded on demand.
   - protocol: feeds `device/frame` ([daemon-protocol.md](daemon-protocol.md)).
   - extension: none.
   - test: `device/JpegFramesTest.kt` and a new test that a frame is not decoded when nothing reads pixels.
-- [ ] **Headless audit without an IDE**: the logic of `a11y/HeadlessAudit.kt` callable from `core`.
+- [ ] **Headless audit without an IDE**: the logic of `a11y/HeadlessAudit.kt` callable from `core`. Done:
+  `core/.../a11y/HeadlessAudit.kt`, the plugin's `ide/DocksideAuditStarter.kt`, the daemon's `AuditCommand.kt`.
+  Missing: the check that `dockside-daemon a11y` gives the same report as `runA11yAudit` on `examples/expo-app`.
   - core: an entry point that takes the app root, platform and output folder.
   - protocol: the daemon exposes it as a command-line mode (`dockside-daemon a11y …`).
   - extension: none.

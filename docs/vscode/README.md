@@ -90,18 +90,18 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 
 | Feature | Document | Phase | Core move | Editor API needed | Status |
 |---|---|---|---|---|---|
-| Architecture | [foundations/architecture.md](foundations/architecture.md) | P0 | — | — | not started |
+| Architecture | [foundations/architecture.md](foundations/architecture.md) | P0 | — | — | in progress |
 | Core extraction | [foundations/core-extraction.md](foundations/core-extraction.md) | P0 | all pure packages | — | in progress |
 | Daemon protocol | [foundations/daemon-protocol.md](foundations/daemon-protocol.md) | P0 | new `daemon` module | — | in progress |
 | Daemon packaging | [foundations/daemon-packaging.md](foundations/daemon-packaging.md) | P0 | — | — | in progress |
 | Extension shell | [foundations/extension-shell.md](foundations/extension-shell.md) | P0 | — | activation, views, status bar | in progress |
 | Webview UI kit | [foundations/webview-ui.md](foundations/webview-ui.md) | P0 | — | webviews | in progress |
-| Editor integration | [foundations/editor-integration.md](foundations/editor-integration.md) | P0 | — | TS compiler API, Diagnostics, CodeLens, CodeActions | not started |
+| Editor integration | [foundations/editor-integration.md](foundations/editor-integration.md) | P0 | — | TS compiler API, Diagnostics, CodeLens, CodeActions | done |
 | Settings | [foundations/settings.md](foundations/settings.md) | P1 | `DocksideSettings` | `contributes.configuration` | done |
-| Build, CI and release | [foundations/build-ci-release.md](foundations/build-ci-release.md) | P0 | — | — | not started |
-| Testing | [foundations/testing.md](foundations/testing.md) | P0 | — | `@vscode/test-electron` | not started |
+| Build, CI and release | [foundations/build-ci-release.md](foundations/build-ci-release.md) | P0 | — | — | in progress |
+| Testing | [foundations/testing.md](foundations/testing.md) | P0 | — | `@vscode/test-electron` | in progress |
 | Device | [run-debug/device.md](run-debug/device.md) | P1 | `device/**` | webview | done |
-| Run | [run-debug/run.md](run-debug/run.md) | P1 | `project/` | pseudoterminal, status bar | in progress |
+| Run | [run-debug/run.md](run-debug/run.md) | P1 | `project/` | pseudoterminal, status bar | done |
 | Flavours | [run-debug/flavours.md](run-debug/flavours.md) | P1 | `project/Flavors.kt` | QuickPick | done |
 | Debugger | [run-debug/debugger.md](run-debug/debugger.md) | P1 | `cdp/CdpProxy.kt` | debug API (js-debug attach) | done |
 | Logs | [run-debug/logs.md](run-debug/logs.md) | P1 | `logs/` | webview, open file at line | done |

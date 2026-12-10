@@ -1,6 +1,7 @@
 # Testing
 
-**Phase:** P0 · **Status:** not started
+**Phase:** P0 · **Status:** in progress (core, daemon, vitest and integration suites exist and pass by hand; no CI runs
+them, and there are no visual checks)
 
 ## Goal
 
@@ -41,56 +42,59 @@ emulator. Every feature document's "Acceptance" section is the manual check on t
 
 | Daemon method or event | Kind | Params → result / payload |
 |---|---|---|
-| `test.reset` | request (only with `--test-mode`) | `{}` → `{}`: clears services' state between contract tests |
+| `test.reset` | request (only with `--test-mode`) | `{}` → `{}`: clears services' state between contract tests. Not built: `DaemonTest` runs the daemon in process and relies on "no app, no device" answers |
 
 ## VS Code surface
 
 - **Unit tests** (vitest, Node): the protocol client, the message bus, the editor layer
   ([editor-integration.md](editor-integration.md)), app detection, settings mapping. Webview components with
-  vitest and `jsdom`.
-- **Integration tests** with `@vscode/test-cli` and `@vscode/test-electron` (verified with Context7:
-  `.vscode-test.mjs` with `files`, `workspaceFolder`, `launchArgs`, `version`; `runTests` downloads and starts
-  VS Code; macOS needs no display server). Workspace: `examples/expo-app`; `launchArgs: ["--disable-workspace-trust"]`
+  vitest (the environment is `node`; there is no `jsdom` yet, so webview modules are tested as plain functions).
+- **Integration tests** with `@vscode/test-electron`: `vscode/test/integration/run.mjs` calls `runTests`, and
+  `suite/index.cjs` is a small `check()` runner (no `@vscode/test-cli`, no Mocha). `VSCODE_VERSION` picks the
+  version (`stable` by default), `DOCKSIDE_E2E_SKIP` filters checks. Workspace: `examples/expo-app`; `launchArgs: ["--disable-workspace-trust"]`
   for the trusted run, plus a run that keeps trust on to check the untrusted state.
-- Mocha (the test CLI's runner) inside VS Code: activation, commands registered, views created, daemon started
-  and stopped, diagnostics and CodeLens on fixture files, a `WorkspaceEdit` applied.
+- Inside VS Code: activation, commands registered, views created, daemon started and stopped, diagnostics and
+  CodeLens on fixture files, a `WorkspaceEdit` applied (about 57 checks).
 
 ## Sub-features
 
-- [ ] **Core unit tests** moved and added.
+- [x] **Core unit tests** moved and added (done: 66 files in `core/src/test`, e.g. `ManagedProcessTest`, `KeyValueStoreTest`, `JpegFramesTest`, `DeviceIntegrationTest` behind `DOCKSIDE_DEVICE_TESTS`; no `ShellEnvironment` test, `KeyValueStoreTest` covers defaults only).
   - core: tests listed above.
   - protocol: none.
   - extension: none.
   - test: `./gradlew :core:test` in CI.
-- [ ] **Plugin tests stay green** after every extraction step.
+- [ ] **Plugin tests stay green** after every extraction step. `plugin/src/test` keeps 34 files and runs by hand;
+  missing: a CI run (see [build-ci-release.md](build-ci-release.md)).
   - core: none.
   - protocol: none.
   - extension: none.
   - test: `./gradlew :plugin:test`; device tests with `DOCKSIDE_DEVICE_TESTS=1` on both platforms before each
     step that touches devices, processes or the runtime.
-- [ ] **Protocol contract tests** (Kotlin, in `daemon`): the daemon started in process on piped streams; each
+- [x] **Protocol contract tests** (done: `DaemonTest` runs `serve()` on piped streams, `RpcConnectionTest`, `RegistryTest` "answers every method of the registry and no other", `ProtocolTypesTest`; no `--test-mode`, no fake providers) (Kotlin, in `daemon`): the daemon started in process on piped streams; each
   registry method called with valid and invalid input; events checked against their serializers; error codes;
   cancellation; handshake mismatch.
   - core: fakes for device providers and the runtime bridge (no device needed).
   - protocol: `--test-mode`, `test.reset`.
   - extension: none.
   - test: `./gradlew :daemon:test`.
-- [ ] **Client contract test** (TypeScript): the extension's `DaemonClient` against the real daemon in
+- [ ] **Client contract test** (TypeScript; partial: `connection.test.ts` runs `RpcConnection` on pipes, and only the integration suite talks to the real daemon): the extension's `DaemonClient` against the real daemon in
   `--test-mode`, so both sides of the generated types are exercised.
   - test: part of `npm test` in `vscode/`, given a built daemon.
-- [ ] **Parity checks**: the same scenario through the plugin and through the daemon gives the same data (for
+- [ ] **Parity checks** (partial: cases copied by hand, e.g. `jsxA11y.test.ts` from `AccessibilityJsxInspectionTest`, `arch.test.ts`; no shared fixtures, no plugin-vs-daemon output comparison): the same scenario through the plugin and through the daemon gives the same data (for
   example the accessibility report on `examples/expo-app`, the store checks, the bundle analysis). Shared JSON
   fixtures where rules exist twice (accessibility JSX rules, see [editor-integration.md](editor-integration.md)).
   - test: one fixture file read by a Kotlin test and a TypeScript test.
-- [ ] **Extension unit tests** (vitest).
+- [x] **Extension unit tests** (vitest) (done: 41 files in `vscode/test/unit`, `npm test`).
   - test: `npm test` in `vscode/`.
-- [ ] **Extension integration tests** (`@vscode/test-cli`).
+- [ ] **Extension integration tests** (`@vscode/test-electron`). Done: `run.mjs` and `suite/index.cjs` on
+  `examples/expo-app`. Missing: the CI job, the untrusted-workspace run, a run pinned to `engines.vscode`.
   - test: `npm run test:integration` in CI on `macos-latest`.
-- [ ] **Device tests through VS Code**: with `DOCKSIDE_DEVICE_TESTS=1`, the integration suite boots the named
+- [x] **Device tests through VS Code** (done: `suite/index.cjs` with `DOCKSIDE_E2E_DEVICE=<id>`, plus
+  `DOCKSIDE_E2E_MIRROR` and `DOCKSIDE_E2E_FRESH_BUILD`: run, logs, network, inspector, breakpoints, buttons): with `DOCKSIDE_E2E_DEVICE`, the integration suite boots the named
   device, runs the example app, taps through the device webview's bus, and checks logs arrive. Run by hand on a
   Mac with Xcode and the Android SDK, not in CI at first.
   - test: the P1 exit criterion of `docs/vscode/README.md` (run, touch, logs, breakpoint) as one test.
-- [ ] **Webview visual checks**: screenshots of key panels in light and dark themes compared with stored
+- [ ] **Webview visual checks** (missing): screenshots of key panels in light and dark themes compared with stored
   images, like the plugin's `ui/*RenderTest.kt`.
   - test: a small set (Device, Logs, Network, Styles) to start.
 
