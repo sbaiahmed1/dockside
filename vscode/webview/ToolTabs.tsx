@@ -19,6 +19,7 @@ import { LogsView } from './logs/LogsView';
 import { NetworkView } from './network/NetworkView';
 import { OutputView } from './output/OutputView';
 import { ReleaseView } from './release/ReleaseView';
+import { BundleView } from './bundle/BundleView';
 
 const GROUPS = Object.keys(TOOL_GROUPS) as ToolGroupName[];
 
@@ -89,5 +90,6 @@ function Tool({ name, active }: { name: string; active: boolean }) {
   if (name === 'Network') return <NetworkView />;
   if (name === 'Crashes') return <CrashesView />;
   if (name === 'Release') return <ReleaseView active={active} />;
+  if (name === 'Bundle') return <BundleView active={active} />;
   return <p className="muted">{name} is not in the VS Code extension yet.</p>;
 }

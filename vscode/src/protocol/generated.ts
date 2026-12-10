@@ -348,6 +348,42 @@ export interface BuildNote {
   text?: string;
 }
 
+export interface BundleAnalysis {
+  url: string;
+  totalBytes: number;
+  unmappedBytes: number;
+  packages: BundlePackage[];
+}
+
+export interface BundleFile {
+  path: string;
+  bytes: number;
+}
+
+export interface BundleMore {
+  count: number;
+  bytes: number;
+}
+
+export interface BundlePackage {
+  name: string;
+  bytes: number;
+  fileCount: number;
+  files: BundleFile[];
+  more?: BundleMore;
+  copies?: number;
+  advice?: string;
+}
+
+export interface BundleResult {
+  analysis?: BundleAnalysis;
+  status?: string;
+}
+
+export interface BundleStatus {
+  text?: string;
+}
+
 export type Button = "home" | "back" | "appSwitch" | "lock" | "volumeUp" | "volumeDown";
 
 export interface ButtonPress {
@@ -2015,6 +2051,8 @@ export interface Requests {
   "appSize.builds": { params: Empty; result: AppSizeBuilds };
   "appSize.analyze": { params: AppSizePath; result: AppSizeResult };
   "appSize.get": { params: Empty; result: AppSizeResult };
+  "bundle.analyze": { params: Empty; result: BundleResult };
+  "bundle.get": { params: Empty; result: BundleResult };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };
@@ -2093,6 +2131,8 @@ export interface Events {
   "release/securityChecks": ReleaseChecks;
   "release/status": ReleaseStatus;
   "appSize/result": AppSizeResult;
+  "bundle/analysis": BundleAnalysis;
+  "bundle/status": BundleStatus;
   "perf/state": PerfState;
   "perf/points": PerfPoints;
   "perf/slow": PerfSlow;

@@ -715,6 +715,17 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "dockside.analyzeBundle",
+        "title": "Analyze Bundle",
+        "category": "Dockside",
+        "icon": "$(play)"
+      },
+      {
+        "command": "dockside.openBundleFile",
+        "title": "Open Bundle File",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.openFinding",
         "title": "Open Release Finding",
         "category": "Dockside"
@@ -1246,6 +1257,14 @@
         {
           "command": "dockside.analyzeAppSizeAgain",
           "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.analyzeBundle",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.openBundleFile",
+          "when": "false"
         },
         {
           "command": "dockside.openFinding",

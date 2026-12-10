@@ -12,6 +12,7 @@ import { PerfControl } from './perf/PerfControl';
 import { StateControl } from './state/StateControl';
 import { StorageControl } from './storage/StorageControl';
 import { ReleaseControl } from './release/ReleaseControl';
+import { BundleControl } from './bundle/BundleControl';
 import { AppToolsControl } from './apptools/AppToolsControl';
 import { DaemonClient, settingsOf, type DaemonState } from './daemon/DaemonClient';
 import { DebuggerControl } from './debugger/Debugger';
@@ -121,8 +122,9 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const recording = new RecordingControl(() => daemon);
   const testing = new TestingControl(() => daemon);
   const release = new ReleaseControl(() => daemon, (tab) => void showTool(tab), (state) => panel!.post({ type: 'event', event: 'view/release', payload: state }));
+  const bundle = new BundleControl(() => daemon, (tab) => void showTool(tab), (state) => panel!.post({ type: 'event', event: 'view/bundle', payload: state }));
   const appTools = new AppToolsControl(() => daemon, (tab) => void showTool(tab), (action) => panel!.post({ type: 'event', event: 'view/appTools', payload: action }));
-  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, stateControl, storage, appTools, recording, testing, release, { dispose: () => code.dispose() });
+  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, stateControl, storage, appTools, recording, testing, release, bundle, { dispose: () => code.dispose() });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),

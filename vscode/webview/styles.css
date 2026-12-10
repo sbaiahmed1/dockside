@@ -615,3 +615,16 @@ body.vscode-light .render-outline, body.vscode-high-contrast-light .render-outli
 .size-shrank { font-style: italic; white-space: nowrap; }
 .size-notes { margin: 4px 0; padding-left: 18px; }
 .size-notes li { margin: 2px 0; }
+
+/* Ship → Bundle: the treemap above the package list. */
+.bundle { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.bundle-treemap { position: relative; flex: 0 0 40%; min-height: 120px; margin: 2px 6px; overflow: hidden; }
+.bundle-cell { position: absolute; box-sizing: border-box; border: 1px solid var(--vscode-editor-background); padding: 1px 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 0.9em; cursor: default;
+  background: color-mix(in srgb, var(--vscode-descriptionForeground) 22%, var(--vscode-editor-background)); }
+.bundle-cell.app { background: color-mix(in srgb, var(--vscode-charts-blue) 35%, var(--vscode-editor-background)); }
+.bundle-cell.warn { background: color-mix(in srgb, var(--vscode-charts-orange) 35%, var(--vscode-editor-background)); }
+.bundle-cell.selected { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
+.bundle-list { flex: 1 1 60%; min-height: 60px; overflow: auto; }
+.bundle-row .release-title { flex: 0 0 auto; }
+.bundle-warning { padding: 0 6px 2px 26px; color: var(--vscode-editorWarning-foreground); font-size: 0.92em; }
+.bundle-file { cursor: pointer; }
