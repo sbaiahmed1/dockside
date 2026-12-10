@@ -1,7 +1,6 @@
 # Extension shell
 
-**Phase:** P0 · **Status:** in progress (all but two items done: the daemon does not run the `.tandem` data
-folder migration yet, and there is no separate bundler status item)
+**Phase:** P0 · **Status:** done
 
 ## Goal
 
@@ -82,7 +81,7 @@ Nothing new in `core`. The daemon needs:
 | Device | `$(device-mobile) iPhone 17 Pro` or "No device" (`status.ts`) | `dockside.showDevice` |
 | Flavour | `$(layers) staging` (hidden when the app has no flavours; `Flavors.ts`) | `dockside.selectFlavor` |
 | Run | `$(play) Run`, spinning while working, error when failed (`RunStatusItem.ts`); Metro's port and state in the tooltip | see [run.md](../run-debug/run.md) |
-| Bundler | not added: the Run item's tooltip carries Metro's state | — |
+| Bundler | `$(server-process) Metro :8081`, spinning while starting, warning when failed; hidden while no Metro runs (`metroItem.ts`) | `dockside.showMetroOutput` |
 
 Features add network, inspector follow, recording, test recording and test run items.
 
@@ -134,21 +133,20 @@ menus.
   - protocol: each command calls one daemon method (defined in its feature document).
   - extension: `registerCommand` for each; disabled through context keys when not applicable.
   - test: every contributed command is registered at activation (a test reads `package.json`).
-- [ ] **Status bar items**: device, flavour, bundler. Done: device (`status.ts`), flavour (`Flavors.ts`), and Run
-  (`RunStatusItem.ts`) with Metro in its tooltip. Missing: a separate bundler item, or a decision to keep Metro in
-  the Run item.
+- [x] **Status bar items**: device, flavour, bundler (done: device `status.ts`, flavour `Flavors.ts`, Run and
+  Metro in `RunStatusItem.ts` with `metroItem.ts`; `metroItem.test.ts`; checked by hand: "Metro :8082" after Run).
   - core: none.
   - protocol: `device/selected`, `flavor/selected`, `metro/state` events.
   - extension: `StatusBarItem`s updated from those events.
-  - test: selecting a device in the QuickPick updates the item.
+  - test: selecting a device in the QuickPick updates the item; `metroItem.test.ts` for the bundler's text.
 - [x] **Notifications and "show tab" requests** from the daemon.
   - core: `Notifier`, `UiRequests` ([core-extraction.md](core-extraction.md)).
   - protocol: `editor.notify`, `editor.showTab`.
   - extension: `showInformationMessage` / `showWarningMessage` / `showErrorMessage` with the action labels;
     `editor.showTab` reveals the view and selects the tab.
   - test: a crash notification's "Show" action opens the Crashes tab.
-- [ ] **Data folder migration**: `.tandem` renamed to `.dockside` when the daemon starts. Done in core
-  (`DataFolderMigration.kt`, called by the plugin). Missing: the daemon's call at `daemon.hello` and the test move.
+- [x] **Data folder migration**: `.tandem` renamed to `.dockside` when the daemon starts (done: `Daemon.hello`
+  calls `DataFolderMigration.migrate(root)`; `DataFolderMigrationTest` in `core`; `DaemonTest` checks the rename).
   - core: `DataFolderMigration.migrate(root)` called by the daemon at `daemon.hello`.
   - protocol: none.
   - extension: none.

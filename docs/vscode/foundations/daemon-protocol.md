@@ -256,8 +256,8 @@ lines (`StackFrame.line`) converts at the daemon adapter.
 - The 20-byte header above was not used as is by the spike (it used a 24-byte header with an f64 send time to
   measure latency); the header layout itself is not at risk.
 - The client library question is settled: the extension has its own `RpcConnection`.
-- `HelloResult.mcpPort` is never filled and the `mcp` capability is never announced, although the daemon now
-  hosts the MCP endpoint ([agents/mcp.md](../agents/mcp.md)); `mcp.info` has the port.
+- `HelloResult.mcpPort` and the `mcp` capability are set when the MCP endpoint started
+  ([agents/mcp.md](../agents/mcp.md)); `DaemonTest` checks both.
 - Error `-32800` (request cancelled) is used but not listed above; a request before `daemon.hello` gets `-32600`,
   and a protocol mismatch exits with code 3.
 - `Content-Length` framing vs one JSON object per line: framing costs a little and survives a stray newline in
