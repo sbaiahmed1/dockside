@@ -1,6 +1,6 @@
 # MCP for agents
 
-**Phase:** P4 · **Status:** not started
+**Phase:** P4 · **Status:** done
 
 ## Goal
 
@@ -53,29 +53,24 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
 
 `McpEndpoint`, `McpHttp`, `DocksideTools`, `DebugTools` and `ClaudeSetup` move to `core`. Changes:
 
-- `Project` in tools and `chooseProject` → `DocksideContext`; the daemon has one context per workspace folder
-  that is a React Native project, so `projects()` lists those.
-- `DocksideMcpServer` becomes two pieces: an `McpHost` in `core` (token, HTTP server, instance file writer with
-  `ide` and version injected) used by the JetBrains plugin (`ide` = `ApplicationInfo.fullApplicationName`, as
-  today) and by the daemon (`ide` = `"vscode"`, `version` = the extension and daemon version). The daemon
-  starts it at launch and deletes the file on exit (shutdown hook kept for crashes; `dockside-mcp` also skips
-  files of dead pids).
+- `Project` in tools and `chooseProject` → `DocksideContext`; the daemon serves one React Native root per VS Code
+  window, so `projects()` lists that one context.
+- `McpHost` in `core` (`core/src/main/kotlin/dev/dockside/core/mcp/McpHost.kt`): token, `McpHttp` on the
+  preferred port 47822 else any free port, instance file writer with `ide` and version injected, shutdown hook
+  that deletes the file. The daemon starts it on `hello` with `ide` = `"vscode"` and the daemon version, and
+  stops it on exit. The plugin's `DocksideMcpServer` keeps its own copy for now (see Settled).
 - `ClaudeSetup`: `EnvironmentUtil` → core shell environment reader; `CapturingProcessHandler` +
   `GeneralCommandLine` → core process runner; `RnProjectDetector`/`NodeCommands` are core after extraction.
 - `DocksideMcpToolset` stays JetBrains-only (no VS Code counterpart needed).
-- Tools with UI side effects raise daemon events the extension follows: `rn_select_device` → `device/selected`
-  (the extension reveals the device view), `rn_inspect_mode` / `rn_inspect_at` → `inspector/mode`,
-  `inspector/shown` ([element-inspector.md](../inspect/element-inspector.md)).
+- Tools with UI side effects need no new events: they go through the core flows that `DeviceDomain` and
+  `InspectorDomain` already forward (`device/selected`, `inspector/mode`, `inspector/shown`).
 
 | Daemon method or event | Kind | Params → result / payload |
 |---|---|---|
 | `mcp.info` | request | `{}` → `{ url: "http://127.0.0.1:<port>/mcp", token, protocol: 1, version, instanceFile }` |
-| `mcp.launch` | request | `{}` → `{ command, args: string[], path, display }` (the `dockside-mcp` launch line) |
+| `mcp.launch` | request | `{}` → `{ command, args: string[], path, display, claudeCode }` (the `dockside-mcp` launch line and the `claude mcp add …` command) |
 | `mcp.addToClaudeCode` | request | `{}` → `{ ok: boolean, message }` (message includes the manual command when `claude` is not found) |
 | `mcp.addToClaudeDesktop` | request | `{}` → `{ ok: boolean, message }` |
-| `workspace.setFolders` | request | `{ folders: [{ name, path }] }` → `{ projects: [{ name, path }] }` (rewrites the instance file; defined in [extension-shell.md](../foundations/extension-shell.md)) |
-| `mcp/changed` | event | `{ url, token, version }` (endpoint restarted) |
-| `mcp/toolCalled` | event | `{ tool, ok: boolean }` (status bar activity, optional) |
 
 Instance file written by the daemon (unchanged schema, so `readInstances` accepts it):
 
@@ -93,41 +88,38 @@ Instance file written by the daemon (unchanged schema, so `readInstances` accept
   "Dockside" }]` and `vscode.lm.registerMcpServerDefinitionProvider("dockside.mcp", provider)` at activation.
   `provideMcpServerDefinitions` returns one `new vscode.McpHttpServerDefinition("Dockside", Uri.parse(url),
   { Authorization: "Bearer " + token, "X-Dockside-Project": folderPath }, version)` once the daemon is up
-  (empty list before); `onDidChangeMcpServerDefinitions` fires on `mcp/changed` and on workspace folder
-  changes. `resolveMcpServerDefinition` waits for the daemon if it is starting.
+  (empty list before); `onDidChangeMcpServerDefinitions` fires when the daemon starts, stops or fails and when
+  the setting changes. `resolveMcpServerDefinition` waits up to 120 s for a starting daemon.
 - Setting: `dockside.mcp.provideToVsCodeChat` (boolean, default `true`) to turn the provider off.
-- Status bar: none by default; the Dockside status item tooltip shows "Agents: N tool calls" when
-  `mcp/toolCalled` is enabled.
+- Status bar: none.
 
 ## Sub-features
 
-- [ ] **Endpoint in the daemon**: Streamable HTTP, plain JSON, token, loopback, Origin check.
+- [x] **Endpoint in the daemon** (done: `McpHost` started on `hello`, `mcp.info`; `DaemonTest` covers key, 401, 403, `tools/list`, `tools/call`): Streamable HTTP, plain JSON, token, loopback, Origin check.
   - core: `McpEndpoint`, `McpHttp` unchanged; `McpHost` starts them.
-  - protocol: `mcp.info`, `mcp/changed`.
+  - protocol: `mcp.info`.
   - extension: none beyond reading `mcp.info`.
-  - test: `McpEndpointTest` moved to `core`; a daemon contract test posts `initialize`, `tools/list`,
+  - test: `McpHostTest` in `core`; a daemon contract test posts `initialize`, `tools/list`,
     `tools/call rn_list_devices` with and without the token (401) and with a web Origin (403).
-- [ ] **Instance file with `ide: "vscode"`**.
-  - core: `McpHost` writer (`writePrivately`: 700 folder, 600 file, atomic rename), rewritten on folder changes,
-    deleted on exit.
-  - protocol: `workspace.setFolders`.
-  - extension: sends workspace folders at startup and on `workspace.onDidChangeWorkspaceFolders`.
+- [x] **Instance file with `ide: "vscode"`** (done: `<daemon pid>.json` under `--instances-dir`, default `~/.dockside/instances`).
+  - core: `McpHost` writer (`writePrivately`: 700 folder, 600 file, atomic rename), deleted on exit.
+  - protocol: none (one root per daemon).
+  - extension: none.
   - test: core unit test of the JSON and permissions; `packages/mcp/test/bridge.test.ts` gets a case reading a
     `vscode` instance; manual: kill the daemon with `kill -9`, `dockside_status` reports not running.
-- [ ] **All 50 tools from VS Code**: same names, descriptions and schemas as `packages/mcp/tools.json`.
+- [x] **All 50 tools from VS Code** (done: daemon `tools/list` equals `packages/mcp/tools.json`): same names, descriptions and schemas as `packages/mcp/tools.json`.
   - core: `DocksideTools.all` + `DebugTools.all` on `DocksideContext`.
-  - protocol: tools run inside the daemon; UI-facing ones raise `device/selected`, `inspector/mode`,
-    `inspector/shown`.
-  - extension: reacts to those events (reveal device view, Inspect toggle).
-  - test: `DocksideToolsTest` moved to `core`; a generated check that `tools/list` from the daemon equals
+  - protocol: tools run inside the daemon; UI-facing ones use the existing device and inspector events.
+  - extension: none new.
+  - test: the argument and snapshot parts of `DocksideToolsTest` moved to `core`; a generated check that `tools/list` from the daemon equals
     `packages/mcp/tools.json` for protocol 1.
-- [ ] **`dockside-mcp` unchanged**: finds the VS Code daemon and picks the project by folder.
+- [x] **`dockside-mcp` unchanged** (done: protocol unchanged; hand test over stdio from `examples/expo-app`): finds the VS Code daemon and picks the project by folder.
   - core: none.
   - protocol: none (HTTP endpoint).
   - extension: none.
   - test: end-to-end: start VS Code with `examples/expo-app`, run `npx dockside-mcp` from that folder with an
-    MCP inspector client, call `dockside_status` (says "Connected to vscode …") and `rn_screenshot`.
-- [ ] **Wording that names WebStorm**: messages and docs say "WebStorm or VS Code".
+    MCP client, call `dockside_status` (says "Connected to VS Code …") and `rn_screenshot`.
+- [x] **Wording that names WebStorm** (done: `editorName`, `NOT_RUNNING`, instructions, update hints, README; one tool description): messages and docs say "WebStorm or VS Code".
   - core: tool descriptions that mention "the Dockside tool window" say "the Dockside view" neutrally.
   - protocol: none.
   - extension: none.
@@ -135,16 +127,16 @@ Instance file written by the daemon (unchanged schema, so `readInstances` accept
     `packages/mcp/src/instances.ts`, the server instructions and update hints in `packages/mcp/src/bridge.ts`,
     `packages/mcp/README.md`) released as a `fix(mcp)` commit; `tools.json` regenerated if descriptions change
     (protocol stays 1).
-- [ ] **Connect Claude to Dockside**: add to Claude Code and Claude Desktop.
+- [x] **Connect Claude to Dockside** (done: `dockside.connectClaude`; Desktop config path for macOS, Windows, Linux): add to Claude Code and Claude Desktop.
   - core: `ClaudeSetup` (Node from the project, installed `dockside-mcp` or `npx -y dockside-mcp`, `claude`
     lookup, remove-then-add, Desktop config merge with `.bak`).
   - protocol: `mcp.launch`, `mcp.addToClaudeCode`, `mcp.addToClaudeDesktop`.
   - extension: `dockside.connectClaude` QuickPick; "Copy the Claude Code command" uses `env.clipboard.writeText`
     with `display()` of `claudeCodeCommand`.
-  - test: `ClaudeSetupTest` moved to `core`; extension unit test of the QuickPick flow with a stubbed daemon.
-- [ ] **VS Code chat (agent mode) gets the tools**: MCP server definition provider.
+  - test: `ClaudeSetupTest` in `core`; extension unit test of the QuickPick flow with a stubbed daemon.
+- [x] **VS Code chat (agent mode) gets the tools** (done: provider registered; agent-mode run blocked by Copilot sign-in, see Acceptance results): MCP server definition provider.
   - core: none (same endpoint).
-  - protocol: `mcp.info`, `mcp/changed`.
+  - protocol: `mcp.info`.
   - extension: provider as described in VS Code surface; one definition per window; version string = daemon
     version + protocol so VS Code offers to refresh tools after an update.
   - test: `@vscode/test-electron` test that the provider returns a definition with the daemon URL and both
@@ -176,21 +168,66 @@ With `examples/expo-app` open in VS Code, the app running on the iOS simulator, 
 5. In VS Code chat, agent mode lists the Dockside tools; "take a screenshot of the device" works.
 6. Close VS Code: the instance file is gone; `dockside_status` says Dockside isn't running.
 
+## Settled during the work
+
+- No `workspace.setFolders`, `mcp/changed` or `mcp/toolCalled`: a daemon serves one root, the endpoint never
+  restarts while the daemon lives, and the provider refreshes its definition on daemon state changes. Tool-call
+  activity in the status bar was left out.
+- No new UI events for tools: `rn_select_device`, `rn_inspect_mode` and `rn_inspect_at` go through the core
+  flows that `DeviceDomain` and `InspectorDomain` already forward.
+- The plugin's `DocksideMcpServer` was not moved onto `McpHost` yet: plugin tests can't run while WebStorm is in
+  use here. The two write the same instance file schema.
+- The argument and `tools.json` snapshot tests moved to `core`; the plugin keeps the toolset parity test.
+- `mcp.launch` also returns `claudeCode`, the full `claude mcp add --scope user dockside -- …` line, which the
+  extension copies.
+- `ClaudeSetup.claudeDesktopConfig` covers macOS, Windows (`%APPDATA%\Claude`) and Linux (`~/.config/Claude`).
+- The instances folder and the preferred port are daemon options (`--instances-dir`, `mcpPort`), so tests never
+  write to `~/.dockside` and use port 0.
+- `dockside_status` and `dockside-mcp` messages name "VS Code" for `ide: "vscode"` and strip the version from
+  JetBrains IDE names.
+- When the same folder is open in WebStorm and VS Code, `choose` takes the first instance file in folder order.
+
+## Acceptance results
+
+Hand test on VS Code 1.149.1 with `examples/expo-app`, iPhone 17 simulator (iOS 27.2), WebStorm open on another
+project. The Android run was not repeated: the endpoint and tools don't depend on the platform, and the tools
+are covered by their own features' Android runs.
+
+1. Passed. `~/.dockside/instances/<daemon pid>.json`, mode 600 in a 700 folder, `"ide": "vscode"`, version
+   0.3.0, the project path. Port 56841, because WebStorm held 47822.
+2. Passed, with the add step replaced by **Copy the Claude Code command** (it shows "Copied: claude mcp add
+   --scope user dockside -- …/npx -y dockside-mcp"). "Add to Claude Code" and "Add to Claude Desktop" were not
+   run, to leave the real Claude config alone; they are covered by `ClaudeSetupTest` and the unit test. The
+   local `dockside-mcp` build over stdio from `examples/expo-app`: `tools/list` 51 tools (50 plus
+   `dockside_status`), `dockside_status` "Connected to VS Code (Dockside 0.3.0, protocol 1)", `rn_screenshot`
+   returned the device picture.
+3. Passed. `rn_tap` on the Explore tab moved the route to `/explore`; `rn_logs` returned the app's logs.
+4. Passed. WebStorm on another project held 47822; the agent in `examples/expo-app` reached VS Code on 56841.
+5. Partly run. **MCP: List Servers** lists "Dockside" from the provider. Starting it failed in VS Code itself:
+   "Cannot start an MCP server before the session runtime has been created. Send a message first." Chat needs
+   a Copilot sign-in, which the test profile doesn't have, so the agent-mode screenshot was not tried. The
+   integration test checks the definition (URL, headers) and that `tools/list` answers 200 with those headers.
+6. Passed. After closing VS Code the instance file was gone, the daemon exited and ports 8081 and 56841 were
+   free. `dockside_status` then reports the other open instance (WebStorm), not "not running", because one was
+   open; with none open it says Dockside isn't running (`bridge.test.ts`).
+
+Automated: core `dev.dockside.mcp.*` and `dev.dockside.core.mcp.*` tests, daemon tests 71/0, vitest 229/0,
+`packages/mcp` 13/13, integration check "offers Dockside to agents" passed.
+
 ## Gaps, risks, open questions
 
 - Verified with Context7 (VS Code API reference): `contributes.mcpServerDefinitionProviders`,
   `vscode.lm.registerMcpServerDefinitionProvider`, `McpServerDefinitionProvider` (`onDidChangeMcpServerDefinitions`,
   `provideMcpServerDefinitions`, `resolveMcpServerDefinition`), `McpHttpServerDefinition(label, uri, headers?,
   version?)` with headers sent only to the server's origin, and `McpStdioServerDefinition(label, command, args?,
-  env?, version?)`. A changed `version` makes VS Code offer to refresh the tools. The minimum VS Code version that has them is not
-  checked yet: set `engines.vscode` accordingly.
-- Not verified: that VS Code's Streamable HTTP client accepts plain `application/json` replies without an
-  `Mcp-Session-Id` and a 405 on `GET` (both allowed by the MCP spec); that it sends no `Origin` header (the
-  endpoint would answer 403 to a non-loopback origin). If either fails, return a `McpStdioServerDefinition`
+  env?, version?)`. A changed `version` makes VS Code offer to refresh the tools. They are in `@types/vscode` 1.106, which
+  matches `engines.vscode` `^1.106.0`.
+- Still not verified: that VS Code's Streamable HTTP client accepts plain `application/json` replies without an
+  `Mcp-Session-Id` and a 405 on `GET` (both allowed by the MCP spec), and what `Origin` it sends (the endpoint
+  answers 403 to a non-loopback origin). VS Code would not start the server without a signed-in chat session. If either fails, return a `McpStdioServerDefinition`
   running `dockside-mcp` instead (with `DOCKSIDE_PROJECT` set), or relax the checks for a VS Code-only token.
 - VS Code forks (Cursor, Windsurf) may lack the provider API; they still get the tools through `dockside-mcp`.
-- Claude Desktop's config path in `ClaudeSetup` is macOS only; VS Code users on Windows and Linux need
-  `%APPDATA%\Claude\claude_desktop_config.json` and the Linux equivalent. To add in `core`, with tests.
+- Instance files of dead processes (a crashed IDE) stay in `~/.dockside/instances`; `dockside-mcp` skips them.
 - One daemon per VS Code window: several windows give several instance files; `choose` already picks by folder.
 - The endpoint runs tools with the user's rights for any local process holding the token; the token is in a
   600 file, as in JetBrains. No change.
