@@ -16,6 +16,27 @@ async function waitFor(what, read, timeoutMs = 60000) {
   }
 }
 
+/** An MP4's duration in seconds, from its movie header (`mvhd`). */
+function mp4Seconds(bytes) {
+  const at = bytes.indexOf('mvhd');
+  assert.ok(at > 0, 'not an MP4');
+  const v1 = bytes[at + 4] === 1;
+  const timescale = bytes.readUInt32BE(at + (v1 ? 24 : 16));
+  const duration = v1 ? Number(bytes.readBigUInt64BE(at + 28)) : bytes.readUInt32BE(at + 20);
+  return duration / timescale;
+}
+
+/** A JPEG's size, from its first start-of-frame marker. */
+function jpegSize(bytes) {
+  for (let i = 2; i < bytes.length - 9;) {
+    if (bytes[i] !== 0xff) { i++; continue; }
+    const marker = bytes[i + 1];
+    if (marker >= 0xc0 && marker <= 0xc3) return { height: bytes.readUInt16BE(i + 5), width: bytes.readUInt16BE(i + 7) };
+    i += 2 + bytes.readUInt16BE(i + 2);
+  }
+  throw new Error('not a JPEG');
+}
+
 function alive(pid) {
   try {
     process.kill(pid, 0);
@@ -1038,6 +1059,59 @@ exports.run = async function () {
       assert.strictEqual(loaded.profile.nodes.length, profile.nodes.length);
       assert.strictEqual((await c.request('cpu.current', {})).profile.functions[0].selfMs, loaded.profile.functions[0].selfMs);
       console.log(`      ${(profile.durationMs / 1000).toFixed(1)} s, busy ${Math.round(profile.busyMs)} ms, ${profile.nodes.length} nodes over ${profile.frames.length} functions; busy() ${busy.selfMs.toFixed(0)} ms self, ${busy.totalMs.toFixed(0)} ms total at ${frame.where}`);
+    });
+
+    // docs/vscode/understand/recording.md, acceptance 1, 2, 3 and 5: a screenshot saved upright and copied, a
+    // recording an agent starts that the side bar's closing does not stop, stopped from the palette, and the replay.
+    check('saves a screenshot, a recording an agent started and the instant replay', async () => {
+      const c = daemon.connection;
+      await waitFor('frames', async () => (await c.request('device.getState', {})).session?.state === 'streaming', 60000);
+      const os = require('node:os');
+      const made = [];
+      try {
+        const shot = await vscode.commands.executeCommand('dockside.screenshot');
+        assert.ok(shot, 'no screenshot');
+        made.push(shot);
+        assert.strictEqual(path.dirname(shot), path.join(os.homedir(), 'Pictures', 'Dockside'));
+        assert.ok(/^Screenshot .+ \d{4}-\d{2}-\d{2} at \d{2}\.\d{2}\.\d{2}\.png$/.test(path.basename(shot)), shot);
+        const png = fs.readFileSync(shot);
+        assert.strictEqual(png.subarray(1, 4).toString(), 'PNG');
+        const [width, height] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+        // Upright as the screen is held: the same way round as the newest replay frame, which core turns upright.
+        await vscode.commands.executeCommand('dockside.captureTimeline');
+        const capture = (await c.request('timeline.current', {})).capture;
+        const last = await c.request('timeline.frame', { captureId: capture.captureId, index: capture.frames.length - 1 });
+        const shown = jpegSize(Buffer.from(last.jpegBase64, 'base64'));
+        assert.strictEqual(height > width, shown.height > shown.width, `screenshot ${width}×${height}, screen ${shown.width}×${shown.height}`);
+
+        // As an agent's rn_record: started on the daemon, not through the command.
+        const started = await c.request('recording.start', {});
+        assert.ok(started.ok, JSON.stringify(started));
+        assert.ok((await c.request('recording.getState', {})).recording, 'not recording');
+        await c.request('router.open', { target: '/explore' });
+        await new Promise((r) => setTimeout(r, 1500));
+        await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
+        await c.request('router.open', { target: '/' });
+        await new Promise((r) => setTimeout(r, 2500));
+        await vscode.commands.executeCommand('dockside.showDevice');
+        const video = await vscode.commands.executeCommand('dockside.stopScreenRecording');
+        assert.ok(video, 'no recording');
+        made.push(video);
+        assert.ok(!(await c.request('recording.getState', {})).recording, 'still recording');
+        assert.strictEqual(path.dirname(video), path.join(os.homedir(), 'Movies', 'Dockside'));
+        const seconds = mp4Seconds(fs.readFileSync(video));
+        assert.ok(seconds > 3, `the recording lasts ${seconds} s`);
+
+        const replay = await vscode.commands.executeCommand('dockside.saveReplay');
+        assert.ok(replay, 'no replay');
+        made.push(replay);
+        assert.ok(path.basename(replay).startsWith('Replay '), replay);
+        const replaySeconds = mp4Seconds(fs.readFileSync(replay));
+        assert.ok(replaySeconds > 2 && replaySeconds <= 31, `the replay lasts ${replaySeconds} s`);
+        console.log(`      ${path.basename(shot)} ${width}×${height} (screen ${shown.width}×${shown.height}); recording ${seconds.toFixed(1)} s; replay ${replaySeconds.toFixed(1)} s`);
+      } finally {
+        for (const file of made) fs.rmSync(file, { force: true });
+      }
     });
 
     // docs/vscode/understand/performance.md, acceptance 1 to 5: PerfLab's stalls in the charts and Slow commits,
