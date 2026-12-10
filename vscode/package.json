@@ -726,6 +726,61 @@
         "category": "Dockside"
       },
       {
+        "command": "dockside.switchLanguage",
+        "title": "Localization: Switch Language…",
+        "category": "Dockside",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "dockside.systemLanguage",
+        "title": "Localization: System Language",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.findUntranslatedText",
+        "title": "Localization: Find Untranslated Text…",
+        "category": "Dockside",
+        "icon": "$(search)"
+      },
+      {
+        "command": "dockside.checkPseudoLayout",
+        "title": "Localization: Check Layout (Pseudo)",
+        "category": "Dockside",
+        "icon": "$(whole-word)"
+      },
+      {
+        "command": "dockside.togglePseudoText",
+        "title": "Localization: Pseudo-Localize the Screen",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.refreshTranslations",
+        "title": "Localization: Refresh Translations",
+        "category": "Dockside",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dockside.translationsOnScreen",
+        "title": "Localization: Texts on Screen",
+        "category": "Dockside",
+        "icon": "$(target)"
+      },
+      {
+        "command": "dockside.l10n.setValue",
+        "title": "Localization: Write Translation",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.l10n.open",
+        "title": "Localization: Open Translation",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.l10n.openIssue",
+        "title": "Localization: Open Layout Problem",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.openFinding",
         "title": "Open Release Finding",
         "category": "Dockside"
@@ -1267,6 +1322,46 @@
           "when": "false"
         },
         {
+          "command": "dockside.switchLanguage",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.systemLanguage",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.findUntranslatedText",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.checkPseudoLayout",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.togglePseudoText",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.refreshTranslations",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.translationsOnScreen",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.l10n.setValue",
+          "when": "false"
+        },
+        {
+          "command": "dockside.l10n.open",
+          "when": "false"
+        },
+        {
+          "command": "dockside.l10n.openIssue",
+          "when": "false"
+        },
+        {
           "command": "dockside.openFinding",
           "when": "false"
         },
@@ -1476,6 +1571,12 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Check React Native elements for accessibility problems as you type (missing roles and labels, text that ignores the user's text size, fields named by their placeholder…), with quick fixes. The last audit's issues are shown on the elements either way.",
+          "scope": "window"
+        },
+        "dockside.l10n.hardcodedText": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "In an app that uses an i18n library (i18next, react-intl, Lingui…), mark text written in a React Native `<Text>` as not translated: it shows in this language whatever the user's.",
           "scope": "window"
         },
         "dockside.animations.slowAndroidNative": {

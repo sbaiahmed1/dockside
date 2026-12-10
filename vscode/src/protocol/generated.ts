@@ -892,6 +892,93 @@ export interface KeyPress {
   text?: string;
 }
 
+export interface L10nCatalog {
+  id: string;
+  name: string;
+  format: string;
+  formatLabel: string;
+  source: string;
+  keys: string[];
+  languages: L10nLanguage[];
+  problems: Record<string, Record<string, L10nProblem>>;
+  unused: string[];
+}
+
+export interface L10nEntry {
+  value: string;
+  kind: string;
+  start: number;
+  end: number;
+  line: number;
+}
+
+export interface L10nLanguage {
+  code: string;
+  file: string;
+  line: number;
+  entries: Record<string, L10nEntry>;
+  untranslatable: string[];
+}
+
+export interface L10nLayout {
+  issues: A11yIssueItem[];
+}
+
+export interface L10nLocale {
+  locale: string;
+}
+
+export interface L10nOnScreen {
+  matches: L10nScreenMatch[];
+  notFound: string[];
+}
+
+export interface L10nOpen {
+  catalogId: string;
+  language: string;
+  key: string;
+}
+
+export interface L10nProblem {
+  problem: string;
+  label: string;
+  detail?: string;
+}
+
+export interface L10nPseudo {
+  on: boolean;
+}
+
+export interface L10nScan {
+  root?: string;
+  millis: number;
+  catalogs: L10nCatalog[];
+}
+
+export interface L10nScreenMatch {
+  catalogId: string;
+  key: string;
+  language: string;
+  text: string;
+}
+
+export interface L10nSetValue {
+  catalogId: string;
+  language: string;
+  key: string;
+  value: string;
+  raw?: boolean;
+}
+
+export interface L10nTexts {
+  texts: string[];
+}
+
+export interface L10nWritten {
+  written: boolean;
+  scan: L10nScan;
+}
+
 export interface LayoutBox {
   id: number;
   rect: Rect;
@@ -2053,6 +2140,13 @@ export interface Requests {
   "appSize.get": { params: Empty; result: AppSizeResult };
   "bundle.analyze": { params: Empty; result: BundleResult };
   "bundle.get": { params: Empty; result: BundleResult };
+  "l10n.scan": { params: Empty; result: L10nScan };
+  "l10n.setValue": { params: L10nSetValue; result: L10nWritten };
+  "l10n.open": { params: L10nOpen; result: Empty };
+  "l10n.onScreen": { params: Empty; result: L10nOnScreen };
+  "l10n.untranslated": { params: L10nLocale; result: L10nTexts };
+  "l10n.pseudoLayout": { params: Empty; result: L10nLayout };
+  "l10n.setPseudo": { params: L10nPseudo; result: Empty };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };

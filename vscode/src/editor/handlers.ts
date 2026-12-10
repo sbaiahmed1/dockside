@@ -56,7 +56,13 @@ export function bindEditorRequests(
         const range = new vscode.Range(e.range.start.line, e.range.start.character, e.range.end.line, e.range.end.character);
         edit.replace(vscode.Uri.file(e.path), range, e.newText);
       }
-      return { applied: await vscode.workspace.applyEdit(edit) };
+      const applied = await vscode.workspace.applyEdit(edit);
+      // Saved, as the JetBrains plugin does after its write command, so Fast Refresh shows the change.
+      if (applied) {
+        const paths = new Set(edits.map((e) => e.path));
+        for (const d of vscode.workspace.textDocuments) if (d.uri.scheme === 'file' && paths.has(d.uri.fsPath) && d.isDirty) await d.save();
+      }
+      return { applied };
     }),
     connection.onRequest('editor.openLocation', async ({ path, line, column }) => {
       const position = new vscode.Position(Math.max(0, line), Math.max(0, column ?? 0));

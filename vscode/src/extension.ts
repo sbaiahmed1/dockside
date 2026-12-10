@@ -13,6 +13,7 @@ import { StateControl } from './state/StateControl';
 import { StorageControl } from './storage/StorageControl';
 import { ReleaseControl } from './release/ReleaseControl';
 import { BundleControl } from './bundle/BundleControl';
+import { L10nControl } from './l10n/L10nControl';
 import { AppToolsControl } from './apptools/AppToolsControl';
 import { DaemonClient, settingsOf, type DaemonState } from './daemon/DaemonClient';
 import { DebuggerControl } from './debugger/Debugger';
@@ -75,6 +76,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const flavors = new FlavorPicker(context.workspaceState, () => daemon, found?.app.root);
   const debug = new DebuggerControl(() => daemon);
   panel = new DocksidePanel(context.extensionUri, () => daemon, blocker, daemonChanged.event, {
+    'view.l10n': () => l10n.current(),
     'view.output': (params) => ({ text: runner.terminals.of((params as { kind: OutputKind }).kind).text() }),
     'view.copy': async (params) => {
       await vscode.env.clipboard.writeText(String((params as { text: string }).text));
@@ -123,8 +125,9 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const testing = new TestingControl(() => daemon);
   const release = new ReleaseControl(() => daemon, (tab) => void showTool(tab), (state) => panel!.post({ type: 'event', event: 'view/release', payload: state }));
   const bundle = new BundleControl(() => daemon, (tab) => void showTool(tab), (state) => panel!.post({ type: 'event', event: 'view/bundle', payload: state }));
+  const l10n = new L10nControl(() => daemon, (tab) => void showTool(tab), (state) => panel!.post({ type: 'event', event: 'view/l10n', payload: state }));
   const appTools = new AppToolsControl(() => daemon, (tab) => void showTool(tab), (action) => panel!.post({ type: 'event', event: 'view/appTools', payload: action }));
-  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, stateControl, storage, appTools, recording, testing, release, bundle, { dispose: () => code.dispose() });
+  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, stateControl, storage, appTools, recording, testing, release, bundle, l10n, { dispose: () => code.dispose() });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),
@@ -151,6 +154,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
         bindEditorRequests(connection, context.secrets, showTool, code),
         previews.bind(connection),
         a11y.bind(connection),
+        l10n.bind(connection),
         animations.bind(connection),
         timeline.bind(connection),
         perf.bind(connection),

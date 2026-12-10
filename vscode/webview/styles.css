@@ -628,3 +628,26 @@ body.vscode-light .render-outline, body.vscode-high-contrast-light .render-outli
 .bundle-row .release-title { flex: 0 0 auto; }
 .bundle-warning { padding: 0 6px 2px 26px; color: var(--vscode-editorWarning-foreground); font-size: 0.92em; }
 .bundle-file { cursor: pointer; }
+
+.l10n { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.l10n-bar { flex-wrap: wrap; gap: 6px; }
+.l10n-bar label { display: inline-flex; align-items: center; gap: 4px; }
+.l10n-results { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 2px 8px; list-style: none; }
+.l10n-results li { padding: 1px 0; }
+.l10n-results li.empty, .l10n .dim { color: var(--vscode-descriptionForeground); }
+.l10n-results li.link { cursor: pointer; text-decoration: underline dotted; }
+.l10n-split { flex: 1; min-height: 0; display: flex; }
+.l10n-catalogs { flex: 0 0 28%; min-width: 120px; overflow: auto; margin: 0; padding: 0; list-style: none; border-right: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); }
+.l10n-catalogs li { padding: 2px 6px; cursor: default; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.l10n-catalogs li.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.l10n-fix { color: var(--vscode-errorForeground); font-size: 0.92em; }
+.l10n-grid { flex: 1; min-width: 0; overflow: auto; }
+.l10n-table thead th { position: sticky; top: 0; background: var(--vscode-sideBar-background, var(--vscode-editor-background)); }
+.l10n-table td { border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border)); word-break: normal; white-space: nowrap; max-width: 24em; overflow: hidden; text-overflow: ellipsis; }
+.l10n-table td:first-child { width: auto; max-width: none; }
+.l10n-table td.l10n-selected { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+.l10n-table td.l10n-error { color: var(--vscode-errorForeground); font-style: italic; }
+.l10n-table td.l10n-none { color: var(--vscode-disabledForeground); }
+.l10n-table td.l10n-code { color: var(--vscode-descriptionForeground); font-style: italic; }
+.l10n-table td.l10n-warning { color: var(--vscode-editorWarning-foreground); }
+.l10n-table td.l10n-placeholders { text-decoration: underline wavy var(--vscode-errorForeground); }
