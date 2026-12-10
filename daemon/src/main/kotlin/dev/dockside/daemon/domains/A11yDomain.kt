@@ -221,7 +221,7 @@ class A11yDomain(private val context: () -> DocksideContext) : Domain {
         RuntimeBridge.getInstance(ctx).state.onEach { if (it !is BridgeState.Connected && task?.isActive != true) a11y.clear() }.launchIn(ctx.scope)
     }
 
-    private companion object {
+    internal companion object {
         fun severity(s: IssueSeverity) = s.name.lowercase()
 
         fun of(r: AuditResult, comparison: Baseline.Comparison?) = A11yResult(

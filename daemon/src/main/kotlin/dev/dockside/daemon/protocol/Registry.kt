@@ -44,6 +44,7 @@ object Registry {
         *ReleaseProtocol.all.toTypedArray(),
         *AppSizeProtocol.all.toTypedArray(),
         *BundleProtocol.all.toTypedArray(),
+        *L10nProtocol.all.toTypedArray(),
         *MemoryProtocol.all.toTypedArray(),
         *StartupProtocol.all.toTypedArray(),
         *RendersProtocol.all.toTypedArray(),

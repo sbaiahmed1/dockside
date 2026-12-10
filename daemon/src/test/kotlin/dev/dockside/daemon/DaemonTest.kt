@@ -817,6 +817,66 @@ class DaemonTest {
         assertEquals("node_modules/moment/moment.js", wire.packages[1].files.single().path)
     }
 
+    /**
+     * The answer to request [id], answering the daemon's reverse requests meanwhile: `editor.unsavedDocuments` with
+     * [unsaved] (path → text), any other `editor.*` as unknown (core then works on the files on disk).
+     */
+    private fun replyAnsweringEditor(id: Int, unsaved: Map<String, String> = emptyMap()): JsonObject {
+        while (true) {
+            val message = next()
+            val method = message["method"]?.jsonPrimitive?.content
+            val requestId = message["id"]
+            if (method != null && requestId != null) {
+                if (method == "editor.unsavedDocuments") {
+                    val wanted = message["params"]?.jsonObject?.get("paths")?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
+                    val documents = unsaved.filterKeys { wanted.isEmpty() || it in wanted }
+                        .entries.joinToString(",") { (path, text) -> """{"path":${JsonPrimitive(path)},"text":${JsonPrimitive(text)}}""" }
+                    client.write("""{"jsonrpc":"2.0","id":$requestId,"result":{"documents":[$documents]}}""")
+                } else {
+                    client.write("""{"jsonrpc":"2.0","id":$requestId,"error":{"code":${RpcErrors.METHOD_NOT_FOUND},"message":"no"}}""")
+                }
+                continue
+            }
+            if (method == null && message["id"]?.jsonPrimitive?.intOrNull == id) return message
+        }
+    }
+
+    @Test
+    fun `translations are read with unsaved text, problems marked, and a missing value written with the formatting kept`() {
+        File(root, "package.json").writeText("""{"name":"shop","dependencies":{"expo":"~54.0.0","react-native":"0.81.0"}}""")
+        val locales = File(root, "src/i18n/locales").apply { mkdirs() }
+        File(locales, "en.json").writeText("{\n  \"lab\": {\n    \"title\": \"Translations\",\n    \"greeting\": \"Hello, {{name}}!\",\n    \"save\": \"Save\",\n    \"legacy\": \"Old text\"\n  }\n}\n")
+        val fr = File(locales, "fr.json").apply { writeText("{\n  \"lab\": {\n    \"title\": \"Traductions\",\n    \"greeting\": \"Bonjour, {{nom}} !\"\n  }\n}\n") }
+        File(root, "src/App.tsx").writeText("export const a = [t('lab.title'), t('lab.greeting'), t('lab.save')];\n")
+        hello(1)
+        reply(1)
+        // fr.json as an editor has it, not saved: "title" changed.
+        val unsavedFr = fr.readText().replace("Traductions", "Traductions (brouillon)")
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"l10n.scan","params":{}}""")
+        val scan = replyAnsweringEditor(2, mapOf(fr.absolutePath to unsavedFr))["result"]!!.jsonObject
+        assertEquals(root.absolutePath, scan["root"]!!.jsonPrimitive.content)
+        val catalog = scan["catalogs"]!!.jsonArray.single().jsonObject
+        assertEquals("json", catalog["format"]!!.jsonPrimitive.content)
+        assertEquals("en", catalog["source"]!!.jsonPrimitive.content)
+        val french = catalog["languages"]!!.jsonArray.map { it.jsonObject }.single { it["code"]!!.jsonPrimitive.content == "fr" }
+        assertEquals("Traductions (brouillon)", french["entries"]!!.jsonObject["lab.title"]!!.jsonObject["value"]!!.jsonPrimitive.content)
+        val problems = catalog["problems"]!!.jsonObject
+        assertEquals("missing", problems["lab.save"]!!.jsonObject["fr"]!!.jsonObject["problem"]!!.jsonPrimitive.content)
+        val placeholders = problems["lab.greeting"]!!.jsonObject["fr"]!!.jsonObject
+        assertEquals("placeholders", placeholders["problem"]!!.jsonPrimitive.content)
+        assertEquals("{{nom}} here, {{name}} in en", placeholders["detail"]!!.jsonPrimitive.content)
+        assertEquals(listOf("lab.legacy"), catalog["unused"]!!.jsonArray.map { it.jsonPrimitive.content })
+
+        // The missing French "save", written: the extension does not apply edits here, so core writes the file.
+        val id = catalog["id"]!!.jsonPrimitive.content
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"l10n.setValue","params":{"catalogId":${JsonPrimitive(id)},"language":"fr","key":"lab.save","value":"Enregistrer"}}""")
+        val written = replyAnsweringEditor(3)["result"]!!.jsonObject
+        assertTrue(written["written"]!!.jsonPrimitive.boolean)
+        assertEquals("{\n  \"lab\": {\n    \"title\": \"Traductions\",\n    \"greeting\": \"Bonjour, {{nom}} !\",\n    \"save\": \"Enregistrer\"\n  }\n}\n", fr.readText())
+        val after = written["scan"]!!.jsonObject["catalogs"]!!.jsonArray.single().jsonObject["problems"]!!.jsonObject
+        assertEquals(null, after["lab.save"])
+    }
+
     @Test
     fun `a capture is exported as one HTML file with its default name, and bad targets are refused`() {
         hello(1)
