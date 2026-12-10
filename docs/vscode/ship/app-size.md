@@ -1,6 +1,6 @@
 # App size
 
-**Phase:** P4 · **Status:** not started
+**Phase:** P4 · **Status:** done
 
 ## Goal
 
@@ -64,38 +64,46 @@ all); the webview shows the first 200 per category and a "N more…" row, as the
 
 ## Sub-features
 
-- [ ] **Analyze a chosen build**: APK, AAB, IPA, `.app`, `.xcarchive`; an unknown file gives "X is not an APK,
+- [x] **Analyze a chosen build** (done: `appSize.analyze`; by hand the simulator `.app` and the development APK;
+      integration check on a `.app` folder and on `Info.plist`, which gives the error): APK, AAB, IPA, `.app`, `.xcarchive`; an unknown file gives "X is not an APK,
       AAB, IPA, .app or .xcarchive."
   - core: `AppSize.analyze`, `kindOf`.
   - protocol: `appSize.analyze`; errors return a JSON-RPC error with the message.
   - extension: `dockside.analyzeAppSize`, open dialog; explorer context menu.
   - test: `ReleaseChecksTest.kt` on `core`; contract test on a small fixture APK.
-- [ ] **Recent Builds**: Gradle outputs, `ios/build`, DerivedData products for this project's workspace, Xcode
+- [x] **Recent Builds** (done: the QuickPick lists `expoapp.app` from DerivedData with a `~` path and
+      `app-debug.apk` with a project-relative path, newest first): Gradle outputs, `ios/build`, DerivedData products for this project's workspace, Xcode
       archives with the app's product name, files in the root.
   - core: `AppSize.findBuilds` (reads `~/Library/Developer/Xcode/...`; nothing on Linux or Windows).
   - protocol: `appSize.builds`.
   - extension: QuickPick; "No build found: build the app, or choose a file." when empty.
   - test: unit test with a temporary folder layout.
-- [ ] **Categories and largest files**, compressed and uncompressed, share of the total.
+- [x] **Categories and largest files** (done: `formatSize` ported to TS; the daemon sends at most 200 items per
+      category and sums the rest into `more`), compressed and uncompressed, share of the total.
   - core: `Report.categories`; folders measured by deflating each file as a ZIP would (`deflatedSize`).
   - extension: tree table, sizes formatted the same way as `AppSize.format` (port the 4-line function to TS, or
     send formatted strings; decide in `foundations/daemon-protocol.md`).
   - test: webview unit test on a recorded report.
-- [ ] **Facts and notes**: version, minimum iOS, platform, architectures, ABIs, Hermes or plain JS; development
+- [x] **Facts and notes** (done: by hand, the iOS facts line and the development and simulator notes; the APK's
+      ABIs): version, minimum iOS, platform, architectures, ABIs, Hermes or plain JS; development
       and simulator builds, several ABIs in an APK, images over 300 KB.
   - core: unchanged.
   - extension: header line and notes list.
-- [ ] **AAB download estimate** for one arm64 phone.
+- [x] **AAB download estimate** (done in the header from `Report.download`; not tried on a real AAB, see
+      acceptance results) for one arm64 phone.
   - core: `Report.download`.
   - extension: "about N downloaded" in the header.
-- [ ] **History and deltas**: compare with the previous report of the same platform (another build, or the same
+- [x] **History and deltas** (done: core's `ReleaseService.analyzeSize`, unchanged; daemon test and integration
+      check on a rebuild): compare with the previous report of the same platform (another build, or the same
       build's report before); keep the last 10.
   - core: `AppSizeHistory`, file format unchanged.
   - extension: delta per category and in the header ("+1.2 MB since app-release.apk").
   - test: core unit test: two analyses give a delta; re-analyzing the same build compares with the one before.
-- [ ] **Analyze Again**: same path, read again.
+- [x] **Analyze Again** (done: reads the path from `appSize.get`, the daemon's last result, so it also follows
+      a report started from MCP): same path, read again.
   - extension: remembers the last path in the view's state.
-- [ ] **MCP `rn_app_size`** through the same core call, updates the open view via `appSize/result`.
+- [x] **MCP `rn_app_size`** (done for the view: `appSize/result` is sent from the service's `size` flow, so an
+      MCP run updates the tab; the MCP server itself is [../agents/mcp.md](../agents/mcp.md)) through the same core call, updates the open view via `appSize/result`.
 
 ## Depends on
 
@@ -122,6 +130,52 @@ On `examples/expo-app`:
 4. Analyze the APK a second time after a rebuild: the header and categories show deltas.
 5. Open the same checkout in WebStorm: the App Size tab compares with the report VS Code wrote in `.dockside/size`.
 
+## Settled during the work
+
+- The methods live in the release domain (`ReleaseDomain.kt`) with their own `AppSizeProtocol`. Core needed no
+  change: `ReleaseService.analyzeSize`, `builds()` and the `size` flow already held the history in
+  `.dockside/size/<platform>.json`, so no `AppSizeHistory` class was made. The file is the one the JetBrains plugin
+  writes.
+- Added beyond the table: `appSize.get` (the last result), read when the tab is first shown and by Analyze Again.
+- Errors come back as `{ error }` in the result, as for the other release methods, not as JSON-RPC errors: "X does
+  not exist.", "X is not an APK, AAB, IPA, .app or .xcarchive.", or "X could not be read: …".
+- **Payload size**: the daemon sends the first 200 items of each category and a `more` entry (count and summed
+  sizes) for the rest, which the tab shows as "N more…". The rows are not fetched on expand, as in the plugin.
+- **Formatting**: raw byte counts go over the wire; `AppSize.format` is ported to TS (`vscode/src/release/size.ts`)
+  with its unit tests.
+- On first show, the tab shows the last report, or else analyzes the newest build, as the plugin does; with no build
+  it says "No build found: build the app (Run builds a development one), or choose a file."
+- The Explorer context menu also covers `.app` and `.xcarchive` folders.
+- The integration check puts the project's iOS size history back as it found it, so its `Shop.app` does not become
+  the "previous" report of a real build.
+
+## Acceptance results
+
+- **Integration** (`@vscode/test-electron`, check "analyzes a built app and compares a rebuild with the previous
+  report", with the setup checks): passed. A `.app` of 263 B, then 647 B after a rebuild, with the first report as
+  `previous`, the event matching the result, and the error for a file that is not an app.
+- **Daemon tests**: 63 of 63 pass, among them a 250-image APK (200 items sent, then `more`), the rebuild comparison
+  and the error messages.
+- **Unit tests**: 178 of 178 pass (format, rows with "N more…" and deltas, the size line, build paths and dates).
+- **By hand** (VS Code 1.149.1, `examples/expo-app`):
+  1. Not run again for this feature: the development builds from earlier Run work were used (the iPhone 17
+     simulator's `expoapp.app` and `app-debug.apk`).
+  2. The App Size tab analyzes the newest build when first shown: `expoapp.app` .app, 35.3 MB compressed ·
+     170.0 MB uncompressed, "Version: 1.0.0 (1) · Minimum iOS: 16.4 · Platform: iphonesimulator · Architectures:
+     arm64", Frameworks 21.2 MB (60.1 %), Executable (debug build) 11.0 MB; the notes say there is no JavaScript
+     bundle (development build) and that it is a simulator build. Recent Builds lists both builds; the APK gives
+     97.2 MB compressed · 140.2 MB uncompressed, "ABIs: arm64-v8a", native libraries, dex, resources and the
+     development-build note. Expanding a category lists its files.
+  3. Not done: release builds, the AAB download estimate and the IPA. The analysis is core's, covered by
+     `ReleaseChecksTest`.
+  4. Analyze Again on the same build gives no comparison, as expected. A rebuild's delta is covered by the
+     integration check and the daemon test.
+  5. Not done: WebStorm on the same checkout. The history file and its format are the plugin's.
+  - Found and fixed by hand: category names shrank to nothing in a narrow view (the title now keeps its width, and
+    the row scrolls); the integration check had left its `Shop.app` reports in the example's history.
+  - Not tried: the native open dialog (Analyze Build…), which cannot be driven through the DevTools protocol, and
+    the Explorer context menu.
+
 ## Gaps, risks, open questions
 
 - **Choosing `.app` / `.xcarchive` folders**: VS Code's `OpenDialogOptions` notes that on Windows and Linux a
@@ -130,6 +184,7 @@ On `examples/expo-app`:
   Build File…", "Analyze App Folder…").
 - **Linux and Windows**: iOS builds are not produced there; `findBuilds` only finds Android outputs. Fine, but
   the QuickPick should say so.
-- **Size of the payload**: a big IPA can have tens of thousands of items. Measure the JSON size; if needed, send
-  only the top 200 items per category and fetch the rest on expand (`appSize.items { path, category }`).
-- **Formatting** (`AppSize.format`, Locale.ROOT) duplicated in TS or sent formatted: decision open.
+- **Size of the payload**: settled, 200 items per category (see above).
+- **Formatting**: settled, ported to TS.
+- **Open dialog with packages**: the dialog accepts files and folders with the Apps filter; not checked by hand
+  that a `.app` package can be picked on macOS.
