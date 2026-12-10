@@ -63,6 +63,8 @@ export function DeviceView() {
   const renders = useRenderOutlines();
   /** The Animations tab's touch areas, while shown. */
   const [touch, setTouch] = useState<TouchAreas>();
+  /** A screen recording is running (from here, the palette or an agent's rn_record). */
+  const [recording, setRecording] = useState(false);
   const inspectingNow = useRef(false);
   const hover = useRef(new Latest<{ x: number; y: number } | null>((p) =>
     request('inspector.hover', p ?? {}).then((r) => { if (inspectingNow.current) setHoverRect(r.highlight ?? undefined); })));
@@ -93,7 +95,9 @@ export function DeviceView() {
       on('preview/open', (e) => setPreview(e.preview?.title)),
       on('a11y/result', (e) => setA11yBoxes(boxesOf(e))),
       on('touchAreas/list', setTouch),
+      on('recording/state', (e) => setRecording(e.recording)),
     ];
+    void request('recording.getState', {}).then((e) => setRecording(e.recording), () => undefined);
     void request('animation.state', {}).then((s) => setTouch(s.touchAreas), () => undefined);
     void request('a11y.get', {}).then((e) => setA11yBoxes(boxesOf(e)), () => undefined);
     void request('preview.getOpen', {}).then((e) => setPreview(e.preview?.title), () => undefined);
@@ -218,6 +222,12 @@ export function DeviceView() {
         {has('lock') && <ToolbarButton icon="lock" title="Lock" disabled={!caps} onClick={() => press('lock')} />}
         {has('volumeDown') && <ToolbarButton icon="mute" title="Volume Down" disabled={!caps} onClick={() => press('volumeDown')} />}
         {has('volumeUp') && <ToolbarButton icon="unmute" title="Volume Up" disabled={!caps} onClick={() => press('volumeUp')} />}
+        <span className="toolbar-separator" />
+        <ToolbarButton icon="device-camera" title="Screenshot: save it and copy it to the clipboard" disabled={!hasFrame} onClick={() => command('dockside.screenshot')} />
+        {recording
+          ? <ToolbarButton icon="debug-stop" title="Stop Recording" className="recording-stop" onClick={() => command('dockside.stopScreenRecording')} />
+          : <ToolbarButton icon="record" title="Record Screen" disabled={!hasFrame} onClick={() => command('dockside.startScreenRecording')} />}
+        <ToolbarButton icon="history" title="Save Replay: the last 30 seconds of the device screen as a video" disabled={!hasFrame} onClick={() => command('dockside.saveReplay')} />
         <select className="vision-select" aria-label="Colour vision" value={vision}
           title={`How the screen looks to people who see colour differently or see less sharply: ${VISION_MODES.find((m) => m.mode === vision)!.description}`}
           onChange={(e) => {

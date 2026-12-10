@@ -578,3 +578,6 @@ body.vscode-light .render-outline, body.vscode-high-contrast-light .render-outli
   .apptools-list { flex: 0 1 auto; max-height: 40%; min-width: 0; border-right: none; border-bottom: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent)); }
   .apptools-detail { flex: 1 1 60%; min-height: 0; }
 }
+
+/* Stop Recording, while the screen is recorded. */
+.toolbar-button.recording-stop .codicon { color: var(--vscode-errorForeground, #f14c4c); }

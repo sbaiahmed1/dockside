@@ -701,6 +701,36 @@
         "title": "Read App Panel…",
         "category": "Dockside",
         "icon": "$(table)"
+      },
+      {
+        "command": "dockside.screenshot",
+        "title": "Screenshot",
+        "category": "Dockside",
+        "icon": "$(device-camera)"
+      },
+      {
+        "command": "dockside.startScreenRecording",
+        "title": "Record Screen",
+        "category": "Dockside",
+        "icon": "$(record)"
+      },
+      {
+        "command": "dockside.stopScreenRecording",
+        "title": "Stop Recording",
+        "category": "Dockside",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "dockside.toggleScreenRecording",
+        "title": "Record Screen / Stop Recording",
+        "category": "Dockside",
+        "icon": "$(record)"
+      },
+      {
+        "command": "dockside.saveReplay",
+        "title": "Save Replay (Last 30 Seconds)",
+        "category": "Dockside",
+        "icon": "$(history)"
       }
     ],
     "menus": {
@@ -1143,6 +1173,26 @@
         },
         {
           "command": "dockside.readAppPanel",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.screenshot",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.startScreenRecording",
+          "when": "dockside.daemonRunning && !dockside.recording"
+        },
+        {
+          "command": "dockside.stopScreenRecording",
+          "when": "dockside.daemonRunning && dockside.recording"
+        },
+        {
+          "command": "dockside.toggleScreenRecording",
+          "when": "false"
+        },
+        {
+          "command": "dockside.saveReplay",
           "when": "dockside.daemonRunning"
         }
       ],
