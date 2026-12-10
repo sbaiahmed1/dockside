@@ -283,8 +283,25 @@ exports.run = async function () {
     }
   });
 
+  // docs/vscode/ship/push-and-links.md: presets kept by the daemon; acceptance 1 to 3 are by hand (a running app).
+  check('keeps Push & Links presets for the project, starting from the app scheme', async () => {
+    const c = daemon.connection;
+    const before = await c.request('push.presets', {});
+    assert.strictEqual(before.scheme, 'expoapp');
+    try {
+      const preset = { name: 'Integration explore', kind: 'link', url: 'expoapp://explore' };
+      await c.request('push.savePresets', { presets: [...before.presets.filter((p) => p.name !== preset.name), preset] });
+      const after = await c.request('push.presets', {});
+      assert.deepStrictEqual(after.presets.find((p) => p.name === preset.name)?.url, preset.url);
+      await assert.rejects(c.request('push.openLink', { url: 'explore' }), /scheme/);
+    } finally {
+      await c.request('push.savePresets', { presets: before.presets });
+    }
+  });
+
   // docs/vscode/ship/expo-health-upgrade.md, acceptance 2 and 3 (on a throwaway app, never on the example), and the
   // package.json diff of a plan when a newer version exists.
+
   check('marks project health problems, fixes each one before saving, and leaves the example app clean', async () => {
     const os = require('node:os');
     const issues = (doc) => vscode.commands.executeCommand('dockside.healthIssues', doc.uri);

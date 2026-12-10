@@ -17,6 +17,8 @@ import { L10nControl } from './l10n/L10nControl';
 import { EasControl } from './eas/EasControl';
 import { HealthControl } from './health/HealthControl';
 import { ArchControl } from './arch/ArchControl';
+import { PushControl } from './push/PushControl';
+import type { PushPreset } from './protocol/generated';
 import { AppToolsControl } from './apptools/AppToolsControl';
 import { DaemonClient, settingsOf, type DaemonState } from './daemon/DaemonClient';
 import { DebuggerControl } from './debugger/Debugger';
@@ -97,6 +99,8 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
     },
     'view.stateFollowing': () => ({ on: stateControl?.isFollowing ?? true }),
     'view.image': (params) => previewImage(String((params as { path: string }).path)),
+    'view.pushSend': async (params) => ({ status: await push.send(params as PushPreset) }),
+    'view.pushConfirmDelete': async (params) => ({ ok: await push.confirmDelete(String((params as { name: string }).name)) }),
     'view.writeStyle': (params) => {
       const p = params as { location: SourceLocation; overrides: Record<string, unknown> };
       return writeStyleToCode(p.location, p.overrides);
@@ -133,8 +137,9 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const eas = new EasControl(() => daemon, (tab) => void showTool(tab), (state) => panel!.post({ type: 'event', event: 'view/eas', payload: state }), () => found?.app.root);
   const health = new HealthControl(() => daemon, (tab) => void showTool(tab), () => found?.app.root);
   const arch = new ArchControl(() => daemon, (tab) => void showTool(tab), () => panel!.post({ type: 'event', event: 'view/archRefresh', payload: {} }));
+  const push = new PushControl(() => daemon, (tab) => void showTool(tab), (text) => panel!.post({ type: 'event', event: 'view/pushStatus', payload: { text } }));
   const appTools = new AppToolsControl(() => daemon, (tab) => void showTool(tab), (action) => panel!.post({ type: 'event', event: 'view/appTools', payload: action }));
-  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, stateControl, storage, appTools, recording, testing, release, bundle, l10n, eas, health, arch, { dispose: () => code.dispose() });
+  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, stateControl, storage, appTools, recording, testing, release, bundle, l10n, eas, health, arch, push, { dispose: () => code.dispose() });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),

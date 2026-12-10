@@ -942,6 +942,18 @@
         "title": "Resync Mirror",
         "category": "Dockside",
         "icon": "$(sync)"
+      },
+      {
+        "command": "dockside.sendPush",
+        "title": "Send Push Notification",
+        "category": "Dockside",
+        "icon": "$(bell)"
+      },
+      {
+        "command": "dockside.openDeepLink",
+        "title": "Open Deep Link",
+        "category": "Dockside",
+        "icon": "$(link)"
       }
     ],
     "menus": {
@@ -1557,6 +1569,14 @@
         {
           "command": "dockside.resyncMirror",
           "when": "dockside.daemonRunning && dockside.mirroring"
+        },
+        {
+          "command": "dockside.sendPush",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.openDeepLink",
+          "when": "dockside.daemonRunning"
         }
       ],
       "explorer/context": [
