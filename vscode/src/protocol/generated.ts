@@ -1942,6 +1942,9 @@ export interface Requests {
   "test.flowsDir": { params: Empty; result: FlowsDir };
   "release.storeChecks": { params: Empty; result: ReleaseChecks };
   "release.getStoreChecks": { params: Empty; result: ReleaseChecks };
+  "release.securityChecks": { params: Empty; result: ReleaseChecks };
+  "release.getSecurityChecks": { params: Empty; result: ReleaseChecks };
+  "release.getStatus": { params: Empty; result: ReleaseStatus };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };
@@ -2017,6 +2020,7 @@ export interface Events {
   "test/recording": TestRecording;
   "test/progress": TestProgress;
   "release/storeChecks": ReleaseChecks;
+  "release/securityChecks": ReleaseChecks;
   "release/status": ReleaseStatus;
   "perf/state": PerfState;
   "perf/points": PerfPoints;

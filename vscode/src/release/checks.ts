@@ -4,8 +4,22 @@ import type { ReleaseFinding } from '../protocol/generated';
 
 export type Severity = ReleaseFinding['severity'];
 
+export type ChecksKind = 'store' | 'security';
+
 /** Posted to the tab by the extension: a run started, or ended (with why it could not run). */
-export type ReleaseRunState = { kind: 'store'; running: boolean; error?: string };
+export type ReleaseRunState = { kind: ChecksKind; running: boolean; error?: string };
+
+/** Per kind: the daemon's methods and event, the tab, the command and the text before the first run. */
+export const CHECKS = {
+  store: {
+    run: 'release.storeChecks', last: 'release.getStoreChecks', event: 'release/storeChecks', tab: 'Store Checks', command: 'dockside.runStoreChecks',
+    intro: 'What App Store Connect and Google Play check: privacy manifest, permission texts, icons, launch screens, versions, permissions.',
+  },
+  security: {
+    run: 'release.securityChecks', last: 'release.getSecurityChecks', event: 'release/securityChecks', tab: 'Security', command: 'dockside.runSecurityChecks',
+    intro: 'Secrets in the app, tokens in plain storage, plain-HTTP traffic. Run the app to also check its production bundle, storage and traffic.',
+  },
+} as const;
 
 export const SEVERITY_ORDER: Severity[] = ['error', 'warning', 'info', 'ok'];
 export const SEVERITY_LABEL: Record<Severity, string> = { error: 'Error', warning: 'Warning', info: 'Note', ok: 'Passed' };

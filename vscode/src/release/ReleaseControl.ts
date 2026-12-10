@@ -1,14 +1,15 @@
-// The Ship → Release tab's commands (docs/vscode/ship/store-checks.md). Run Store Checks shows the tab and reads the
-// project through the daemon; the tab shows "Checking…" meanwhile and the findings from `release/storeChecks`.
+// The Ship → Release tab's commands (docs/vscode/ship/store-checks.md, security-checks.md). Run Store Checks and Run
+// Security Checks show the tab and run the checks in the daemon; the tab shows "Checking…" (or the daemon's
+// `release/status`) meanwhile, and the findings from `release/storeChecks` or `release/securityChecks`.
 // A finding opens its file at the line, an image in the image preview; a folder is not opened.
 import * as vscode from 'vscode';
 import type { DaemonClient } from '../daemon/DaemonClient';
 import type { ReleaseChecks } from '../protocol/generated';
-import { isImage, type ReleaseRunState } from './checks';
+import { CHECKS, type ChecksKind, isImage, type ReleaseRunState } from './checks';
 
 export class ReleaseControl implements vscode.Disposable {
   private readonly disposables: vscode.Disposable[] = [];
-  private running = false;
+  private readonly running = new Set<ChecksKind>();
 
   constructor(
     private readonly daemon: () => DaemonClient | undefined,
@@ -16,33 +17,34 @@ export class ReleaseControl implements vscode.Disposable {
     private readonly post: (state: ReleaseRunState) => void,
   ) {
     this.disposables.push(
-      vscode.commands.registerCommand('dockside.runStoreChecks', () => this.storeChecks()),
+      vscode.commands.registerCommand('dockside.runStoreChecks', () => this.check('store')),
+      vscode.commands.registerCommand('dockside.runSecurityChecks', () => this.check('security')),
       vscode.commands.registerCommand('dockside.openFinding', (file: string, line: number) => openFinding(file, line)),
     );
   }
 
   /** Answers the result (for tests), or undefined when the daemon is not running or a run is going on. */
-  async storeChecks(): Promise<ReleaseChecks | undefined> {
+  async check(kind: ChecksKind): Promise<ReleaseChecks | undefined> {
     const client = this.daemon();
     if (client?.state.kind !== 'running') {
       void vscode.window.showWarningMessage('The Dockside daemon is not running.');
       return undefined;
     }
     this.showTool('Release');
-    if (this.running) return undefined;
-    this.running = true;
-    this.post({ kind: 'store', running: true });
+    if (this.running.has(kind)) return undefined;
+    this.running.add(kind);
+    this.post({ kind, running: true });
     let error: string | undefined;
     try {
-      const result = await client.state.connection.request('release.storeChecks', {});
+      const result = await client.state.connection.request(CHECKS[kind].run, {});
       error = result.error ?? undefined;
       return result;
     } catch (e) {
       error = `The checks failed: ${(e as Error).message}`;
       return { findings: [], notes: [], summary: '', error };
     } finally {
-      this.running = false;
-      this.post({ kind: 'store', running: false, error });
+      this.running.delete(kind);
+      this.post({ kind, running: false, error });
     }
   }
 

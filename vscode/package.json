@@ -691,6 +691,12 @@
         "icon": "$(checklist)"
       },
       {
+        "command": "dockside.runSecurityChecks",
+        "title": "Run Security Checks",
+        "category": "Dockside",
+        "icon": "$(shield)"
+      },
+      {
         "command": "dockside.openFinding",
         "title": "Open Release Finding",
         "category": "Dockside"
@@ -1205,6 +1211,10 @@
         },
         {
           "command": "dockside.runStoreChecks",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.runSecurityChecks",
           "when": "dockside.daemonRunning"
         },
         {
