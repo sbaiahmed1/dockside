@@ -33,7 +33,7 @@ are already free of IntelliJ apart from one logger call.
   running: run it to also check its production bundle, its storage and its traffic.").
 - MCP: `rn_release_checks` with kind `security`, in `plugin/src/main/kotlin/dev/dockside/mcp/DocksideTools.kt`.
 - Tests: `plugin/src/test/kotlin/dev/dockside/release/GitleaksRulesTest.kt`,
-  `plugin/src/test/kotlin/dev/dockside/release/ReleaseChecksTest.kt`.
+  `core/src/test/kotlin/dev/dockside/release/ReleaseChecksTest.kt`.
 
 ## Core work
 
@@ -43,8 +43,8 @@ are already free of IntelliJ apart from one logger call.
 - `SecurityChecks` reads `StorageService.Contents` and `NetworkRequest`: these data types move to `core` with
   the storage and network packages (`understand/storage.md`, `run-debug/network.md`). Until then, the security
   check can take plain lists through small interfaces.
-- `ReleaseChecks.security()` in `core` does what `ReleaseService.securityChecks()` does, with the runtime client,
-  storage service and network service taken from `DocksideContext` in place of `getInstance(project)`.
+- `ReleaseService.securityChecks()` is already in `core`, with the runtime client, storage service and network
+  service taken from `DocksideContext`.
 - Progress lines ("Building the production bundle…", "Reading the app's storage…") go out as `release/status`.
 
 | Daemon method or event | Kind | Params → result / payload |
@@ -85,7 +85,7 @@ redacted by `SecurityChecks.redact`; the daemon never sends a whole secret.
   - extension: the finding's file is the original source, so it opens like any other.
   - test: unit test with a recorded bundle + map; by hand on the example app (`dev-lab.tsx`).
 - [ ] **One finding per secret**: a secret found in the code and again in the bundle is listed once, as shipped.
-  - core: the de-duplication in `ReleaseService.securityChecks()` moves into `ReleaseChecks.security()`.
+  - core: the de-duplication in `ReleaseService.securityChecks()` (already in `core`).
   - test: core unit test with both sources.
 - [ ] **Tokens in plain storage**: JWTs, values named like credentials and long random values in Async Storage
       and MMKV; Android backups allowed.
