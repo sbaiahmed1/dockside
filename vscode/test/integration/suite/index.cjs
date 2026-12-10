@@ -295,6 +295,27 @@ exports.run = async function () {
   // Opt-in: the acceptance of docs/vscode/run-debug/run.md on a device nobody else uses (it boots it, and builds,
   // installs and relaunches the app on it). DOCKSIDE_E2E_DEVICE=<simulator UDID or emulator id>.
   const e2eDevice = process.env.DOCKSIDE_E2E_DEVICE;
+  check('plans the screen tour, and says to run the app first without leaving the device changed', async () => {
+    const c = daemon.connection;
+    const plan = await c.request('tour.plan', {});
+    assert.ok(Array.isArray(plan.routes) && Array.isArray(plan.skipped), JSON.stringify(plan));
+    if (plan.routes.length) {
+      // An app runs: a tour would ask first and take minutes; the hand test covers it.
+      console.log(`      ${plan.routes.length} routes, left out: ${plan.skipped.join(', ') || 'none'}`);
+      return;
+    }
+    const tasks = [];
+    const offTask = c.on('preview/task', (t) => tasks.push(t));
+    const result = await vscode.commands.executeCommand('dockside.tourCompare');
+    offTask.dispose();
+    assert.strictEqual(result.kind, 'screens');
+    assert.ok(/^Run the app first/.test(result.note ?? ''), JSON.stringify(result));
+    assert.strictEqual(tasks.length, 0, 'no tour started');
+    assert.deepStrictEqual(await c.request('preview.results', {}), result);
+    assert.strictEqual((await c.request('preview.getTask', {})).task ?? null, null);
+    console.log(`      ${result.note}`);
+  });
+
   if (e2eDevice) {
     const events = [];
     // Debug adapter trackers only attach to sessions that start after they are registered: register it before the

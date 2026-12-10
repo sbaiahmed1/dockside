@@ -124,7 +124,7 @@ describe('the Translations table', () => {
   });
 
   it('writes the status lines', () => {
-    expect(scanStatus({ root: null, millis: 0, catalogs: [] })).toBe('No React Native app in this project.');
+    expect(scanStatus({ millis: 0, catalogs: [] })).toBe('No React Native app in this project.');
     expect(scanStatus({ root: '/p', millis: 12, catalogs: [catalog()] })).toBe('1 catalog(s), 4 keys, read in 12 ms. Double-click a value to edit it; Enter writes it to the file.');
     expect(onScreenStatus(4, [{ language: 'en' }, { language: 'en' }, { language: 'fr' }], ['Written in the code']))
       .toBe('4 key(s) on the screen (matched in en 2, fr 1); 1 text(s) in no catalog (written in the code?): "Written in the code"');
