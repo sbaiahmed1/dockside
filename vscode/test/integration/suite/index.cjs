@@ -233,6 +233,56 @@ exports.run = async function () {
     assert.ok(!(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('flavor')), 'a flavour was written to settings.json');
   });
 
+  // docs/vscode/ship/new-architecture.md, acceptance 1 and 3 (the scratch file outside the example app).
+  check('reports the New Architecture of the example app, and marks old APIs as you type, not in comments', async () => {
+    const os = require('node:os');
+    const report = await daemon.connection.request('arch.report', {});
+    assert.ok(report.config, `no config: ${report.summary}`);
+    assert.ok(report.config.reactNative, 'no React Native version');
+    assert.strictEqual(report.summary.length, 4);
+    assert.ok(report.libraries.length > 0, 'no library with native code');
+    assert.ok(report.libraries.every((l) => ['EXPO_MODULE', 'CODEGEN', 'NITRO', 'INTEROP_ONLY'].includes(l.support)));
+    // Interop-only first.
+    const firstOk = report.libraries.findIndex((l) => l.ok);
+    assert.ok(report.libraries.slice(firstOk < 0 ? 0 : firstOk).every((l) => l.ok));
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dockside-arch-'));
+    try {
+      const file = path.join(dir, 'Scratch.tsx');
+      fs.writeFileSync(file, "import { NativeModules, findNodeHandle } from 'react-native';\n");
+      const doc = await vscode.workspace.openTextDocument(file);
+      const editor = await vscode.window.showTextDocument(doc);
+      await editor.edit((e) => e.insert(new vscode.Position(1, 0), [
+        'export function f(ref: any) {',
+        "  const s = '🙂'; NativeModules.Foo.bar();",
+        '  findNodeHandle(ref);',
+        '  ref.current.setNativeProps({});',
+        '  // findNodeHandle(ref);',
+        '}',
+        '',
+      ].join('\n')));
+      const hints = await waitFor('three hints', () => {
+        const found = vscode.languages.getDiagnostics(doc.uri).filter((d) => d.code === 'dockside.legacyArchitecture');
+        return found.length === 3 && found;
+      }, 20000);
+      assert.deepStrictEqual(hints.map((d) => doc.getText(d.range)), ['NativeModules.Foo', 'findNodeHandle', 'setNativeProps']);
+      assert.deepStrictEqual(hints.map((d) => d.range.start.line), [2, 3, 4]);
+      assert.ok(hints.every((d) => d.message.startsWith('Old architecture: ') && d.severity === vscode.DiagnosticSeverity.Information));
+      // A click in the list opens the line at its column.
+      const { uses } = await daemon.connection.request('arch.scanText', { path: file, text: doc.getText() });
+      await vscode.commands.executeCommand('dockside.openSource', uses[1].file, uses[1].line, uses[1].column);
+      const at = vscode.window.activeTextEditor.selection.active;
+      assert.deepStrictEqual([at.line, at.character], [3, 2]);
+      // Turned off: the hints go.
+      await vscode.workspace.getConfiguration().update('dockside.arch.legacyApiHints', false, vscode.ConfigurationTarget.Global);
+      await waitFor('no hints', () => vscode.languages.getDiagnostics(doc.uri).every((d) => d.code !== 'dockside.legacyArchitecture'), 10000);
+      await vscode.workspace.getConfiguration().update('dockside.arch.legacyApiHints', undefined, vscode.ConfigurationTarget.Global);
+      await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   // docs/vscode/ship/expo-health-upgrade.md, acceptance 2 and 3 (on a throwaway app, never on the example), and the
   // package.json diff of a plan when a newer version exists.
   check('marks project health problems, fixes each one before saving, and leaves the example app clean', async () => {

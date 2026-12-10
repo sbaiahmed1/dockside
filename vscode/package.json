@@ -857,6 +857,11 @@
         "category": "Dockside"
       },
       {
+        "command": "dockside.checkNewArchitecture",
+        "title": "Check New Architecture",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.openFinding",
         "title": "Open Release Finding",
         "category": "Dockside"
@@ -1494,6 +1499,10 @@
           "when": "false"
         },
         {
+          "command": "dockside.checkNewArchitecture",
+          "when": "dockside.daemonRunning"
+        },
+        {
           "command": "dockside.openFinding",
           "when": "false"
         },
@@ -1703,6 +1712,12 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Check React Native elements for accessibility problems as you type (missing roles and labels, text that ignores the user's text size, fields named by their placeholder…), with quick fixes. The last audit's issues are shown on the elements either way.",
+          "scope": "window"
+        },
+        "dockside.arch.legacyApiHints": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Mark old React Native architecture APIs in the app's code as you type (`NativeModules`, `requireNativeComponent`, UIManager view-manager calls, `findNodeHandle`, `setNativeProps`): with the New Architecture they work only through the interop layer, or not at all.",
           "scope": "window"
         },
         "dockside.l10n.hardcodedText": {

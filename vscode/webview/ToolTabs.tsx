@@ -23,6 +23,7 @@ import { BundleView } from './bundle/BundleView';
 import { LocalizationView } from './l10n/LocalizationView';
 import { EasView } from './eas/EasView';
 import { HealthView } from './health/HealthView';
+import { NewArchView } from './arch/NewArchView';
 
 const GROUPS = Object.keys(TOOL_GROUPS) as ToolGroupName[];
 
@@ -97,5 +98,6 @@ function Tool({ name, active }: { name: string; active: boolean }) {
   if (name === 'Localization') return <LocalizationView active={active} />;
   if (name === 'EAS') return <EasView active={active} />;
   if (name === 'Health') return <HealthView active={active} />;
+  if (name === 'New Arch') return <NewArchView active={active} />;
   return <p className="muted">{name} is not in the VS Code extension yet.</p>;
 }
