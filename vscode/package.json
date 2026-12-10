@@ -954,6 +954,11 @@
         "title": "Open Deep Link",
         "category": "Dockside",
         "icon": "$(link)"
+      },
+      {
+        "command": "dockside.connectClaude",
+        "title": "Connect Claude to Dockside…",
+        "category": "Dockside"
       }
     ],
     "menus": {
@@ -1577,6 +1582,10 @@
         {
           "command": "dockside.openDeepLink",
           "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.connectClaude",
+          "when": "dockside.daemonRunning"
         }
       ],
       "explorer/context": [
@@ -1751,6 +1760,12 @@
           "default": true,
           "scope": "window",
           "markdownDescription": "When the Animations tab slows Reanimated down on Android, also slow the system's own animations (screen transitions, native-driven `Animated`) through the device's animation scale. **Normal** puts the scale back to 1."
+        },
+        "dockside.mcp.provideToVsCodeChat": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "markdownDescription": "Offer Dockside's tools to VS Code's chat in agent mode, through the Dockside daemon's MCP server. Agents outside VS Code (Claude Code, Claude Desktop) reach Dockside through `dockside-mcp` either way."
         }
       }
     },
@@ -1760,6 +1775,12 @@
         "key": "ctrl+alt+i",
         "mac": "cmd+alt+i",
         "when": "focusedView == dockside.panel"
+      }
+    ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "dockside.mcp",
+        "label": "Dockside"
       }
     ]
   },

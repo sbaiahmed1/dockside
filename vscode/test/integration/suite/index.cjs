@@ -299,6 +299,34 @@ exports.run = async function () {
     }
   });
 
+  // docs/vscode/agents/mcp.md: the daemon's endpoint, its instance file for dockside-mcp, and the server VS Code chat gets.
+
+  check('offers Dockside to agents: an instance file naming vscode, and an MCP server for VS Code chat', async () => {
+    const fs = require('node:fs');
+    const info = await daemon.connection.request('mcp.info', {});
+    const instance = JSON.parse(fs.readFileSync(info.instanceFile, 'utf8'));
+    assert.strictEqual(instance.ide, 'vscode');
+    assert.strictEqual(instance.pid, daemon.state.pid);
+    assert.deepStrictEqual(instance.projects.map((p) => p.path), [api.app.root]);
+    if (process.platform !== 'win32') assert.strictEqual(fs.statSync(info.instanceFile).mode & 0o777, 0o600);
+
+    const servers = await api.mcpServers();
+    assert.strictEqual(servers.length, 1);
+    const server = servers[0];
+    assert.ok(server instanceof vscode.McpHttpServerDefinition);
+    assert.strictEqual(server.uri.toString(), info.url);
+    assert.strictEqual(server.headers.Authorization, `Bearer ${info.token}`);
+    assert.strictEqual(server.headers['X-Dockside-Project'], api.app.root);
+    const response = await fetch(server.uri.toString(), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...server.headers },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+    assert.strictEqual(response.status, 200);
+    const tools = (await response.json()).result.tools.map((t) => t.name);
+    assert.ok(tools.includes('rn_screenshot') && tools.includes('rn_send_push'), tools.join(', '));
+  });
+
   // docs/vscode/ship/expo-health-upgrade.md, acceptance 2 and 3 (on a throwaway app, never on the example), and the
   // package.json diff of a plan when a newer version exists.
 

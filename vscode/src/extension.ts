@@ -18,6 +18,7 @@ import { EasControl } from './eas/EasControl';
 import { HealthControl } from './health/HealthControl';
 import { ArchControl } from './arch/ArchControl';
 import { PushControl } from './push/PushControl';
+import { McpControl } from './mcp/McpControl';
 import type { PushPreset } from './protocol/generated';
 import { AppToolsControl } from './apptools/AppToolsControl';
 import { DaemonClient, settingsOf, type DaemonState } from './daemon/DaemonClient';
@@ -49,6 +50,8 @@ export interface DocksideApi {
   daemon(): DaemonClient | undefined;
   /** The panel's view: whether VS Code made its page, and whether it is in front (for the tests). */
   panel(): { open: boolean; visible: boolean };
+  /** The MCP servers Dockside offers to VS Code chat (for the tests). */
+  mcpServers(): Promise<vscode.McpServerDefinition[]>;
   /** The Styles tab's Write to Code. */
   writeStyle(location: SourceLocation, overrides: Record<string, unknown>): Promise<{ message: string; written: boolean }>;
 }
@@ -138,8 +141,9 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   const health = new HealthControl(() => daemon, (tab) => void showTool(tab), () => found?.app.root);
   const arch = new ArchControl(() => daemon, (tab) => void showTool(tab), () => panel!.post({ type: 'event', event: 'view/archRefresh', payload: {} }));
   const push = new PushControl(() => daemon, (tab) => void showTool(tab), (text) => panel!.post({ type: 'event', event: 'view/pushStatus', payload: { text } }));
+  const mcp = new McpControl(() => daemon, daemonChanged.event, () => found?.app.root);
   const appTools = new AppToolsControl(() => daemon, (tab) => void showTool(tab), (action) => panel!.post({ type: 'event', event: 'view/appTools', payload: action }));
-  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, stateControl, storage, appTools, recording, testing, release, bundle, l10n, eas, health, arch, push, { dispose: () => code.dispose() });
+  context.subscriptions.push(router, new DeviceSettingsControl(() => daemon), inspector, previews, a11y, design, animations, timeline, cpu, perf, stateControl, storage, appTools, recording, testing, release, bundle, l10n, eas, health, arch, push, mcp, { dispose: () => code.dispose() });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('dockside.selectDevice', () => selectDevice()),
@@ -237,7 +241,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
     void context.workspaceState.update('dockside.panelShown', true);
     setTimeout(() => { if (!panel!.isOpen) panel!.show(true); }, 0);
   }
-  return { app: found?.app, daemon: () => daemon, panel: () => ({ open: !!panel?.isOpen, visible: !!panel?.visible }), writeStyle: writeStyleToCode };
+  return { app: found?.app, daemon: () => daemon, panel: () => ({ open: !!panel?.isOpen, visible: !!panel?.visible }), mcpServers: () => mcp.definitions(), writeStyle: writeStyleToCode };
 }
 
 export async function deactivate(): Promise<void> {
