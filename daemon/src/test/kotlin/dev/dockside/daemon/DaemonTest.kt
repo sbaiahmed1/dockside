@@ -673,6 +673,37 @@ class DaemonTest {
     }
 
     @Test
+    fun `store checks answer that there is no app, then read an Expo project in display order`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"release.storeChecks","params":{}}""")
+        client.write("""{"jsonrpc":"2.0","id":20,"method":"release.getStoreChecks","params":{}}""")
+        assertEquals("", reply(20)["result"]!!.jsonObject["summary"]!!.jsonPrimitive.content)
+        assertEquals("No React Native app in this project.", reply(2)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
+
+        File(root, "package.json").writeText("""{"name":"shop","dependencies":{"expo":"~54.0.0","react-native":"0.81.0"}}""")
+        File(root, "app.json").writeText("""{"expo":{"name":"Shop","version":"1.0.0"}}""")
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"release.storeChecks","params":{}}""")
+        val (answer, event) = replyAndEvent(3, "release/storeChecks")
+        val result = answer["result"]!!.jsonObject
+        assertEquals(null, result["error"])
+        val findings = result["findings"]!!.jsonArray.map { it.jsonObject }
+        val noIos = findings.single { it["title"]!!.jsonPrimitive.content == "No ios folder" }
+        assertEquals("info", noIos["severity"]!!.jsonPrimitive.content)
+        assertEquals("ios", noIos["platform"]!!.jsonPrimitive.content)
+        assertEquals("Project", noIos["area"]!!.jsonPrimitive.content)
+        assertTrue(findings.any { it["title"]!!.jsonPrimitive.content == "No android folder" })
+        val order = listOf("error", "warning", "info", "ok")
+        val ranks = findings.map { order.indexOf(it["severity"]!!.jsonPrimitive.content) }
+        assertEquals(ranks.sorted(), ranks)
+        val summary = result["summary"]!!.jsonPrimitive.content
+        assertTrue(summary, summary.matches(Regex("\\d+ errors?, \\d+ warnings?, \\d+ notes?, \\d+ passed")))
+        assertEquals(result["findings"], event["findings"])
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"release.getStoreChecks","params":{}}""")
+        assertEquals(result, reply(4)["result"]!!.jsonObject)
+    }
+
+    @Test
     fun `a capture is exported as one HTML file with its default name, and bad targets are refused`() {
         hello(1)
         reply(1)
