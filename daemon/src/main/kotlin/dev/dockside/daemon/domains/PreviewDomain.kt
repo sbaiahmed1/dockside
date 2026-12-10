@@ -16,6 +16,7 @@ import dev.dockside.daemon.protocol.PreviewShown
 import dev.dockside.daemon.protocol.PreviewTask
 import dev.dockside.daemon.protocol.Previews
 import dev.dockside.daemon.protocol.SourceLocation
+import dev.dockside.daemon.protocol.TourPlan
 import dev.dockside.daemon.rpc.Empty
 import dev.dockside.daemon.rpc.RpcConnection
 import dev.dockside.daemon.rpc.RpcErrors
@@ -24,6 +25,7 @@ import dev.dockside.preview.PreviewCapture
 import dev.dockside.preview.PreviewResult
 import dev.dockside.preview.PreviewService
 import dev.dockside.preview.RegisteredPreview
+import dev.dockside.preview.ScreenTour
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProjectDetector
 import dev.dockside.runtime.BridgeState
@@ -38,12 +40,13 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
 
 /**
- * Component previews (requests `preview.…`; events `preview/open`, `preview/task`). The matrix and the baselines
- * are long: one runs at a time, `preview.stop` ends it, and the device is put back as it was.
+ * Component previews and the Screen Tour (requests `preview.…`, `tour.…`; events `preview/open`, `preview/task`).
+ * The matrix, the baselines and the tour are long: one runs at a time, `preview.stop` ends it, and the device is put back as it was.
  */
 class PreviewDomain(private val context: () -> DocksideContext) : Domain {
     private fun previews() = PreviewService.getInstance(context())
     private fun capture() = PreviewCapture.getInstance(context())
+    private fun tour() = ScreenTour.getInstance(context())
 
     private var events: EventHub? = null
 
@@ -111,6 +114,34 @@ class PreviewDomain(private val context: () -> DocksideContext) : Domain {
             }.sortedByDescending { it.changedShare }
             PreviewComparisons(results, stopped = compared == null).also { lastResults = it }
         }
+        connection.handle(PreviewProtocol.tourPlan) {
+            val (routes, skipped) = tour().plan()
+            TourPlan(routes, skipped)
+        }
+        // A tour's result is stored before its task ends: the page reads it when the task-end event comes.
+        connection.handle(PreviewProtocol.tourSaveBaseline) {
+            noRoutes()?.let { return@handle it }
+            long("Screen Tour", stopped = ::tourStopped) { report ->
+                val stops = tour().saveBaseline(report)
+                val problems = stops.filter { it.problem != null }.map { PreviewComparison(it.label, 1.0, true, problem = it.problem) }
+                val skipped = tour().plan().second
+                val note = "Saved ${stops.count { it.image != null }} pictures of ${stops.map { it.route }.distinct().size} routes in ${tour().baselineDir()?.path}" +
+                    (if (skipped.isNotEmpty()) "; left out (they take parameters): ${skipped.joinToString()}" else "") +
+                    (ScreenTour.redirectSummary(stops.mapNotNull { it.problem })?.let { ". $it" } ?: "")
+                PreviewComparisons(problems, kind = "screens", note = note).also { lastResults = it }
+            } ?: lastResults
+        }
+        connection.handle(PreviewProtocol.tourCompare) {
+            noRoutes()?.let { return@handle it }
+            long("Screen Tour", stopped = ::tourStopped) { report ->
+                val compared = tour().compare(report)
+                val results = compared.map { c -> PreviewComparison(c.preview, c.changedShare, c.changed, c.baselineMissing, c.problem, c.diff?.takeIf { c.changed }?.let { save(it, "tour") }) }
+                    .sortedByDescending { it.changedShare }
+                val redirected = ScreenTour.redirectSummary(compared.mapNotNull { it.problem })
+                val note = "${compared.count { it.changed }} of ${compared.size} screens changed (open one to see what changed)" + (redirected?.let { ". $it" } ?: "")
+                PreviewComparisons(results, kind = "screens", note = note).also { lastResults = it }
+            } ?: lastResults
+        }
         connection.handle(PreviewProtocol.results) { lastResults }
         connection.handle(PreviewProtocol.getTask) { progress }
         connection.handle(PreviewProtocol.stop) {
@@ -120,10 +151,10 @@ class PreviewDomain(private val context: () -> DocksideContext) : Domain {
     }
 
     /**
-     * Runs [block] as the one long task, reporting its progress; null when it was stopped. The block runs in the
+     * Runs [block] as the one long task, reporting its progress; null when it was stopped ([stopped] runs first). The block runs in the
      * project's scope, so a request that goes away does not leave the device half changed.
      */
-    private suspend fun <T> long(name: String, block: suspend (report: (String) -> Unit) -> T): T? {
+    private suspend fun <T> long(name: String, stopped: () -> Unit = {}, block: suspend (report: (String) -> Unit) -> T): T? {
         val ctx = context()
         val job = synchronized(this) {
             if (task?.isActive == true) throw RpcException(RpcErrors.INVALID_REQUEST, "${progress.task ?: "A capture"} is running: stop it first.")
@@ -133,6 +164,8 @@ class PreviewDomain(private val context: () -> DocksideContext) : Domain {
         try {
             job.join()
         } finally {
+            // Before the task-end event, which the page answers by reading the results.
+            if (job.isCancelled) stopped()
             report(null, null)
         }
         if (job.isCancelled) return null
@@ -141,6 +174,19 @@ class PreviewDomain(private val context: () -> DocksideContext) : Domain {
             if (e is kotlinx.coroutines.CancellationException) return null
             throw RpcException(RpcErrors.INTERNAL_ERROR, "$name failed: ${e.message ?: e.javaClass.simpleName}")
         } as T
+    }
+
+    private fun tourStopped() {
+        lastResults = PreviewComparisons(emptyList(), stopped = true, kind = "screens")
+    }
+
+    /** Nothing to visit: the app is not running, or it reports no Expo Router routes (the device is left alone). */
+    private fun noRoutes(): PreviewComparisons? {
+        if (tour().plan().first.isNotEmpty()) return null
+        val running = RuntimeBridge.getInstance(context()).state.value is BridgeState.Connected
+        val note = if (running) "The app reports no routes to visit: the Screen Tour needs Expo Router (routes with parameters are left out)."
+        else "Run the app first: the Screen Tour visits the routes of the running app."
+        return PreviewComparisons(emptyList(), kind = "screens", note = note).also { lastResults = it }
     }
 
     private fun report(name: String?, text: String?) {

@@ -1228,6 +1228,8 @@ export interface PreviewComparison {
 export interface PreviewComparisons {
   results: PreviewComparison[];
   stopped?: boolean;
+  kind?: string;
+  note?: string;
 }
 
 export interface PreviewId {
@@ -1922,6 +1924,11 @@ export interface TouchAreasShown {
   on: boolean;
 }
 
+export interface TourPlan {
+  routes: string[];
+  skipped: string[];
+}
+
 export interface Tree {
   roots: Component[];
   truncated?: boolean;
@@ -2059,6 +2066,9 @@ export interface Requests {
   "preview.results": { params: Empty; result: PreviewComparisons };
   "preview.getTask": { params: Empty; result: PreviewTask };
   "preview.stop": { params: Empty; result: Empty };
+  "tour.plan": { params: Empty; result: TourPlan };
+  "tour.saveBaseline": { params: Empty; result: PreviewComparisons };
+  "tour.compare": { params: Empty; result: PreviewComparisons };
   "a11y.get": { params: Empty; result: A11yState };
   "a11y.audit": { params: A11yAudit; result: A11yAudited };
   "a11y.cancel": { params: Empty; result: Empty };

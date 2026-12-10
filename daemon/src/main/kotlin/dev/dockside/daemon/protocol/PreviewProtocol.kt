@@ -72,9 +72,16 @@ data class PreviewComparison(
     val id: String? = null,
 )
 
-/** The last Compare with Baseline, changed previews first; [stopped]: it was stopped before the end. */
+/**
+ * The last Compare with Baseline, changed previews first; [stopped]: it was stopped before the end. [kind]:
+ * `previews`, or `screens` after a Screen Tour; [note]: the tour's status line (what was saved, left out, redirected).
+ */
 @Serializable
-data class PreviewComparisons(val results: List<PreviewComparison>, val stopped: Boolean = false)
+data class PreviewComparisons(val results: List<PreviewComparison>, val stopped: Boolean = false, val kind: String = "previews", val note: String? = null)
+
+/** The routes a Screen Tour visits, and those it leaves out (they take parameters). */
+@Serializable
+data class TourPlan(val routes: List<String>, val skipped: List<String>)
 
 @Serializable
 data class OpenPreview(val preview: Preview? = null)
@@ -110,7 +117,14 @@ object PreviewProtocol {
     /** Stops the matrix or baseline running now. */
     val stop = Method("preview.stop", EMPTY, EMPTY)
 
-    val all = listOf(list, showAt, show, close, getOpen, props, setProps, matrix, saveBaseline, compare, results, getTask, stop)
+    /** Screen Tour: every Expo Router route in light and dark mode, animations off; `preview.stop` stops it too. */
+    val tourPlan = Method("tour.plan", EMPTY, TourPlan.serializer())
+
+    /** The pictures kept in `.dockside/tour/<device>`; the routes that could not be captured are the results. */
+    val tourSaveBaseline = Method("tour.saveBaseline", EMPTY, PreviewComparisons.serializer())
+    val tourCompare = Method("tour.compare", EMPTY, PreviewComparisons.serializer())
+
+    val all = listOf(list, showAt, show, close, getOpen, props, setProps, matrix, saveBaseline, compare, results, getTask, stop, tourPlan, tourSaveBaseline, tourCompare)
 
     /** A preview was shown on the device, or the device went back to the app (null). */
     val open = Event("preview/open", OpenPreview.serializer())

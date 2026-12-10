@@ -323,6 +323,26 @@ class DaemonTest {
     }
 
     @Test
+    fun `the screen tour plans nothing and leaves the device alone without an app`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"tour.plan","params":{}}""")
+        val plan = reply(2)["result"]!!.jsonObject
+        assertEquals(0, plan["routes"]!!.jsonArray.size)
+        assertEquals(0, plan["skipped"]!!.jsonArray.size)
+        for ((id, method) in listOf(3 to "tour.saveBaseline", 4 to "tour.compare")) {
+            client.write("""{"jsonrpc":"2.0","id":$id,"method":"$method","params":{}}""")
+            val r = reply(id)["result"]!!.jsonObject
+            assertEquals("screens", r["kind"]!!.jsonPrimitive.content)
+            assertEquals("Run the app first: the Screen Tour visits the routes of the running app.", r["note"]!!.jsonPrimitive.content)
+        }
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"preview.results","params":{}}""")
+        assertEquals("screens", reply(5)["result"]!!.jsonObject["kind"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"preview.getTask","params":{}}""")
+        assertEquals(null, reply(6)["result"]!!.jsonObject["task"])
+    }
+
+    @Test
     fun `the accessibility audit answers without an app`() {
         hello(1)
         reply(1)
