@@ -1559,6 +1559,34 @@ exports.run = async function () {
       }
     });
 
+    // docs/vscode/ship/bundle-analysis.md: Analyze Bundle builds the running app's production bundle and sends its
+    // packages, largest first; without the app it says to run it first. Either way the event and bundle.get agree.
+    check('analyzes the production bundle, or says to run the app first', async () => {
+      const c = daemon.connection;
+      const seen = [];
+      const offAnalysis = c.on('bundle/analysis', (e) => seen.push(e));
+      const result = await vscode.commands.executeCommand('dockside.analyzeBundle');
+      offAnalysis.dispose();
+      assert.ok(result, 'the command answers');
+      const last = await c.request('bundle.get', {});
+      if (result.analysis) {
+        const a = result.analysis;
+        assert.ok(a.totalBytes > 0 && a.packages.length > 0, JSON.stringify(a).slice(0, 300));
+        assert.ok(a.packages.every((p, i) => i === 0 || a.packages[i - 1].bytes >= p.bytes), 'largest first');
+        assert.ok(a.packages.every((p) => p.files.length <= 200 && p.fileCount >= p.files.length));
+        assert.ok(a.packages.some((p) => p.name === '(app)'), a.packages.map((p) => p.name).join(', '));
+        await waitFor('the bundle/analysis event', async () => (seen.length ? true : undefined), 10000);
+        assert.deepStrictEqual(seen.at(-1), a);
+        assert.deepStrictEqual(last.analysis, a);
+        const top = a.packages[0];
+        console.log(`      ${a.totalBytes} B, ${a.packages.length} packages, largest ${top.name} (${top.bytes} B)`);
+      } else {
+        assert.ok(/^Run the app first/.test(result.status ?? ''), JSON.stringify(result));
+        assert.strictEqual(last.status, result.status);
+        console.log(`      ${result.status}`);
+      }
+    });
+
     // docs/vscode/run-debug/device-settings.md, acceptance 1, 3, 4, 6 and 7 (Android). The appearance is read back from
     // the device; the others must apply without an error. The language is checked by hand: it restarts the app.
     check('changes the device settings through the commands, and puts them back', async () => {
