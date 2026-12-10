@@ -14,6 +14,7 @@ import dev.dockside.daemon.domains.StateDomain
 import dev.dockside.daemon.domains.StorageDomain
 import dev.dockside.daemon.domains.AppToolsDomain
 import dev.dockside.daemon.domains.RecordingDomain
+import dev.dockside.daemon.domains.TestingDomain
 import dev.dockside.daemon.domains.TimelineDomain
 import dev.dockside.daemon.domains.DesignDomain
 import dev.dockside.daemon.domains.DebuggerDomain
@@ -52,7 +53,6 @@ import dev.dockside.daemon.rpc.RpcConnection
 import dev.dockside.daemon.rpc.RpcErrors
 import dev.dockside.daemon.rpc.RpcException
 import dev.dockside.device.DeviceManager
-import dev.dockside.timeline.TimelineService
 import dev.dockside.device.JpegFrames
 import dev.dockside.device.android.AndroidSdk
 import dev.dockside.runtime.RuntimeSockets
@@ -103,12 +103,13 @@ class Daemon(
             if (slot == Slot.MAIN) devices.session else devices.mirror
         },
         input = { slot, action ->
-            context?.let { DeviceManager.getInstance(it) }?.let { if (slot == Slot.MAIN) it.input(action = action) else it.mirrorInput(action) }
+            // The main device only: the mirror follows touches by element (DeviceDomain.touched).
+            context?.let { DeviceManager.getInstance(it) }?.let { if (slot == Slot.MAIN) it.input(mirror = false, action = action) else it.mirrorInput(action) }
         },
         setViewport = { w, h -> context?.let { DeviceManager.getInstance(it).setViewport(w, h) } },
-        onTouch = { slot, event -> if (slot == Slot.MAIN) context?.let { TimelineService.getInstance(it).onTouch(event) } },
+        onTouch = { slot, event -> if (slot == Slot.MAIN) context?.let { DeviceDomain.touched(it, event) } },
     )
-    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext), DebuggerDomain(::requireContext), NetworkDomain(::requireContext), CrashDomain(::requireContext), RouterDomain(::requireContext), DeviceSettingsDomain(::requireContext), InspectorDomain(::requireContext), ComponentsDomain(::requireContext), StyleDomain(::requireContext), PreviewDomain(::requireContext), A11yDomain(::requireContext), DesignDomain(::requireContext), AnimationDomain(::requireContext), TimelineDomain(::requireContext), CpuDomain(::requireContext), PerfDomain(::requireContext), StateDomain(::requireContext), StorageDomain(::requireContext), AppToolsDomain(::requireContext), RecordingDomain(::requireContext))
+    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext), DebuggerDomain(::requireContext), NetworkDomain(::requireContext), CrashDomain(::requireContext), RouterDomain(::requireContext), DeviceSettingsDomain(::requireContext), InspectorDomain(::requireContext), ComponentsDomain(::requireContext), StyleDomain(::requireContext), PreviewDomain(::requireContext), A11yDomain(::requireContext), DesignDomain(::requireContext), AnimationDomain(::requireContext), TimelineDomain(::requireContext), CpuDomain(::requireContext), PerfDomain(::requireContext), StateDomain(::requireContext), StorageDomain(::requireContext), AppToolsDomain(::requireContext), RecordingDomain(::requireContext), TestingDomain(::requireContext))
 
     init {
         // The iOS simulator's JPEG frames go to the webview as they came.

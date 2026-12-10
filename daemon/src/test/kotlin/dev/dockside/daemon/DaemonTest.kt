@@ -622,6 +622,57 @@ class DaemonTest {
     }
 
     @Test
+    fun `tests record and refuse to run or save without a device, and the mirror reads in sync when there is none`() {
+        hello(1)
+        reply(1)
+        fun result(id: Int) = reply(id)["result"]!!.jsonObject
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"mirror.getSync","params":{}}""")
+        assertEquals("true", result(2)["inSync"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"test.getState","params":{}}""")
+        assertEquals("false", result(3)["recording"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"test.startRecording","params":{}}""")
+        assertEquals("true", result(4)["recording"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"test.stopRecording","params":{}}""")
+        val recorded = result(5)
+        assertEquals(0, recorded["steps"]!!.jsonPrimitive.int)
+        assertTrue(recorded["yaml"]!!.jsonPrimitive.content.contains("---"))
+        client.write("""{"jsonrpc":"2.0","id":6,"method":"test.save","params":{"name":"check"}}""")
+        assertEquals("Nothing was recorded.", result(6)["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":7,"method":"test.save","params":{"name":" "}}""")
+        assertEquals("Give the flow a name.", result(7)["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":8,"method":"test.run","params":{"yaml":"appId: a\n---\n- tapOn: \"Go\"\n"}}""")
+        val run = result(8)
+        assertEquals("false", run["passed"]!!.jsonPrimitive.content)
+        assertEquals("No device is running. Select one first.", run["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":9,"method":"mirror.resync","params":{}}""")
+        reply(9)
+    }
+
+    @Test
+    fun `a touch over the frame socket is recorded like one sent as device touch`() {
+        hello(1)
+        val frames = reply(1)["result"]!!.jsonObject["frames"]!!.jsonObject
+        val port = frames["port"]!!.jsonPrimitive.int
+        val key = java.net.URLEncoder.encode(frames["key"]!!.jsonPrimitive.content, Charsets.UTF_8)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"test.startRecording","params":{}}""")
+        reply(2)
+        val socket = java.net.http.HttpClient.newHttpClient().newWebSocketBuilder().header("Origin", "vscode-webview://test")
+            .buildAsync(java.net.URI("ws://127.0.0.1:$port/frames/main?key=$key"), object : java.net.http.WebSocket.Listener {}).join()
+        // A swipe: recorded as soon as the finger lifts, with no device to describe what is under it.
+        socket.sendText("""{"t":"touch","phase":"down","points":[{"x":0.5,"y":0.8}]}""", true).join()
+        socket.sendText("""{"t":"touch","phase":"up","points":[{"x":0.5,"y":0.2}]}""", true).join()
+        var steps = 0
+        for (id in 3..60) {
+            client.write("""{"jsonrpc":"2.0","id":$id,"method":"test.getState","params":{}}""")
+            steps = reply(id)["result"]!!.jsonObject["steps"]!!.jsonPrimitive.int
+            if (steps > 0) break
+            Thread.sleep(50)
+        }
+        assertEquals(1, steps)
+        socket.abort()
+    }
+
+    @Test
     fun `a capture is exported as one HTML file with its default name, and bad targets are refused`() {
         hello(1)
         reply(1)

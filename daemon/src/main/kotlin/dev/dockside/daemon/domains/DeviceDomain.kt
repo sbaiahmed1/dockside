@@ -22,6 +22,7 @@ import dev.dockside.device.Orientation
 import dev.dockside.device.SpecialKey
 import dev.dockside.device.StreamDemand
 import dev.dockside.testing.FlowRecorder
+import dev.dockside.testing.MirrorService
 import dev.dockside.timeline.Lane
 import dev.dockside.timeline.TimelineService
 import dev.dockside.device.TouchEvent
@@ -44,12 +45,18 @@ class DeviceDomain(private val context: () -> DocksideContext) : Domain {
 
     private fun list(m: DeviceManager) = DeviceList(m.devices.value.map(Device::of), m.problems.value)
 
-    /** Input goes to the streaming session, in order (DeviceManager.input). */
-    private fun input(action: suspend (DeviceSession) -> Unit) {
+    /**
+     * Input goes to the streaming session, in order (DeviceManager.input). With [mirror] it is also repeated on the
+     * mirrored device as it is; touches and typing go there by element instead ([MirrorService]).
+     */
+    private fun input(mirror: Boolean = true, action: suspend (DeviceSession) -> Unit) {
         val m = manager()
         if (m.session.value == null) throw RpcException(RpcErrors.NO_DEVICE, "No device is running. Select one first.")
-        m.input(action = action)
+        m.input(mirror = mirror, action = action)
     }
+
+    /** The mirror service, only while mirroring (it connects to the mirrored app when first asked for). */
+    private fun mirroring(): MirrorService? = if (manager().mirror.value != null) MirrorService.getInstance(context()) else null
 
     override fun register(connection: RpcConnection) {
         connection.handle(DeviceProtocol.list) { list(manager()) }
@@ -81,8 +88,8 @@ class DeviceDomain(private val context: () -> DocksideContext) : Domain {
         }
         connection.handle(DeviceProtocol.touch) { t ->
             val event = TouchEvent(TouchPhase.valueOf(t.phase.name), t.points.map { TouchPoint(it.x.coerceIn(0.0, 1.0), it.y.coerceIn(0.0, 1.0)) })
-            input { it.touch(event) }
-            TimelineService.getInstance(context()).onTouch(event)
+            input(mirror = false) { it.touch(event) }
+            touched(context(), event)
             Empty
         }
         connection.handle(DeviceProtocol.key) { k ->
@@ -91,7 +98,9 @@ class DeviceDomain(private val context: () -> DocksideContext) : Domain {
                 !k.text.isNullOrEmpty() -> KeyInput.Text(k.text)
                 else -> throw RpcException(RpcErrors.INVALID_PARAMS, "Give key or text.")
             }
-            input { it.key(key) }
+            input(mirror = false) { it.key(key) }
+            mirroring()?.onKey(key)
+            FlowRecorder.getInstance(context()).onKey(key)
             TimelineService.getInstance(context()).onKey(key)
             Empty
         }
@@ -146,5 +155,18 @@ class DeviceDomain(private val context: () -> DocksideContext) : Domain {
         m.activity.onEach { events.send(DeviceProtocol.activity, Activity(it)) }.launchIn(ctx.scope)
         m.mirror.flatMapLatest { s -> s?.status?.map { Session.of(s, it) } ?: flowOf(null) }
             .onEach { events.send(DeviceProtocol.mirror, SessionChanged(it)) }.launchIn(ctx.scope)
+    }
+
+    companion object {
+        /**
+         * What else follows a touch sent to the main device, whether it came as `device.touch` or over the frame
+         * socket: the mirror (by element), the test being recorded, and the timeline. The touch itself goes to the
+         * main device only, with `DeviceManager.input(mirror = false)`.
+         */
+        fun touched(ctx: DocksideContext, event: TouchEvent) {
+            if (DeviceManager.getInstance(ctx).mirror.value != null) MirrorService.getInstance(ctx).onTouch(event)
+            FlowRecorder.getInstance(ctx).onTouch(event)
+            TimelineService.getInstance(ctx).onTouch(event)
+        }
     }
 }
