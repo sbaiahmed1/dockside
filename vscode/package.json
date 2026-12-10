@@ -796,6 +796,32 @@
         "category": "Dockside"
       },
       {
+        "command": "dockside.easRefresh",
+        "title": "EAS: Refresh Builds and Updates",
+        "category": "Dockside",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "dockside.easStartBuild",
+        "title": "EAS: Start Build…",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.easPublishUpdate",
+        "title": "EAS: Publish Update…",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.easLogin",
+        "title": "EAS: Log In in a Terminal",
+        "category": "Dockside"
+      },
+      {
+        "command": "dockside.easOpenBuild",
+        "title": "EAS: Download Build",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.openFinding",
         "title": "Open Release Finding",
         "category": "Dockside"
@@ -1386,6 +1412,22 @@
         },
         {
           "command": "dockside.l10n.openIssue",
+          "when": "false"
+        },
+        {
+          "command": "dockside.easRefresh",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.easStartBuild",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.easPublishUpdate",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.easOpenBuild",
           "when": "false"
         },
         {
