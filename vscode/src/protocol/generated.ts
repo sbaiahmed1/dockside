@@ -1115,6 +1115,23 @@ export interface Range {
   end: Position;
 }
 
+export interface RecordingFile {
+  path?: string;
+  width?: number;
+  height?: number;
+  copied?: boolean;
+  error?: string;
+}
+
+export interface RecordingStarted {
+  ok: boolean;
+  error?: string;
+}
+
+export interface RecordingState {
+  recording: boolean;
+}
+
 export interface Rect {
   x: number;
   y: number;
@@ -1259,6 +1276,10 @@ export interface RunStatus {
   device?: Device;
   appId?: string;
   message?: string;
+}
+
+export interface ScreenshotParams {
+  copy?: boolean;
 }
 
 export interface SecretKey {
@@ -1838,6 +1859,11 @@ export interface Requests {
   "appTools.list": { params: Empty; result: AppToolsList };
   "appTools.run": { params: AppRunParams; result: AppToolResult };
   "appTools.read": { params: AppReadParams; result: AppToolResult };
+  "recording.screenshot": { params: ScreenshotParams; result: RecordingFile };
+  "recording.start": { params: Empty; result: RecordingStarted };
+  "recording.stop": { params: Empty; result: RecordingFile };
+  "recording.saveReplay": { params: Empty; result: RecordingFile };
+  "recording.getState": { params: Empty; result: RecordingState };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };
@@ -1908,6 +1934,7 @@ export interface Events {
   "timeline/captured": TimelineCaptureInfo;
   "cpu/state": CpuState;
   "cpu/profile": CpuProfileChanged;
+  "recording/state": RecordingState;
   "perf/state": PerfState;
   "perf/points": PerfPoints;
   "perf/slow": PerfSlow;

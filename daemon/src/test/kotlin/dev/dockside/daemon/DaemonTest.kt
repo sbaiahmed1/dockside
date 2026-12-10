@@ -603,6 +603,25 @@ class DaemonTest {
     }
 
     @Test
+    fun `recording answers with errors without a device, and the clipboard script quotes the path`() {
+        hello(1)
+        reply(1)
+        fun result(id: Int) = reply(id)["result"]!!.jsonObject
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"recording.getState","params":{}}""")
+        assertEquals("false", result(2)["recording"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"recording.screenshot","params":{"copy":true}}""")
+        assertEquals("No device frame to capture.", result(3)["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"recording.stop","params":{}}""")
+        assertEquals("Not recording.", result(4)["error"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":5,"method":"recording.saveReplay","params":{}}""")
+        assertEquals("There is nothing to replay yet.", result(5)["error"]!!.jsonPrimitive.content)
+        assertEquals(
+            "set the clipboard to (read (POSIX file \"/tmp/a \\\"b\\\".png\") as «class PNGf»)",
+            dev.dockside.daemon.domains.RecordingDomain.clipboardScript(File("/tmp/a \"b\".png")),
+        )
+    }
+
+    @Test
     fun `a capture is exported as one HTML file with its default name, and bad targets are refused`() {
         hello(1)
         reply(1)
