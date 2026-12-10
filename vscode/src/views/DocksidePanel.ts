@@ -29,6 +29,8 @@ export class DocksidePanel implements vscode.WebviewViewProvider, vscode.Disposa
   /** Messages for a page that is still loading: posted once it says it is ready. */
   private queue: ToWebview[] = [];
   private ready = false;
+  /** A tab asked for before VS Code created the view: shown once it has a page. */
+  private pendingTab?: string;
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -87,6 +89,7 @@ export class DocksidePanel implements vscode.WebviewViewProvider, vscode.Disposa
 
   /** Shows the tab titled [tab] (any group). */
   showTab(tab: string, preserveFocus = false): void {
+    if (!this.panel) this.pendingTab = tab;
     this.show(preserveFocus);
     this.post({ type: 'event', event: 'view/showTab', payload: { tab } });
   }
@@ -112,6 +115,10 @@ export class DocksidePanel implements vscode.WebviewViewProvider, vscode.Disposa
       }),
     );
     this.render();
+    if (this.pendingTab) {
+      this.post({ type: 'event', event: 'view/showTab', payload: { tab: this.pendingTab } });
+      this.pendingTab = undefined;
+    }
   }
 
   private config(): ViewConfig {
