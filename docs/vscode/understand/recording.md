@@ -1,6 +1,6 @@
 # Recording
 
-**Phase:** P3 · **Status:** not started
+**Phase:** P3 · **Status:** done
 
 ## Goal
 
@@ -66,33 +66,48 @@ encoded by the bundled macOS helper (`dockside-sim-helper --encode`) for both iO
 
 ## Sub-features
 
-- [ ] **Screenshot**: at the device's resolution when it can be captured, else the latest streamed frame, upright;
+- [x] **Screenshot**: at the device's resolution when it can be captured, else the latest streamed frame, upright;
       saved as PNG and copied to the clipboard.
+  - done: `recording.screenshot` answers `{ path, width, height, copied }` or `{ error }`; the daemon copies the PNG
+    with `osascript` (`«class PNGf»`, path quoted); the Screen toolbar's camera button and `dockside.screenshot`;
+    "Screenshot saved and copied: <file>" with **Reveal** and **Open**. Checked by the integration test (PNG named
+    after the device, upright as the replay's newest frame) and by hand (the clipboard holds `«class PNGf»`).
   - core: `screenshot()`.
   - protocol: `recording.screenshot`.
   - extension: command and toolbar button; notification "Screenshot saved and copied" with **Reveal**; the copy to
     the clipboard per the open question below.
   - test: core test with a fake session (rotation applied); `@vscode/test-electron` test that the file exists.
-- [ ] **Record Screen**: full-size frames at 15 a second, even with the device view hidden, piped to the helper;
+- [x] **Record Screen**: full-size frames at 15 a second, even with the device view hidden, piped to the helper;
       **Stop Recording** finishes the MP4.
+  - done: `recording.start` (`{ ok, error }`, "Could not record: …"), `recording.stop`, `recording/state`;
+    `dockside.startScreenRecording` / `dockside.stopScreenRecording` in the palette by the `dockside.recording`
+    context key, a hidden toggle for keybindings; the red "● REC" status bar item stops it on click; the record
+    button turns into a red stop button. The integration test records across a route change with the side bar
+    closed (> 3 s of MP4).
   - core: `startRecording`, `stopRecording`, the stream demand that keeps frames coming while hidden.
   - protocol: `recording.start`, `recording.stop`, `recording/state`.
   - extension: toggle, context key, status bar item.
   - test: `VideoWriterTests.swift`; core test that the frame protocol written to a fake process matches
     `[length][timestamp][jpeg]`.
-- [ ] **Instant replay**: always keep the last 30 s at 10 frames a second, ≤ 1280 px, ≤ 32 MB; drop it when the
+- [x] **Instant replay**: always keep the last 30 s at 10 frames a second, ≤ 1280 px, ≤ 32 MB; drop it when the
       device changes.
+  - done: unchanged core buffer; the Recording and Timeline domains both start it with the daemon.
   - core: replay buffer and `JpegEncoder` unchanged.
   - test: `ReplayEncoderTest.kt` in `core`.
-- [ ] **Save Replay**: the buffer encoded to MP4.
+- [x] **Save Replay**: the buffer encoded to MP4.
   - core: `saveReplay`.
   - protocol: `recording.saveReplay`.
   - extension: command and button; notification "Replay saved (last 30 seconds)".
   - test: by hand on both platforms.
-- [ ] **Replay frames for the Timeline**: `replayFrames()` read by `TimelineService.capture`.
+  - done: the history button and `dockside.saveReplay`; "Replay saved (last 30 seconds): <file>". Integration test
+    (2 to 31 s) and by hand on iOS.
+- [x] **Replay frames for the Timeline**: `replayFrames()` read by `TimelineService.capture`.
   - core: unchanged; see [timeline.md](timeline.md).
-- [ ] **MCP tools `rn_screenshot` and `rn_record`** keep working, and the VS Code toolbar follows a recording an
+  - done: the integration test reads the newest frame through `timeline.frame`.
+- [x] **MCP tools `rn_screenshot` and `rn_record`** keep working, and the VS Code toolbar follows a recording an
       agent started (`recording/state`).
+  - done: core tools unchanged; the integration test starts a recording with `recording.start` straight on the
+    daemon, as an agent would, and stops it from VS Code.
 
 ## Depends on
 
@@ -114,12 +129,40 @@ On `examples/expo-app`, on the iOS simulator and then the Android emulator:
 4. Switch devices, **Save Replay** at once: only frames from the new device.
 5. An agent calls `rn_record` start: the toolbar shows **Stop Recording** and the "● REC" item.
 
+## Settled during the work
+
+- Image to the clipboard: the daemon runs `osascript -e 'set the clipboard to (read (POSIX file "…") as «class PNGf»)'`
+  (macOS only, 10 s at most), so the open question is closed; elsewhere `copied` is false and the notice reads
+  "Screenshot saved".
+- Failures come back as `{ error }` in the result rather than as protocol errors, like the other domains:
+  "No device frame to capture.", "Not recording.", "There is nothing to replay yet.", and the helper's message.
+- Separate **Record Screen** and **Stop Recording** commands, shown by the `dockside.recording` context key, rather
+  than one command with a changing title; `dockside.toggleScreenRecording` stays for keybindings, hidden from the
+  palette.
+- The three buttons sit in the Screen toolbar after the volume buttons; all but Stop wait for a frame.
+- The extension follows `recording/state`, so a recording started by `rn_record` shows the REC item and the stop
+  button too.
+
+## Acceptance results
+
+- **Integration** (`@vscode/test-electron`, check "saves a screenshot, a recording an agent started and the instant
+  replay", usual skip filter):
+  - iOS (iPhone 17): 19 passed, 0 failed. Screenshot 1206×2622, recording 4.0 s, replay 22.0 s.
+  - Android (Medium_Phone_API_37.0): 19 passed, 0 failed. Screenshot 1080×2400, recording 3.9 s, replay 24.3 s.
+    An earlier run with the emulator in landscape gave an upright 2400×1080 screenshot.
+- **Daemon test**: without a device, `getState` is false and each request answers its error; the clipboard script
+  quotes the path (25 of 25 pass).
+- **By hand** (iOS, VS Code 1.149.1): the camera button shows "Screenshot saved and copied: Screenshot iPhone 17 …png"
+  with **Reveal** and **Open**, and the clipboard holds the PNG; Record Screen shows the red "● REC" item and the
+  stop button; a click on REC saves "Recording iPhone 17 ….mp4"; Save Replay shows "Replay saved (last 30 seconds)".
+
 ## Gaps, risks, open questions
 
-- **Image to the clipboard (open):** `vscode.env.clipboard` reads and writes text only (checked in the API
-  reference). Options: the webview writes the PNG with `navigator.clipboard.write([new ClipboardItem({"image/png": blob})])`
-  (needs focus and permission inside a webview, not verified), or the daemon copies it with a macOS command
-  (`osascript` with the file as «class PNGf»). Until decided, the notification reads "Screenshot saved".
+- Acceptance 4 (switching device clears the replay) was not checked by hand; core does it on the device change.
+- Pasting the screenshot into an image app was not tried; the clipboard type was checked instead.
+- With the emulator in landscape (auto-rotate on), other integration checks (CPU duration, Router Back) failed; the
+  AVD is now portrait with auto-rotate off.
+- Plugin Gradle tests and runIde were not run (WebStorm open).
 - Video needs macOS (AVFoundation in the helper), also for Android devices: same as JetBrains. A Windows / Linux
   port would need another encoder (out of scope).
 - Decoding every iOS frame in the daemon only for the replay costs CPU that JetBrains pays anyway for display; to

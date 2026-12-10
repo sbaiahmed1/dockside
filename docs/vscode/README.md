@@ -124,7 +124,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | State | [understand/state.md](understand/state.md) | P3 | `state/` | webview | done |
 | Storage | [understand/storage.md](understand/storage.md) | P3 | `storage/` | webview | done |
 | App tab | [understand/app-tab.md](understand/app-tab.md) | P3 | `apptools/` | webview | done |
-| Recording | [understand/recording.md](understand/recording.md) | P3 | `recording/` | save dialog, notifications | not started |
+| Recording | [understand/recording.md](understand/recording.md) | P3 | `recording/` | save dialog, notifications | done |
 | Store checks | [ship/store-checks.md](ship/store-checks.md) | P4 | `release/` | webview, open file at line | not started |
 | Security checks | [ship/security-checks.md](ship/security-checks.md) | P4 | `release/SecurityChecks.kt` | webview | not started |
 | App size | [ship/app-size.md](ship/app-size.md) | P4 | `release/AppSize.kt` | webview | not started |
