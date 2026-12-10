@@ -35,7 +35,9 @@ import kotlin.concurrent.thread
 /** The handshake and the end of the process, through [serve] as `main` runs it. */
 class DaemonTest {
     private val root: File = Files.createTempDirectory("app").toFile()
-    private val options = DaemonOptions(stdio = true, dataDir = Files.createTempDirectory("daemon-data").toFile())
+    private val instances: File = Files.createTempDirectory("instances").toFile()
+    // A temp instances folder and any port: a test daemon never shows up in the user's ~/.dockside.
+    private val options = DaemonOptions(stdio = true, dataDir = Files.createTempDirectory("daemon-data").toFile(), instancesDir = instances, mcpPort = 0)
     private val toDaemon = PipedOutputStream()
     private val fromDaemon = PipedInputStream(1 shl 20)
     private val exits = ArrayBlockingQueue<Int>(1)
@@ -1108,5 +1110,61 @@ class DaemonTest {
         val key = Daemon.projectKey(File("/Users/me/My App"))
         assertEquals(key, Daemon.projectKey(File("/Users/me/My App")))
         assertTrue(key, key.matches(Regex("My_App-[0-9a-f]{8}")))
+    }
+
+    @Test
+    fun `agents reach the daemon's MCP endpoint with its key, from loopback only, and the instance file names vscode`() {
+        hello(1)
+        reply(1)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"mcp.info","params":{}}""")
+        val info = reply(2)["result"]!!.jsonObject
+        val url = info["url"]!!.jsonPrimitive.content
+        val token = info["token"]!!.jsonPrimitive.content
+        assertEquals(1, info["protocol"]!!.jsonPrimitive.int)
+
+        val file = File(instances, "${ProcessHandle.current().pid()}.json")
+        assertEquals(file.path, info["instanceFile"]!!.jsonPrimitive.content)
+        val instance = protocolJson.parseToJsonElement(file.readText()).jsonObject
+        assertEquals("vscode", instance["ide"]!!.jsonPrimitive.content)
+        assertEquals(token, instance["token"]!!.jsonPrimitive.content)
+        assertEquals(url, "http://127.0.0.1:${instance["port"]!!.jsonPrimitive.int}/mcp")
+        assertEquals(root.path, instance["projects"]!!.jsonArray.single().jsonObject["path"]!!.jsonPrimitive.content)
+        if (!System.getProperty("os.name").startsWith("Windows")) {
+            assertEquals("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(Files.getPosixFilePermissions(file.toPath())))
+        }
+
+        val http = java.net.http.HttpClient.newHttpClient()
+        fun post(body: String, key: String? = token, origin: String? = null): java.net.http.HttpResponse<String> {
+            val request = java.net.http.HttpRequest.newBuilder(java.net.URI(url)).POST(java.net.http.HttpRequest.BodyPublishers.ofString(body))
+                .header("X-Dockside-Project", root.path)
+            key?.let { request.header("Authorization", "Bearer $it") }
+            origin?.let { request.header("Origin", it) }
+            return http.send(request.build(), java.net.http.HttpResponse.BodyHandlers.ofString())
+        }
+        val init = post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}""")
+        assertEquals(200, init.statusCode())
+        assertEquals("dockside", protocolJson.parseToJsonElement(init.body()).jsonObject["result"]!!.jsonObject["serverInfo"]!!.jsonObject["name"]!!.jsonPrimitive.content)
+
+        // The same tools, descriptions and schemas as the list dockside-mcp ships.
+        val listed = protocolJson.parseToJsonElement(post("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""").body()).jsonObject["result"]!!.jsonObject["tools"]!!
+        val repo = generateSequence(File(System.getProperty("user.dir")).absoluteFile) { it.parentFile }.first { File(it, "packages/mcp/tools.json").isFile }
+        assertEquals(protocolJson.parseToJsonElement(File(repo, "packages/mcp/tools.json").readText()).jsonObject["tools"], listed)
+
+        val call = protocolJson.parseToJsonElement(post("""{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"rn_list_devices","arguments":{}}}""").body()).jsonObject
+        assertNotNull(call.toString(), call["result"]!!.jsonObject["content"])
+
+        assertEquals(401, post("""{"jsonrpc":"2.0","id":4,"method":"tools/list"}""", key = null).statusCode())
+        assertEquals(401, post("""{"jsonrpc":"2.0","id":5,"method":"tools/list"}""", key = "0".repeat(48)).statusCode())
+        assertEquals(403, post("""{"jsonrpc":"2.0","id":6,"method":"tools/list"}""", origin = "https://example.com").statusCode())
+        assertEquals(200, post("""{"jsonrpc":"2.0","id":7,"method":"tools/list"}""", origin = "http://localhost:3000").statusCode())
+
+        client.write("""{"jsonrpc":"2.0","id":3,"method":"mcp.launch","params":{}}""")
+        val launch = reply(3)["result"]!!.jsonObject
+        assertTrue(launch.toString(), launch["claudeCode"]!!.jsonPrimitive.content.startsWith("claude mcp add --scope user dockside -- "))
+
+        client.write("""{"jsonrpc":"2.0","id":4,"method":"daemon.shutdown"}""")
+        reply(4)
+        assertEquals(0, exits.poll(10, TimeUnit.SECONDS))
+        assertTrue("the instance file goes with the daemon", !file.exists())
     }
 }

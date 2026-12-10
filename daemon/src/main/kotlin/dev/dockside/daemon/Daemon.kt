@@ -19,6 +19,10 @@ import dev.dockside.daemon.domains.BundleDomain
 import dev.dockside.daemon.domains.EasDomain
 import dev.dockside.daemon.domains.ArchDomain
 import dev.dockside.daemon.domains.PushDomain
+import dev.dockside.daemon.domains.McpDomain
+import dev.dockside.core.mcp.McpHost
+import dev.dockside.core.mcp.McpInstanceFile
+import dev.dockside.core.mcp.McpProject
 import dev.dockside.daemon.domains.HealthDomain
 import dev.dockside.daemon.domains.L10nDomain
 import dev.dockside.daemon.domains.ReleaseDomain
@@ -98,6 +102,10 @@ class Daemon(
     private var nodePath: String = ""
         private set
 
+    /** The MCP endpoint for agents, once `daemon.hello` has built the project; null if it could not start. */
+    @Volatile
+    private var mcp: McpHost? = null
+
     private val events = EventHub(connection)
     private val editorCalls = ClientEditorCalls(connection)
 
@@ -116,7 +124,7 @@ class Daemon(
         setViewport = { w, h -> context?.let { DeviceManager.getInstance(it).setViewport(w, h) } },
         onTouch = { slot, event -> if (slot == Slot.MAIN) context?.let { DeviceDomain.touched(it, event) } },
     )
-    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext), DebuggerDomain(::requireContext), NetworkDomain(::requireContext), CrashDomain(::requireContext), RouterDomain(::requireContext), DeviceSettingsDomain(::requireContext), InspectorDomain(::requireContext), ComponentsDomain(::requireContext), StyleDomain(::requireContext), PreviewDomain(::requireContext), A11yDomain(::requireContext), DesignDomain(::requireContext), AnimationDomain(::requireContext), TimelineDomain(::requireContext), CpuDomain(::requireContext), PerfDomain(::requireContext), StateDomain(::requireContext), StorageDomain(::requireContext), AppToolsDomain(::requireContext), RecordingDomain(::requireContext), TestingDomain(::requireContext), ReleaseDomain(::requireContext), BundleDomain(::requireContext), L10nDomain(::requireContext), EasDomain(::requireContext), HealthDomain(::requireContext), ArchDomain(::requireContext), PushDomain(::requireContext))
+    private val domains: List<Domain> = listOf(DeviceDomain(::requireContext), LogDomain(::requireContext), RunDomain(::requireContext), FlavorDomain(::requireContext), DebuggerDomain(::requireContext), NetworkDomain(::requireContext), CrashDomain(::requireContext), RouterDomain(::requireContext), DeviceSettingsDomain(::requireContext), InspectorDomain(::requireContext), ComponentsDomain(::requireContext), StyleDomain(::requireContext), PreviewDomain(::requireContext), A11yDomain(::requireContext), DesignDomain(::requireContext), AnimationDomain(::requireContext), TimelineDomain(::requireContext), CpuDomain(::requireContext), PerfDomain(::requireContext), StateDomain(::requireContext), StorageDomain(::requireContext), AppToolsDomain(::requireContext), RecordingDomain(::requireContext), TestingDomain(::requireContext), ReleaseDomain(::requireContext), BundleDomain(::requireContext), L10nDomain(::requireContext), EasDomain(::requireContext), HealthDomain(::requireContext), ArchDomain(::requireContext), PushDomain(::requireContext), McpDomain(::requireContext) { mcp })
 
     init {
         // The iOS simulator's JPEG frames go to the webview as they came.
@@ -190,6 +198,7 @@ class Daemon(
         )
         context = ctx
         log.info("Serving ${root.path} to ${params.client.name} ${params.client.version}")
+        startMcp(ctx)
         val devices = DeviceManager.getInstance(ctx)
         devices.refresh().join()
         return HelloResult(
@@ -208,6 +217,23 @@ class Daemon(
         )
     }
 
+    /**
+     * Dockside's MCP endpoint for agents, with the instance file `dockside-mcp` finds it by (`ide` "vscode").
+     * Without it the rest of the daemon works on.
+     */
+    private fun startMcp(ctx: DocksideContext) {
+        runCatching {
+            McpHost(
+                ide = "vscode",
+                version = VERSION,
+                projects = { listOfNotNull(context).map { McpProject(it.name, (it.root ?: options.root)!!.path, it) } },
+                port = options.mcpPort,
+                instance = McpInstanceFile(File(options.instancesDir, "${ProcessHandle.current().pid()}.json")),
+            ).also { it.update() }
+        }.onSuccess { mcp = it; log.info("MCP endpoint on port ${it.port} for ${ctx.name}") }
+            .onFailure { log.warn("The MCP endpoint could not start", it) }
+    }
+
     /** The domains' events start after the hello answer, so the client always sees it first. */
     private fun startEvents() {
         val ctx = context ?: return
@@ -224,6 +250,7 @@ class Daemon(
         if (!stopped.compareAndSet(false, true)) return
         log.info("Stopping")
         runCatching { frames.close() }
+        runCatching { mcp?.stop() }
         runCatching { context?.close() }.onFailure { log.warn("Closing the project failed", it) }
         DaemonHost.runShutdownActions()
         exit(code)

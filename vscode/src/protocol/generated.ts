@@ -1245,6 +1245,27 @@ export interface MaybeStyles {
   styles?: Styles;
 }
 
+export interface McpInfo {
+  url: string;
+  token: string;
+  protocol: number;
+  version: string;
+  instanceFile: string;
+}
+
+export interface McpLaunch {
+  command: string;
+  args: string[];
+  path: string;
+  display: string;
+  claudeCode: string;
+}
+
+export interface McpSetupResult {
+  ok: boolean;
+  message: string;
+}
+
 export type MetroPhase = "stopped" | "starting" | "running" | "failed";
 
 export interface MetroStatus {
@@ -2420,6 +2441,10 @@ export interface Requests {
   "push.savePresets": { params: SavePushPresets; result: Empty };
   "push.send": { params: PushSendParams; result: PushSent };
   "push.openLink": { params: PushLink; result: Empty };
+  "mcp.info": { params: Empty; result: McpInfo };
+  "mcp.launch": { params: Empty; result: McpLaunch };
+  "mcp.addToClaudeCode": { params: Empty; result: McpSetupResult };
+  "mcp.addToClaudeDesktop": { params: Empty; result: McpSetupResult };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };

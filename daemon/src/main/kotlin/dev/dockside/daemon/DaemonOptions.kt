@@ -13,6 +13,10 @@ data class DaemonOptions(
     val dataDir: File = File(System.getProperty("user.home"), ".dockside/daemon"),
     /** Build and Metro logs (default `<data dir>/logs`). */
     val logDir: File? = null,
+    /** Where the MCP instance file goes, for `dockside-mcp` (default `~/.dockside/instances`). */
+    val instancesDir: File = File(System.getProperty("user.home"), ".dockside/instances"),
+    /** The MCP endpoint's port when it is free, else any (0: any). */
+    val mcpPort: Int = 47822,
 ) {
     companion object {
         fun parse(args: List<String>): DaemonOptions {
@@ -26,6 +30,7 @@ data class DaemonOptions(
                     "--sim-helper" -> options = options.copy(simHelper = File(value(arg)).absoluteFile)
                     "--data-dir" -> options = options.copy(dataDir = File(value(arg)).absoluteFile)
                     "--log-dir" -> options = options.copy(logDir = File(value(arg)).absoluteFile)
+                    "--instances-dir" -> options = options.copy(instancesDir = File(value(arg)).absoluteFile)
                     else -> throw IllegalArgumentException("Unknown argument $arg")
                 }
             }
