@@ -233,6 +233,65 @@ exports.run = async function () {
     assert.ok(!(fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('flavor')), 'a flavour was written to settings.json');
   });
 
+  // docs/vscode/ship/translations.md, acceptance 1, 2 and 5, and "Unsaved editor text is what is read".
+  check('lists the lab translations with their problems, writes a missing value saved and undoable, and marks text not translated', async () => {
+    const fr = path.join(api.app.root, 'src', 'lab', 'i18n', 'locales', 'fr.json');
+    const original = fs.readFileSync(fr, 'utf8');
+    const probe = path.join(api.app.root, 'src', 'lab', `HardcodedCheck${Date.now()}.tsx`);
+    try {
+      const document = await vscode.workspace.openTextDocument(fr);
+      await vscode.window.showTextDocument(document);
+      // Unsaved text is what is read.
+      const at = original.indexOf('Traductions');
+      const draft = new vscode.WorkspaceEdit();
+      draft.insert(document.uri, document.positionAt(at + 'Traductions'.length), ' (draft)');
+      assert.ok(await vscode.workspace.applyEdit(draft));
+      let scan = await vscode.commands.executeCommand('dockside.refreshTranslations');
+      const lab = () => scan.catalogs.find((c) => c.languages.some((l) => l.file === fr));
+      assert.ok(lab(), scan.catalogs.map((c) => c.name).join(', '));
+      assert.strictEqual(lab().languages.find((l) => l.code === 'fr').entries['lab.title'].value, 'Traductions (draft)');
+      await vscode.commands.executeCommand('undo');
+      assert.strictEqual(document.getText(), original);
+      await document.save();
+
+      scan = await vscode.commands.executeCommand('dockside.refreshTranslations');
+      const c = lab();
+      assert.strictEqual(c.source, 'en');
+      assert.strictEqual(c.problems['lab.save'].fr.problem, 'missing');
+      assert.strictEqual(c.problems['lab.greeting'].fr.problem, 'placeholders');
+      assert.strictEqual(c.problems['lab.save'].de.problem, 'same');
+      assert.deepStrictEqual(c.unused, ['lab.legacy']);
+
+      // The missing French "save": one edit, saved, the file's formatting kept, and one Undo puts it back.
+      const written = await vscode.commands.executeCommand('dockside.l10n.setValue', { catalogId: c.id, language: 'fr', key: 'lab.save', value: 'Enregistrer' });
+      assert.strictEqual(written, true);
+      const expected = original.replace('"items": "{{count}} éléments"\n', '"items": "{{count}} éléments",\n    "save": "Enregistrer"\n');
+      assert.notStrictEqual(expected, original);
+      assert.strictEqual(document.getText(), expected);
+      assert.ok(!document.isDirty, 'the edit was not saved');
+      assert.strictEqual(fs.readFileSync(fr, 'utf8'), expected);
+      await vscode.window.showTextDocument(document);
+      await vscode.commands.executeCommand('undo');
+      assert.strictEqual(document.getText(), original);
+      await document.save();
+
+      // The diagnostic, in a file of an app that uses an i18n library.
+      fs.writeFileSync(probe, "import { Text, View } from 'react-native';\nimport i18n from 'i18n-js';\nexport const Probe = () => <View><Text>{i18n.t('a')}</Text><Text>Settings</Text></View>;\n");
+      const probeDocument = await vscode.workspace.openTextDocument(probe);
+      await vscode.window.showTextDocument(probeDocument);
+      const found = await waitFor('the "Not translated" diagnostic', () => {
+        const d = vscode.languages.getDiagnostics(probeDocument.uri).filter((x) => x.code === 'dockside.hardcodedText');
+        return d.length ? d : undefined;
+      }, 10000);
+      assert.strictEqual(found.length, 1);
+      assert.strictEqual(probeDocument.getText(found[0].range), 'Settings');
+      await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+    } finally {
+      if (fs.readFileSync(fr, 'utf8') !== original) fs.writeFileSync(fr, original);
+      fs.rmSync(probe, { force: true });
+    }
+  });
+
   // Opt-in: the acceptance of docs/vscode/run-debug/run.md on a device nobody else uses (it boots it, and builds,
   // installs and relaunches the app on it). DOCKSIDE_E2E_DEVICE=<simulator UDID or emulator id>.
   const e2eDevice = process.env.DOCKSIDE_E2E_DEVICE;
