@@ -1,6 +1,7 @@
 # Builds the plugin's ZIP on every push to main. The newest is attached to the "Latest plugin build"
 # pre-release (Releases, tag plugin-latest; a fixed link), each version gets its own release with its change
-# notes and ZIP (tag dockside-plugin@<version>), and each run keeps its own as an artifact for
+# notes and ZIP (tag dockside-plugin@<version>): started at that tag by the release workflow (release.yml), or made
+# by the first build of main with the version. Each run keeps its ZIP as an artifact for
 # 30 days (Actions › the run › Artifacts). On macOS: the iOS helper is built with Swift and signed (ad hoc, as local
 # builds are). WebStorm is downloaded by the build (no localIdePath is set here).
 name: Plugin
@@ -100,10 +101,10 @@ jobs:
           gh release create plugin-latest dockside-latest.zip --target "$GITHUB_SHA" --prerelease \
             --title "Latest plugin build" --notes-file notes.md
 
-      # One release for each version, made by the first build of main that has it (so: bump pluginVersion
-      # and write the change notes in plugin.xml to release). It keeps its ZIP and its notes for good.
+      # One release for each version: made by a run at its tag, which the release workflow starts, or by the first
+      # build of main that has the version. It keeps its ZIP and its notes for good.
       - name: Release this version
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/dockside-plugin@')
         env:
           GH_TOKEN: ${{ github.token }}
           ZIP: ${{ steps.zip.outputs.zip }}
@@ -111,6 +112,10 @@ jobs:
           SIGNED: ${{ steps.zip.outputs.signed }}
         run: |
           tag="dockside-plugin@$VERSION"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "$tag" ]; then
+            echo "The tag $GITHUB_REF_NAME does not match gradle.properties ($VERSION)."
+            exit 1
+          fi
           if gh release view "$tag" > /dev/null 2>&1; then
             echo "$tag is already released."
             exit 0
@@ -126,7 +131,7 @@ jobs:
           case "$VERSION" in *-*) flags="--prerelease" ;; esac
           gh release create "$tag" "$ZIP" --target "$GITHUB_SHA" $flags --title "Dockside plugin $VERSION" --notes-file version-notes.md
 
-      # The upload to the Marketplace is launched by hand: say where, on the run's page.
+      # A release (release.yml) uploads it to the Marketplace; a build of main says how to by hand.
       - name: How to upload this build to the Marketplace
         if: github.ref == 'refs/heads/main'
         env:

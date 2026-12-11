@@ -10,7 +10,7 @@ name: VS Code
 on:
   push:
     branches: [main, feature/vscodeimplem]
-    # A release: `npm run release` in vscode/ pushes the tag (path filters do not apply to tags).
+    # A release tag pushed by hand (path filters do not apply to tags); the release workflow starts a run at it.
     tags: ['dockside-vscode@*']
     paths: ['core/**', 'daemon/**', 'plugin/**', 'vscode/**', 'sim-helper/**', 'runtime-js/**', 'packages/**',
             'gradle/**', '*.gradle.kts', 'gradle.properties', '.github/workflows/vscode.yml']
@@ -227,8 +227,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # The version's release, with its section of the changelog and the notarized VSIX. Publishing it to the
-      # Marketplace and Open VSX is a separate workflow, started by hand.
+      # The version's release, with its section of the changelog and the notarized VSIX. The release workflow
+      # (release.yml) starts this run at the tag, then publishes the VSIX (vscode-marketplace.yml).
       - name: Release the tagged version
         if: startsWith(github.ref, 'refs/tags/dockside-vscode@')
         env:

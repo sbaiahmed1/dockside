@@ -1,5 +1,5 @@
-# Uploads a plugin build to the JetBrains Marketplace. Launched by hand: Actions › Marketplace › Run workflow
-# (or `gh workflow run marketplace.yml`). By default it uploads the build of the newest push to main, the
+# Uploads a plugin build to the JetBrains Marketplace. Started by the release workflow (release.yml) for a
+# version's release, or by hand: Actions › Marketplace › Run workflow (or `gh workflow run marketplace.yml`). By default it uploads the build of the newest push to main, the
 # ZIP of the "Latest plugin build" release, which the Plugin workflow signs; give a version's tag
 # (dockside-plugin@0.3.0) to upload that release instead.
 #

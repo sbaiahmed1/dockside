@@ -3,7 +3,8 @@
 # npmjs.com trust this file of this repository (renaming it needs them set again), so there is no npm token, and
 # the version gets provenance. GitHub's registry only takes names scoped by the owner, so dockside-mcp is
 # published there as @<owner>/dockside-mcp. Each version also gets a release on GitHub with its changelog and the
-# package attached. Runs on the tags release-it pushes (dockside-mcp@1.2.0), or by hand.
+# package attached. Started by the release workflow (release.yml) at the package's tag, runs on a tag pushed by
+# hand (dockside-mcp@1.2.0), or by hand.
 name: GitHub Packages
 
 on:

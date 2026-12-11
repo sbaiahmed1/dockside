@@ -1,5 +1,5 @@
-# Publishes a release of the VS Code extension to the VS Code Marketplace and Open VSX. Launched by hand:
-# Actions › VS Code Marketplace › Run workflow, or `gh workflow run vscode-marketplace.yml -f release=dockside-vscode@0.1.0`.
+# Publishes a release of the VS Code extension to the VS Code Marketplace and Open VSX. Started by the release
+# workflow (release.yml), or by hand: Actions › VS Code Marketplace › Run workflow, or `gh workflow run vscode-marketplace.yml -f release=dockside-vscode@0.1.0`.
 # It publishes the VSIX files of that GitHub release (signed and notarized by the VS Code workflow on the tag), as
 # they are: nothing is built here.
 #
