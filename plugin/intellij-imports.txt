@@ -48,6 +48,7 @@ dev/dockside/ui/HealthPanel.kt
 dev/dockside/ui/JsonTree.kt
 dev/dockside/ui/LocalizationPanel.kt
 dev/dockside/ui/LogsPanel.kt
+dev/dockside/ui/MetroStatusWidget.kt
 dev/dockside/ui/NetworkPanel.kt
 dev/dockside/ui/NetworkRulesDialog.kt
 dev/dockside/ui/OverlayPainters.kt
