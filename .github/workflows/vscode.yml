@@ -45,12 +45,14 @@ jobs:
             runtime-js/package-lock.json
             packages/mcp/package-lock.json
             vscode/package-lock.json
+            examples/expo-app/package-lock.json
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # The example app's too: ProjectHealthTest checks it is healthy, which needs its packages installed.
       - name: Install the npm packages
         run: |
-          for dir in runtime-js packages/mcp vscode; do (cd "$dir" && npm ci); done
+          for dir in runtime-js packages/mcp vscode examples/expo-app; do (cd "$dir" && npm ci); done
 
       # --continue: every module's failures in one run.
       - name: Kotlin tests (core, daemon, plugin)
