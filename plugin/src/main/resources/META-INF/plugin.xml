@@ -26,6 +26,24 @@
     <p>Needs macOS with Xcode for iOS, the Android SDK for Android, and React Native 0.76+ or Expo SDK 52+.</p>
     ]]></description>
     <change-notes><![CDATA[
+    <p><b>0.4.0</b></p>
+    <ul>
+      <li><b>Metro in the status bar</b>: the bundler's port while it runs, spinning while it starts; a click
+      opens its output.</li>
+      <li><b>JS reloads</b>: the route, network capture and the network lab come back after a reload, and Resend
+      says when the app is still loading.</li>
+      <li><b>Expo Router</b>: opening a path waits until the app's navigation is mounted.</li>
+      <li><b>Inspect Element and Follow Editor Cursor</b> skip screens kept mounted but not shown.</li>
+      <li><b>Debugging</b>: the app stays alive and breakpoints stay placed through the debugger proxy; a logged
+      error is located by its own stack.</li>
+      <li><b>Run</b>: the flavour and the automatic bundler port are remembered; custom build commands start the
+      project's own bundler; Android emulators are waited for when shut down.</li>
+      <li><b>Crashes</b> are looked for during 30 seconds after the app stops answering.</li>
+      <li><b>Project health</b> reads unsaved editors, and an upgrade installs nothing when its package.json edit
+      was refused or has not reached the disk yet.</li>
+      <li><b>Profiler and timeline</b>: Hermes functions stay in one frame across lines, device-only samples keep
+      their series, and the instant replay keeps the screen a device settles on.</li>
+    </ul>
     <p><b>0.3.0</b>: first release on the Marketplace.</p>
     <ul>
       <li><b>Timeline</b>: the last 30 seconds on one time axis (touches, routes, logs, requests, state,
