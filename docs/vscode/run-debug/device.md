@@ -72,7 +72,7 @@ and toolbar are new (a webview).
 | `device.button` | request | `{ session: string, button: "HOME"\|"BACK"\|"APP_SWITCH"\|"LOCK"\|"VOLUME_UP"\|"VOLUME_DOWN" }` → `{}` |
 | `device.rotate` | request | `{ session: string, orientation: "PORTRAIT"\|"LANDSCAPE_LEFT"\|"PORTRAIT_UPSIDE_DOWN"\|"LANDSCAPE_RIGHT" }` → `{}` |
 | `device.setViewport` | request | `{ session: string, width: number, height: number }` → `{}` (device pixels the webview paints) |
-| `device.setVisible` | request | `{ window: string, visible: boolean }` → `{}` (feeds `StreamDemand.setShown`) |
+| `device.setPanelVisible` | request | `{ visible: boolean }` → `{}` (the panel shown or hidden; each frame socket feeds `StreamDemand.setShown` with it and its page's own visibility) |
 | `device.startMirror` | request | `{ id: string }` → `{ session: string, device: DeviceDescriptor }` |
 | `device.stopMirror` | request | `{}` → `{}` |
 | `device.captureFull` | request | `{ session: string }` → `{ jpegBase64: string, rotation: number }` |
@@ -185,7 +185,7 @@ and toolbar are new (a webview).
   - extension: `WebviewView.onDidChangeVisibility` and the panel's `onDidChangeViewState`; `retainContextWhenHidden`
     stays off for the device view, so a hidden view also stops decoding (see open questions).
   - test: `StreamDemandTest`; e2e test that hides the view and sees the frame rate fall to about 2 fps.
-  - done: the panel is a webview view with the context retained, so a hidden panel keeps running: the extension posts `view/visible` from `onDidChangeVisibility` (another view in front, or the side bar closed), and the page sends `visible` on each frame socket (no `device.setVisible`). `device.getState.fullRate` shows the result.
+  - done: the panel is a webview view with the context retained, so a hidden panel keeps running: the extension posts `view/visible` from `onDidChangeVisibility` (another view in front, or the side bar closed), and the page sends `visible` on each frame socket. The extension also sends `device.setPanelVisible` from the same event, when the page is rendered for a running daemon, and when the panel closes: a socket counts as showing the device only while the panel is shown and its page says it is visible (`FrameServer`). On a CI runner the hidden page sometimes never sent its `visible: false` (no message in 10 seconds, about 2 runs in 5), so the stream stayed at full rate; the extension's own call does not depend on the page. `device.getState.fullRate` shows the result; `FrameServerTest` checks the rule.
 - [x] **Two devices side by side**: *Mirror to Another Device* boots a second device (other platform allowed) and
   shows it beside the first, input mirrored (taps by element, see
   [mirror-and-test-recording](mirror-and-test-recording.md)).
