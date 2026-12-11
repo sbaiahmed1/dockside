@@ -251,7 +251,7 @@ export async function deactivate(): Promise<void> {
 
 /** Dockside's settings in the Settings editor, or one of them. */
 function openSettings(key?: string): Thenable<unknown> {
-  return vscode.commands.executeCommand('workbench.action.openSettings', key ?? '@ext:sbaiahmed1.dockside');
+  return vscode.commands.executeCommand('workbench.action.openSettings', key ?? '@ext:sbaiahmed1.dockside-rn');
 }
 
 /** Why no app was found, when a folder names one in `dockside.app.root` that is not a React Native app. */

@@ -182,9 +182,10 @@ vscode-marketplace.yml -f release=dockside-vscode@0.1.0`) and the registries (bo
   Context7). The VS Code version scheme must follow that.
 - The first changelog lists every commit since the start (198): trim it by hand before the first release if wanted.
 - The publisher is the author's own, `sbaiahmed1` (a Marketplace publisher can hold other extensions), and the
-  extension name is `dockside`: the extension id is `sbaiahmed1.dockside`, fixed once released. The Open VSX
-  namespace must be `sbaiahmed1` as well.
-- The display name is "Dockside for React Native": the Marketplace wants display names unique across all
-  publishers, and another extension (`JonEllwood.dockside`) already shows as "Dockside".
+  extension name is `dockside-rn`: the extension id is `sbaiahmed1.dockside-rn`, fixed once released. The Open
+  VSX namespace must be `sbaiahmed1` as well.
+- The Marketplace wants extension names unique across all publishers, not only within one: `dockside` belongs
+  to `JonEllwood.dockside`, and both `vsce publish` and an upload by hand were refused with "The extension
+  'dockside' already exists in the Marketplace". Hence `dockside-rn`, shown as "Dockside for React Native".
 - macOS runners and notarization add minutes to every build: CI notarizes on `main` and on runs started by hand,
   not on other pushes or pull requests; release tags are notarized too.
