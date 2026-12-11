@@ -1,8 +1,15 @@
 // Before a release (release-it's before:init hook): fails when nothing the extension is built from changed since the
-// last dockside-vscode tag. release-it's own check (git.commitsPath) takes one folder, and the extension is also its
+// last dockside-vscode tag, unless every package is released together. release-it's own check (git.commitsPath) takes one folder, and the extension is also its
 // daemon (core, daemon), the script it injects (runtime-js) and the simulator helper (sim-helper): the same folders
 // the changelog reads (.release-it.json).
 import { execFileSync } from 'node:child_process';
+
+// A release of every Dockside package at once (the release workflow, on a release/<version> branch) keeps the
+// versions aligned, so it releases the extension even when nothing of it changed.
+if (process.env.DOCKSIDE_RELEASE_ALL) {
+  console.log('Released with the other Dockside packages: not checking for changes.');
+  process.exit(0);
+}
 
 const PATHS = ['.', '../core', '../daemon', '../runtime-js', '../sim-helper'];
 
