@@ -32,6 +32,8 @@ fs.mkdirSync(stage, { recursive: true });
 const copy = (from, to, filter) => fs.cpSync(from, path.join(stage, to), { recursive: true, filter, verbatimSymlinks: true });
 copy(path.join(vscodeDir, 'package.json'), 'package.json');
 copy(path.join(vscodeDir, 'README.md'), 'README.md');
+// The Marketplace's Changelog tab (written by release-it from the first release on).
+if (fs.existsSync(path.join(vscodeDir, 'CHANGELOG.md'))) copy(path.join(vscodeDir, 'CHANGELOG.md'), 'CHANGELOG.md');
 copy(path.join(repo, 'LICENSE'), 'LICENSE');
 copy(path.join(vscodeDir, 'dist', 'extension.js'), 'dist/extension.js');
 copy(path.join(vscodeDir, 'media'), 'media', (f) => !f.endsWith('.map'));
