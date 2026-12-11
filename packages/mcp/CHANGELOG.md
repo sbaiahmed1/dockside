@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0](https://github.com/sbaiahmed1/dockside/compare/dockside-mcp%400.3.0...dockside-mcp%400.4.0) (2026-12-11)
+
+### Features
+
+* **core:** host the MCP endpoint and instance file in McpHost, with Claude Desktop paths for Windows and Linux ([d875ae4](https://github.com/sbaiahmed1/dockside/commit/d875ae4cba220f37085b94b4b85fd4bbba24f36d))
+
+### Bug Fixes
+
+* **mcp:** name VS Code in dockside-mcp messages when Dockside runs there ([c894f8e](https://github.com/sbaiahmed1/dockside/commit/c894f8e65feceaccc18ff1740f024ef9744347a1))
+
 ## [0.3.0](https://github.com/sbaiahmed1/dockside/compare/dockside-mcp%400.2.0...dockside-mcp%400.3.0) (2026-12-06)
 
 ### Features
