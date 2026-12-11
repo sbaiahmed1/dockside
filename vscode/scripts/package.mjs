@@ -45,12 +45,19 @@ if (darwin) {
 // Everything staged goes in: the stage holds nothing else.
 fs.writeFileSync(path.join(stage, '.vscodeignore'), '');
 
-// 3b. On macOS with DOCKSIDE_SIGN_IDENTITY and DOCKSIDE_NOTARY_PROFILE (`xcrun notarytool store-credentials`):
-// check the Developer ID signatures, then have Apple notarize the daemon and the helper. A bare executable cannot
-// be stapled: Gatekeeper looks the ticket up online, as for the plugin's helper.
+// 3b. On macOS with DOCKSIDE_SIGN_IDENTITY: check the Developer ID signatures, then, with notary credentials, have
+// Apple notarize the daemon and the helper. The credentials are DOCKSIDE_NOTARY_PROFILE (a profile saved by
+// `xcrun notarytool store-credentials`, on a Mac of yours) or an App Store Connect API key (on CI):
+// DOCKSIDE_NOTARY_KEY_FILE (its .p8 file), DOCKSIDE_NOTARY_KEY_ID and DOCKSIDE_NOTARY_ISSUER. A bare executable
+// cannot be stapled: Gatekeeper looks the ticket up online, as for the plugin's helper.
 const identity = process.env.DOCKSIDE_SIGN_IDENTITY ?? '';
 const profile = process.env.DOCKSIDE_NOTARY_PROFILE ?? '';
-if (darwin && profile && !identity) throw new Error('DOCKSIDE_NOTARY_PROFILE needs DOCKSIDE_SIGN_IDENTITY: Apple notarizes Developer ID signed code only.');
+const apiKey = ['DOCKSIDE_NOTARY_KEY_FILE', 'DOCKSIDE_NOTARY_KEY_ID', 'DOCKSIDE_NOTARY_ISSUER'].map((name) => process.env[name] ?? '');
+if (apiKey.some(Boolean) && !apiKey.every(Boolean)) throw new Error('An API key needs all of DOCKSIDE_NOTARY_KEY_FILE, DOCKSIDE_NOTARY_KEY_ID and DOCKSIDE_NOTARY_ISSUER.');
+const notary = profile ? ['--keychain-profile', profile]
+  : apiKey.every(Boolean) ? ['--key', apiKey[0], '--key-id', apiKey[1], '--issuer', apiKey[2]]
+    : undefined;
+if (darwin && notary && !identity) throw new Error('Notarizing needs DOCKSIDE_SIGN_IDENTITY: Apple notarizes Developer ID signed code only.');
 if (darwin && identity) {
   const signed = ['bin/dockside-sim-helper', 'daemon/runtime/bin/java', 'daemon/runtime/lib/jspawnhelper', 'daemon/runtime/lib/server/libjvm.dylib'];
   for (const file of signed) {
@@ -59,15 +66,15 @@ if (darwin && identity) {
     const details = execFileSync('sh', ['-c', 'codesign -dvv "$0" 2>&1', path.join(stage, file)], { encoding: 'utf8' });
     if (!details.includes(`Authority=${identity}`)) throw new Error(`${file} is not signed with ${identity}.`);
   }
-  if (profile) {
+  if (notary) {
     // The whole stage in one ZIP: the notary service checks the code in it (including inside the jars).
     const zip = path.join(vscodeDir, 'build', `notarize-${target}.zip`);
     fs.rmSync(zip, { force: true });
     execFileSync('ditto', ['-c', '-k', '--sequesterRsrc', '--keepParent', stage, zip]);
     console.log('Notarizing the daemon and the helper (a few minutes)...');
-    const result = JSON.parse(execFileSync('xcrun', ['notarytool', 'submit', zip, '--keychain-profile', profile, '--wait', '--output-format', 'json'], { encoding: 'utf8' }));
+    const result = JSON.parse(execFileSync('xcrun', ['notarytool', 'submit', zip, ...notary, '--wait', '--output-format', 'json'], { encoding: 'utf8' }));
     if (result.status !== 'Accepted') {
-      const log = execFileSync('xcrun', ['notarytool', 'log', result.id, '--keychain-profile', profile], { encoding: 'utf8' });
+      const log = execFileSync('xcrun', ['notarytool', 'log', result.id, ...notary], { encoding: 'utf8' });
       throw new Error(`Apple did not accept the submission (${result.status}):\n${log}`);
     }
     console.log(`Accepted by Apple: submission ${result.id}.`);
