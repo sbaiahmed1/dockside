@@ -12,7 +12,7 @@ object Registry {
         DaemonMethods.hello, DaemonMethods.shutdown,
         EventsProtocol.subscribe, EventsProtocol.unsubscribe,
         DeviceProtocol.list, DeviceProtocol.refresh, DeviceProtocol.getState, DeviceProtocol.select, DeviceProtocol.shutdown,
-        DeviceProtocol.touch, DeviceProtocol.key, DeviceProtocol.button, DeviceProtocol.rotate, DeviceProtocol.setViewport,
+        DeviceProtocol.touch, DeviceProtocol.key, DeviceProtocol.button, DeviceProtocol.rotate, DeviceProtocol.setViewport, DeviceProtocol.setPanelVisible,
         DeviceProtocol.startMirror, DeviceProtocol.stopMirror,
         LogProtocol.get, LogProtocol.clear,
         RunProtocol.getState, RunProtocol.start, RunProtocol.stop, RunProtocol.reload, RunProtocol.openDevMenu,

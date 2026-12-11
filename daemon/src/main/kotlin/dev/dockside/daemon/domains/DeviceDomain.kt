@@ -37,7 +37,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 
 /** Devices: the list, the selection, the session and the input (requests `device.…`, events `device/…`). */
-class DeviceDomain(private val context: () -> DocksideContext) : Domain {
+class DeviceDomain(
+    private val context: () -> DocksideContext,
+    /** The panel shown or hidden, for the frame sockets ([dev.dockside.daemon.frames.FrameServer.setPanelVisible]). */
+    private val panelVisible: (Boolean) -> Unit = {},
+) : Domain {
     private fun manager() = DeviceManager.getInstance(context())
 
     /** The orientation set on the current session (a new session starts in portrait, as the panel's does). */
@@ -63,6 +67,10 @@ class DeviceDomain(private val context: () -> DocksideContext) : Domain {
         connection.handle(DeviceProtocol.refresh) {
             manager().refresh().join()
             list(manager())
+        }
+        connection.handle(DeviceProtocol.setPanelVisible) { p ->
+            panelVisible(p.visible)
+            Empty
         }
         connection.handle(DeviceProtocol.getState) {
             val m = manager()

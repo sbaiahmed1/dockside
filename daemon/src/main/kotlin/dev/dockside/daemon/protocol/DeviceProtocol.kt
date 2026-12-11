@@ -116,6 +116,10 @@ data class ButtonPress(val button: Button)
 @Serializable
 data class Rotate(val orientation: Rotation? = null, val turns: Int? = null)
 
+/** Whether the Dockside panel is shown (the extension knows it from its view, whatever the page can tell). */
+@Serializable
+data class PanelVisible(val visible: Boolean)
+
 /** Where the device is painted, in device pixels: the stream is sized to it. */
 @Serializable
 data class Viewport(val width: Int, val height: Int)
@@ -131,6 +135,11 @@ object DeviceProtocol {
     val button = Method("device.button", ButtonPress.serializer(), EMPTY)
     val rotate = Method("device.rotate", Rotate.serializer(), EMPTY)
     val setViewport = Method("device.setViewport", Viewport.serializer(), EMPTY)
+    /**
+     * The panel shown or hidden. A frame socket counts as showing the device only while the panel is shown and its
+     * page says it is visible: a hidden page may be too throttled to say so itself.
+     */
+    val setPanelVisible = Method("device.setPanelVisible", PanelVisible.serializer(), EMPTY)
     /** Shows a second device next to the selected one (booted first if needed), with input mirrored to it. */
     val startMirror = Method("device.startMirror", DeviceId.serializer(), EMPTY)
     val stopMirror = Method("device.stopMirror", EMPTY, EMPTY)

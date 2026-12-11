@@ -78,12 +78,35 @@ class FrameServer(
         return MessageDigest.isEqual(given.toByteArray(), key.toByteArray())
     }
 
+    /** What each socket's page says of itself ("visible" messages); a socket counts only with the panel shown too. */
+    private val pageShown = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /** The panel as the extension sees it (`device.setPanelVisible`); shown until it says otherwise. */
+    @Volatile
+    private var panelShown = true
+
+    /** The panel shown or hidden: every socket's demand follows. */
+    fun setPanelVisible(visible: Boolean) {
+        panelShown = visible
+        pageShown.keys.forEach(::demand)
+        log.info("Panel ${if (visible) "shown" else "hidden"}; full rate: ${StreamDemand.full}")
+    }
+
+    /** Whether each open socket counts as showing the device (for tests). */
+    internal fun countedAsShown(): List<Boolean> = pageShown.values.map { it && panelShown }
+
+    private fun demand(window: String) {
+        val page = pageShown[window] ?: return
+        StreamDemand.setShown(window, page && panelShown)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun serve(connection: MiniWebSocketServer.Connection) {
         val slot = slotOf(connection.path) ?: return connection.close()
         // Each connection is a window for StreamDemand: a shown webview gets the full rate.
         val window = "vscode-frames-${connections.incrementAndGet()}"
-        StreamDemand.setShown(window, true)
+        pageShown[window] = true
+        demand(window)
         log.info("Frame socket $window opened (${slot.name.lowercase()})")
         val job = scope.launch(Dispatchers.IO) {
             FrameEncoder().use { encoder ->
@@ -105,6 +128,7 @@ class FrameServer(
         connection.onMessage = { text -> runCatching { handle(slot, window, text) }.onFailure { log.info("Bad frame-socket message: $text") } }
         connection.onClose = {
             job.cancel()
+            pageShown.remove(window)
             StreamDemand.forget(window)
             log.info("Frame socket $window closed")
         }
@@ -130,8 +154,9 @@ class FrameServer(
             }
             "visible" -> {
                 val shown = message["v"]?.jsonPrimitive?.booleanOrNull ?: true
-                StreamDemand.setShown(window, shown)
-                log.info("Frame socket $window ${if (shown) "shown" else "hidden"}; full rate: ${StreamDemand.full}")
+                if (pageShown.replace(window, shown) == null) return
+                demand(window)
+                log.info("Frame socket $window ${if (shown) "shown" else "hidden"} by its page; full rate: ${StreamDemand.full}")
             }
             else -> log.info("Unknown frame-socket message: $text")
         }

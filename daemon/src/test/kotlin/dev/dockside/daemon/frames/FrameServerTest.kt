@@ -155,6 +155,28 @@ class FrameServerTest {
     }
 
     @Test
+    fun `a socket shows the device only while the panel is shown and its page says it is visible`() {
+        fun counted(expected: Boolean) {
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (server.countedAsShown() != listOf(expected) && System.nanoTime() < deadline) Thread.sleep(10)
+            assertEquals(listOf(expected), server.countedAsShown())
+        }
+        val (socket, _) = connect()
+        counted(true)
+        // The extension says the panel is hidden: the page cannot keep it at full rate, whatever it says.
+        server.setPanelVisible(false)
+        counted(false)
+        socket.sendText("""{"t":"visible","v":true}""", true).join()
+        Thread.sleep(100)
+        counted(false)
+        server.setPanelVisible(true)
+        counted(true)
+        // Shown, but its page hidden (another window in front).
+        socket.sendText("""{"t":"visible","v":false}""", true).join()
+        counted(false)
+    }
+
+    @Test
     fun `encoding a panel-sized frame is fast`() {
         val image = BufferedImage(600, 1300, BufferedImage.TYPE_3BYTE_BGR)
         val g = image.createGraphics()

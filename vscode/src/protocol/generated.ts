@@ -1365,6 +1365,10 @@ export interface OutlinesParams {
 
 export type OutputStream = "stdout" | "stderr" | "system";
 
+export interface PanelVisible {
+  visible: boolean;
+}
+
 export interface PasteText {
   text: string;
 }
@@ -2246,6 +2250,7 @@ export interface Requests {
   "device.button": { params: ButtonPress; result: Empty };
   "device.rotate": { params: Rotate; result: Empty };
   "device.setViewport": { params: Viewport; result: Empty };
+  "device.setPanelVisible": { params: PanelVisible; result: Empty };
   "device.startMirror": { params: DeviceId; result: Empty };
   "device.stopMirror": { params: Empty; result: Empty };
   "log.get": { params: Empty; result: LogLines };
