@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dockside for WebStorm</title>
-<meta name="description" content="Dockside puts the iOS Simulator and Android emulator inside WebStorm and IntelliJ IDEA for React Native and Expo: one-click run, debugger, inspector, network, accessibility audits, performance and 50 MCP tools for AI agents. Free and MIT licensed.">
-<meta name="keywords" content="React Native, Expo, WebStorm plugin, IntelliJ IDEA plugin, iOS Simulator, Android emulator, React Native debugger, accessibility audit, MCP">
+<title>Dockside for WebStorm and VS Code</title>
+<meta name="description" content="Dockside puts the iOS Simulator and Android emulator inside WebStorm, IntelliJ IDEA and VS Code for React Native and Expo: one-click run, debugger, inspector, network, accessibility audits, performance and 50 MCP tools for AI agents. Free and MIT licensed.">
+<meta name="keywords" content="React Native, Expo, WebStorm plugin, IntelliJ IDEA plugin, VS Code extension, iOS Simulator, Android emulator, React Native debugger, accessibility audit, MCP">
 <meta name="author" content="Ahmed Sbai">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -13,27 +13,27 @@
 <link rel="canonical" href="https://sbaiahmed1.github.io/dockside/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Dockside">
-<meta property="og:title" content="Dockside: the iOS Simulator and Android emulator inside WebStorm">
-<meta property="og:description" content="A React Native and Expo workspace in WebStorm and IntelliJ IDEA. Run, debug, inspect and audit your app beside the code.">
+<meta property="og:title" content="Dockside: the iOS Simulator and Android emulator inside WebStorm and VS Code">
+<meta property="og:description" content="A React Native and Expo workspace in WebStorm, IntelliJ IDEA and VS Code. Run, debug, inspect and audit your app beside the code.">
 <meta property="og:url" content="https://sbaiahmed1.github.io/dockside/">
 <meta property="og:image" content="https://sbaiahmed1.github.io/dockside/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="WebStorm with the Dockside tool window: an iPad simulator beside the editor and the timeline of the last 30 seconds">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Dockside for WebStorm">
-<meta name="twitter:description" content="The iOS Simulator and Android emulator inside WebStorm, for React Native and Expo.">
+<meta name="twitter:title" content="Dockside for WebStorm and VS Code">
+<meta name="twitter:description" content="The iOS Simulator and Android emulator inside WebStorm and VS Code, for React Native and Expo.">
 <meta name="twitter:image" content="https://sbaiahmed1.github.io/dockside/og.jpg">
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M8 36L20 4L32 36M10.2 30.2H29.8' fill='none' stroke='%238A96A8' stroke-width='2.4' stroke-linecap='round'/%3E%3Crect x='13' y='6' width='14' height='23' rx='3' fill='%233B82F6'/%3E%3Crect x='14.6' y='7.6' width='10.8' height='19.8' rx='1.6' fill='%230F172A'/%3E%3Crect x='16.3' y='12.6' width='3.2' height='3.2' rx='.9' fill='%2310B981'/%3E%3Crect x='20.5' y='16.8' width='3.2' height='3.2' rx='.9' fill='%2310B981'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Dockside","applicationCategory":"DeveloperApplication","applicationSubCategory":"IDE plugin","operatingSystem":"macOS","softwareVersion":"0.4.0","license":"https://opensource.org/licenses/MIT","url":"https://sbaiahmed1.github.io/dockside/","downloadUrl":"https://plugins.jetbrains.com/search?search=Dockside","codeRepository":"https://github.com/sbaiahmed1/dockside","screenshot":"https://sbaiahmed1.github.io/dockside/img/1-timeline.jpg","author":{"@type":"Person","name":"Ahmed Sbai"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"A React Native and Expo workspace in WebStorm and IntelliJ IDEA: the iOS Simulator and the Android emulator live in a tool window, connected to your code."}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Dockside","applicationCategory":"DeveloperApplication","applicationSubCategory":"IDE plugin and VS Code extension","operatingSystem":"macOS","softwareVersion":"0.4.0","license":"https://opensource.org/licenses/MIT","url":"https://sbaiahmed1.github.io/dockside/","downloadUrl":"https://plugins.jetbrains.com/search?search=Dockside","codeRepository":"https://github.com/sbaiahmed1/dockside","screenshot":"https://sbaiahmed1.github.io/dockside/img/1-timeline.jpg","author":{"@type":"Person","name":"Ahmed Sbai"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"description":"A React Native and Expo workspace in WebStorm and IntelliJ IDEA: the iOS Simulator and the Android emulator live in a tool window, connected to your code."}
 </script>
 <script type="application/ld+json">
 {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[
-{"@type":"Question","name":"Which IDEs does Dockside run in?","acceptedAnswer":{"@type":"Answer","text":"WebStorm and IntelliJ IDEA 2026.3 or later."}},
+{"@type":"Question","name":"Which IDEs does Dockside run in?","acceptedAnswer":{"@type":"Answer","text":"WebStorm and IntelliJ IDEA 2026.3 or later, and VS Code 1.106 or later (on Apple silicon Macs)."}},
 {"@type":"Question","name":"Does it work on Windows or Linux?","acceptedAnswer":{"@type":"Answer","text":"Not yet. Dockside needs macOS: Xcode for iOS, the Android SDK for Android."}},
 {"@type":"Question","name":"Which React Native and Expo versions are supported?","acceptedAnswer":{"@type":"Answer","text":"React Native 0.76 or later and Expo SDK 52 or later, with the New Architecture or the old one."}},
 {"@type":"Question","name":"Can I use a physical phone?","acceptedAnswer":{"@type":"Answer","text":"Yes. Run App, logs and the inspectors work on a cabled iPhone, iPad or Android phone. An iPhone is shown view-only; input stays on the device."}},
@@ -194,12 +194,13 @@ footer a:hover{color:var(--ink)}
 <section class="hero c" id="top" aria-labelledby="h1">
   <div class="wrap">
     <h1 id="h1"><span>The simulator,</span> <span>docked beside your code.</span></h1>
-    <p class="lede">The iOS Simulator and Android emulator inside WebStorm and IntelliJ IDEA, for React Native and Expo.</p>
+    <p class="lede">The iOS Simulator and Android emulator inside WebStorm, IntelliJ IDEA and VS Code, for React Native and Expo.</p>
     <div class="acts">
-      <a class="pill" href="https://plugins.jetbrains.com/search?search=Dockside">Get it on JetBrains Marketplace</a>
+      <a class="pill" href="https://plugins.jetbrains.com/search?search=Dockside">Get it for WebStorm</a>
+      <a class="pill" href="https://marketplace.visualstudio.com/items?itemName=sbaiahmed1.dockside-rn">Get it for VS Code</a>
       <a class="more" href="#tour">Learn more&nbsp;›</a>
     </div>
-    <p class="facts">Free, MIT licence · Version 0.4.0 · WebStorm and IntelliJ IDEA 2026.3+ · macOS</p>
+    <p class="facts">Free, MIT licence · Version 0.4.0 · WebStorm and IntelliJ IDEA 2026.3+ · VS Code 1.106+ · macOS</p>
     <div class="mac">
       <div class="lid"><img src="img/1-timeline.jpg" width="1600" height="875" fetchpriority="high" alt="WebStorm editing slow.tsx, an iPad simulator running the Expo app in the Dockside tool window, and the Timeline tab showing touches, routes, network, state and busy JS thread frames over the last 30 seconds"></div>
       <div class="base" aria-hidden="true"></div>
@@ -328,7 +329,7 @@ footer a:hover{color:var(--ink)}
 }</code></pre></div>
     </div>
     <ul class="pts">
-      <li><b>From the menu.</b>In WebStorm: Tools, then Connect Claude to Dockside.</li>
+      <li><b>From the menu.</b>In WebStorm: Tools, then Connect Claude to Dockside. In VS Code: the command Dockside: Connect Claude to Dockside.</li>
       <li><b>Or by hand.</b>Add the <code>dockside-mcp</code> server yourself; it speaks MCP over stdio.</li>
       <li><b>No configuration.</b>Picks the project from the folder the agent works in.</li>
     </ul>
@@ -339,12 +340,12 @@ footer a:hover{color:var(--ink)}
   <div class="wrap">
     <div class="c">
       <h2 id="ih"><span>Install in a minute.</span></h2>
-      <p class="lede">In WebStorm, open Settings, then Plugins, then Marketplace, and search for Dockside. Open your React Native or Expo project and the Dockside tool window appears on the right.</p>
-      <div class="acts"><a class="pill" href="https://plugins.jetbrains.com/search?search=Dockside">Open on JetBrains Marketplace</a></div>
+      <p class="lede">In WebStorm, open Settings, then Plugins, then Marketplace, and search for Dockside: the Dockside tool window appears on the right of your React Native or Expo project. In VS Code, open Extensions and search for Dockside: Dockside appears in the secondary side bar, on the right.</p>
+      <div class="acts"><a class="pill" href="https://plugins.jetbrains.com/search?search=Dockside">JetBrains Marketplace</a><a class="pill" href="https://marketplace.visualstudio.com/items?itemName=sbaiahmed1.dockside-rn">VS Code Marketplace</a></div>
     </div>
     <dl class="req" style="background:var(--bg);border-radius:clamp(20px,3vw,36px)" aria-label="Requirements">
-      <div><dt>IDE</dt><dd>WebStorm or IntelliJ IDEA 2026.3 or later</dd></div>
-      <div><dt>System</dt><dd>macOS</dd></div>
+      <div><dt>IDE</dt><dd>WebStorm or IntelliJ IDEA 2026.3 or later, or VS Code 1.106 or later</dd></div>
+      <div><dt>System</dt><dd>macOS (Apple silicon for VS Code)</dd></div>
       <div><dt>iOS</dt><dd>Xcode with a simulator runtime</dd></div>
       <div><dt>Android</dt><dd>Android SDK with an AVD</dd></div>
       <div><dt>App</dt><dd>React Native 0.76+ or Expo SDK 52+</dd></div>
@@ -357,7 +358,7 @@ footer a:hover{color:var(--ink)}
   <div class="wrap">
     <h2 id="qh" class="c">Questions.</h2>
     <div class="faq">
-      <details open><summary>Which IDEs does Dockside run in?</summary><p>WebStorm and IntelliJ IDEA 2026.3 or later.</p></details>
+      <details open><summary>Which IDEs does Dockside run in?</summary><p>WebStorm and IntelliJ IDEA 2026.3 or later, and VS Code 1.106 or later (on Apple silicon Macs).</p></details>
       <details><summary>Does it work on Windows or Linux?</summary><p>Not yet. Dockside needs macOS: Xcode for iOS, the Android SDK for Android.</p></details>
       <details><summary>Which React Native and Expo versions are supported?</summary><p>React Native 0.76 or later and Expo SDK 52 or later, with the New Architecture or the old one.</p></details>
       <details><summary>Can I use a physical phone?</summary><p>Yes. Run App, logs and the inspectors work on a cabled iPhone, iPad or Android phone. An iPhone is shown view-only; input stays on the device.</p></details>
@@ -370,7 +371,7 @@ footer a:hover{color:var(--ink)}
   <div class="wrap">
     <h2 id="eh"><span>Stop switching windows</span> <span>to see your app.</span></h2>
     <p class="lede">Free, open source, and made for React Native and Expo.</p>
-    <div class="acts"><a class="pill" href="https://plugins.jetbrains.com/search?search=Dockside">Install Dockside</a><a class="more" href="https://github.com/sbaiahmed1/dockside">Star on GitHub&nbsp;›</a></div>
+    <div class="acts"><a class="pill" href="#install">Install Dockside</a><a class="more" href="https://github.com/sbaiahmed1/dockside">Star on GitHub&nbsp;›</a></div>
   </div>
 </section>
 </main>
