@@ -1,7 +1,7 @@
 # Build, CI and release
 
-**Phase:** P0 · **Status:** in progress (the `vscode/` scaffold and the Gradle protocol, test and `installDist` tasks
-exist; no CI runs tests, and nothing packages, releases or publishes the extension)
+**Phase:** P0 · **Status:** in progress (`vscode.yml` runs the tests and builds a signed darwin-arm64 VSIX on
+every push; nothing releases or publishes the extension yet)
 
 ## Goal
 
@@ -119,12 +119,18 @@ added yet.
   - protocol: `:daemon:generateProtocolTypes`.
   - extension: none.
   - test: `./gradlew :daemon:bundle -Ptarget=darwin-arm64` on a Mac gives a runnable daemon.
-- [ ] **CI test job** (the first CI that runs tests in this repository). Missing: no `vscode.yml`; the
-  workflows are `plugin.yml` (build and sign, no tests), `marketplace.yml`, `github-packages.yml`, `website.yml`.
+- [ ] **CI test job** (the first CI that runs tests in this repository). Done: the `test` job in `vscode.yml` runs
+  `:core:test`, `:daemon:test` and `:plugin:test` with `--continue`, the protocol types check, and the type checks
+  and unit tests of `runtime-js`, `packages/mcp` and `vscode`; it runs `npm ci` in `examples/expo-app` too, which
+  `ProjectHealthTest` reads. Its first runs found tests that relied on a fast machine and three real races, fixed
+  (replay frames cleared by a late collector, requests answered before `daemon.hello`'s events started, a Styles
+  selection dropped on the first tree value). Missing: a green run; `npm run test:integration` is not in the job.
   - test: a failing unit test in any of `core`, `daemon`, `plugin`, `vscode`, `runtime-js`, `packages/mcp`
     fails the job.
-- [ ] **CI package job** with the VSIX checks and the `vscode-latest` pre-release (missing: the job itself; `npm run
-  package` already builds and checks the VSIX of the runner's target).
+- [ ] **CI package job** with the VSIX checks and the `vscode-latest` pre-release. Done: the `package` job builds
+  the darwin-arm64 VSIX with `npm run package`, signed with the Developer ID from the repository secrets (a
+  keychain of the run only), and uploads it; green on every run so far. Missing: notarization on CI (needs an App
+  Store Connect API key), and the `vscode-latest` pre-release, which only a push to `main` makes.
   - test: the VSIX from the pre-release installs with "Install from VSIX…" and starts on a clean Mac.
 - [ ] **release-it for `vscode/`** and the tag workflow (missing: no `vscode/.release-it.json`, no `release` scripts).
   - test: `npm run release:dry` in `vscode/` lists the expected commits and next version.

@@ -86,7 +86,9 @@ protocol.
 3. The daemon answers `{ protocol: 1, daemonVersion, capabilities: [...], frames: { port, key },
    runtimePort, mcpPort, problems: [...] }`. `capabilities` lists optional features (`ios`, `android`,
    `physicalIphone`, `mcp`) so the extension hides what the machine cannot do. `problems` are the
-   `DeviceManager.problems` texts (missing Xcode, missing SDK).
+   `DeviceManager.problems` texts (missing Xcode, missing SDK). The events start once that answer is written;
+   requests the client sends after `daemon.hello`, even before its answer arrives, run only once they have, so
+   no request finds them not started yet (`RpcConnectionTest` checks the order).
 4. A different `protocol` number is fatal: the daemon answers error `-32010` and exits, the extension says
    which side to update. Adding a method, an event or an optional field does not change the number; renaming or
    removing one does.
