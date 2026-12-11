@@ -2,8 +2,9 @@
 # build-ci-release.md). Apple silicon only: the VSIX is darwin-arm64, built on an arm64 macOS runner (macos-latest).
 # Each run keeps its VSIX as an artifact for 30 days; on main the newest also replaces the "Latest VS Code build"
 # pre-release (tag vscode-latest). With the DOCKSIDE_SIGN_* secrets the runtime, the jars' native libraries and the
-# helper are signed with the Developer ID (not notarized: that needs notary credentials here); without them (a fork's
-# pull request) they are ad hoc signed. Notarized builds are made locally with `npm run package`.
+# helper are signed with the Developer ID; without them (a fork's pull request) they are ad hoc signed. On main and
+# on a run started by hand (Run workflow), the DOCKSIDE_NOTARY_* secrets (an App Store Connect API key) also have
+# Apple notarize them: a few minutes more, so not on every push.
 name: VS Code
 
 on:
@@ -185,21 +186,37 @@ jobs:
         id: vsix
         env:
           DOCKSIDE_SIGN_IDENTITY: ${{ steps.sign.outputs.keychain && secrets.DOCKSIDE_SIGN_IDENTITY || '' }}
+          NOTARIZE: ${{ steps.sign.outputs.keychain && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && 'yes' || '' }}
+          NOTARY_KEY: ${{ secrets.DOCKSIDE_NOTARY_KEY }}
+          NOTARY_KEY_ID: ${{ secrets.DOCKSIDE_NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.DOCKSIDE_NOTARY_ISSUER }}
         run: |
           [ "$(uname -m)" = arm64 ] || { echo "The runner is not Apple silicon"; exit 1; }
+          notarized=""
+          if [ -n "$NOTARIZE" ] && [ -n "$NOTARY_KEY" ] && [ -n "$NOTARY_KEY_ID" ] && [ -n "$NOTARY_ISSUER" ]; then
+            # The key in a file of this run only, deleted by the keychain step below.
+            export DOCKSIDE_NOTARY_KEY_FILE="$RUNNER_TEMP/notary.p8"
+            printf '%s\n' "$NOTARY_KEY" > "$DOCKSIDE_NOTARY_KEY_FILE"
+            export DOCKSIDE_NOTARY_KEY_ID="$NOTARY_KEY_ID" DOCKSIDE_NOTARY_ISSUER="$NOTARY_ISSUER"
+            notarized=yes
+          fi
           (cd vscode && npm ci && npm run package)
           vsix=$(ls vscode/build/*.vsix)
           version=$(node -p 'require("./vscode/package.json").version')
           echo "vsix=$vsix" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "name=dockside-vscode-darwin-arm64-$version-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-          if [ -n "$DOCKSIDE_SIGN_IDENTITY" ]; then signed="signed with the Developer ID, not notarized"; else signed="ad hoc signed"; fi
+          if [ -n "$notarized" ]; then signed="signed with the Developer ID and notarized"
+          elif [ -n "$DOCKSIDE_SIGN_IDENTITY" ]; then signed="signed with the Developer ID, not notarized"
+          else signed="ad hoc signed"; fi
           echo "signed=$signed" >> "$GITHUB_OUTPUT"
           echo "Built $vsix ($(du -h "$vsix" | cut -f1), $signed)" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Delete the signing keychain
+      - name: Delete the signing keychain and the notary key
         if: always() && steps.sign.outputs.keychain
-        run: security delete-keychain "${{ steps.sign.outputs.keychain }}"
+        run: |
+          security delete-keychain "${{ steps.sign.outputs.keychain }}"
+          rm -f "$RUNNER_TEMP/notary.p8"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -223,7 +240,7 @@ jobs:
           cat > notes.md <<NOTES
           The VS Code extension built from main at ${GITHUB_SHA::7} ($message), $(date -u '+%Y-%m-%d %H:%M UTC'), for Apple silicon Macs.
 
-          Version $VERSION, $SIGNED: not notarized, so macOS may block its helper on another Mac. Install: VS Code › Extensions › ⋯ › Install from VSIX…, and choose dockside-vscode-latest-darwin-arm64.vsix.
+          Version $VERSION, $SIGNED. Install: VS Code › Extensions › ⋯ › Install from VSIX…, and choose dockside-vscode-latest-darwin-arm64.vsix.
 
           This release is replaced by every push to main. Earlier builds are kept for 30 days as artifacts of their runs in Actions.
           NOTES
