@@ -49,13 +49,20 @@ class RpcConnection(
         handlers[method] = handler
     }
 
-    /** Answers [method] with [handler]; [after] runs once the answer is written (to send events that must follow it). */
+    /**
+     * Answers [method] with [handler]; [after] runs once the answer is written (to send events that must follow it).
+     * Requests that arrive after one with an [after] wait until it has run: a client answers `daemon.hello` with
+     * requests at once, and they must find the events it starts already started.
+     */
     fun <P, R> handle(method: Method<P, R>, after: ((R) -> Unit)? = null, handler: suspend (P) -> R) {
         handleRaw(method.name) { params -> decodeAndRun(method, params, handler) }
         if (after != null) afterReply[method.name] = { result -> after(protocolJson.decodeFromJsonElement(method.result, result)) }
     }
 
     private val afterReply = ConcurrentHashMap<String, (JsonElement) -> Unit>()
+
+    /** Done once the last request with an `after` has answered and run it; set by the reading thread only. */
+    private var afterDone: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     private suspend fun <P, R> decodeAndRun(method: Method<P, R>, params: JsonElement?, handler: suspend (P) -> R): JsonElement {
         val decoded = try {
@@ -158,8 +165,11 @@ class RpcConnection(
             sendError(id, RpcErrors.METHOD_NOT_FOUND, "Unknown method $method")
             return
         }
+        val previous = afterDone
+        val done = if (afterReply.containsKey(method)) kotlinx.coroutines.CompletableDeferred<Unit>().also { afterDone = it } else null
         val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
+                previous?.await()
                 val result = handler(params)
                 send(buildJsonObject {
                     put("jsonrpc", "2.0")
@@ -175,6 +185,7 @@ class RpcConnection(
                 log.warn("$method failed", e)
                 sendError(id, RpcErrors.INTERNAL_ERROR, e.message ?: e.toString())
             } finally {
+                done?.complete(Unit)
                 running.remove(id)
             }
         }

@@ -1,5 +1,6 @@
 package dev.dockside.daemon.domains
 
+import dev.dockside.daemon.events.changes
 import dev.dockside.components.ComponentTreeService
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.daemon.events.EventHub
@@ -96,8 +97,10 @@ class StyleDomain(private val context: () -> DocksideContext) : Domain {
                 }
             }
         }
-        ComponentTreeService.getInstance(ctx).tree.onEach { dropIfGone() }.launchIn(ctx.scope)
-        RouterService.getInstance(ctx).current.onEach { dropIfGone() }.launchIn(ctx.scope)
+        // On changes only: the values when this starts say nothing new, and a selection made before the collector
+        // started would be dropped while no app is there to find it.
+        ComponentTreeService.getInstance(ctx).tree.changes().onEach { dropIfGone() }.launchIn(ctx.scope)
+        RouterService.getInstance(ctx).current.changes().onEach { dropIfGone() }.launchIn(ctx.scope)
         val overlay = LayoutOverlayService.getInstance(ctx)
         overlay.overlay.onEach { events.send(LayoutProtocol.overlay, LayoutState(overlay.enabled.value, it?.let(::overlayOf))) }.launchIn(ctx.scope)
     }
