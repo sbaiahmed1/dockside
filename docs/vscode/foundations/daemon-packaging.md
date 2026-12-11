@@ -99,8 +99,9 @@ vscode/
     dockside.jsa                   (AppCDS archive)
 ```
 
-One platform-specific VSIX per target: `darwin-arm64` (iOS and Android), then `linux-x64` and `win32-x64`
-(Android only, no `sim-helper`). Intel Macs (`darwin-x64`) are not supported (owner's decision, 2026-12-11). `vsce package --target <target>` builds each
+One platform-specific VSIX: `darwin-arm64` (iOS and Android). The extension supports Apple silicon Macs only
+(owner's decision, 2026-12-11): no Intel Macs (`darwin-x64`), and Linux (`linux-x64`) and Windows (`win32-x64`)
+are skipped for now. `vsce package --target <target>` builds each
 (verified with Context7: platform-specific extensions, targets `darwin-arm64`, `darwin-x64`, `linux-x64`,
 `win32-x64` and others).
 
@@ -155,7 +156,7 @@ Reuse the existing tasks and secrets (`DOCKSIDE_SIGN_IDENTITY`, `DOCKSIDE_NOTARY
   - test: `codesign --verify --deep --strict` and `spctl --assess` on the unpacked VSIX contents; a fresh macOS
     user account starts the daemon from an installed VSIX without a Gatekeeper prompt.
 - [ ] **Platform-specific VSIX** (partly: `npm run package` builds and checks the VSIX of the machine's own target;
-  linux-x64, win32-x64 and the CI jobs are missing) for each target.
+  the CI job is missing) for each target.
   - core: none.
   - protocol: none.
   - extension: `vsce package --target …` in CI ([build-ci-release.md](build-ci-release.md)).
@@ -269,8 +270,8 @@ Run on this Mac on 2026-12-10, on branch `feature/vscode-packaging`.
   (a `.p12` imported into a temporary keychain, and an App Store Connect API key for `notarytool`); not set up.
 - Whether files extracted from a VSIX that VS Code downloads from the Marketplace carry the quarantine attribute is
   still not verified. A local install does not set it. Notarize anyway.
-- Other targets: linux-x64 and win32-x64 runtimes and archives are built on runners of those platforms;
-  not done. Windows also needs `prepareBundle`'s jar times (the archive is checked the same way there).
+- Linux and Windows, if they come back: their runtimes and archives are built on runners of those platforms, and
+  `package.mjs` lists the VSIX with `unzip -Z`, which Windows runners lack.
 - The first start after an install is 2.6 s, over the 1.5 s budget. Most of it is the cold disk and the window's
   own start, not the JVM. Starting the daemon later in activation, or after the window is up, may hide it.
 - GraalVM native-image facts in the table (AWT on macOS, Netty metadata for the shaded package) are not verified

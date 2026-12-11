@@ -72,7 +72,7 @@ On pushes to `main` and on pull requests touching `core/`, `daemon/`, `vscode/`,
    :plugin:test`; `:daemon:generateProtocolTypes` then `git diff --exit-code vscode/src/protocol`;
    `npm ci && npm run typecheck && npm test` in `vscode/`, `runtime-js/` and `packages/mcp/`;
    `npm run test:integration` in `vscode/` (VS Code downloaded by `@vscode/test-electron`).
-2. `package` job, matrix `darwin-arm64` (later `linux-x64`, `win32-x64`; no Intel Macs): `:daemon:bundle`,
+2. `package` job for `darwin-arm64` only (Apple silicon only: no Intel Macs, no Linux or Windows for now): `:daemon:bundle`,
    signing and notarization when the secrets exist (ad hoc otherwise), `npm run package`; checks each VSIX
    holds `daemon/runtime/bin/java`, `daemon/lib/`, the AppCDS archive and, on darwin, `bin/dockside-sim-helper`;
    uploads the VSIX files as artifacts (30 days).
