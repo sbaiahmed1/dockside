@@ -3,6 +3,15 @@
   "version": "0.4.0",
   "description": "Render React Native components in isolation, and give the Dockside IDE plugin commands and panels from your app.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sbaiahmed1/dockside.git",
+    "directory": "packages/preview"
+  },
+  "homepage": "https://github.com/sbaiahmed1/dockside/tree/main/packages/preview#readme",
+  "bugs": {
+    "url": "https://github.com/sbaiahmed1/dockside/issues"
+  },
   "main": "index.js",
   "types": "index.d.ts",
   "files": [
