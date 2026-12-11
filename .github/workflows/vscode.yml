@@ -1,15 +1,17 @@
 # Tests the shared code and the VS Code extension, and builds the extension's VSIX (docs/vscode/foundations/
 # build-ci-release.md). Apple silicon only: the VSIX is darwin-arm64, built on an arm64 macOS runner (macos-latest).
 # Each run keeps its VSIX as an artifact for 30 days; on main the newest also replaces the "Latest VS Code build"
-# pre-release (tag vscode-latest). With the DOCKSIDE_SIGN_* secrets the runtime, the jars' native libraries and the
-# helper are signed with the Developer ID; without them (a fork's pull request) they are ad hoc signed. On main and
-# on a run started by hand (Run workflow), the DOCKSIDE_NOTARY_* secrets (an App Store Connect API key) also have
+# pre-release (tag vscode-latest), and on a dockside-vscode@<version> tag it is that version's release. With the DOCKSIDE_SIGN_* secrets the runtime, the jars' native libraries and the
+# helper are signed with the Developer ID; without them (a fork's pull request) they are ad hoc signed. On main, on a
+# release tag and on a run started by hand (Run workflow), the DOCKSIDE_NOTARY_* secrets (an App Store Connect API key) also have
 # Apple notarize them: a few minutes more, so not on every push.
 name: VS Code
 
 on:
   push:
     branches: [main, feature/vscodeimplem]
+    # A release: `npm run release` in vscode/ pushes the tag (path filters do not apply to tags).
+    tags: ['dockside-vscode@*']
     paths: ['core/**', 'daemon/**', 'plugin/**', 'vscode/**', 'sim-helper/**', 'runtime-js/**', 'packages/**',
             'gradle/**', '*.gradle.kts', 'gradle.properties', '.github/workflows/vscode.yml']
   pull_request:
@@ -186,7 +188,7 @@ jobs:
         id: vsix
         env:
           DOCKSIDE_SIGN_IDENTITY: ${{ steps.sign.outputs.keychain && secrets.DOCKSIDE_SIGN_IDENTITY || '' }}
-          NOTARIZE: ${{ steps.sign.outputs.keychain && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch') && 'yes' || '' }}
+          NOTARIZE: ${{ steps.sign.outputs.keychain && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/dockside-vscode@') || github.event_name == 'workflow_dispatch') && 'yes' || '' }}
           NOTARY_KEY: ${{ secrets.DOCKSIDE_NOTARY_KEY }}
           NOTARY_KEY_ID: ${{ secrets.DOCKSIDE_NOTARY_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.DOCKSIDE_NOTARY_ISSUER }}
@@ -224,6 +226,33 @@ jobs:
           path: ${{ steps.vsix.outputs.vsix }}
           if-no-files-found: error
           retention-days: 30
+
+      # The version's release, with its section of the changelog and the notarized VSIX. Publishing it to the
+      # Marketplace and Open VSX is a separate workflow, started by hand.
+      - name: Release the tagged version
+        if: startsWith(github.ref, 'refs/tags/dockside-vscode@')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VSIX: ${{ steps.vsix.outputs.vsix }}
+          VERSION: ${{ steps.vsix.outputs.version }}
+          SIGNED: ${{ steps.vsix.outputs.signed }}
+        run: |
+          tag="dockside-vscode@$VERSION"
+          [ "$GITHUB_REF_NAME" = "$tag" ] || { echo "The tag $GITHUB_REF_NAME does not match vscode/package.json ($VERSION)."; exit 1; }
+          case "$SIGNED" in *notarized*) ;; *) echo "A release must be notarized ($SIGNED)."; exit 1 ;; esac
+          asset="dockside-vscode-$VERSION-darwin-arm64.vsix"
+          cp "$VSIX" "$asset"
+          python3 .github/scripts/changelog-section.py vscode/CHANGELOG.md "$VERSION" > "$RUNNER_TEMP/notes.md"
+          cat >> "$RUNNER_TEMP/notes.md" <<NOTES
+
+          ---
+          For Apple silicon Macs, $SIGNED. Install: VS Code › Extensions › ⋯ › Install from VSIX…, and choose $asset.
+          NOTES
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "$asset" --clobber
+          else
+            gh release create "$tag" "$asset" --verify-tag --latest=false --title "Dockside for VS Code $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
 
       # One release for the newest build of main, replaced each time: its VSIX is always at
       # releases/download/vscode-latest/dockside-vscode-latest-darwin-arm64.vsix.
