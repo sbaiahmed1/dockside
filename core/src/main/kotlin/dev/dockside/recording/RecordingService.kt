@@ -72,10 +72,13 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
     init {
         @OptIn(ExperimentalCoroutinesApi::class)
         scope.launch(Dispatchers.Default) {
+            var first = true
             DeviceManager.getInstance(ctx).session
                 .flatMapLatest { session ->
-                    // Another device: its replay starts afresh.
-                    clearReplay()
+                    // Another device: its replay starts afresh. Not on the first value, the device when this service
+                    // starts: nothing is kept yet, and this collector may start after frames were already kept.
+                    if (!first) clearReplay()
+                    first = false
                     session?.frames ?: flowOf(null)
                 }
                 .filterNotNull()
