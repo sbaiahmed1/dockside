@@ -53,8 +53,10 @@ vscode/
   media/                 built webview assets, icons
   test/                  unit (vitest) and integration (`test/integration/run.mjs` with @vscode/test-electron)
   scripts/package.mjs    the platform-specific VSIX of the machine's target (`npm run package`)
-  .release-it.json       (not yet)
-  CHANGELOG.md           (not yet)
+  scripts/release-commits.mjs  release-it's check that something to release changed (see Versions and releases)
+  .release-it.json       release-it (`npm run release`, `npm run release:dry`)
+  CHANGELOG.md           written by the first release; in the VSIX, for the Marketplace's Changelog tab
+  media/icon.png         the store icon: the plugin's pluginIcon.svg at 256 px
 ```
 
 npm scripts: `generate`, `build`, `watch`, `typecheck`, `test` (vitest), `test:integration` (`run.mjs`),
@@ -87,12 +89,18 @@ added yet.
 
 - The extension has its own version in `vscode/package.json`, released with release-it like the npm packages:
   `vscode/.release-it.json` with tag `dockside-vscode@${version}`, commit
-  `chore(vscode): release dockside-vscode ${version}`, `commitsPath` `.` (plus `../core` and `../daemon`, see
-  gaps), `npm.publish: false`, `github.release: false`, hooks `npm run typecheck`, `npm test`.
+  `chore(vscode): release dockside-vscode ${version}`, `npm.publish: false`, `github.release: false`, hooks
+  `npm run typecheck`, `npm test`. The changelog and the next version come from the commits in `vscode`, `core`,
+  `daemon`, `runtime-js` and `sim-helper` (the plugin's `commitsOpts.path` and `gitRawCommitsOpts.path` take a
+  list, given to `git log --`). release-it's own `git.commitsPath` takes one path, so `requireCommits` is off and
+  `scripts/release-commits.mjs` (the first `before:init` hook) fails the release when none of those folders changed
+  since the last `dockside-vscode@*` tag.
 - Conventional commit scopes: `vscode`, `core`, `daemon` join the ones already in the history (for example `build`,
   `ci`, `website`, `readme`, `repo`, and `mcp` in release commits). A `feat(core)` or `fix(core)` reaches both IDEs' changelogs.
-- On a `dockside-vscode@*` tag, a workflow builds the VSIX files for every target and attaches them to a GitHub
-  release with the changelog section (`changelog-section.py`).
+- On a `dockside-vscode@*` tag, `vscode.yml` runs the tests and builds the notarized darwin-arm64 VSIX, then makes
+  the version's GitHub release (`Dockside for VS Code <version>`, not marked latest) with its changelog section
+  (`changelog-section.py`) and the VSIX as `dockside-vscode-<version>-darwin-arm64.vsix`. It refuses a tag that
+  does not match `vscode/package.json`, and a VSIX that is not notarized.
 
 ### Publishing (by hand, like `marketplace.yml`)
 
@@ -137,7 +145,10 @@ added yet.
   run 48766415809, accepted in 86 seconds. Missing: the `vscode-latest` pre-release, which only a push to `main`
   makes.
   - test: the VSIX from the pre-release installs with "Install from VSIX…" and starts on a clean Mac.
-- [ ] **release-it for `vscode/`** and the tag workflow (missing: no `vscode/.release-it.json`, no `release` scripts).
+- [x] **release-it for `vscode/`** and the tag workflow (done: `vscode/.release-it.json`, `release` and
+  `release:dry` scripts, `scripts/release-commits.mjs`, the release step of `vscode.yml` on `dockside-vscode@*`
+  tags, the store icon. `npm run release:dry` on 2026-12-11: 0.0.1 → 0.1.0, 198 commits, the changelog with the
+  `core` and `daemon` features. No version released yet.)
   - test: `npm run release:dry` in `vscode/` lists the expected commits and next version.
 - [ ] **Marketplace and Open VSX publishing** by hand (missing: no `vscode-marketplace.yml`, no `vsce publish` or `ovsx`).
   - test: the first version published to both, then installed from each store.
@@ -160,9 +171,8 @@ added yet.
 - Pre-release channels: the plugin uses `-beta.N` versions for a Marketplace channel. The VS Code Marketplace
   uses `vsce publish --pre-release` with plain `major.minor.patch` versions instead (not checked with
   Context7). The VS Code version scheme must follow that.
-- release-it counts commits only in the package folder (`commitsPath`). The extension also changes when `core`
-  or `daemon` change; whether `commitsPath` and `gitRawCommitsOpts.path` accept several folders is not verified.
-  Fallback: a small script that adds those commits.
-- Publisher id and extension name are both `dockside` in `vscode/package.json`; the store icon is not chosen yet.
+- The first changelog lists every commit since the start (198): trim it by hand before the first release if wanted.
+- Publisher id and extension name are both `dockside` in `vscode/package.json`; whether the `dockside` publisher id
+  is free on the Marketplace is not checked yet.
 - macOS runners and notarization add minutes to every build: CI notarizes on `main` and on runs started by hand,
-  not on other pushes or pull requests. Tags have no workflow yet (see release-it above).
+  not on other pushes or pull requests; release tags are notarized too.
