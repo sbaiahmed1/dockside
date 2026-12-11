@@ -144,8 +144,11 @@ vscode-marketplace.yml -f release=dockside-vscode@0.1.0`) and the registries (bo
    Publishing: the job's OIDC token (`id-token: write`), no stored token. Azure DevOps retired global PATs on
    2026-12-01. The publisher `sbaiahmed1` has a policy for owner `sbaiahmed1`, repository `dockside`, workflow
    `vscode-marketplace.yml` and no environment (made 2026-12-11): renaming the file needs a new policy.
-3. Open VSX: `ovsx create-namespace sbaiahmed1` (only the first time does anything), then `ovsx publish
-   --skip-duplicate --packagePath <files>` (ovsx 1.5.0), token in the `OVSX_TOKEN` secret.
+3. Open VSX: `ovsx publish --trusted-publishing --skip-duplicate --packagePath <files>` (ovsx 1.5.0): trusted
+   publishing as well, the job's OIDC token exchanged for a short-lived one. The extension `sbaiahmed1.dockside-rn`
+   has a trusted publisher for GitHub, `sbaiahmed1/dockside`, workflow `vscode-marketplace.yml`, no environment
+   (registered 2026-12-11; Open VSX allows one per extension). The namespace `sbaiahmed1` was claimed and verified
+   on 2026-12-11; 0.4.0 was published with the `OVSX_TOKEN` secret, which is no longer used.
 4. Each store's link in the run's summary. A version already on a store is skipped, so a failed run can be started
    again.
 
@@ -189,9 +192,9 @@ vscode-marketplace.yml -f release=dockside-vscode@0.1.0`) and the registries (bo
   tags, the store icon. `npm run release:dry` on 2026-12-11: 0.0.1 → 0.1.0, 198 commits, the changelog with the
   `core` and `daemon` features. No version released yet.)
   - test: `npm run release:dry` in `vscode/` lists the expected commits and next version.
-- [ ] **Marketplace and Open VSX publishing** (done: `vscode-marketplace.yml`, the `sbaiahmed1` publisher and its
-  Trusted Publishing policy, the `OVSX_TOKEN` secret, 0.4.0 on the VS Code Marketplace on 2026-12-11; missing: the
-  Open VSX namespace claim, then `OPEN_VSX=true`).
+- [x] **Marketplace and Open VSX publishing** (done: `vscode-marketplace.yml`, trusted publishing on both stores,
+  the verified `sbaiahmed1` namespace, `OPEN_VSX=true`; 0.4.0 on the VS Code Marketplace and Open VSX on
+  2026-12-11).
 - [ ] **Release from a `release/<version>` branch** (done: `release.yml`, `release-prepare.sh`, `release-run.sh`,
   the dry run on a clone; missing: a first release through it).
   - test: push `release/<next version>`; the four packages are released and published at that version.
