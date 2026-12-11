@@ -1,7 +1,7 @@
 # Build, CI and release
 
-**Phase:** P0 · **Status:** in progress (`vscode.yml` runs the tests and builds a signed darwin-arm64 VSIX on
-every push; nothing releases or publishes the extension yet)
+**Phase:** P0 · **Status:** in progress (`vscode.yml` tests and builds a notarized darwin-arm64 VSIX; pushing a
+`release/<version>` branch releases and publishes every package, `release.yml`; 0.4.0 is on the VS Code Marketplace)
 
 ## Goal
 
@@ -18,7 +18,7 @@ conventional commits.
   replaces the "Latest plugin build" pre-release (`plugin-latest`); creates a release per version
   (`dockside-plugin@<version>`) with notes from `plugin.xml`'s change notes
   (`.github/scripts/plugin-change-notes.py`). It runs no tests.
-- `.github/workflows/marketplace.yml`: by hand; uploads a release's ZIP to the JetBrains Marketplace with
+- `.github/workflows/marketplace.yml`: started by `release.yml`, or by hand; uploads a release's ZIP to the JetBrains Marketplace with
   `PUBLISH_TOKEN`; the channel comes from the version (`1.2.0-beta.1` → `beta`).
 - `.github/workflows/github-packages.yml`: on tags `dockside-mcp@*` and `dockside-preview@*`, publishes the npm
   packages to GitHub Packages and makes a release with the changelog section
@@ -102,9 +102,40 @@ added yet.
   (`changelog-section.py`) and the VSIX as `dockside-vscode-<version>-darwin-arm64.vsix`. It refuses a tag that
   does not match `vscode/package.json`, and a VSIX that is not notarized.
 
-### Publishing (by hand, like `marketplace.yml`)
+### Releasing every package at once
 
-`.github/workflows/vscode-marketplace.yml`, `workflow_dispatch` with the release tag (`gh workflow run
+Pushing a branch `release/<version>` (`release/0.5.0`) releases the plugin, `dockside-mcp`, `dockside-preview` and
+the extension at that version, from the branch's commit: `.github/workflows/release.yml`, an ubuntu job that waits
+for the others.
+
+1. **Prepare**, `.github/scripts/release-prepare.sh <version>`: refuses a version that is not `MAJOR.MINOR.PATCH`
+   or is lower than a package's. For the plugin: `pluginVersion`, a section for the version at the top of
+   `plugin.xml`'s change notes (`.github/scripts/plugin-release-notes.py`: kept when the branch already has one
+   written by hand, otherwise the `feat` and `fix` subjects since the last `dockside-plugin@*` tag in `plugin`,
+   `core`, `daemon`, `runtime-js`, `sim-helper`), the three version strings of `website/index.html`, one commit
+   and the tag `dockside-plugin@<version>`. Then release-it in `packages/mcp`, `packages/preview` and `vscode`
+   with `--no-git.push --no-git.requireUpstream --no-git.requireCommits` (each package's checks and tests run;
+   `DOCKSIDE_RELEASE_ALL` turns off `release-commits.mjs`, so a package without changes is still released). The
+   commits carry the pusher's name and email.
+2. **Push** the commits to the branch and the four tags; `main` and `feature/vscodeimplem` are fast-forwarded to
+   the release when they can be, else the run's summary says to rebase them.
+3. **Build**, `.github/scripts/release-run.sh build`: starts `vscode.yml` at the `dockside-vscode` tag and
+   `plugin.yml` at the `dockside-plugin` tag (`workflow_dispatch`: a tag pushed with the workflow's token starts
+   no workflow), which make the two GitHub releases. A run whose jobs were dropped without a failed one (macOS
+   runners were short on 2026-12-11) is run again, up to five times.
+4. **Publish**, only when both builds passed, `release-run.sh publish`: `github-packages.yml` at each npm
+   package's tag, `vscode-marketplace.yml` (Open VSX too when the repository variable `OPEN_VSX` is `true`),
+   `marketplace.yml` for the JetBrains Marketplace, then `website.yml` when `main` is the release.
+
+Each step skips what is done (a package at the version, a tag, a release with its file, a version on npm or on the
+JetBrains Marketplace; `vsce` and `ovsx` skip duplicates), so pushing the branch again or re-running the workflow
+continues a release that stopped. Started by hand (Actions › Release › Run workflow, with a version) it is a dry
+run: it prepares and pushes nothing. Tried on a clone on 2026-12-11: 0.4.0 → 0.5.0 gave four commits and four tags,
+and a second run changed nothing.
+
+### Publishing a release on its own
+
+`.github/workflows/vscode-marketplace.yml`, started by `release.yml` or by hand with the release tag (`gh workflow run
 vscode-marketplace.yml -f release=dockside-vscode@0.1.0`) and the registries (both, or one of them):
 
 1. Downloads the VSIX files of the release, as built and notarized on the tag; nothing is built again. Each must be
@@ -158,8 +189,12 @@ vscode-marketplace.yml -f release=dockside-vscode@0.1.0`) and the registries (bo
   tags, the store icon. `npm run release:dry` on 2026-12-11: 0.0.1 → 0.1.0, 198 commits, the changelog with the
   `core` and `daemon` features. No version released yet.)
   - test: `npm run release:dry` in `vscode/` lists the expected commits and next version.
-- [ ] **Marketplace and Open VSX publishing** by hand (done: `vscode-marketplace.yml`, the `sbaiahmed1` publisher and
-  its Trusted Publishing policy; missing: the `OVSX_TOKEN` secret, and a first release to publish).
+- [ ] **Marketplace and Open VSX publishing** (done: `vscode-marketplace.yml`, the `sbaiahmed1` publisher and its
+  Trusted Publishing policy, the `OVSX_TOKEN` secret, 0.4.0 on the VS Code Marketplace on 2026-12-11; missing: the
+  Open VSX namespace claim, then `OPEN_VSX=true`).
+- [ ] **Release from a `release/<version>` branch** (done: `release.yml`, `release-prepare.sh`, `release-run.sh`,
+  the dry run on a clone; missing: a first release through it).
+  - test: push `release/<next version>`; the four packages are released and published at that version.
   - test: the first version published to both, then installed from each store.
 
 ## Depends on
