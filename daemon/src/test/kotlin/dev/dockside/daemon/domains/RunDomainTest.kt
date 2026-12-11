@@ -67,7 +67,10 @@ class RunDomainTest {
         val output = all.filter { it.method() == "process/output" }
         // What it wrote before the flow showed it comes as one stdout piece (the tail does not keep the streams apart).
         val text = output.filter { it.param("stream") != "system" }.joinToString("") { it.param("text")!! }
-        assertEquals((1..2000).joinToString("") { "$it\n" } + "oops\n", text)
+        // Every line, in order, and the stderr line once. Where the stderr line lands depends on how far the process
+        // got before it was shown: written after that, stdout and stderr are read apart and either may come first.
+        assertEquals(1, Regex("oops\n").findAll(text).count())
+        assertEquals((1..2000).joinToString("") { "$it\n" }, text.replace("oops\n", ""))
         assertTrue("${output.size} messages for 2000 lines", output.size < 200)
     }
 
