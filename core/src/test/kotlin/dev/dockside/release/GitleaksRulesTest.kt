@@ -119,6 +119,8 @@ class GitleaksRulesTest {
         SecurityChecks.findSecrets(bundle.toString())
         val seconds = (System.nanoTime() - started) / 1e9
         println("4 MB bundle checked in %.1f s".format(seconds))
-        assertTrue("took $seconds s", seconds < 10)
+        // A shared CI runner, busy with other jobs, is several times slower than a developer's Mac.
+        val budget = if (System.getenv("CI") == "true") 40 else 10
+        assertTrue("took $seconds s (budget $budget s)", seconds < budget)
     }
 }
