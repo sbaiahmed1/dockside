@@ -1,5 +1,7 @@
 # Changelog
 
+## [0.4.0](https://github.com/sbaiahmed1/dockside/compare/dockside-preview%400.3.0...dockside-preview%400.4.0) (2026-12-11)
+
 ## [0.3.0](https://github.com/sbaiahmed1/dockside/compare/dockside-preview%400.2.0...dockside-preview%400.3.0) (2026-12-06)
 
 ### Features
