@@ -174,7 +174,8 @@ added yet.
   uses `vsce publish --pre-release` with plain `major.minor.patch` versions instead (not checked with
   Context7). The VS Code version scheme must follow that.
 - The first changelog lists every commit since the start (198): trim it by hand before the first release if wanted.
-- Publisher id and extension name are both `dockside` in `vscode/package.json`; whether the `dockside` publisher id
-  is free on the Marketplace is not checked yet.
+- The publisher is the author's own, `sbaiahmed1` (a Marketplace publisher can hold other extensions), and the
+  extension name is `dockside`: the extension id is `sbaiahmed1.dockside`, fixed once released. The Open VSX
+  namespace must be `sbaiahmed1` as well.
 - macOS runners and notarization add minutes to every build: CI notarizes on `main` and on runs started by hand,
   not on other pushes or pull requests; release tags are notarized too.
