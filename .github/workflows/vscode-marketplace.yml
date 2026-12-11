@@ -1,0 +1,84 @@
+# Publishes a release of the VS Code extension to the VS Code Marketplace and Open VSX. Launched by hand:
+# Actions › VS Code Marketplace › Run workflow, or `gh workflow run vscode-marketplace.yml -f release=dockside-vscode@0.1.0`.
+# It publishes the VSIX files of that GitHub release (signed and notarized by the VS Code workflow on the tag), as
+# they are: nothing is built here.
+#
+# VS Code Marketplace: Trusted Publishing (OIDC), no token. The publisher sbaiahmed1 has a policy for this repository
+# and this file name; renaming the file needs a new policy. Open VSX: the OVSX_TOKEN secret. A version already on a
+# registry is skipped, so a run can be started again after one of them failed.
+name: VS Code Marketplace
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "Release to publish (dockside-vscode@0.1.0)"
+        required: true
+      registries:
+        description: "Where to publish"
+        type: choice
+        options: [both, marketplace, open-vsx]
+        default: both
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vscode-marketplace
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      # The Marketplace's Trusted Publishing exchanges the job's OIDC token.
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download the VSIX files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          case "$RELEASE" in
+            dockside-vscode@*) ;;
+            *) echo "::error::Give a release tag of the extension, such as dockside-vscode@0.1.0 (not $RELEASE)."; exit 1 ;;
+          esac
+          version="${RELEASE#dockside-vscode@}"
+          gh release download "$RELEASE" --repo "$GITHUB_REPOSITORY" --pattern '*.vsix' --dir vsix
+          ls vsix/*.vsix > /dev/null 2>&1 || { echo "::error::The release $RELEASE has no VSIX file."; exit 1; }
+          publisher=""
+          for vsix in vsix/*.vsix; do
+            # Each VSIX must be this version, and all of them one publisher (the Open VSX namespace).
+            manifest=$(unzip -p "$vsix" extension/package.json)
+            found=$(printf '%s' "$manifest" | node -e 'const m = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(`${m.publisher} ${m.version}`)')
+            [ "${found#* }" = "$version" ] || { echo "::error::$vsix is version ${found#* }, not $version."; exit 1; }
+            [ -z "$publisher" ] || [ "$publisher" = "${found%% *}" ] || { echo "::error::The VSIX files have different publishers."; exit 1; }
+            publisher="${found%% *}"
+            echo "$vsix: ${found%% *}.dockside $version"
+          done
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "PUBLISHER=$publisher" >> "$GITHUB_ENV"
+          echo "## Dockside for VS Code $version" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to the VS Code Marketplace
+        if: inputs.registries != 'open-vsx'
+        run: |
+          npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath vsix/*.vsix
+          echo "- VS Code Marketplace: https://marketplace.visualstudio.com/items?itemName=$PUBLISHER.dockside" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish to Open VSX
+        if: inputs.registries != 'marketplace'
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_TOKEN }}
+        run: |
+          [ -n "$OVSX_PAT" ] || { echo "::error::The OVSX_TOKEN secret is not set."; exit 1; }
+          # The namespace is made on the first publish; later it exists, and this only says so.
+          npx --yes ovsx@1.5.0 create-namespace "$PUBLISHER" || echo "The namespace $PUBLISHER exists."
+          npx --yes ovsx@1.5.0 publish --skip-duplicate --packagePath vsix/*.vsix
+          echo "- Open VSX: https://open-vsx.org/extension/$PUBLISHER/dockside" >> "$GITHUB_STEP_SUMMARY"
