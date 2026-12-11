@@ -130,7 +130,13 @@ exports.run = async function () {
     await waitFor('the full rate with the panel shown', fullRate, 10000);
     await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
     await waitFor('the panel hidden', () => !api.panel().visible, 10000);
-    await waitFor('2 fps with the panel hidden', async () => !(await fullRate()), 10000);
+    try {
+      await waitFor('2 fps with the panel hidden', async () => !(await fullRate()), 10000);
+    } catch (e) {
+      // What the daemon had then (the frame sockets are in its log: "Frame socket …").
+      const state = await daemon.connection.request('device.getState', {});
+      throw new Error(`${e.message}; device state: ${JSON.stringify(state).slice(0, 600)}`);
+    }
     await vscode.commands.executeCommand('dockside.showDevice');
     await waitFor('the full rate again', fullRate, 10000);
     assert.ok(api.panel().visible);
@@ -2321,7 +2327,10 @@ exports.run = async function () {
       console.log(`  ✓ ${name} (${Date.now() - start} ms)`);
     } catch (e) {
       failed++;
-      console.log(`  ✗ ${name}\n      ${e && e.stack ? e.stack.split('\n').slice(0, 3).join('\n      ') : e}`);
+      // The whole message (an assertion's diff is in it), then where in this suite it failed.
+      const message = e && e.message !== undefined ? String(e.message) : String(e);
+      const at = e && e.stack ? e.stack.split('\n').filter((l) => l.includes('index.cjs')).slice(0, 2) : [];
+      console.log(`  ✗ ${name}\n      ${[...message.split('\n'), ...at.map((l) => l.trim())].join('\n      ')}`);
     }
   }
   console.log(`${checks.length - failed} passed, ${failed} failed`);
