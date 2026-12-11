@@ -58,17 +58,18 @@ export class EasControl implements vscode.Disposable {
     this.change({ busy: 'Reading from EAS (the first run downloads the EAS CLI)…' });
     try {
       const { account } = await c.request('eas.whoami', {});
+      // No return in here: the state returned is the one after `finally` (busy cleared).
       if (!account) {
         this.change({ account: null, notLoggedIn: true, status: NOT_LOGGED_IN, builds: [], updates: [] });
-        return this.state;
+      } else {
+        const [b, u] = await Promise.all([c.request('eas.builds', {}), c.request('eas.updates', {})]);
+        const builds = b.ok ? b.builds ?? [] : [];
+        const updates = u.ok ? u.updates ?? [] : [];
+        const status = !b.ok ? b.message ?? 'The builds could not be read.'
+          : !u.ok && !builds.length ? u.message ?? 'The updates could not be read.'
+            : summaryOf(account, builds.length, updates.length);
+        this.change({ account, notLoggedIn: false, status, builds, updates });
       }
-      const [b, u] = await Promise.all([c.request('eas.builds', {}), c.request('eas.updates', {})]);
-      const builds = b.ok ? b.builds ?? [] : [];
-      const updates = u.ok ? u.updates ?? [] : [];
-      const status = !b.ok ? b.message ?? 'The builds could not be read.'
-        : !u.ok && !builds.length ? u.message ?? 'The updates could not be read.'
-          : summaryOf(account, builds.length, updates.length);
-      this.change({ account, notLoggedIn: false, status, builds, updates });
     } catch (e) {
       this.change({ status: (e as Error).message });
     } finally {
