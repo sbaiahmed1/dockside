@@ -3,6 +3,15 @@
   "version": "0.4.0",
   "description": "Connects Claude and other AI agents to Dockside, the React Native and Expo plugin for WebStorm: drive the simulator, run the app, read its logs and network traffic.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sbaiahmed1/dockside.git",
+    "directory": "packages/mcp"
+  },
+  "homepage": "https://github.com/sbaiahmed1/dockside/tree/main/packages/mcp#readme",
+  "bugs": {
+    "url": "https://github.com/sbaiahmed1/dockside/issues"
+  },
   "author": "Ahmed Sbai",
   "type": "module",
   "bin": {
