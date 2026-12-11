@@ -45,10 +45,14 @@ class RpcConnectionTest {
     private val client = MessageWriter(toDaemon)
     private val replies = MessageReader(fromDaemon)
     private val ended = CountDownLatch(1)
+    /** Held by the `after` of test.start until a test releases it. */
+    private val afterGate = CountDownLatch(1)
 
     init {
         connection.handle(add) { it.a + it.b }
         connection.handle(Method("test.forever", EMPTY, EMPTY)) { awaitCancellation() }
+        connection.handle(Method("test.start", EMPTY, EMPTY), after = { afterGate.await(10, TimeUnit.SECONDS) }) { Empty }
+        connection.handle(Method("test.startFails", EMPTY, EMPTY), after = { }) { throw RpcException(RpcErrors.INTERNAL_ERROR, "no") }
         thread(isDaemon = true) { connection.run(); ended.countDown() }
     }
 
@@ -81,6 +85,28 @@ class RpcConnectionTest {
         assertEquals(RpcErrors.INVALID_REQUEST, errorCode(next()))
         client.write("""{"jsonrpc":"2.0","id":5,"method":"test.add","params":{"a":1,"b":1}}""")
         assertEquals(2, next()["result"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun `a request sent after one with an after step waits until that step has run`() {
+        client.write("""{"jsonrpc":"2.0","id":1,"method":"test.start"}""")
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"test.add","params":{"a":1,"b":2}}""")
+        assertEquals(1, next()["id"]!!.jsonPrimitive.int)
+        val later = java.util.concurrent.LinkedBlockingQueue<JsonObject>()
+        thread(isDaemon = true) { later.put(next()) }
+        assertNull("answered while the after step still ran", later.poll(300, TimeUnit.MILLISECONDS))
+        afterGate.countDown()
+        val reply = later.poll(5, TimeUnit.SECONDS)!!
+        assertEquals(2, reply["id"]!!.jsonPrimitive.int)
+        assertEquals(3, reply["result"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun `a request with an after step that fails does not hold back the next one`() {
+        client.write("""{"jsonrpc":"2.0","id":1,"method":"test.startFails"}""")
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"test.add","params":{"a":2,"b":2}}""")
+        assertEquals(RpcErrors.INTERNAL_ERROR, errorCode(next()))
+        assertEquals(4, next()["result"]!!.jsonPrimitive.int)
     }
 
     @Test
