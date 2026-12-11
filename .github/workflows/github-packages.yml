@@ -1,8 +1,9 @@
-# Publishes each released package to GitHub Packages too, so the repository's Packages section lists
-# them. npm (npmjs.com) stays where people install from: GitHub's registry needs a token even to
-# install. GitHub's registry only takes names scoped by the owner, so dockside-mcp is published there
-# as @<owner>/dockside-mcp. Each version also gets a release on GitHub with its changelog and the package
-# attached. Runs on the tags release-it pushes (dockside-mcp@1.2.0), or by hand.
+# Publishes each released package to npm (npmjs.com), where people install from, and to GitHub Packages, so the
+# repository's Packages section lists them. npm takes it with trusted publishing: each package's settings on
+# npmjs.com trust this file of this repository (renaming it needs them set again), so there is no npm token, and
+# the version gets provenance. GitHub's registry only takes names scoped by the owner, so dockside-mcp is
+# published there as @<owner>/dockside-mcp. Each version also gets a release on GitHub with its changelog and the
+# package attached. Runs on the tags release-it pushes (dockside-mcp@1.2.0), or by hand.
 name: GitHub Packages
 
 on:
@@ -21,6 +22,8 @@ permissions:
   # Writing the package's release.
   contents: write
   packages: write
+  # npm's trusted publishing exchanges the job's OIDC token.
+  id-token: write
 
 jobs:
   publish:
@@ -50,6 +53,19 @@ jobs:
             npm ci --no-audit --no-fund
             npm run build
           fi
+
+      - name: Publish to npm
+        working-directory: ${{ steps.which.outputs.dir }}
+        run: |
+          spec=$(node -p "const p = require('./package.json'); p.name + '@' + p.version")
+          if npm view "$spec" version --registry https://registry.npmjs.org > /dev/null 2>&1; then
+            echo "$spec is already on npm."
+            exit 0
+          fi
+          # Trusted publishing needs npm 11.5.1 or later (Node 22 comes with npm 10).
+          npm install --global npm@11.21.3 --no-audit --no-fund
+          npm publish --provenance --access public --registry https://registry.npmjs.org
+          echo "Published $spec to npm: https://www.npmjs.com/package/${spec%@*}/v/${spec##*@}" >> "$GITHUB_STEP_SUMMARY"
 
       # A release for the version, with its section of the changelog and the package as npm has it.
       - name: Release notes and package
