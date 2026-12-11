@@ -81,6 +81,63 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
+  # The extension in a real VS Code (@vscode/test-electron) on examples/expo-app, with the daemon from
+  # :daemon:installDist: the checks that need no device (no DOCKSIDE_E2E_DEVICE here; the device checks need a
+  # simulator or emulator and run by hand, docs/vscode/foundations/testing.md). Once on the oldest VS Code the
+  # extension accepts (engines.vscode) and once on the current one.
+  integration:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        vscode: ['1.106.0', stable]
+    name: integration (VS Code ${{ matrix.vscode }})
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            runtime-js/package-lock.json
+            vscode/package-lock.json
+            examples/expo-app/package-lock.json
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The example app's packages: the health check reads them.
+      - name: Install the npm packages
+        run: |
+          for dir in runtime-js vscode examples/expo-app; do (cd "$dir" && npm ci); done
+
+      - name: Build the daemon
+        run: ./gradlew :daemon:installDist
+
+      - name: Integration tests
+        working-directory: vscode
+        env:
+          VSCODE_VERSION: ${{ matrix.vscode }}
+          # Where run.mjs makes VS Code's profile, so the logs step below finds it.
+          TMPDIR: ${{ runner.temp }}
+        run: DOCKSIDE_JAVA_HOME="$JAVA_HOME" npm run test:integration
+
+      # run.mjs keeps VS Code's data and logs (the Dockside output channel) in a temporary folder when a check fails.
+      - name: VS Code's logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-logs-${{ matrix.vscode }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/dockside-vscode-test-*/logs/
+          retention-days: 14
+          if-no-files-found: ignore
+
   package:
     runs-on: macos-latest
     timeout-minutes: 45
