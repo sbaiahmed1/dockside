@@ -99,8 +99,8 @@ vscode/
     dockside.jsa                   (AppCDS archive)
 ```
 
-One platform-specific VSIX per target: `darwin-arm64` and `darwin-x64` (iOS and Android), then
-`linux-x64` and `win32-x64` (Android only, no `sim-helper`). `vsce package --target <target>` builds each
+One platform-specific VSIX per target: `darwin-arm64` (iOS and Android), then `linux-x64` and `win32-x64`
+(Android only, no `sim-helper`). Intel Macs (`darwin-x64`) are not supported (owner's decision, 2026-12-11). `vsce package --target <target>` builds each
 (verified with Context7: platform-specific extensions, targets `darwin-arm64`, `darwin-x64`, `linux-x64`,
 `win32-x64` and others).
 
@@ -155,7 +155,7 @@ Reuse the existing tasks and secrets (`DOCKSIDE_SIGN_IDENTITY`, `DOCKSIDE_NOTARY
   - test: `codesign --verify --deep --strict` and `spctl --assess` on the unpacked VSIX contents; a fresh macOS
     user account starts the daemon from an installed VSIX without a Gatekeeper prompt.
 - [ ] **Platform-specific VSIX** (partly: `npm run package` builds and checks the VSIX of the machine's own target;
-  darwin-x64, linux-x64, win32-x64 and the CI jobs are missing) for each target.
+  linux-x64, win32-x64 and the CI jobs are missing) for each target.
   - core: none.
   - protocol: none.
   - extension: `vsce package --target …` in CI ([build-ci-release.md](build-ci-release.md)).
@@ -243,7 +243,6 @@ With the archive, 1,641 classes come from `dockside.jsa` and almost none from th
 
 - Install the darwin-arm64 VSIX on a Mac with no JDK installed. Open `examples/expo-app`. The daemon starts,
   the device list appears, the iOS simulator streams, and macOS shows no security prompt.
-- Same on an Intel Mac with the darwin-x64 VSIX.
 
 ### Results
 
@@ -259,8 +258,7 @@ Run on this Mac on 2026-12-10, on branch `feature/vscode-packaging`.
    and `spctl --assess --type open --context context:primary-signature` answers "accepted, source=Notarized
    Developer ID". All 31 runtime files and both Netty libraries carry the owner's team. The daemon was ready in
    1.36 s in VS Code (122 MB) and listed the devices.
-2. Not run: no Intel Mac, and no darwin-x64 build.
-3. Added: the integration suite (21 tests) passes with the daemon on the linked runtime
+2. Added: the integration suite (21 tests) passes with the daemon on the linked runtime
    (`DOCKSIDE_JAVA_HOME=daemon/build/bundle/darwin-arm64/daemon/runtime`). A small program on the runtime makes an
    HTTPS/2 request, loads the DNS provider and writes PNG images headless. gRPC to a running emulator is covered
    only by the module check.
@@ -271,7 +269,7 @@ Run on this Mac on 2026-12-10, on branch `feature/vscode-packaging`.
   (a `.p12` imported into a temporary keychain, and an App Store Connect API key for `notarytool`); not set up.
 - Whether files extracted from a VSIX that VS Code downloads from the Marketplace carry the quarantine attribute is
   still not verified. A local install does not set it. Notarize anyway.
-- Other targets: darwin-x64, linux-x64 and win32-x64 runtimes and archives are built on runners of those platforms;
+- Other targets: linux-x64 and win32-x64 runtimes and archives are built on runners of those platforms;
   not done. Windows also needs `prepareBundle`'s jar times (the archive is checked the same way there).
 - The first start after an install is 2.6 s, over the 1.5 s budget. Most of it is the cold disk and the window's
   own start, not the JVM. Starting the daemon later in activation, or after the window is up, may hide it.
