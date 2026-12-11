@@ -104,13 +104,19 @@ added yet.
 
 ### Publishing (by hand, like `marketplace.yml`)
 
-`.github/workflows/vscode-marketplace.yml` (new), `workflow_dispatch` with the release tag:
+`.github/workflows/vscode-marketplace.yml`, `workflow_dispatch` with the release tag (`gh workflow run
+vscode-marketplace.yml -f release=dockside-vscode@0.1.0`) and the registries (both, or one of them):
 
-1. Downloads the VSIX files of the release.
-2. VS Code Marketplace: `vsce publish --packagePath <file>` for each target, token `VSCE_PAT`. Verified with
-   Context7: platform-specific VSIX with `vsce package --target` and `vsce publish --packagePath`.
-3. Open VSX: `ovsx publish --packagePath <file>` for each target, token `OVSX_PAT`.
-4. A summary of both answers on the run's page.
+1. Downloads the VSIX files of the release, as built and notarized on the tag; nothing is built again. Each must be
+   the tag's version, all from one publisher.
+2. VS Code Marketplace: `vsce publish --oidc --skip-duplicate --packagePath <files>` (vsce 4.1.1), with Trusted
+   Publishing: the job's OIDC token (`id-token: write`), no stored token. Azure DevOps retired global PATs on
+   2026-12-01. The publisher `sbaiahmed1` has a policy for owner `sbaiahmed1`, repository `dockside`, workflow
+   `vscode-marketplace.yml` and no environment (made 2026-12-11): renaming the file needs a new policy.
+3. Open VSX: `ovsx create-namespace sbaiahmed1` (only the first time does anything), then `ovsx publish
+   --skip-duplicate --packagePath <files>` (ovsx 1.5.0), token in the `OVSX_TOKEN` secret.
+4. Each store's link in the run's summary. A version already on a store is skipped, so a failed run can be started
+   again.
 
 ## Sub-features
 
@@ -152,7 +158,8 @@ added yet.
   tags, the store icon. `npm run release:dry` on 2026-12-11: 0.0.1 → 0.1.0, 198 commits, the changelog with the
   `core` and `daemon` features. No version released yet.)
   - test: `npm run release:dry` in `vscode/` lists the expected commits and next version.
-- [ ] **Marketplace and Open VSX publishing** by hand (missing: no `vscode-marketplace.yml`, no `vsce publish` or `ovsx`).
+- [ ] **Marketplace and Open VSX publishing** by hand (done: `vscode-marketplace.yml`, the `sbaiahmed1` publisher and
+  its Trusted Publishing policy; missing: the `OVSX_TOKEN` secret, and a first release to publish).
   - test: the first version published to both, then installed from each store.
 
 ## Depends on
