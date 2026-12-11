@@ -170,7 +170,10 @@ class FrameServerTest {
             repeat(runs) { encoder.encode(image) }
             val ms = (System.nanoTime() - start) / 1e6 / runs
             println("JPEG encode of 600x1300: %.2f ms".format(ms))
-            assertTrue("%.2f ms per frame".format(ms), ms < 25)
+            // The budget on a developer's Mac; shared CI runners are several times slower, so there it only catches a
+            // pathological encoder (a frame several times over budget).
+            val budget = if (System.getenv("CI") == "true") 100 else 25
+            assertTrue("%.2f ms per frame (budget %d ms)".format(ms, budget), ms < budget)
         }
     }
 }

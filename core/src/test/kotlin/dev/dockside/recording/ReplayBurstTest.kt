@@ -31,7 +31,9 @@ class ReplayBurstTest {
         // 30 ms later, sooner than the replay's interval: the screen the device settles on.
         recording.onFrame(frame(Color.BLUE, t + 30_000_000L))
         assertEquals(1, recording.replayFrames().size)
-        Thread.sleep(400)
+        // Kept when the replay's interval has passed: waited for, so a slow machine (a CI runner) only makes it later.
+        val deadline = System.nanoTime() + 3_000_000_000L
+        while (recording.replayFrames().size < 2 && System.nanoTime() < deadline) Thread.sleep(20)
         val frames = recording.replayFrames()
         assertEquals(2, frames.size)
         val last = ImageIO.read(ByteArrayInputStream(frames.last().jpeg))
