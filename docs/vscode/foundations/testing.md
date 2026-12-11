@@ -87,7 +87,11 @@ emulator. Every feature document's "Acceptance" section is the manual check on t
 - [x] **Extension unit tests** (vitest) (done: 41 files in `vscode/test/unit`, `npm test`).
   - test: `npm test` in `vscode/`.
 - [ ] **Extension integration tests** (`@vscode/test-electron`). Done: `run.mjs` and `suite/index.cjs` on
-  `examples/expo-app`. Missing: the CI job, the untrusted-workspace run, a run pinned to `engines.vscode`.
+  `examples/expo-app`; the `integration` job in `vscode.yml` runs its checks that need no device on VS Code 1.106.0
+  (the `engines.vscode` floor) and on stable, 21 of 21 on both (run 48700505020). A failed check prints its whole
+  message, and the job keeps VS Code's logs, the daemon's included, as an artifact. Its first runs found a bug: an
+  EAS refresh with no login returned its state still busy. The stream check (2 fps while hidden) failed once on CI
+  and passed since; the daemon now logs each frame socket for the next time. Missing: the untrusted-workspace run.
   - test: `npm run test:integration` in CI on `macos-latest`.
 - [x] **Device tests through VS Code** (done: `suite/index.cjs` with `DOCKSIDE_E2E_DEVICE=<id>`, plus
   `DOCKSIDE_E2E_MIRROR` and `DOCKSIDE_E2E_FRESH_BUILD`: run, logs, network, inspector, breakpoints, buttons): with `DOCKSIDE_E2E_DEVICE`, the integration suite boots the named

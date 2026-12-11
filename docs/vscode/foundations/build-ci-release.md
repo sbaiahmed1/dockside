@@ -124,8 +124,10 @@ added yet.
   and unit tests of `runtime-js`, `packages/mcp` and `vscode`; it runs `npm ci` in `examples/expo-app` too, which
   `ProjectHealthTest` reads. Its first runs found tests that relied on a fast machine and three real races, fixed
   (replay frames cleared by a late collector, requests answered before `daemon.hello`'s events started, a Styles
-  selection dropped on the first tree value). Green since run 48695323970. Not in the job yet:
-  `npm run test:integration`, which needs a VS Code download and a display.)
+  selection dropped on the first tree value). Green from run 48695323970 to 48699268199. Since run 48700505020,
+  with the plugin unchanged, the plugin's `IntellijEditorsTest` fails: after an edit's save, the file on disk holds
+  the old text written over the new. Not looked into yet. The integration tests run in their own `integration` job,
+  see [testing.md](testing.md).)
   - test: a failing unit test in any of `core`, `daemon`, `plugin`, `vscode`, `runtime-js`, `packages/mcp`
     fails the job.
 - [ ] **CI package job** with the VSIX checks and the `vscode-latest` pre-release. Done: the `package` job builds
