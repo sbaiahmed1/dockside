@@ -62,10 +62,13 @@ class DaemonTest {
         runCatching { toDaemon.close() }
     }
 
-    /** The daemon's next message. A wait of 20 s fails with the last messages, rather than hanging the build. */
+    /**
+     * The daemon's next message. A wait of 2 minutes fails with the last messages, rather than hanging the build.
+     * Not less: the first `daemon.hello` on a fresh CI runner waits for its first, slow simulator listing (20 s seen).
+     */
     private fun next(): JsonObject {
-        val text = received.poll(20, TimeUnit.SECONDS)
-            ?: throw AssertionError("No message from the daemon within 20 s. The last ones:\n" + recent.joinToString("\n") { it.take(300) })
+        val text = received.poll(120, TimeUnit.SECONDS)
+            ?: throw AssertionError("No message from the daemon within 2 minutes. The last ones:\n" + recent.joinToString("\n") { it.take(300) })
         recent.addLast(text)
         if (recent.size > 8) recent.removeFirst()
         return protocolJson.parseToJsonElement(text).jsonObject
