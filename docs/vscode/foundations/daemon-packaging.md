@@ -266,8 +266,10 @@ Run on this Mac on 2026-12-10, on branch `feature/vscode-packaging`.
 
 ## Gaps, risks, open questions
 
-- CI signing: the Developer ID certificate and the notary credentials have to reach the macOS runner as secrets
-  (a `.p12` imported into a temporary keychain, and an App Store Connect API key for `notarytool`); not set up.
+- CI signs with the Developer ID: the repository secrets `DOCKSIDE_SIGN_P12` (the identity's `.p12`, base64),
+  `DOCKSIDE_SIGN_P12_PASSWORD` and `DOCKSIDE_SIGN_IDENTITY` go into a keychain of the run, deleted at its end
+  (checked on 2026-12-11: the VSIX of a CI run carries the owner's team on the helper and all 31 runtime files).
+  CI does not notarize yet: that needs an App Store Connect API key (`notarytool --key`) as secrets too.
 - Whether files extracted from a VSIX that VS Code downloads from the Marketplace carry the quarantine attribute is
   still not verified. A local install does not set it. Notarize anyway.
 - Linux and Windows, if they come back: their runtimes and archives are built on runners of those platforms, and
