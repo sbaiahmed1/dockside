@@ -1,0 +1,115 @@
+# Releases every Dockside package at one version when a release/<version> branch is pushed (release/0.5.0):
+# the JetBrains plugin, dockside-mcp, dockside-preview and the VS Code extension, from the branch's commit.
+#
+# 1. Prepare (.github/scripts/release-prepare.sh): the versions, the changelogs and the plugin's change notes
+#    (a section written by hand on the branch is kept), one commit and one tag per package, pushed to the branch.
+#    main (and feature/vscodeimplem) move to it when they can be fast-forwarded.
+# 2. Build: the VS Code workflow at the dockside-vscode tag (notarized VSIX, its GitHub release) and the Plugin
+#    workflow at the dockside-plugin tag (signed ZIP, its GitHub release). macOS runners: a job GitHub drops
+#    for want of a runner is run again.
+# 3. Publish, once both builds passed: npm (the GitHub Packages workflow), the VS Code Marketplace (and Open VSX
+#    when the OPEN_VSX repository variable is "true") and the JetBrains Marketplace.
+#
+# Tags pushed with the workflow's token start no workflow, so each step is started here (workflow_dispatch) and
+# runs as its own workflow, the one npm's and the Marketplace's trusted publishing name. Pushing the branch again
+# or re-running continues where it stopped: what is done (tags, releases, published versions) is skipped.
+# Run by hand (Actions › Release › Run workflow) it is a dry run: it prepares the given version and pushes nothing.
+name: Release
+
+on:
+  push:
+    branches: ['release/*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to prepare as a dry run (nothing is pushed or published)"
+        required: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  # Pushing the release commits and tags, fast-forwarding main.
+  contents: write
+  # Starting the build and publish workflows.
+  actions: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && 'yes' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The tags and the history since them: the changelogs and the change notes read them.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Version
+        id: version
+        env:
+          INPUT: ${{ inputs.version }}
+        run: |
+          version="${INPUT:-${GITHUB_REF_NAME#release/}}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The branch must be release/MAJOR.MINOR.PATCH, like release/0.5.0 (got $version)."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "## Dockside $version${DRY_RUN:+ (dry run)}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prepare
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          # The commits are the pusher's.
+          PUSHER_NAME: ${{ github.event.pusher.name || github.actor }}
+          PUSHER_EMAIL: ${{ github.event.pusher.email || format('{0}@users.noreply.github.com', github.actor) }}
+        run: |
+          git config user.name "$PUSHER_NAME"
+          git config user.email "$PUSHER_EMAIL"
+          .github/scripts/release-prepare.sh "$VERSION"
+          {
+            echo '```'
+            git log --format='%h %s' "origin/$GITHUB_REF_NAME..HEAD" 2>/dev/null || git log --format='%h %s' -5
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Push
+        if: env.DRY_RUN != 'yes'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          for name in dockside-plugin dockside-mcp dockside-preview dockside-vscode; do
+            git push origin "refs/tags/$name@$VERSION"
+          done
+          # main and feature/vscodeimplem follow the release when they can, without merge commits.
+          for branch in main feature/vscodeimplem; do
+            if git merge-base --is-ancestor "origin/$branch" HEAD 2>/dev/null; then
+              git push origin "HEAD:refs/heads/$branch" && echo "- $branch moved to the release." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- $branch has commits the release has not: not moved; rebase it onto $GITHUB_REF_NAME." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+      - name: Build
+        if: env.DRY_RUN != 'yes'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          .github/scripts/release-run.sh build "$VERSION"
+
+      - name: Publish
+        if: env.DRY_RUN != 'yes'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          OPEN_VSX: ${{ vars.OPEN_VSX }}
+        run: |
+          .github/scripts/release-run.sh publish "$VERSION"
