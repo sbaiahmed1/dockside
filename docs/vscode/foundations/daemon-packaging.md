@@ -1,7 +1,7 @@
 # Daemon packaging
 
 **Phase:** P0 · **Status:** in progress (the darwin-arm64 VSIX with the daemon, its runtime and class archive is built
-signed with a Developer ID, notarized and tested on this Mac; the other targets and CI remain)
+signed with a Developer ID and notarized, on this Mac and on CI, and tested; the other targets remain)
 
 ## Goal
 
@@ -269,7 +269,12 @@ Run on this Mac on 2026-12-10, on branch `feature/vscode-packaging`.
 - CI signs with the Developer ID: the repository secrets `DOCKSIDE_SIGN_P12` (the identity's `.p12`, base64),
   `DOCKSIDE_SIGN_P12_PASSWORD` and `DOCKSIDE_SIGN_IDENTITY` go into a keychain of the run, deleted at its end
   (checked on 2026-12-11: the VSIX of a CI run carries the owner's team on the helper and all 31 runtime files).
-  CI does not notarize yet: that needs an App Store Connect API key (`notarytool --key`) as secrets too.
+  CI notarizes too, on `main` and on runs started by hand: an App Store Connect API key with Developer access, in
+  the secrets `DOCKSIDE_NOTARY_KEY` (the `.p8`), `DOCKSIDE_NOTARY_KEY_ID` and `DOCKSIDE_NOTARY_ISSUER`, is written to
+  a file of the run and passed to `notarytool --key/--key-id/--issuer` (`package.mjs` takes it as
+  `DOCKSIDE_NOTARY_KEY_FILE`, `_KEY_ID` and `_ISSUER`, or a keychain profile as before). Checked on 2026-12-11 (run
+  48766415809): Apple accepted the submission in 86 seconds, and `spctl` answers "Notarized Developer ID" for the
+  helper, `java` and `libjvm.dylib` of the VSIX downloaded from the run.
 - Whether files extracted from a VSIX that VS Code downloads from the Marketplace carry the quarantine attribute is
   still not verified. A local install does not set it. Notarize anyway.
 - Linux and Windows, if they come back: their runtimes and archives are built on runners of those platforms, and

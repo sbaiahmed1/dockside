@@ -93,7 +93,7 @@ Details: [foundations/architecture.md](foundations/architecture.md).
 | Architecture | [foundations/architecture.md](foundations/architecture.md) | P0 | — | — | in progress |
 | Core extraction | [foundations/core-extraction.md](foundations/core-extraction.md) | P0 | all pure packages | — | in progress |
 | Daemon protocol | [foundations/daemon-protocol.md](foundations/daemon-protocol.md) | P0 | new `daemon` module | — | in progress |
-| Daemon packaging | [foundations/daemon-packaging.md](foundations/daemon-packaging.md) | P0 | — | — | in progress (darwin-arm64 VSIX signed, notarized and tested; other targets and CI left) |
+| Daemon packaging | [foundations/daemon-packaging.md](foundations/daemon-packaging.md) | P0 | — | — | in progress (darwin-arm64 VSIX signed, notarized and tested, locally and on CI; Apple silicon only for now) |
 | Extension shell | [foundations/extension-shell.md](foundations/extension-shell.md) | P0 | — | activation, views, status bar | done |
 | Webview UI kit | [foundations/webview-ui.md](foundations/webview-ui.md) | P0 | — | webviews | in progress |
 | Editor integration | [foundations/editor-integration.md](foundations/editor-integration.md) | P0 | — | TS compiler API, Diagnostics, CodeLens, CodeActions | done |

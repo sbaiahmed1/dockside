@@ -132,8 +132,10 @@ added yet.
     fails the job.
 - [ ] **CI package job** with the VSIX checks and the `vscode-latest` pre-release. Done: the `package` job builds
   the darwin-arm64 VSIX with `npm run package`, signed with the Developer ID from the repository secrets (a
-  keychain of the run only), and uploads it; green on every run so far. Missing: notarization on CI (needs an App
-  Store Connect API key), and the `vscode-latest` pre-release, which only a push to `main` makes.
+  keychain of the run only), and uploads it; green on every run so far. On `main` and on runs started by hand it
+  is notarized too, with an App Store Connect API key from the secrets ([daemon-packaging.md](daemon-packaging.md)):
+  run 48766415809, accepted in 86 seconds. Missing: the `vscode-latest` pre-release, which only a push to `main`
+  makes.
   - test: the VSIX from the pre-release installs with "Install from VSIX…" and starts on a clean Mac.
 - [ ] **release-it for `vscode/`** and the tag workflow (missing: no `vscode/.release-it.json`, no `release` scripts).
   - test: `npm run release:dry` in `vscode/` lists the expected commits and next version.
@@ -162,5 +164,5 @@ added yet.
   or `daemon` change; whether `commitsPath` and `gitRawCommitsOpts.path` accept several folders is not verified.
   Fallback: a small script that adds those commits.
 - Publisher id and extension name are both `dockside` in `vscode/package.json`; the store icon is not chosen yet.
-- macOS runners and notarization add minutes to every build; notarize only on tags and `main`, not on pull
-  requests.
+- macOS runners and notarization add minutes to every build: CI notarizes on `main` and on runs started by hand,
+  not on other pushes or pull requests. Tags have no workflow yet (see release-it above).
