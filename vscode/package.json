@@ -1,6 +1,6 @@
 {
   "name": "dockside",
-  "displayName": "Dockside",
+  "displayName": "Dockside for React Native",
   "description": "React Native and Expo in VS Code: the simulator or emulator beside your code, with run, logs and inspection tools.",
   "version": "0.4.0",
   "private": true,
