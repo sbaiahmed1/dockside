@@ -21,7 +21,7 @@ fs.writeFileSync(path.join(userData, 'User', 'settings.json'), JSON.stringify({ 
 const cachePath = process.env.VSCODE_TEST_CACHE || path.join(extension, '.vscode-test');
 const keptBuilds = path.join(cachePath, 'dockside-builds');
 // Where the daemon keeps it: the extension's global storage (DaemonClient), then BuildCache's folder.
-const builds = path.join(userData, 'User', 'globalStorage', 'dockside.dockside', 'daemon', 'system', 'dockside', 'builds');
+const builds = path.join(userData, 'User', 'globalStorage', 'sbaiahmed1.dockside', 'daemon', 'system', 'dockside', 'builds');
 if (!process.env.DOCKSIDE_E2E_FRESH_BUILD && fs.existsSync(keptBuilds)) fs.cpSync(keptBuilds, builds, { recursive: true });
 
 try {

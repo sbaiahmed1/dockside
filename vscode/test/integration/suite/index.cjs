@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vscode = require('vscode');
 
-const ID = 'dockside.dockside';
+const ID = 'sbaiahmed1.dockside';
 
 async function waitFor(what, read, timeoutMs = 60000) {
   const end = Date.now() + timeoutMs;

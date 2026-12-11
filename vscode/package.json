@@ -4,7 +4,7 @@
   "description": "React Native and Expo in VS Code: the simulator or emulator beside your code, with run, logs and inspection tools.",
   "version": "0.0.1",
   "private": true,
-  "publisher": "dockside",
+  "publisher": "sbaiahmed1",
   "icon": "media/icon.png",
   "license": "MIT",
   "repository": {
