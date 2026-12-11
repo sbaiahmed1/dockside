@@ -1,5 +1,6 @@
 package dev.dockside.daemon.domains
 
+import dev.dockside.daemon.TestPipe
 import dev.dockside.daemon.DaemonHost
 import dev.dockside.daemon.DaemonOptions
 import dev.dockside.daemon.rpc.MessageReader
@@ -17,8 +18,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
-import java.io.PipedInputStream
-import java.io.PipedOutputStream
 import java.nio.file.Files
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -33,16 +32,18 @@ class FlavorDomainTest {
         )
     }
     private val options = DaemonOptions(stdio = true, dataDir = Files.createTempDirectory("daemon-data").toFile())
-    private val toDaemon = PipedOutputStream()
-    private val fromDaemon = PipedInputStream(1 shl 20)
+    private val toDaemonPipe = TestPipe()
+    private val fromDaemonPipe = TestPipe()
+    private val toDaemon = toDaemonPipe.output
+    private val fromDaemon = fromDaemonPipe.input
     private val client = MessageWriter(toDaemon)
     private val messages = LinkedBlockingQueue<JsonObject>()
 
     @Before
     fun start() {
         DaemonHost.configure(options)
-        val input = PipedInputStream(toDaemon, 1 shl 20)
-        val output = PipedOutputStream(fromDaemon)
+        val input = toDaemonPipe.input
+        val output = fromDaemonPipe.output
         thread(isDaemon = true) { serve(input, output, options) {} }
         thread(isDaemon = true) {
             val reader = MessageReader(fromDaemon)

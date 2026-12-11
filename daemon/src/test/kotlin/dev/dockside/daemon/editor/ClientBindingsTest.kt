@@ -1,5 +1,6 @@
 package dev.dockside.daemon.editor
 
+import dev.dockside.daemon.TestPipe
 import dev.dockside.core.code.TextEdit
 import dev.dockside.core.host.NoticeAction
 import dev.dockside.core.host.NoticeLevel
@@ -30,8 +31,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.PipedInputStream
-import java.io.PipedOutputStream
 import java.nio.file.Files
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -40,10 +39,12 @@ import kotlin.concurrent.thread
 /** The bindings against a fake extension: a second RpcConnection on the other end of the pipes. */
 class ClientBindingsTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val daemonOut = PipedOutputStream()
-    private val clientOut = PipedOutputStream()
-    private val daemon = RpcConnection(MessageReader(PipedInputStream(clientOut, 1 shl 20)), MessageWriter(daemonOut), scope)
-    private val client = RpcConnection(MessageReader(PipedInputStream(daemonOut, 1 shl 20)), MessageWriter(clientOut), scope)
+    private val daemonPipe = TestPipe()
+    private val clientPipe = TestPipe()
+    private val daemonOut = daemonPipe.output
+    private val clientOut = clientPipe.output
+    private val daemon = RpcConnection(MessageReader(clientPipe.input), MessageWriter(daemonOut), scope)
+    private val client = RpcConnection(MessageReader(daemonPipe.input), MessageWriter(clientOut), scope)
     private val calls = ClientEditorCalls(daemon)
     private val seen = LinkedBlockingQueue<Any>()
 

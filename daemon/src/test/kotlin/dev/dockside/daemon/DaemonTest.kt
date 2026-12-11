@@ -26,8 +26,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.io.File
-import java.io.PipedInputStream
-import java.io.PipedOutputStream
 import java.nio.file.Files
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -39,18 +37,24 @@ class DaemonTest {
     private val instances: File = Files.createTempDirectory("instances").toFile()
     // A temp instances folder and any port: a test daemon never shows up in the user's ~/.dockside.
     private val options = DaemonOptions(stdio = true, dataDir = Files.createTempDirectory("daemon-data").toFile(), instancesDir = instances, mcpPort = 0)
-    private val toDaemon = PipedOutputStream()
-    private val fromDaemon = PipedInputStream(1 shl 20)
+    private val toDaemonPipe = TestPipe()
+    private val fromDaemonPipe = TestPipe()
+    private val toDaemon = toDaemonPipe.output
+    private val fromDaemon = fromDaemonPipe.input
     private val exits = ArrayBlockingQueue<Int>(1)
     private val client = MessageWriter(toDaemon)
     private val replies = MessageReader(fromDaemon)
+    /** The daemon's messages, read on a thread of their own so that a wait can give up (see [next]). */
+    private val received = java.util.concurrent.LinkedBlockingQueue<String>()
+    private val recent = java.util.ArrayDeque<String>()
 
     @Before
     fun start() {
         DaemonHost.configure(options)
-        val input = PipedInputStream(toDaemon, 1 shl 20)
-        val output = PipedOutputStream(fromDaemon)
+        val input = toDaemonPipe.input
+        val output = fromDaemonPipe.output
         thread(isDaemon = true) { serve(input, output, options) { exits.offer(it) } }
+        thread(isDaemon = true) { while (true) received.put(replies.read() ?: break) }
     }
 
     @After
@@ -58,7 +62,14 @@ class DaemonTest {
         runCatching { toDaemon.close() }
     }
 
-    private fun next(): JsonObject = protocolJson.parseToJsonElement(replies.read()!!).jsonObject
+    /** The daemon's next message. A wait of 20 s fails with the last messages, rather than hanging the build. */
+    private fun next(): JsonObject {
+        val text = received.poll(20, TimeUnit.SECONDS)
+            ?: throw AssertionError("No message from the daemon within 20 s. The last ones:\n" + recent.joinToString("\n") { it.take(300) })
+        recent.addLast(text)
+        if (recent.size > 8) recent.removeFirst()
+        return protocolJson.parseToJsonElement(text).jsonObject
+    }
 
     private fun hello(id: Int, protocol: Int = 1) =
         client.write("""{"jsonrpc":"2.0","id":$id,"method":"daemon.hello","params":{"protocol":$protocol,"client":{"name":"test"},"root":"${root.path}","settings":{"metroPort":8090}}}""")

@@ -1,5 +1,6 @@
 package dev.dockside.daemon.rpc
 
+import dev.dockside.daemon.TestPipe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,8 +21,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.PipedInputStream
-import java.io.PipedOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
@@ -33,12 +32,14 @@ class RpcConnectionTest {
     private val add = Method("test.add", Sum.serializer(), INT)
     private val ask = Method("editor.ask", STRING, STRING)
 
-    private val toDaemon = PipedOutputStream()
-    private val fromDaemon = PipedInputStream(1 shl 20)
+    private val toDaemonPipe = TestPipe()
+    private val fromDaemonPipe = TestPipe()
+    private val toDaemon = toDaemonPipe.output
+    private val fromDaemon = fromDaemonPipe.input
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val connection = RpcConnection(
-        MessageReader(PipedInputStream(toDaemon, 1 shl 20)),
-        MessageWriter(PipedOutputStream(fromDaemon)),
+        MessageReader(toDaemonPipe.input),
+        MessageWriter(fromDaemonPipe.output),
         scope,
     )
     private val client = MessageWriter(toDaemon)
