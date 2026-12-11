@@ -83,6 +83,13 @@ export class DocksidePanel implements vscode.WebviewViewProvider, vscode.Disposa
     else this.queue.push(message);
   }
 
+  /** Whether the panel is shown, for the daemon's stream rate (`device.setPanelVisible`). */
+  private tellDaemonVisible(): void {
+    const client = this.daemon();
+    if (client?.state.kind !== 'running') return;
+    void client.connection.request('device.setPanelVisible', { visible: !!this.panel?.visible }).catch(() => undefined);
+  }
+
   private postVisible(): void {
     if (this.panel) this.post({ type: 'event', event: 'view/visible', payload: { visible: this.panel.visible } satisfies PanelVisible });
   }
@@ -99,10 +106,14 @@ export class DocksidePanel implements vscode.WebviewViewProvider, vscode.Disposa
     this.panelDisposables.push(
       panel.webview.onDidReceiveMessage((m: ToExtension) => this.receive(m)),
       // With the context retained, a page behind another view or in a closed bar still runs: it lowers the stream
-      // to 2 fps.
-      panel.onDidChangeVisibility(() => this.postVisible()),
+      // to 2 fps. The daemon is told directly as well: a hidden page may be throttled too much to tell it in time.
+      panel.onDidChangeVisibility(() => {
+        this.postVisible();
+        this.tellDaemonVisible();
+      }),
       panel.onDidDispose(() => {
         this.panel = undefined;
+        this.tellDaemonVisible();
         // A closed page cannot say it stopped watching the component tree.
         const client = this.daemon();
         if (client?.state.kind === 'running') {
@@ -144,6 +155,8 @@ export class DocksidePanel implements vscode.WebviewViewProvider, vscode.Disposa
       this.connectionListener = state.connection.onAny((event, payload) => {
         if (this.subscribed.has(event)) this.post({ type: 'event', event, payload });
       });
+      // A new daemon starts with the panel shown: it learns the real state here.
+      this.tellDaemonVisible();
     }
     this.panel.webview.html = page(this.panel.webview, this.extensionUri, this.config());
   }
