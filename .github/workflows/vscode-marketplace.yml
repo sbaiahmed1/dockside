@@ -4,7 +4,8 @@
 # they are: nothing is built here.
 #
 # VS Code Marketplace: Trusted Publishing (OIDC), no token. The publisher sbaiahmed1 has a policy for this repository
-# and this file name; renaming the file needs a new policy. Open VSX: the OVSX_TOKEN secret. A version already on a
+# and this file name; renaming the file needs a new policy. Open VSX: trusted publishing too (ovsx exchanges the
+# job's OIDC token), registered for sbaiahmed1.dockside-rn, this repository and this file name. A version already on a
 # registry is skipped, so a run can be started again after one of them failed.
 name: VS Code Marketplace
 
@@ -56,29 +57,28 @@ jobs:
           for vsix in vsix/*.vsix; do
             # Each VSIX must be this version, and all of them one publisher (the Open VSX namespace).
             manifest=$(unzip -p "$vsix" extension/package.json)
-            found=$(printf '%s' "$manifest" | node -e 'const m = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(`${m.publisher} ${m.version}`)')
-            [ "${found#* }" = "$version" ] || { echo "::error::$vsix is version ${found#* }, not $version."; exit 1; }
-            [ -z "$publisher" ] || [ "$publisher" = "${found%% *}" ] || { echo "::error::The VSIX files have different publishers."; exit 1; }
-            publisher="${found%% *}"
-            echo "$vsix: ${found%% *}.dockside $version"
+            found=$(printf '%s' "$manifest" | node -e 'const m = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(`${m.publisher} ${m.version} ${m.name}`)')
+            read -r found_publisher found_version found_name <<< "$found"
+            [ "$found_version" = "$version" ] || { echo "::error::$vsix is version $found_version, not $version."; exit 1; }
+            [ -z "$publisher" ] || [ "$publisher.$name" = "$found_publisher.$found_name" ] || { echo "::error::The VSIX files are different extensions."; exit 1; }
+            publisher="$found_publisher"
+            name="$found_name"
+            echo "$vsix: $publisher.$name $version"
           done
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "PUBLISHER=$publisher" >> "$GITHUB_ENV"
+          echo "NAME=$name" >> "$GITHUB_ENV"
           echo "## Dockside for VS Code $version" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish to the VS Code Marketplace
         if: inputs.registries != 'open-vsx'
         run: |
           npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath vsix/*.vsix
-          echo "- VS Code Marketplace: https://marketplace.visualstudio.com/items?itemName=$PUBLISHER.dockside" >> "$GITHUB_STEP_SUMMARY"
+          echo "- VS Code Marketplace: https://marketplace.visualstudio.com/items?itemName=$PUBLISHER.$NAME" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish to Open VSX
         if: inputs.registries != 'marketplace'
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_TOKEN }}
         run: |
-          [ -n "$OVSX_PAT" ] || { echo "::error::The OVSX_TOKEN secret is not set."; exit 1; }
-          # The namespace is made on the first publish; later it exists, and this only says so.
-          npx --yes ovsx@1.5.0 create-namespace "$PUBLISHER" || echo "The namespace $PUBLISHER exists."
-          npx --yes ovsx@1.5.0 publish --skip-duplicate --packagePath vsix/*.vsix
-          echo "- Open VSX: https://open-vsx.org/extension/$PUBLISHER/dockside" >> "$GITHUB_STEP_SUMMARY"
+          # Trusted publishing: no token, the job's OIDC token (id-token: write) is exchanged for a short-lived one.
+          npx --yes ovsx@1.5.0 publish --trusted-publishing --skip-duplicate --packagePath vsix/*.vsix
+          echo "- Open VSX: https://open-vsx.org/extension/$PUBLISHER/$NAME" >> "$GITHUB_STEP_SUMMARY"
