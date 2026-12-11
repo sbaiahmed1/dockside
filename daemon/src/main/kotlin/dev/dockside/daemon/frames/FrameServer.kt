@@ -84,6 +84,7 @@ class FrameServer(
         // Each connection is a window for StreamDemand: a shown webview gets the full rate.
         val window = "vscode-frames-${connections.incrementAndGet()}"
         StreamDemand.setShown(window, true)
+        log.info("Frame socket $window opened (${slot.name.lowercase()})")
         val job = scope.launch(Dispatchers.IO) {
             FrameEncoder().use { encoder ->
                 var current: DeviceSession? = null
@@ -105,6 +106,7 @@ class FrameServer(
         connection.onClose = {
             job.cancel()
             StreamDemand.forget(window)
+            log.info("Frame socket $window closed")
         }
     }
 
@@ -126,7 +128,11 @@ class FrameServer(
                 viewport = size
                 setViewport(size.first, size.second)
             }
-            "visible" -> StreamDemand.setShown(window, message["v"]?.jsonPrimitive?.booleanOrNull ?: true)
+            "visible" -> {
+                val shown = message["v"]?.jsonPrimitive?.booleanOrNull ?: true
+                StreamDemand.setShown(window, shown)
+                log.info("Frame socket $window ${if (shown) "shown" else "hidden"}; full rate: ${StreamDemand.full}")
+            }
             else -> log.info("Unknown frame-socket message: $text")
         }
     }
