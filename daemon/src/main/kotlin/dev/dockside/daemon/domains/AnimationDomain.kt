@@ -1,5 +1,7 @@
 package dev.dockside.daemon.domains
 
+import dev.dockside.daemon.events.changesFrom
+import dev.dockside.daemon.events.changes
 import dev.dockside.components.ComponentTreeService
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.daemon.events.EventHub
@@ -75,9 +77,9 @@ class AnimationDomain(private val context: () -> DocksideContext) : Domain {
 
     override fun start(ctx: DocksideContext, events: EventHub) {
         val service = AnimationService.getInstance(ctx)
-        service.clock.drop(1).onEach { events.send(AnimationProtocol.clock, clockOf(it)) }.launchIn(ctx.scope)
+        service.clock.changes().onEach { events.send(AnimationProtocol.clock, clockOf(it)) }.launchIn(ctx.scope)
         combine(service.touchesShown, service.areas, DeviceManager.getInstance(ctx).selected) { _, _, _ -> touchAreasOf(ctx) }
-            .distinctUntilChanged().drop(1)
+            .changesFrom(touchAreasOf(ctx))
             .onEach { events.send(AnimationProtocol.touchAreas, it) }.launchIn(ctx.scope)
         // An emulator left slowed keeps its animation scale after VS Code closes: put it back.
         ctx.onClose {

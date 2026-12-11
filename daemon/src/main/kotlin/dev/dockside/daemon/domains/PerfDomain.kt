@@ -1,5 +1,7 @@
 package dev.dockside.daemon.domains
 
+import dev.dockside.daemon.events.changesFrom
+import dev.dockside.daemon.events.changes
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.daemon.events.EventHub
 import dev.dockside.daemon.rpc.Empty
@@ -109,11 +111,11 @@ class PerfDomain(private val context: () -> DocksideContext) : Domain {
         val service = PerformanceService.getInstance(ctx)
         val outlines = RenderOutlineService.getInstance(ctx)
         combine(service.running, service.profiling, outlines.enabled) { running, profiling, on -> PerfState(running, profiling, on) }
-            .drop(1).onEach { events.send(PerfProtocol.state, it) }.launchIn(ctx.scope)
+            .changesFrom(PerfState(service.running.value, service.profiling.value, outlines.enabled.value)).onEach { events.send(PerfProtocol.state, it) }.launchIn(ctx.scope)
 
         // Only what is new since the last event; an emptied list (Clear) resets the view.
         var pointsSent = 0L
-        service.points.drop(1).onEach { points ->
+        service.points.changes().onEach { points ->
             if (points.isEmpty()) {
                 if (pointsSent != 0L) events.send(PerfProtocol.points, PerfPoints(emptyList(), reset = true))
                 pointsSent = 0L
@@ -125,7 +127,7 @@ class PerfDomain(private val context: () -> DocksideContext) : Domain {
             events.send(PerfProtocol.points, PerfPoints(new.map(::pointOf)))
         }.launchIn(ctx.scope)
         var slowSent = 0L
-        service.slow.drop(1).onEach { slow ->
+        service.slow.changes().onEach { slow ->
             if (slow.isEmpty()) {
                 if (slowSent != 0L) events.send(PerfProtocol.slow, PerfSlow(emptyList(), reset = true))
                 slowSent = 0L
@@ -137,17 +139,17 @@ class PerfDomain(private val context: () -> DocksideContext) : Domain {
             events.send(PerfProtocol.slow, PerfSlow(new.map(::slowOf)))
         }.launchIn(ctx.scope)
 
-        service.profile.drop(1).filterNotNull().onEach { events.send(PerfProtocol.profile, profileOf(it)) }.launchIn(ctx.scope)
-        service.growth.drop(1).filterNotNull().onEach { events.send(MemoryProtocol.growth, HeapCompared(it.map(::growthOf), service.lastHeapSummary)) }.launchIn(ctx.scope)
+        service.profile.changes().filterNotNull().onEach { events.send(PerfProtocol.profile, profileOf(it)) }.launchIn(ctx.scope)
+        service.growth.changes().filterNotNull().onEach { events.send(MemoryProtocol.growth, HeapCompared(it.map(::growthOf), service.lastHeapSummary)) }.launchIn(ctx.scope)
 
         // The startup service measures each launch once the app connects: it has to exist before then.
         val startup = StartupService.getInstance(ctx)
-        startup.runs.drop(1).onEach { runs ->
+        startup.runs.changes().onEach { runs ->
             runs.lastOrNull()?.let { events.send(StartupProtocol.run, runOf(it, runs)) }
         }.launchIn(ctx.scope)
 
         var outlinesSent = 0L
-        outlines.version.drop(1).onEach {
+        outlines.version.changes().onEach {
             val fresh = outlines.visible().map { it.first }.filter { it.timeMillis > outlinesSent }
             if (fresh.isEmpty()) return@onEach
             outlinesSent = fresh.maxOf { it.timeMillis }

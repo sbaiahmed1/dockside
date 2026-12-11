@@ -1,5 +1,6 @@
 package dev.dockside.daemon.domains
 
+import dev.dockside.daemon.events.changes
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.crash.CrashService
 import dev.dockside.daemon.events.EventHub
@@ -35,7 +36,7 @@ class CrashDomain(private val context: () -> DocksideContext) : Domain {
 
     override fun start(ctx: DocksideContext, events: EventHub) {
         // Created now so its watcher runs before anyone opens the tab.
-        CrashService.getInstance(ctx).crashes.drop(1)
+        CrashService.getInstance(ctx).crashes.changes()
             .onEach { list -> events.send(CrashProtocol.changed, CrashList(list.map(CrashSummary::of))) }.launchIn(ctx.scope)
     }
 }

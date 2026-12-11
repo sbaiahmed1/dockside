@@ -1,5 +1,6 @@
 package dev.dockside.daemon.domains
 
+import dev.dockside.daemon.events.changes
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.daemon.events.EventHub
 import dev.dockside.daemon.protocol.AppSizeBuild
@@ -64,7 +65,7 @@ class ReleaseDomain(private val context: () -> DocksideContext) : Domain {
         service.security.filterNotNull().onEach { events.send(ReleaseProtocol.securityChecked, wire(it)) }.launchIn(ctx.scope)
         service.size.filterNotNull().onEach { events.send(AppSizeProtocol.result, wire(it)) }.launchIn(ctx.scope)
         // The first value is the idle null: only changes are sent.
-        service.status.drop(1).onEach { events.send(ReleaseProtocol.status, ReleaseStatus(it)) }.launchIn(ctx.scope)
+        service.status.changes().onEach { events.send(ReleaseProtocol.status, ReleaseStatus(it)) }.launchIn(ctx.scope)
     }
 
     private suspend fun run(checks: suspend () -> ReleaseService.Checks?): ReleaseChecks =

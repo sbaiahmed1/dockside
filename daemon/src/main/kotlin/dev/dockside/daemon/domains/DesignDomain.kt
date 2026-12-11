@@ -1,5 +1,6 @@
 package dev.dockside.daemon.domains
 
+import dev.dockside.daemon.events.changesFrom
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.daemon.events.EventHub
 import dev.dockside.daemon.protocol.DesignProtocol
@@ -108,7 +109,7 @@ class DesignDomain(private val context: () -> DocksideContext) : Domain {
     override fun start(ctx: DocksideContext, events: EventHub) {
         val service = DesignOverlayService.getInstance(ctx)
         combine(service.settings, service.shown, RouterService.getInstance(ctx).current, PreviewService.getInstance(ctx).open) { _, _, _, _ -> stateOf(service) }
-            .distinctUntilChanged().drop(1)
+            .changesFrom(stateOf(service))
             .onEach { events.send(DesignProtocol.changed, it) }.launchIn(ctx.scope)
     }
 

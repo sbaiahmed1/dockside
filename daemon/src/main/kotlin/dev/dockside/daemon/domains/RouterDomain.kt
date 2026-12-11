@@ -1,5 +1,6 @@
 package dev.dockside.daemon.domains
 
+import dev.dockside.daemon.events.changesFrom
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.daemon.events.EventHub
 import dev.dockside.daemon.protocol.Route
@@ -45,7 +46,7 @@ class RouterDomain(private val context: () -> DocksideContext) : Domain {
         // Created now so the routes are read from the files before the app runs.
         val r = RouterService.getInstance(ctx)
         combine(r.current, r.routes) { current, routes -> RouterChanged(current?.let(Route::of), routes) }
-            .distinctUntilChanged().drop(1)
+            .changesFrom(RouterChanged(r.current.value?.let(Route::of), r.routes.value))
             .onEach { events.send(RouterProtocol.changed, it) }.launchIn(ctx.scope)
     }
 }

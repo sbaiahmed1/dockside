@@ -1,5 +1,6 @@
 package dev.dockside.daemon.domains
 
+import dev.dockside.daemon.events.changes
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.daemon.events.EventHub
 import dev.dockside.daemon.protocol.HealthApplyResult
@@ -83,11 +84,11 @@ class HealthDomain(private val context: () -> DocksideContext) : Domain {
 
     override fun start(ctx: DocksideContext, events: EventHub) {
         val s = HealthService.getInstance(ctx)
-        s.doctor.drop(1).onEach { events.send(HealthProtocol.doctor, doctor(it)) }.launchIn(ctx.scope)
-        s.targets.drop(1).onEach { events.send(HealthProtocol.targets, targets(it)) }.launchIn(ctx.scope)
-        s.upgrade.drop(1).onEach { events.send(HealthProtocol.upgrade, upgrade(it)) }.launchIn(ctx.scope)
+        s.doctor.changes().onEach { events.send(HealthProtocol.doctor, doctor(it)) }.launchIn(ctx.scope)
+        s.targets.changes().onEach { events.send(HealthProtocol.targets, targets(it)) }.launchIn(ctx.scope)
+        s.upgrade.changes().onEach { events.send(HealthProtocol.upgrade, upgrade(it)) }.launchIn(ctx.scope)
         var sent = s.output.value
-        s.output.drop(1).onEach { text ->
+        s.output.changes().onEach { text ->
             val chunk = if (text.startsWith(sent)) HealthOutput(text.substring(sent.length)) else HealthOutput(text, reset = true)
             sent = text
             if (chunk.text.isNotEmpty() || chunk.reset) events.send(HealthProtocol.installOutput, chunk)

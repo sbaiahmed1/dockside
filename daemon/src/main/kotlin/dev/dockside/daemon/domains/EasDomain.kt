@@ -1,5 +1,6 @@
 package dev.dockside.daemon.domains
 
+import dev.dockside.daemon.events.changes
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.daemon.events.EventHub
 import dev.dockside.daemon.protocol.EasAccount
@@ -42,7 +43,7 @@ class EasDomain(private val context: () -> DocksideContext) : Domain {
     }
 
     override fun start(ctx: DocksideContext, events: EventHub) {
-        EasService.getInstance(ctx).account.drop(1).onEach { events.send(EasProtocol.account, EasAccount(it)) }.launchIn(ctx.scope)
+        EasService.getInstance(ctx).account.changes().onEach { events.send(EasProtocol.account, EasAccount(it)) }.launchIn(ctx.scope)
     }
 
     companion object {
