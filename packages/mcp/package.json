@@ -33,8 +33,6 @@
     "test": "vitest run",
     "prepack": "npm run build",
     "release:dry": "release-it --dry-run",
-    "release:prepare": "release-it --no-npm.publish",
-    "release:publish": "git describe --exact-match --tags --match 'dockside-mcp@*' HEAD >/dev/null 2>&1 || (echo 'Run npm run release:prepare first: this commit is not a dockside-mcp release.' && exit 1); npm publish",
     "release": "release-it"
   },
   "devDependencies": {
