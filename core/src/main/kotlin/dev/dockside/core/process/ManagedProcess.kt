@@ -94,9 +94,10 @@ class ManagedProcess(
     /** Kills the process and every process it started. */
     fun kill() {
         val running = process ?: return
-        val tree = running.toHandle().descendants().toList()
+        val tree = descendants(running)
+        if (tree == null) killChildren(running)
         running.destroyForcibly()
-        tree.forEach { it.destroyForcibly() }
+        tree?.forEach { it.destroyForcibly() }
     }
 
     /** Waits for the exit code; null when [timeoutMs] passes first. */
@@ -107,10 +108,40 @@ class ManagedProcess(
 
     private fun signalTree(root: Process, signal: String) {
         // Children first, so a parent that waits for them still sees them end.
-        val pids = root.toHandle().descendants().map { it.pid() }.toList().reversed() + root.pid()
+        val tree = descendants(root)
+        if (tree == null) {
+            // Without the tree a soft stop could leave its children running: end them all.
+            kill()
+            return
+        }
+        val pids = tree.map { it.pid() }.reversed() + root.pid()
         runCatching {
             ProcessBuilder(listOf("kill", "-$signal") + pids.map(Long::toString)).redirectErrorStream(true).start().waitFor(5, TimeUnit.SECONDS)
         }.onFailure { docksideLog().warn("Could not send SIG$signal to $pids", it) }
+    }
+
+    /**
+     * The processes [root] started, or null when the system's process list does not answer within
+     * [DESCENDANTS_TIMEOUT_MS]. On macOS that list (`ProcessHandle.descendants`, a sysctl) was seen to block for
+     * good, which kept a Stop, and the IDE unloading the plugin, waiting with it. The lookup runs on a thread of its
+     * own, so one that never returns costs that thread only.
+     */
+    private fun descendants(root: Process): List<ProcessHandle>? {
+        val result = CompletableFuture<List<ProcessHandle>>()
+        Thread({ result.complete(runCatching { root.toHandle().descendants().toList() }.getOrDefault(emptyList())) }, "dockside-process-tree")
+            .apply { isDaemon = true; start() }
+        return runCatching { result.get(DESCENDANTS_TIMEOUT_MS, TimeUnit.MILLISECONDS) }
+            .onFailure { docksideLog().warn("The process list did not answer: stopping ${root.pid()} and its direct children only") }
+            .getOrNull()
+    }
+
+    /** Kills [root]'s direct children with pkill, which is given a few seconds, then left. */
+    private fun killChildren(root: Process) {
+        if (Os.isWindows) return
+        runCatching {
+            val pkill = ProcessBuilder("pkill", "-KILL", "-P", root.pid().toString()).redirectErrorStream(true).start()
+            if (!pkill.waitFor(3, TimeUnit.SECONDS)) pkill.destroyForcibly()
+        }
     }
 
     private fun reader(name: String, input: InputStream, stream: Stream): Thread =
@@ -135,5 +166,9 @@ class ManagedProcess(
             listeners.toList()
         }
         receivers.forEach { runCatching { it.onOutput(stream, text) }.onFailure { e -> docksideLog().warn("Output listener failed", e) } }
+    }
+
+    private companion object {
+        const val DESCENDANTS_TIMEOUT_MS = 2000L
     }
 }
