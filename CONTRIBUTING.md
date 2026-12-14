@@ -24,6 +24,10 @@ website/           The landing page
 - **The app**: no Metro or Babel patching. Dockside talks to the app over the DevTools protocol through
   Metro's inspector proxy, injects `runtime-js`, and shares its single connection with the editor's debugger
   through a local proxy.
+- **Unloading the plugin**: the IDE cancels the plugin's coroutines and waits for them before it disposes
+  the services that kill the helper processes. A coroutine that blocks on a process's output wraps the read in
+  `stopOnCancel` (`core/…/util/Cancellation.kt`), which kills the process when the coroutine is cancelled.
+  Otherwise the unload waits until the process ends by itself.
 - **VS Code**: the extension starts the daemon, which runs the same Kotlin code as the JetBrains plugin. See
   [docs/vscode](docs/vscode).
 

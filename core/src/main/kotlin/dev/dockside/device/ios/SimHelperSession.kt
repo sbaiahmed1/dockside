@@ -1,5 +1,6 @@
 package dev.dockside.device.ios
 
+import dev.dockside.util.stopOnCancel
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.BaseDeviceSession
 import dev.dockside.device.DeviceDescriptor
@@ -78,7 +79,8 @@ class SimHelperSession(
         process = started
         stdin = started.outputStream
         scope.launch(Dispatchers.IO) { readStderr(started) }
-        scope.launch(Dispatchers.IO) { readFrames(started) }
+        // Cancelled (the session closing, the IDE unloading the plugin): stop the helper, which ends the read.
+        scope.launch(Dispatchers.IO) { stopOnCancel({ stopHelper(started) }) { readFrames(started) } }
     }
 
     private fun readStderr(process: Process) {
@@ -215,12 +217,14 @@ class SimHelperSession(
     }
 
     override fun onClose() {
-        // Closing stdin makes the helper exit; force it after a grace period without blocking the caller.
-        runCatching { stdin?.close() }
-        process?.let { p ->
-            java.util.concurrent.CompletableFuture.delayedExecutor(2, java.util.concurrent.TimeUnit.SECONDS).execute {
-                if (p.isAlive) p.destroyForcibly()
-            }
+        process?.let(::stopHelper)
+    }
+
+    /** Closing stdin makes the helper exit; force it after a grace period without blocking the caller. */
+    private fun stopHelper(p: Process) {
+        runCatching { p.outputStream.close() }
+        java.util.concurrent.CompletableFuture.delayedExecutor(2, java.util.concurrent.TimeUnit.SECONDS).execute {
+            if (p.isAlive) p.destroyForcibly()
         }
     }
 

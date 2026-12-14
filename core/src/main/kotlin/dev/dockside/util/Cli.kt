@@ -1,5 +1,6 @@
 package dev.dockside.util
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -46,8 +47,14 @@ object Cli {
                 }
                 val out = async(Dispatchers.IO) { process.inputStream.readAllBytes() }
                 val err = async(Dispatchers.IO) { process.errorStream.readAllBytes() }
-                val exit = withTimeoutOrNull(timeout) {
-                    runInterruptible { process.waitFor() }
+                // Cancelled: kill it now, as the readers above (waited for when this scope ends) only end with it.
+                val exit = try {
+                    withTimeoutOrNull(timeout) {
+                        runInterruptible { process.waitFor() }
+                    }
+                } catch (e: CancellationException) {
+                    process.destroyForcibly()
+                    throw e
                 }
                 if (exit == null) {
                     process.destroyForcibly()

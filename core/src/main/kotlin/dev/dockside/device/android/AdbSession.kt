@@ -29,6 +29,8 @@ class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val ad
 
     private val shell = AdbShell(adb)
     private var screen: PhoneScreen? = null
+    /** Where [screen] came from: released there, not looked up again while the IDE is unloading the plugin. */
+    private var screens: PhoneScreens? = null
 
     /** The display in pixels, as input coordinates use it (portrait; swapped when the frames are landscape). */
     private var size: Pair<Int, Int>? = null
@@ -47,7 +49,9 @@ class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val ad
     override suspend fun start() {
         size = adb.displaySize()
         motionEvents = (adb.sdkLevel() ?: 0) >= 30
-        val shared = PhoneScreens.getInstance().acquire(adb)
+        val owner = PhoneScreens.getInstance()
+        val shared = owner.acquire(adb)
+        screens = owner
         screen = shared
         scope.launch { shared.images.collect { image -> if (image != null) publish(image) } }
         scope.launch { shared.problem.collect { problem -> if (problem != null) fail("${device.name}: $problem") } }
@@ -141,8 +145,9 @@ class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val ad
     override suspend fun rotate(orientation: Orientation) {}
 
     override fun onClose() {
-        screen?.let { PhoneScreens.getInstance().release(it) }
+        screen?.let { screens?.release(it) }
         screen = null
+        screens = null
         shell.close()
     }
 

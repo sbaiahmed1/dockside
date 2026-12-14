@@ -3,6 +3,7 @@ package dev.dockside.device.android
 import dev.dockside.core.host.DocksideProcess
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.ios.SimHelper
+import dev.dockside.util.stopOnCancel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -86,7 +87,8 @@ class PhoneScreen internal constructor(private val adb: Adb, private val parent:
             var empty = 0
             // screenrecord ends on its own (time limit before Android 14, some display changes): start it again.
             while (currentCoroutineContext().isActive && empty < 3) {
-                val frames = runCatching { streamVideo(helper, display, sdk) }
+                // Cancelled: kill screenrecord and the decoder, which ends the read (on Android 14+ it has no time limit).
+                val frames = runCatching { stopOnCancel({ processes.forEach { it.destroyForcibly() } }) { streamVideo(helper, display, sdk) } }
                     // Stopping closes the stream under the reader: not a failure.
                     .onFailure { if (currentCoroutineContext().isActive) docksideLog().info("Phone video failed", it) }.getOrDefault(0)
                 if (frames > 0) empty = 0 else empty++
