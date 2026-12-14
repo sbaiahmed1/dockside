@@ -8,7 +8,9 @@ In VS Code, an EAS view shows the Expo account the EAS CLI is logged in with, th
 (platform, profile, status, app version, date, error; opening a finished one downloads it) and its recent OTA
 updates (branch, message, platform, runtime version, date), and starts a build (platform, `eas.json` profile) or
 publishes an update (branch, message). Everything goes through the EAS CLI's JSON output: the project's own
-`eas-cli` when installed, otherwise `npx --yes eas-cli@latest`. This is the JetBrains EAS tab
+`eas-cli` when installed, otherwise `npx --yes eas-cli@latest`. npx is run by its path, beside the Node
+interpreter or else on the shell's PATH: an editor started from the Dock has no Node on its own PATH. Without npx,
+the tab says so instead of failing. This is the JetBrains EAS tab
 (`docs/plugin-roadmap.md` §6, "EAS"). The JSON parsing is pure; process running moves to the core process runner.
 
 ## JetBrains reference

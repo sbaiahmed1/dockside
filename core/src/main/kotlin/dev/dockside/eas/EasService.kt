@@ -21,6 +21,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import java.io.File
+import java.io.IOException
 
 /**
  * Expo Application Services from the IDE, through the EAS CLI's JSON output: builds and updates of
@@ -49,8 +50,15 @@ class EasService(private val ctx: DocksideContext) {
         val commands = NodeCommands(ctx, app)
         val local = commands.resolve("node_modules/eas-cli/bin/run")
         val line = if (local != null) commands.script("node_modules/eas-cli/bin/run", *args, env = ENV)
-        else commands.command(listOf("npx", "--yes", "eas-cli@latest") + args, ENV)
-        val output = Cli.run(line.command, timeoutMs.milliseconds, line.workDir, Dockside.host.shellEnvironment() + line.env)
+        else {
+            val npx = commands.bin("npx") ?: return@withContext -1 to NO_NPX
+            commands.command(listOf(npx, "--yes", "eas-cli@latest") + args, ENV)
+        }
+        val output = try {
+            Cli.run(line.command, timeoutMs.milliseconds, line.workDir, Dockside.host.shellEnvironment() + line.env)
+        } catch (e: IOException) {
+            return@withContext -1 to "Could not start ${line.command.first()}: ${e.message}"
+        }
         output.exitCode to output.stdout.ifBlank { output.stderr }
     }
 
@@ -90,6 +98,8 @@ class EasService(private val ctx: DocksideContext) {
 
     companion object : ServiceKey<EasService>(::EasService) {
         private val ENV = mapOf("EXPO_NO_TELEMETRY" to "1", "EAS_NO_VCS" to "1", "CI" to "1")
+
+        const val NO_NPX = "npx not found: install Node.js, or choose its interpreter in Settings | Languages & Frameworks | Node.js."
 
         fun profilesOf(easJson: File): List<String> = runCatching {
             (CdpClient.json.parseToJsonElement(easJson.readText()).jsonObject["build"] as? JsonObject)?.keys?.toList()

@@ -19,6 +19,15 @@ class NodeCommands(private val ctx: DocksideContext, private val app: RnProject)
             .map { File(it, name) }
             .firstOrNull { it.canExecute() }?.path
 
+    /**
+     * The path of a program installed with the interpreter (npx, npm…), else the first on the shell's PATH;
+     * null when neither has it. Run it by this path, not by its bare name: a bare name is looked up on the
+     * IDE's own PATH, which has no Node when the IDE was started from the Dock.
+     */
+    fun bin(name: String): String? =
+        File(node).parentFile?.let { File(it, name) }?.takeIf { it.canExecute() }?.path
+            ?: findOnPath(name)
+
     /** The Node interpreter configured in the IDE (Settings | Languages & Frameworks | Node.js). */
     private fun configuredInterpreter(): String? = ctx.node.configuredNode()
 
