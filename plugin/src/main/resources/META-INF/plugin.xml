@@ -26,6 +26,10 @@
     <p>Needs macOS with Xcode for iOS, the Android SDK for Android, and React Native 0.76+ or Expo SDK 52+.</p>
     ]]></description>
     <change-notes><![CDATA[
+    <p><b>0.4.1</b></p>
+    <ul>
+      <li>Fixed: run npx by its path, so EAS works in an editor started from the Dock</li>
+    </ul>
     <p><b>0.4.0</b></p>
     <ul>
       <li><b>Metro in the status bar</b>: the bundler's port while it runs, spinning while it starts; a click
