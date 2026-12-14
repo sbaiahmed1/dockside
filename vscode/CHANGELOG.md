@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1](https://github.com/sbaiahmed1/dockside/compare/dockside-vscode%400.4.0...dockside-vscode%400.4.1) (2026-12-14)
+
+### Bug Fixes
+
+* **eas:** run npx by its path, so EAS works in an editor started from the Dock ([e9016d7](https://github.com/sbaiahmed1/dockside/commit/e9016d73af9a1a3d515e634d1a03616b4876e57f))
+
 ## 0.4.0 (2026-12-11)
 
 ### Features
