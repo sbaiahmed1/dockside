@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.1](https://github.com/sbaiahmed1/dockside/compare/dockside-preview%400.4.0...dockside-preview%400.4.1) (2026-12-14)
+
+### Bug Fixes
+
+* **preview:** bring the lockfile in step with package.json, so npm ci works ([60531ae](https://github.com/sbaiahmed1/dockside/commit/60531ae4802fe8f4c3a56e09e316654071683d55))
+
 ## [0.4.0](https://github.com/sbaiahmed1/dockside/compare/dockside-preview%400.3.0...dockside-preview%400.4.0) (2026-12-11)
 
 ## [0.3.0](https://github.com/sbaiahmed1/dockside/compare/dockside-preview%400.2.0...dockside-preview%400.3.0) (2026-12-06)
