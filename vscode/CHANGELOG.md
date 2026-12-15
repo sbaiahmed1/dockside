@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/sbaiahmed1/dockside/compare/dockside-vscode%400.4.1...dockside-vscode%400.4.2) (2026-12-15)
+
+### Bug Fixes
+
+* **core:** give up on the process list after 2 seconds when stopping a process ([438a85a](https://github.com/sbaiahmed1/dockside/commit/438a85abce45eec3329d6d889fe627a69184ef60))
+* **core:** stop the helper processes when their coroutines are cancelled, so unloading the plugin does not wait for them ([88e77ea](https://github.com/sbaiahmed1/dockside/commit/88e77ea2d6abb2a3874cec3e008d8f3e2b537d58))
+
 ## [0.4.1](https://github.com/sbaiahmed1/dockside/compare/dockside-vscode%400.4.0...dockside-vscode%400.4.1) (2026-12-14)
 
 ### Bug Fixes
