@@ -1,5 +1,7 @@
 # Changelog
 
+## [0.4.2](https://github.com/sbaiahmed1/dockside/compare/dockside-preview%400.4.1...dockside-preview%400.4.2) (2026-12-15)
+
 ## [0.4.1](https://github.com/sbaiahmed1/dockside/compare/dockside-preview%400.4.0...dockside-preview%400.4.1) (2026-12-14)
 
 ### Bug Fixes
