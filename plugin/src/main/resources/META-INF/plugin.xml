@@ -26,6 +26,11 @@
     <p>Needs macOS with Xcode for iOS, the Android SDK for Android, and React Native 0.76+ or Expo SDK 52+.</p>
     ]]></description>
     <change-notes><![CDATA[
+    <p><b>0.4.2</b></p>
+    <ul>
+      <li>Fixed: give up on the process list after 2 seconds when stopping a process</li>
+      <li>Fixed: stop the helper processes when their coroutines are cancelled, so unloading the plugin does not wait for them</li>
+    </ul>
     <p><b>0.4.1</b></p>
     <ul>
       <li>Fixed: run npx by its path, so EAS works in an editor started from the Dock</li>
