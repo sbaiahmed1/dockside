@@ -19,6 +19,11 @@ export interface Presentation {
   dismissed?: boolean;
   /** The native tree showed it once. */
   seen?: boolean;
+  /**
+   * How many native labels it may show besides its texts: the buttons iOS adds itself, in its own
+   * language. 1 by default (an alert's OK); 2 for a prompt without buttons (OK and Cancel).
+   */
+  extra?: number;
 }
 
 interface Target {
@@ -80,6 +85,12 @@ function isIOS(global: any): boolean {
   return (global.__DOCKSIDE_IOS__ = all.some((m) => typeof m?.verboseName === "string" && m.verboseName.endsWith("Utilities/Platform.ios.js")));
 }
 
+/** The buttons iOS adds to the call: a prompt without buttons, unless of type "default", gets OK and Cancel. */
+function defaultButtons(target: Target, args: any[]): number {
+  if (target.kind !== "Alert.prompt" || Array.isArray(args[2])) return 1;
+  return (args[3] ?? "plain-text") === "default" ? 1 : 2;
+}
+
 /** The call's arguments with its buttons (or action sheet callback) also marking [presentation] dismissed. */
 function markDismissal(global: any, target: Target, args: any[], presentation: Presentation): any[] {
   const done = () => {
@@ -128,7 +139,7 @@ function wrap(global: any, target: Target): boolean {
     try {
       const list = presentations(global);
       const texts = target.texts(args).filter((t): t is string => typeof t === "string" && t.trim() !== "");
-      const presentation: Presentation = { kind: target.kind, texts, stack: new Error().stack ?? "" };
+      const presentation: Presentation = { kind: target.kind, texts, stack: new Error().stack ?? "", extra: defaultButtons(target, args) };
       list.push(presentation);
       if (list.length > KEPT) list.splice(0, list.length - KEPT);
       args = markDismissal(global, target, args, presentation);
@@ -167,7 +178,7 @@ export function presentationShowing(global: any, labels: string[], label?: strin
     const presentation = list[i];
     if (presentation.dismissed) continue;
     const texts = presentation.texts.map((t) => t.trim());
-    const up = isUp(texts, shown);
+    const up = isUp(texts, shown, presentation.extra ?? 1);
     // A button we could not wrap (a prompt's own Cancel) closes it unseen by us: once shown, a tree
     // without it means it is gone. An empty tree says nothing (no read).
     if (up) presentation.seen = true;
@@ -181,13 +192,14 @@ export function presentationShowing(global: any, labels: string[], label?: strin
 
 /**
  * All [texts] are in [shown], and the tree is theirs alone: a screen that merely shows an alert's title
- * (an alert "Video", then a "Video" heading) lists many other labels. One more is allowed: the default OK.
+ * (an alert "Video", then a "Video" heading) lists many other labels. Up to [extra] more are allowed:
+ * the buttons iOS adds itself, whose localized text is not known here.
  */
-function isUp(texts: string[], shown: Set<string>): boolean {
+function isUp(texts: string[], shown: Set<string>, extra: number): boolean {
   if (texts.length === 0 || !texts.every((t) => shown.has(t))) return false;
   let others = 0;
   for (const l of shown) if (!texts.includes(l)) others++;
-  return others <= 1;
+  return others <= extra;
 }
 
 /** Native menus declared in React (Expo UI, @react-native-menu/menu, react-native-ios-context-menu, zeego). */

@@ -257,14 +257,36 @@ describe("native presentations", () => {
 
   it("forgets an alert the native tree stopped showing, even closed by a button it could not wrap", () => {
     const { global } = app(() => {});
-    global.__DOCKSIDE_PRESENTATIONS__ = [{ kind: "Alert.prompt", texts: ["Name"], stack: "" }];
-    expect(presentationShowing(global, ["Name", "OK"])).not.toBeNull();
+    global.__DOCKSIDE_PRESENTATIONS__ = [{ kind: "Alert.prompt", texts: ["Name"], stack: "", extra: 2 }];
+    expect(presentationShowing(global, ["Name", "OK", "Cancel"])).not.toBeNull();
     // No read: nothing is known.
     expect(presentationShowing(global, [])).toBeNull();
     expect(presentations(global)[0].dismissed).toBeUndefined();
     // Closed: the screen behind it.
     expect(presentationShowing(global, ["Home", "Back", "Play"])).toBeNull();
-    expect(presentationShowing(global, ["Name", "OK"])).toBeNull();
+    expect(presentationShowing(global, ["Name", "OK", "Cancel"])).toBeNull();
+  });
+
+  it("knows a prompt without buttons by the two buttons iOS adds, whatever their language", () => {
+    const { global } = withAlert();
+    const prompts: any[][] = [];
+    (global.__r(7).default as any).prompt = (...args: any[]) => prompts.push(args);
+    wrapPresenters(global);
+    (global.__r(7).default as any).prompt("Rename", "A new name");
+    expect(presentationShowing(global, ["Rename", "A new name", "Valider", "Annuler"])).not.toBeNull();
+    // A third label is a screen, not the prompt.
+    expect(presentationShowing(global, ["Rename", "A new name", "Valider", "Annuler", "Library"])).toBeNull();
+    // Type "default" gets OK alone, as does an alert.
+    (global.__r(7).default as any).prompt("Done", undefined, undefined, "default");
+    expect(presentationShowing(global, ["Done", "OK", "Cancel"])).toBeNull();
+    expect(presentationShowing(global, ["Done", "OK"])).not.toBeNull();
+  });
+
+  it("keeps an alert's allowance at one label: two more is a screen", () => {
+    const { global } = app(() => {});
+    global.__DOCKSIDE_PRESENTATIONS__ = [{ kind: "Alert.alert", texts: ["Video"], stack: "", extra: 1 }];
+    expect(presentationShowing(global, ["Video", "OK"])).not.toBeNull();
+    expect(presentationShowing(global, ["Video", "Back", "Play"])).toBeNull();
   });
 
   it("does not forget an alert it never saw", () => {
