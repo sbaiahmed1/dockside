@@ -1,0 +1,56 @@
+{
+ "elements": [
+  {
+   "depth": 0,
+   "role": "AXApplication",
+   "roleDescription": "application",
+   "label": "Streamyfin",
+   "value": "",
+   "frame": {
+    "y": 0,
+    "x": 0,
+    "width": 402,
+    "height": 874
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXButton",
+   "roleDescription": "button",
+   "label": "Quality: Auto",
+   "value": "",
+   "frame": {
+    "y": 373.3333333333333,
+    "x": 136,
+    "width": 250,
+    "height": 42
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXButton",
+   "roleDescription": "button",
+   "label": "Audio: Arabic - AAC - Stereo - Default - ISO Media file produced by Google Inc.",
+   "value": "",
+   "frame": {
+    "y": 415.3333333333333,
+    "x": 136,
+    "width": 250,
+    "height": 82
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXButton",
+   "roleDescription": "button",
+   "label": "Dismiss context menu",
+   "value": "",
+   "frame": {
+    "y": 0,
+    "x": 0,
+    "width": 402,
+    "height": 874
+   }
+  }
+ ]
+}

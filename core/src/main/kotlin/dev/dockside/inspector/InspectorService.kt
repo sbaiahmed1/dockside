@@ -9,6 +9,7 @@ import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.TouchPoint
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -34,7 +35,8 @@ data class NormalizedRect(val x: Double, val y: Double, val width: Double, val h
 
 data class InspectedComponent(val name: String, val host: Boolean, val location: StackFrame?, val id: Int? = null)
 
-data class Inspection(val highlight: NormalizedRect?, val components: List<InspectedComponent>) {
+/** [native]: what is under the point is native UI drawn over the app; its first component is that element. */
+data class Inspection(val highlight: NormalizedRect?, val components: List<InspectedComponent>, val native: Boolean = false) {
     /** The component to open: the closest user component with a known location. */
     val primary: InspectedComponent?
         get() = components.firstOrNull { !it.host && it.location != null } ?: components.firstOrNull { it.location != null }
@@ -53,11 +55,80 @@ class InspectorService(private val ctx: DocksideContext) {
         mode.value = on
     }
 
-    suspend fun inspectAt(point: TouchPoint): Inspection? {
+    /**
+     * The components under [point]. Native UI drawn over the app (an alert, an action sheet, a native
+     * menu, navigation chrome) has no React view: the native accessibility tree finds it, and the
+     * inspection then names it and what opened it, not the React screen behind it. While an alert or a
+     * native menu is up it alone is inspected, as VoiceOver reads it alone. Sheets drawn by another
+     * process (share sheet, Apple Pay) are not placed: iOS reports their elements in their own frame. [nativeMaxAgeMillis] bounds how old the
+     * native tree may be (hovering reuses a recent one).
+     */
+    suspend fun inspectAt(point: TouchPoint, nativeMaxAgeMillis: Long = 300): Inspection? {
         val bridge = RuntimeBridge.getInstance(ctx)
         val raw = bridge.callAsync("inspectAt", buildJsonObject { put("x", point.x); put("y", point.y) })
-            as? JsonObject ?: return null
-        return parse(raw, bridge)
+            as? JsonObject
+        val react = raw?.let { parse(it, bridge) }
+        val native = nativeElements(nativeMaxAgeMillis)?.takeIf { it.isNotEmpty() } ?: return react
+        val hit = NativeOverlay.elementAt(native, point)
+        val menu = NativeOverlay.openMenu(native)
+        // The React answer fits the native element under the pointer: only a modal could overrule it.
+        val fits = hit == null || (react?.highlight != null && NativeOverlay.inside(react.highlight, hit.frame))
+        val answer = runCatching {
+            bridge.callAsync("nativeAt", buildJsonObject {
+                put("labels", JsonArray(native.map { kotlinx.serialization.json.JsonPrimitive(it.label) }))
+                menu?.let { bounds ->
+                    val backdrop = NativeOverlay.backdrop(native)!!
+                    put("menu", buildJsonObject {
+                        put("x", bounds.x); put("y", bounds.y); put("width", bounds.width); put("height", bounds.height)
+                        put("backdrop", buildJsonObject {
+                            put("x", backdrop.frame.x); put("y", backdrop.frame.y); put("width", backdrop.frame.width); put("height", backdrop.frame.height)
+                            put("label", backdrop.label)
+                        })
+                    })
+                }
+                if (!fits && hit != null) put("element", buildJsonObject {
+                    put("x", hit.frame.x); put("y", hit.frame.y); put("width", hit.frame.width); put("height", hit.frame.height)
+                    put("label", hit.label)
+                })
+            }, timeoutMillis = 3_000) as? JsonObject
+        }.getOrNull() ?: return react
+        val modal = answer["modal"]?.jsonPrimitive?.boolean == true
+        // A React sheet's backdrop, not a native menu: whatever is under the pointer is judged as usual.
+        val menuOpen = modal && menu != null && answer["menu"]?.jsonPrimitive?.boolean != false
+        if (!modal && (fits || answer["react"]?.jsonPrimitive?.boolean == true)) return react
+        val presenters = (answer["items"] as? JsonArray).orEmpty().map { it.jsonObject }.map { item ->
+            InspectedComponent(
+                item["name"].str() ?: "Anonymous",
+                item["host"]?.jsonPrimitive?.boolean ?: false,
+                location(item, bridge),
+                item["id"]?.jsonPrimitive?.content?.toIntOrNull(),
+            )
+        }
+        // While a modal is up, it alone is inspected: outside its elements, the modal as a whole.
+        if (hit == null) {
+            val whole = (if (menuOpen) menu else null) ?: NativeOverlay.bounds(native) ?: return react
+            val name = if (menuOpen) "Native menu" else "Native alert"
+            return Inspection(whole, listOf(InspectedComponent(name, host = true, location = null)) + presenters, native = true)
+        }
+        return Inspection(hit.frame, listOf(NativeOverlay.describe(hit)) + presenters, native = true)
+    }
+
+    private val nativeLock = kotlinx.coroutines.sync.Mutex()
+    private var nativeRead: Pair<Long, List<dev.dockside.a11y.NativeElement>?>? = null
+
+    /** The native tree of the selected device, read again when older than [maxAgeMillis]. */
+    private suspend fun nativeElements(maxAgeMillis: Long): List<dev.dockside.a11y.NativeElement>? = nativeLock.withLock {
+        val now = System.currentTimeMillis()
+        nativeRead?.let { (at, elements) -> if (now - at <= maxAgeMillis) return@withLock elements }
+        val devices = dev.dockside.device.DeviceManager.getInstance(ctx)
+        val device = devices.selected.value ?: return@withLock null
+        // iOS only for now: Android's dump takes about a second, too slow while hovering, and is untested here.
+        if (device.platform != dev.dockside.device.DevicePlatform.IOS) return@withLock null
+        val elements = withContext(Dispatchers.IO) {
+            runCatching { kotlinx.coroutines.withTimeoutOrNull(5_000) { dev.dockside.a11y.NativeAccessibility.read(device, null) } }.getOrNull()
+        }
+        nativeRead = System.currentTimeMillis() to elements
+        elements
     }
 
     private suspend fun parse(raw: JsonObject, bridge: RuntimeBridge): Inspection {

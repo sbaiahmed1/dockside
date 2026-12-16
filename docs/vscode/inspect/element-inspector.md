@@ -49,7 +49,7 @@ the same thing.
 | Daemon method or event | Kind | Params → result / payload |
 |---|---|---|
 | `inspector.setMode` | request | `{ on: boolean }` → `{ on }` |
-| `inspector.inspectAt` | request | `{ x: number, y: number }` (fractions of the screen) → `{ highlight: NormalizedRect \| null, components: [{ id?: number, name, host: boolean, location?: { file, line, column } }], primary?: number }` (index into `components`) |
+| `inspector.inspectAt` | request | `{ x: number, y: number }` (fractions of the screen) → `{ highlight: NormalizedRect \| null, components: [{ id?: number, name, host: boolean, location?: { file, line, column } }], primary?: number, native?: boolean }` (`primary`: index into `components`; `native`: see below) |
 | `inspector.hover` | request | `{ x, y } \| null` → `{ highlight: NormalizedRect \| null }` (cheap path while the pointer moves; also sets the layout overlay focus) |
 | `inspector.locateJsx` | request | `{ file, line, column, tagName }` (1-based line, 0-based column of `<`) → `{ elements: [{ id, name, host }], selected?: number, status?: string }`; selects the element in Styles/Components as `ElementLocator.onCaret` does |
 | `inspector/mode` | event | `{ on: boolean }` (also raised by the `rn_inspect_mode` MCP tool) |
@@ -57,6 +57,33 @@ the same thing.
 | `inspector/followStatus` | event | `{ text: string \| null }` ("<View> · rendered 3 times, showing the first …", "<Text> (home.tsx:12) is not on the device's screen, which shows /explore") |
 
 `NormalizedRect` is `{ x, y, width, height }` in fractions of the app's root view, as in `InspectorService.kt`.
+
+### Native UI and sheets
+
+Some of what the user points at has no React view, or is not where Fabric thinks it is:
+
+- **Native UI over the app**: an `Alert.alert`, an action sheet, a native menu (Expo UI, `@react-native-menu/menu`,
+  context menus), navigation chrome (native-stack header buttons, native tabs). `InspectorService.inspectAt` reads
+  the native accessibility tree (`NativeAccessibility.read`, cached 300 ms on a click and 1.5 s while hovering)
+  and the runtime's `nativeAt` (`runtime-js/src/presentations.ts`) decides:
+  - **A modal is up** (an alert the app opened, all its texts on screen; or a native menu, recognised by the
+    full-screen layer that dismisses it, unless a React view such as a bottom sheet's backdrop is that layer):
+    it alone is inspected, as VoiceOver reads it alone. The result has `native: true`: the native element under
+    the pointer (`Native Button "OK"`), or outside it the modal as a whole (`Native alert`, `Native menu`), then
+    what opened it: the `Alert.alert` / `Alert.prompt` / `ActionSheetIOS.showActionSheetWithOptions` call at its
+    call site (the runtime wraps those calls), or the component declaring the native menu nearest the popup.
+  - **Otherwise** the smallest native element under the point (`NativeOverlay.elementAt`) is checked against the
+    React answer: it stands when its view lies within that element, or when a shown React view has about the same
+    frame and, if it has any text or accessibility label, the same one. If not, the element is native chrome:
+    `native: true` with no opener.
+  - **Not covered**: sheets drawn by another process (the share sheet, Apple Pay). The native tree lists their
+    elements, but in the remote view's own coordinates. Android: the native tree is not read there yet (its
+    dump takes about a second); dialogs and menus on Android are still inspected as the React view behind them.
+- **Sheets presented by iOS** (`presentation: "modal"` / `"formSheet"`, `<Modal presentationStyle="pageSheet">`):
+  Fabric lays their content out from (0, 0), but iOS shows a page sheet lower and a form sheet centred on an
+  iPad. `inspectAt` in `runtime-js/src/inspector.ts` moves the point into the topmost sheet's coordinates and the
+  outline back (`presentedOffset`); the dimmed screen above a page sheet picks nothing. Verified with a page sheet on an
+  iPhone; form sheets on an iPad and RN `<Modal>` follow the same rule but are untested.
 
 ## VS Code surface
 

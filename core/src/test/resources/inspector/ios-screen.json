@@ -1,0 +1,472 @@
+{
+ "elements": [
+  {
+   "depth": 0,
+   "role": "AXApplication",
+   "roleDescription": "application",
+   "label": "Streamyfin",
+   "value": "",
+   "frame": {
+    "y": 0,
+    "x": 0,
+    "width": 402,
+    "height": 874
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXGroup",
+   "roleDescription": "Nav bar",
+   "label": "",
+   "value": "",
+   "frame": {
+    "y": 62,
+    "x": 0,
+    "width": 402,
+    "height": 54
+   }
+  },
+  {
+   "depth": 2,
+   "role": "AXButton",
+   "roleDescription": "back button",
+   "label": "Back",
+   "value": "",
+   "frame": {
+    "y": 62,
+    "x": 16,
+    "width": 44,
+    "height": 44
+   }
+  },
+  {
+   "depth": 2,
+   "role": "AXButton",
+   "roleDescription": "button",
+   "label": "Cast button",
+   "value": "Not connected",
+   "frame": {
+    "y": 72,
+    "x": 149.33333333333331,
+    "width": 24.33333396911621,
+    "height": 24
+   }
+  },
+  {
+   "depth": 2,
+   "role": "AXButton",
+   "roleDescription": "button",
+   "label": "SyncPlay",
+   "value": "",
+   "frame": {
+    "y": 72,
+    "x": 189.6666653951009,
+    "width": 24.33333396911621,
+    "height": 24
+   }
+  },
+  {
+   "depth": 2,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": "Arrow Down Circle",
+   "value": "",
+   "frame": {
+    "y": 72,
+    "x": 229.99999745686847,
+    "width": 24,
+    "height": 24
+   }
+  },
+  {
+   "depth": 2,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": "slideshow",
+   "value": "",
+   "frame": {
+    "y": 72,
+    "x": 270.000005086263,
+    "width": 24,
+    "height": 24
+   }
+  },
+  {
+   "depth": 2,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": "selected",
+   "value": "",
+   "frame": {
+    "y": 72,
+    "x": 310.000005086263,
+    "width": 24,
+    "height": 24
+   }
+  },
+  {
+   "depth": 2,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": "love",
+   "value": "",
+   "frame": {
+    "y": 72,
+    "x": 350.000005086263,
+    "width": 24,
+    "height": 24
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXStaticText",
+   "roleDescription": "text",
+   "label": "مسلسل شوفلي حل - الموسم 2007 - الحلقة الثالثة",
+   "value": "",
+   "frame": {
+    "y": 308,
+    "x": 16,
+    "width": 370,
+    "height": 64.33333587646484
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": "Season 3",
+   "value": "",
+   "frame": {
+    "y": 372.33333587646484,
+    "x": 16,
+    "width": 60,
+    "height": 17
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXStaticText",
+   "roleDescription": "text",
+   "label": "—",
+   "value": "",
+   "frame": {
+    "y": 372.33333587646484,
+    "x": 84,
+    "width": 12.333333015441895,
+    "height": 17
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXStaticText",
+   "roleDescription": "text",
+   "label": "Episode 125",
+   "value": "",
+   "frame": {
+    "y": 372.33333587646484,
+    "x": 104.33333587646484,
+    "width": 78.66666412353516,
+    "height": 17
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXStaticText",
+   "roleDescription": "text",
+   "label": "2007",
+   "value": "",
+   "frame": {
+    "y": 393.33333587646484,
+    "x": 16,
+    "width": 370,
+    "height": 17
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXStaticText",
+   "roleDescription": "text",
+   "label": "YouTube",
+   "value": "",
+   "frame": {
+    "y": 422.33333587646484,
+    "x": 24,
+    "width": 55,
+    "height": 17
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": "Play button",
+   "value": "",
+   "frame": {
+    "y": 459.3333282470703,
+    "x": 16,
+    "width": 310,
+    "height": 48
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXPopUpButton",
+   "roleDescription": "pop up button",
+   "label": "Media options",
+   "value": "",
+   "frame": {
+    "y": 459.3333282470703,
+    "x": 338,
+    "width": 48,
+    "height": 48
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": "مسلسل شوفلي حل - الموسم 2007 - الحلقة الأولى, S20:E125 - Choufli Hal",
+   "value": "",
+   "frame": {
+    "y": 529.3333282470703,
+    "x": -194,
+    "width": 200,
+    "height": 112.66666412353516
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": "مسلسل شوفلي حل - الموسم 2007 - الحلقة الثالثة, S20:E125 - Choufli Hal",
+   "value": "",
+   "frame": {
+    "y": 529.3333282470703,
+    "x": 16,
+    "width": 200,
+    "height": 112.66666412353516
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": "مسلسل شوفلي حل - الموسم 2007 - الحلقة الثانية, S20:E125 - Choufli Hal",
+   "value": "",
+   "frame": {
+    "y": 529.3333282470703,
+    "x": 226,
+    "width": 200,
+    "height": 112.66666412353516
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": "مسلسل شوفلي حل - الموسم 2007 - الحلقة الرابعة, S20:E125 - Choufli Hal",
+   "value": "",
+   "frame": {
+    "y": 529.3333282470703,
+    "x": 436,
+    "width": 200,
+    "height": 112.66666412353516
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": "مسلسل شوفلي حل - الموسم 2007 - الحلقة الخامسة, S20:E130 - Choufli Hal",
+   "value": "",
+   "frame": {
+    "y": 529.3333282470703,
+    "x": 646,
+    "width": 200,
+    "height": 112.66666412353516
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXStaticText",
+   "roleDescription": "text",
+   "label": "Video",
+   "value": "",
+   "frame": {
+    "y": 656,
+    "x": 16,
+    "width": 370,
+    "height": 28.33333396911621
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": ", 357.3 MB, , 1920x1080, , SDR, , vp9, , 1.14 Mbps, , 25 fps, More details",
+   "value": "",
+   "frame": {
+    "y": 700.3333320617676,
+    "x": 16,
+    "width": 370,
+    "height": 74.33333587646484
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXStaticText",
+   "roleDescription": "text",
+   "label": "Overview",
+   "value": "",
+   "frame": {
+    "y": 790.6666564941406,
+    "x": 16,
+    "width": 370,
+    "height": 28.33333396911621
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": "Connect Here:\n\nhttp://www.watania1.tn/\nhttps://www.facebook.com/TVN.Tunisie/\nhttps://twitter.com/Wat..., Show more",
+   "value": "",
+   "frame": {
+    "y": 826.9999885559082,
+    "x": 16,
+    "width": 370,
+    "height": 104.66666412353516
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXStaticText",
+   "roleDescription": "text",
+   "label": "Series",
+   "value": "",
+   "frame": {
+    "y": 947.6666870117188,
+    "x": 16,
+    "width": 54.33333206176758,
+    "height": 28.33333396911621
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXGenericElement",
+   "roleDescription": "",
+   "label": "Choufli Hal",
+   "value": "",
+   "frame": {
+    "y": 990.0000190734863,
+    "x": 16,
+    "width": 118,
+    "height": 177
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXStaticText",
+   "roleDescription": "text",
+   "label": "Cast & crew",
+   "value": "",
+   "frame": {
+    "y": 1181,
+    "x": 16,
+    "width": 103,
+    "height": 28.33333396911621
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXStaticText",
+   "roleDescription": "text",
+   "label": "Similar items",
+   "value": "",
+   "frame": {
+    "y": 1217.3333129882812,
+    "x": 16,
+    "width": 112,
+    "height": 28.33333396911621
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXStaticText",
+   "roleDescription": "text",
+   "label": "No similar items found",
+   "value": "",
+   "frame": {
+    "y": 1253.6666450500488,
+    "x": 16,
+    "width": 370,
+    "height": 17
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXGroup",
+   "roleDescription": "group",
+   "label": "Tab Bar",
+   "value": "",
+   "frame": {
+    "y": 791,
+    "x": 0,
+    "width": 402,
+    "height": 83
+   }
+  },
+  {
+   "depth": 2,
+   "role": "AXRadioButton",
+   "roleDescription": "tab",
+   "label": "Home",
+   "value": "1",
+   "frame": {
+    "y": 795,
+    "x": 25,
+    "width": 100.66666666666667,
+    "height": 54
+   }
+  },
+  {
+   "depth": 2,
+   "role": "AXRadioButton",
+   "roleDescription": "tab",
+   "label": "Library",
+   "value": "0",
+   "frame": {
+    "y": 795,
+    "x": 115.66666666666666,
+    "width": 100.66666666666666,
+    "height": 54
+   }
+  },
+  {
+   "depth": 2,
+   "role": "AXRadioButton",
+   "roleDescription": "tab",
+   "label": "More",
+   "value": "0",
+   "frame": {
+    "y": 795,
+    "x": 206.33333333333334,
+    "width": 100.66666666666666,
+    "height": 54
+   }
+  },
+  {
+   "depth": 2,
+   "role": "AXRadioButton",
+   "roleDescription": "tab",
+   "label": "Search",
+   "value": "0",
+   "frame": {
+    "y": 791,
+    "x": 319,
+    "width": 62,
+    "height": 62
+   }
+  }
+ ]
+}

@@ -23,9 +23,11 @@ data class InspectedItem(val id: Int? = null, val name: String, val host: Boolea
 /**
  * What is under a point: the element's outline and every component from the host view up to the screen.
  * [primary] is the index in [components] of the one to open (the closest user component with a location).
+ * [native]: native UI is drawn there (an alert, a native menu): the first component is that native element, the
+ * others what opened it, when known.
  */
 @Serializable
-data class InspectResult(val highlight: Rect? = null, val components: List<InspectedItem> = emptyList(), val primary: Int? = null)
+data class InspectResult(val highlight: Rect? = null, val components: List<InspectedItem> = emptyList(), val primary: Int? = null, val native: Boolean = false)
 
 @Serializable
 data class InspectMode(val on: Boolean)
