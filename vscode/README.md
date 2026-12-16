@@ -1,7 +1,27 @@
-# Dockside for VS Code
+<p align="center">
+  <img width="100%" src="https://raw.githubusercontent.com/sbaiahmed1/dockside/main/.github/assets/vscode/banner.jpg" alt="Dockside">
+</p>
 
-Run your React Native or Expo app beside your code. Dockside puts the iOS Simulator or the Android emulator in
-VS Code's side bar, so you can tap, inspect and debug the app without leaving the editor.
+<h3 align="center">Run your React Native or Expo app beside your code.</h3>
+
+<p align="center">
+  The iOS Simulator or the Android emulator, in VS Code's side bar.<br>
+  Tap the app, select an element and land on its JSX.
+</p>
+
+<p align="center">
+  <a href="#quick-start"><b>Quick start</b></a> ·
+  <a href="#features"><b>Features</b></a> ·
+  <a href="#agents"><b>Agents</b></a> ·
+  <a href="#settings"><b>Settings</b></a> ·
+  <a href="https://github.com/sbaiahmed1/dockside"><b>GitHub</b></a>
+</p>
+
+<p align="center">
+  <img width="100%" src="https://raw.githubusercontent.com/sbaiahmed1/dockside/main/.github/assets/vscode/inspect.jpg" alt="VS Code with a product list on the iPhone simulator in the side bar. Selecting a product title opened its Text tag in the editor and shows its box model and styles.">
+</p>
+
+<p align="center"><sub>Select a title on the device: the editor opens its <code>&lt;Text&gt;</code>, and Dockside shows its box model and styles.</sub></p>
 
 ## Quick start
 
@@ -10,14 +30,33 @@ VS Code's side bar, so you can tap, inspect and debug the app without leaving th
 3. Turn on **Inspect Element** (<kbd>Cmd</kbd>+<kbd>Alt</kbd>+<kbd>I</kbd>) and select a title in the app. The
    editor opens its JSX.
 
-### Requirements
-
-- VS Code 1.106 or later on a Mac with Apple silicon
-- React Native 0.76+ or Expo SDK 52+
-- Xcode with a simulator for iOS
-- Android SDK with a virtual device for Android
+> **Requirements:** VS Code 1.106+ on a Mac with Apple silicon · React Native 0.76+ or Expo SDK 52+ · Xcode with
+> a simulator for iOS · Android SDK with a virtual device for Android
 
 ## Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<img src="https://raw.githubusercontent.com/sbaiahmed1/dockside/main/.github/assets/vscode/panel-inspect.jpg" alt="The component tree, box model and styles of a selected title">
+<p><b>Inspect</b><br>Browse the component tree, edit styles on the device and save them to your code.</p>
+</td>
+<td width="50%" valign="top">
+<img src="https://raw.githubusercontent.com/sbaiahmed1/dockside/main/.github/assets/vscode/panel-a11y.jpg" alt="The accessibility audit listing errors and warnings with their EN 301 549 clauses">
+<p><b>Audit accessibility</b><br>Missing labels, small targets and low contrast, with the issues in the editor and quick fixes.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="https://raw.githubusercontent.com/sbaiahmed1/dockside/main/.github/assets/vscode/panel-timeline.jpg" alt="The timeline of taps, routes, logs, requests and state changes beside a replay of the screen">
+<p><b>Replay the last 30 seconds</b><br>Taps, routes, requests, logs and state changes on one timeline. Export it as a bug report.</p>
+</td>
+<td width="50%" valign="top">
+<img src="https://raw.githubusercontent.com/sbaiahmed1/dockside/main/.github/assets/vscode/panel-network.jpg" alt="The network inspector showing the headers of a request">
+<p><b>Inspect the network</b><br>Read requests and responses, mock a response, resend an edited request or slow the network down.</p>
+</td>
+</tr>
+</table>
 
 ### Run and debug
 
@@ -25,7 +64,6 @@ VS Code's side bar, so you can tap, inspect and debug the app without leaving th
 - Switch between build flavours (`APP_ENV` values, `eas.json` profiles)
 - Attach VS Code's debugger to Hermes and stop at breakpoints
 - Read JavaScript and native logs, and open a log line in the editor
-- Inspect network requests, mock a response or resend an edited request, and slow the network down
 - See crashes with their stack
 - Open a route or a deep link, and go back in the app
 - Change the device's appearance, text size, language, location and permissions, or send a push notification
@@ -33,15 +71,11 @@ VS Code's side bar, so you can tap, inspect and debug the app without leaving th
 ### Inspect
 
 - Select an element on the device to open its JSX, or put the cursor in a JSX tag to outline it on the device
-- Browse the component tree, and edit styles on the device and save them to your code
 - Preview one component on the device and edit its props
-- Audit accessibility: missing labels and roles, low contrast, text that ignores the text size, with quick
-  fixes in the editor
 - Lay a Figma frame or an image over the screen, and slow down or step through animations
 
 ### Understand
 
-- Replay the last 30 seconds of taps, requests, logs and errors, and export them as a bug report
 - Profile the CPU and React renders, and compare heap snapshots
 - Read the app's Redux, Zustand, Jotai and React Query state, jump back to an earlier state, and edit its storage
 - Add your app's own commands and panels
@@ -84,9 +118,11 @@ Search for **Dockside** in the settings. The most used:
 Dockside has no telemetry. Everything stays on your machine, apart from public package information for upgrades
 and the Figma frames you load. See [Privacy](https://github.com/sbaiahmed1/dockside/blob/main/PRIVACY.md).
 
-## Links
+---
 
-- [Dockside for WebStorm and IntelliJ IDEA](https://plugins.jetbrains.com/plugin/36860-dockside)
-- [Issues](https://github.com/sbaiahmed1/dockside/issues)
-- [Source and development](https://github.com/sbaiahmed1/dockside/blob/main/CONTRIBUTING.md)
-- [MIT license](https://github.com/sbaiahmed1/dockside/blob/main/LICENSE)
+<p align="center">
+  <a href="https://plugins.jetbrains.com/plugin/36860-dockside">Dockside for WebStorm and IntelliJ IDEA</a> ·
+  <a href="https://github.com/sbaiahmed1/dockside/issues">Issues</a> ·
+  <a href="https://github.com/sbaiahmed1/dockside/blob/main/CONTRIBUTING.md">Contributing</a> ·
+  <a href="https://github.com/sbaiahmed1/dockside/blob/main/LICENSE">MIT license</a>
+</p>
