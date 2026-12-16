@@ -262,13 +262,14 @@ object DocksideTools {
             }
         },
 
-        tool("rn_inspect_at", "Finds the React components at a point of the screen (fractions) and where they are defined in the source.",
+        tool("rn_inspect_at", "Finds the React components at a point of the screen (fractions) and where they are defined in the source. Over native UI (an alert, a native menu or sheet), names the native element and what opened it.",
             num("x"), num("y")) { ctx, args ->
             val inspector = InspectorService.getInstance(ctx)
             val inspection = inspector.inspectAt(TouchPoint(args.double("x"), args.double("y")))
                 ?: throw ToolError("No React component found. Is the app running in development mode?")
             if (inspector.mode.value) inspector.shown.value = inspection.highlight
             buildString {
+                if (inspection.native) appendLine("Native UI drawn over the app (no React view). Then what opened it, if known:")
                 inspection.highlight?.let { appendLine("Bounds (fractions): x=%.3f y=%.3f w=%.3f h=%.3f".format(java.util.Locale.ROOT, it.x, it.y, it.width, it.height)) }
                 inspection.components.take(15).forEach { c ->
                     appendLine("${c.name}${c.location?.let { "  ${it.file}:${it.line}" }.orEmpty()}")

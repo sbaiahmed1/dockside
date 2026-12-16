@@ -260,7 +260,7 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
         screen.onInspectHover = { hovers.trySend(it) }
         uiScope.launch {
             for (point in hovers) {
-                val inspection = runCatching { inspector.inspectAt(point) }.getOrNull()
+                val inspection = runCatching { inspector.inspectAt(point, nativeMaxAgeMillis = 1_500) }.getOrNull()
                 if (screen.inspectMode) screen.highlight = inspection?.highlight?.let { toDisplayed(it) }
                 // The Layout overlay shows the box model of what is under the pointer.
                 dev.dockside.overlay.LayoutOverlayService.getInstance(project).hovered =
@@ -289,7 +289,13 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
                 } else {
                     val target = inspection.primary
                     if (target == null || !inspector.open(target)) {
-                        statusLabel.text = "No source location for ${inspection.components.firstOrNull()?.name}."
+                        statusLabel.text = if (inspection.native) {
+                            "${inspection.components.first().name} is native UI: no React component draws it, and Dockside could not tell what opened it."
+                        } else {
+                            "No source location for ${inspection.components.firstOrNull()?.name}."
+                        }
+                    } else if (inspection.native) {
+                        statusLabel.text = "${inspection.components.first().name} is native UI, opened by ${target.name}."
                     }
                     setInspect(false)
                 }
@@ -420,7 +426,8 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
     private fun toDisplayed(rect: dev.dockside.inspector.NormalizedRect) = rect
 
     private fun showHierarchy(inspection: Inspection, event: java.awt.event.MouseEvent) {
-        val items = inspection.components.filter { it.location != null || !it.host }
+        // Native UI: its element stays at the top (grayed, no source), what opened it below.
+        val items = inspection.components.filterIndexed { i, it -> it.location != null || !it.host || (inspection.native && i == 0) }
         com.intellij.openapi.ui.popup.JBPopupFactory.getInstance()
             .createPopupChooserBuilder(items)
             .setTitle("Components")

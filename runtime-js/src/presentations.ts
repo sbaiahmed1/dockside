@@ -1,0 +1,294 @@
+import type { Runtime } from "./bridge";
+import { type Fiber, hostBox, HOST_COMPONENT, HOST_TEXT } from "./fiber";
+import { isDevOverlay, isInactiveScreen, selectedTabOf } from "./a11y";
+import { describeChain, type InspectedItem, offsetOf, type Rect, rootHostInstances, measureRoot } from "./inspector";
+
+/**
+ * Native UI the app opens from JavaScript: an alert or an action sheet has no React view, so the
+ * inspector finds it in the native tree and names the call that opened it.
+ */
+export interface Presentation {
+  /** The call, e.g. Alert.alert. */
+  kind: string;
+  /** The texts it shows (title, message, buttons): how it is recognised in the native tree. */
+  texts: string[];
+  /** The JavaScript stack of the call. */
+  stack: string;
+}
+
+interface Target {
+  path: string;
+  method: string;
+  kind: string;
+  texts: (args: any[]) => unknown[];
+}
+
+const TARGETS: Target[] = [
+  {
+    path: "Libraries/Alert/Alert.js", method: "alert", kind: "Alert.alert",
+    texts: (a) => [a[0], a[1], ...(Array.isArray(a[2]) ? a[2].map((b: any) => b?.text) : [])],
+  },
+  {
+    path: "Libraries/Alert/Alert.js", method: "prompt", kind: "Alert.prompt",
+    texts: (a) => [a[0], a[1], ...(Array.isArray(a[2]) ? a[2].map((b: any) => b?.text) : [])],
+  },
+  {
+    path: "Libraries/ActionSheetIOS/ActionSheetIOS.js", method: "showActionSheetWithOptions", kind: "ActionSheetIOS.showActionSheetWithOptions",
+    texts: (a) => [a[0]?.title, a[0]?.message, ...(Array.isArray(a[0]?.options) ? a[0].options : [])],
+  },
+];
+
+const KEPT = 10;
+
+/** Recent presentations, newest last. */
+export function presentations(global: any): Presentation[] {
+  return (global.__DOCKSIDE_PRESENTATIONS__ ??= []);
+}
+
+/**
+ * Loads a module of Metro's registry by its path (development builds keep it), initializing it when
+ * nothing required it yet: with inline requires, Alert is loaded on its first call, too late to wrap.
+ */
+function requireByPath(global: any, path: string): any {
+  const metro = global.__r;
+  const modules = typeof metro?.getModules === "function" ? metro.getModules() : null;
+  if (!modules) return null;
+  const entries: [any, any][] = typeof modules.entries === "function" ? Array.from(modules.entries()) : Object.entries(modules);
+  for (const [id, mod] of entries) {
+    if (typeof mod?.verboseName !== "string" || !mod.verboseName.endsWith(path)) continue;
+    try {
+      const exports = mod.isInitialized ? mod.publicModule?.exports : metro(Number(id));
+      return exports?.default ?? exports;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Wraps one call. Its own function, not a loop body: Hermes shares a loop's `const` between iterations,
+ * so wrappers made in the loop would all call the last original.
+ */
+function wrap(global: any, target: Target): boolean {
+  const owner = requireByPath(global, target.path);
+  const original = owner?.[target.method];
+  if (typeof original !== "function") return false;
+  if (original.__docksideWrapped) return true;
+  const wrapper = function (this: any, ...args: any[]) {
+    // On iOS Alert.alert calls Alert.prompt: the outer call is the one the app made.
+    if (global.__DOCKSIDE_PRESENTING__) return original.apply(this, args);
+    try {
+      const list = presentations(global);
+      const texts = target.texts(args).filter((t): t is string => typeof t === "string" && t.trim() !== "");
+      list.push({ kind: target.kind, texts, stack: new Error().stack ?? "" });
+      if (list.length > KEPT) list.splice(0, list.length - KEPT);
+    } catch {
+      // never break the app's call
+    }
+    global.__DOCKSIDE_PRESENTING__ = true;
+    try {
+      return original.apply(this, args);
+    } finally {
+      global.__DOCKSIDE_PRESENTING__ = false;
+    }
+  };
+  (wrapper as any).__docksideWrapped = true;
+  owner[target.method] = wrapper;
+  return true;
+}
+
+/** Wraps the calls that open native UI, to remember where each was opened. */
+export function wrapPresenters(global: any): number {
+  let wrapped = 0;
+  for (let i = 0; i < TARGETS.length; i++) if (wrap(global, TARGETS[i])) wrapped++;
+  return wrapped;
+}
+
+/**
+ * The newest presentation on screen: all its texts are among [labels] (the native elements' labels;
+ * iOS exposes only the alert while it is up), [label] (the element pointed at) one of them. One shared
+ * text is not enough: "Cancel" outlives the alert that showed it.
+ */
+export function presentationShowing(global: any, labels: string[], label?: string): Presentation | null {
+  const shown = new Set(labels.map((l) => l.trim()).filter((l) => l !== ""));
+  const list = presentations(global);
+  for (let i = list.length - 1; i >= 0; i--) {
+    const texts = list[i].texts.map((t) => t.trim());
+    if (texts.length === 0 || !texts.every((t) => shown.has(t))) continue;
+    if (label !== undefined && !texts.includes(label.trim())) continue;
+    return list[i];
+  }
+  return null;
+}
+
+/** Native menus declared in React (Expo UI, @react-native-menu/menu, react-native-ios-context-menu, zeego). */
+// Expo UI names its hosts ViewManagerAdapter_ExpoUI_MenuView_1: a suffix may follow.
+const MENU = /Menu(View)?(_\d+)?$|ContextMenu|MenuButton/;
+
+function iou(a: Rect, b: Rect): number {
+  const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  if (w <= 0 || h <= 0) return 0;
+  const inter = w * h;
+  return inter / (a.width * a.height + b.width * b.height - inter);
+}
+
+function gap(a: Rect, b: Rect): number {
+  const dx = Math.max(0, a.x - (b.x + b.width), b.x - (a.x + a.width));
+  const dy = Math.max(0, a.y - (b.y + b.height), b.y - (a.y + a.height));
+  return Math.hypot(dx, dy);
+}
+
+function textOf(fiber: Fiber): string {
+  let out = "";
+  const visit = (f: Fiber | null) => {
+    for (let n = f; n; n = n.sibling) {
+      if (n.tag === HOST_TEXT && (typeof n.memoizedProps === "string" || typeof n.memoizedProps === "number")) out += String(n.memoizedProps);
+      visit(n.child);
+    }
+  };
+  visit(fiber.child);
+  return out.trim();
+}
+
+/** Every host view of the screens shown now, with its frame on the screen. */
+function shownHosts(global: any, rootFiber: Fiber, size: { width: number; height: number }, each: (fiber: Fiber, frame: Rect) => void) {
+  const visit = (first: Fiber | null, tab: string | null) => {
+    for (let node = first; node; node = node.sibling) {
+      if (isInactiveScreen(node as any, tab) || isDevOverlay(node as any)) continue;
+      if (node.tag === HOST_COMPONENT) {
+        const box = hostBox(global, node);
+        if (box && (box.width > 0 || box.height > 0)) {
+          const offset = offsetOf(global, node, size);
+          each(node, { x: box.x + offset.x, y: box.y + offset.y, width: box.width, height: box.height });
+        }
+      }
+      visit(node.child, selectedTabOf(node as any) ?? tab);
+    }
+  };
+  visit(rootFiber.child, null);
+}
+
+export interface NativeAtArgs {
+  /** The labels of every native element on screen. */
+  labels: string[];
+  /**
+   * The bounds of an open native menu, in fractions of the screen, with the full-screen layer that
+   * dismisses it; absent when none is open. A React sheet's backdrop looks the same: then no menu is open.
+   */
+  menu?: { x: number; y: number; width: number; height: number; backdrop?: { x: number; y: number; width: number; height: number; label: string } };
+  /**
+   * The native element under the pointer, in fractions of the screen, when the React answer does not
+   * fit it: is a React view that element?
+   */
+  element?: { x: number; y: number; width: number; height: number; label: string };
+}
+
+export interface NativeAtResult {
+  /** A modal native UI is up (an alert the app opened, an open native menu): it alone can be inspected. */
+  modal: boolean;
+  /** A React view is the element: the React inspection stands. */
+  react: boolean;
+  /** False when the full-screen layer taken for a native menu's is a React view (a sheet's backdrop). */
+  menu?: boolean;
+  /** What opened the native UI: the call, or the React component that declares the native menu. */
+  items: (InspectedItem & { stack?: string })[];
+}
+
+function presenter(p: Presentation): InspectedItem & { stack: string } {
+  const title = p.texts[0];
+  return { name: title ? `${p.kind}("${title}")` : p.kind, host: false, stack: p.stack };
+}
+
+/**
+ * Whether native UI is in front at the pointer, and what presented it. A modal one (an alert the app
+ * opened, a native menu) takes the whole inspection while it is up, as it takes VoiceOver's: what is
+ * behind it is not inspected until it is dismissed. Otherwise a native element under the pointer (a
+ * header button, a tab) is told apart from a React view at the same place.
+ */
+export async function nativeAt(global: any, args: NativeAtArgs): Promise<NativeAtResult> {
+  const none: NativeAtResult = { modal: false, react: false, items: [] };
+  // iOS exposes only the alert while it is up: all its texts are there.
+  const alert = presentationShowing(global, args.labels ?? []);
+  if (alert) return { modal: true, react: false, items: [presenter(alert)] };
+  if (!args.menu && !args.element) return none;
+
+  const hook = global.__REACT_DEVTOOLS_GLOBAL_HOOK__;
+  const root = rootHostInstances(global)[0];
+  const size = root ? await measureRoot(root) : null;
+  if (!hook || !root || !size || size.width === 0) return { ...none, modal: !!args.menu };
+  const scale = (r: { x: number; y: number; width: number; height: number }): Rect =>
+    ({ x: r.x * size.width, y: r.y * size.height, width: r.width * size.width, height: r.height * size.height });
+  let rootFiber: Fiber | null = null;
+  for (const id of hook.renderers.keys()) {
+    hook.getFiberRoots(id)?.forEach((r: any) => {
+      if (!rootFiber) rootFiber = r.current;
+    });
+  }
+  if (!rootFiber) return { ...none, modal: !!args.menu };
+
+  let menuOpen = !!args.menu;
+  if (args.menu?.backdrop) {
+    const backdrop = scale(args.menu.backdrop);
+    const label = (args.menu.backdrop.label ?? "").trim();
+    shownHosts(global, rootFiber, size, (fiber, frame) => {
+      if (menuOpen && iou(frame, backdrop) >= 0.8 && labelled(fiber, label)) menuOpen = false;
+    });
+  }
+  if (args.menu && menuOpen) {
+    // A menu opens next to what declared it.
+    const popup = scale(args.menu);
+    let menu: { fiber: Fiber; gap: number } | null = null;
+    shownHosts(global, rootFiber, size, (fiber, frame) => {
+      if (!MENU.test(String(fiber.type ?? ""))) return;
+      const d = gap(frame, popup);
+      if (!menu || d < menu.gap) menu = { fiber, gap: d };
+    });
+    const found = menu as { fiber: Fiber; gap: number } | null;
+    return { modal: true, react: false, items: found && found.gap <= size.height * 0.1 ? describeChain(found.fiber) : [] };
+  }
+
+  if (!args.element) return { modal: false, react: false, menu: false, items: [] };
+  const element = args.element;
+  const target = scale(element);
+  const label = (element.label ?? "").trim();
+  let react = false;
+  shownHosts(global, rootFiber, size, (fiber, frame) => {
+    if (react || frame.width <= 0 || frame.height <= 0) return;
+    if (iou(frame, target) >= 0.5 && saysLabel(fiber, label)) react = true;
+  });
+  return args.menu ? { modal: false, react, menu: false, items: [] } : { modal: false, react, items: [] };
+}
+
+/** Whether a view's own accessibility label is [label] (a React sheet's backdrop is labelled so). */
+function labelled(fiber: Fiber, label: string): boolean {
+  const props: any = fiber.memoizedProps ?? {};
+  const own = props.accessibilityLabel ?? props["aria-label"];
+  return label !== "" && typeof own === "string" && normalize(own) === normalize(label);
+}
+
+// Icon fonts draw private-use characters: they say nothing.
+const normalize = (s: string) => s.toLowerCase().replace(/[\s\p{P}\p{S}\p{Co}\p{Cf}]/gu, "");
+
+/**
+ * Whether a React view can be the native element labelled [label]: its texts and accessibility label
+ * say it (each part of a grouped label, which iOS joins with commas). A view that says nothing (an icon,
+ * an image) is judged by its frame alone.
+ */
+export function saysLabel(fiber: Fiber, label: string): boolean {
+  if (label === "") return true;
+  const props: any = fiber.memoizedProps ?? {};
+  const said = [props.accessibilityLabel, props["aria-label"], textOf(fiber)].filter((t) => typeof t === "string").join(" ");
+  const hay = normalize(said);
+  if (hay === "") return true;
+  return label.split(/,\s*/).map(normalize).filter((p) => p !== "").every((p) => hay.includes(p));
+}
+
+export function installPresentations(runtime: Runtime, global: any) {
+  wrapPresenters(global);
+  runtime.register("nativeAt", async (args: NativeAtArgs) => {
+    wrapPresenters(global);
+    return nativeAt(global, args);
+  });
+}

@@ -1,0 +1,69 @@
+{
+ "elements": [
+  {
+   "depth": 0,
+   "role": "AXApplication",
+   "roleDescription": "application",
+   "label": "Streamyfin",
+   "value": "",
+   "frame": {
+    "y": 0,
+    "x": 0,
+    "width": 402,
+    "height": 874
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXStaticText",
+   "roleDescription": "text",
+   "label": "Test alert",
+   "value": "",
+   "frame": {
+    "y": 397,
+    "x": 71,
+    "width": 260,
+    "height": 20.333333333333314
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXStaticText",
+   "roleDescription": "text",
+   "label": "body",
+   "value": "",
+   "frame": {
+    "y": 424.6666666666667,
+    "x": 71,
+    "width": 260,
+    "height": 18
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXButton",
+   "roleDescription": "button",
+   "label": "Cancel",
+   "value": "",
+   "frame": {
+    "y": 463,
+    "x": 57,
+    "width": 140,
+    "height": 48
+   }
+  },
+  {
+   "depth": 1,
+   "role": "AXButton",
+   "roleDescription": "button",
+   "label": "OK",
+   "value": "",
+   "frame": {
+    "y": 463,
+    "x": 205,
+    "width": 140,
+    "height": 48
+   }
+  }
+ ]
+}

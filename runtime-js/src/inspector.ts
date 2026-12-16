@@ -272,6 +272,54 @@ export function pointerEventsOf(fiber: Fiber): string | undefined {
   return fromStyle ?? (typeof props.pointerEvents === "string" ? props.pointerEvents : undefined);
 }
 
+/** Host views of containers iOS presents natively (a sheet or a modal): their content is laid out from their own origin. */
+const PRESENTED = /^(RNSModalScreen|RCTModalHostView|ModalHostView)$/;
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * Where a natively presented container sits on the screen. Fabric lays a sheet's content out from
+ * (0, 0), as if it filled the screen; iOS shows it lower (a page sheet, a form sheet with detents,
+ * anchored at the bottom on a phone) or centered (a form sheet on an iPad).
+ */
+export function presentedOffset(box: Rect, root: { width: number; height: number }): Point {
+  const narrower = box.width < root.width - 1;
+  const shorter = box.height < root.height - 1;
+  if (narrower) return { x: (root.width - box.width) / 2, y: (root.height - box.height) / 2 };
+  if (shorter) return { x: 0, y: root.height - box.height };
+  return { x: 0, y: 0 };
+}
+
+/** The presented containers on screen in [root]'s tree, in drawing order (the topmost last). */
+export function presentedContainers(global: any, root: any): Fiber[] {
+  const rootFiber = rootFiberOf(global, root);
+  if (!rootFiber) return [];
+  const found: Fiber[] = [];
+  const visit = (first: Fiber | null, tab: string | null) => {
+    for (let node = first; node; node = node.sibling) {
+      if (isInactiveScreen(node as any, tab) || isDevOverlay(node as any)) continue;
+      if (node.tag === 5 && PRESENTED.test(String(node.type ?? ""))) found.push(node);
+      visit(node.child, selectedTabOf(node as any) ?? tab);
+    }
+  };
+  visit(rootFiber.child, null);
+  return found;
+}
+
+/** The screen offset of the presented container [fiber] is in (0, 0 outside any). */
+export function offsetOf(global: any, fiber: Fiber, root: { width: number; height: number }): Point {
+  for (let f: Fiber | null = fiber; f; f = f.return) {
+    if (f.tag === 5 && PRESENTED.test(String(f.type ?? ""))) {
+      const box = hostBox(global, f);
+      return box ? presentedOffset(box, root) : { x: 0, y: 0 };
+    }
+  }
+  return { x: 0, y: 0 };
+}
+
 export async function inspectAt(global: any, nx: number, ny: number): Promise<InspectResult> {
   let empty: InspectResult | null = null;
   // The best root first; another one (a second surface) when nothing is found there.
@@ -279,14 +327,24 @@ export async function inspectAt(global: any, nx: number, ny: number): Promise<In
     const size = await measureRoot(root);
     if (!size || size.width === 0) continue;
     if (!empty) empty = { frame: null, root: size, items: [] };
-    const data = await viewDataAt(global, root, nx * size.width, ny * size.height);
+    // Over a sheet, the point is moved into the sheet's own coordinates, and the frame found back.
+    const top = presentedContainers(global, root).pop();
+    const box = top ? hostBox(global, top) : null;
+    const offset = box ? presentedOffset(box, size) : { x: 0, y: 0 };
+    const x = nx * size.width - offset.x;
+    const y = ny * size.height - offset.y;
+    const shift = (frame: Rect | null) => frame && { ...frame, x: frame.x + offset.x, y: frame.y + offset.y };
+    // Outside the sheet (the dimmed screen above a page sheet) nothing can be picked.
+    if (box && (x < 0 || y < 0 || x > box.width || y > box.height)) continue;
+    const data = await viewDataAt(global, root, x, y);
     if (data) {
       // Fabric found a view of a tab or screen that is mounted but not shown: look again, without them.
       if (data.closestInstance && inHiddenScreen(data.closestInstance)) {
-        const shown = shownHostAt(global, root, nx * size.width, ny * size.height);
-        if (shown) return { frame: shown.frame, root: size, items: describeChain(shown.fiber) };
+        const shown = shownHostAt(global, root, x, y);
+        if (shown) return { frame: shift(shown.frame), root: size, items: describeChain(shown.fiber) };
       }
-      return resultOf(data, size);
+      const result = resultOf(data, size);
+      return { ...result, frame: shift(result.frame) };
     }
   }
   return empty ?? { frame: null, root: { width: 0, height: 0 }, items: [] };

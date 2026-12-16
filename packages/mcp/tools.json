@@ -229,7 +229,7 @@
         },
         {
             "name": "rn_inspect_at",
-            "description": "Finds the React components at a point of the screen (fractions) and where they are defined in the source.",
+            "description": "Finds the React components at a point of the screen (fractions) and where they are defined in the source. Over native UI (an alert, a native menu or sheet), names the native element and what opened it.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

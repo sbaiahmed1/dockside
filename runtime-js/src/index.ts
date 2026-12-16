@@ -1,5 +1,6 @@
 import { createRuntime, GLOBAL, type Runtime } from "./bridge";
 import { installInspector } from "./inspector";
+import { installPresentations } from "./presentations";
 import { installNetwork, installNetworkInterception } from "./network";
 import { installRenders } from "./renders";
 import { installRouter } from "./router";
@@ -41,6 +42,7 @@ function install(): Runtime {
     return true;
   });
   installInspector(runtime, globalThis);
+  installPresentations(runtime, globalThis);
   installNetwork(runtime, globalThis);
   // JavaScript requests are always captured here; the DevTools Network domain is not enabled in
   // every React Native build, and covers only what JavaScript cannot see (images, native loads).

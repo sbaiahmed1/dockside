@@ -1076,6 +1076,7 @@ export interface InspectResult {
   highlight?: Rect;
   components?: InspectedItem[];
   primary?: number;
+  native?: boolean;
 }
 
 export interface InspectedItem {

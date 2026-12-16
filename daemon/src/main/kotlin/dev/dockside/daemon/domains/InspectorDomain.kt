@@ -50,7 +50,7 @@ class InspectorDomain(private val context: () -> DocksideContext) : Domain {
                 InspectedItem(c.id, c.name, c.host, c.location?.let { SourceLocation(it.file, it.line, it.column) })
             }
             val primary = inspection.primary?.let { inspection.components.indexOf(it) }?.takeIf { it >= 0 }
-            InspectResult(inspection.highlight?.let(Rect::of), components, primary)
+            InspectResult(inspection.highlight?.let(Rect::of), components, primary, inspection.native)
         }
         connection.handle(InspectorProtocol.hover) { p ->
             val ctx = context()
@@ -59,7 +59,7 @@ class InspectorDomain(private val context: () -> DocksideContext) : Domain {
                 overlay.hovered = null
                 return@handle Highlight()
             }
-            val inspection = runCatching { inspector().inspectAt(point(p.x, p.y)) }.getOrNull()
+            val inspection = runCatching { inspector().inspectAt(point(p.x, p.y), nativeMaxAgeMillis = 1_500) }.getOrNull()
             // The Layout overlay shows the box model of what is under the pointer.
             overlay.hovered = if (inspector().mode.value) inspection?.components?.firstOrNull { it.host && it.id != null }?.id else null
             Highlight(inspection?.highlight?.let(Rect::of))
