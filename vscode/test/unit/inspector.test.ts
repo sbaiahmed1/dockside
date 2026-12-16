@@ -69,6 +69,7 @@ describe('the device view', () => {
     const opener = { name: 'Alert.alert("Delete?")', host: false, location: { file: '/app/Downloads.tsx', line: 40, column: 4 } };
     const opened = { native: true, components: [alertButton, opener], primary: 1 };
     expect(pickNote(opened, true)).toBe('Native Button "OK" is native UI, opened by Alert.alert("Delete?").');
+    expect(pickNote(opened, false)).toBe('Native Button "OK" is native UI, opened by Alert.alert("Delete?"), whose source could not be opened.');
     expect(pickNote({ native: true, components: [alertButton] }, false)).toMatch(/^Native Button "OK" is native UI: no React component draws it/);
     // The native element stays in the hierarchy, though it has no source.
     expect(hierarchyRows(opened).map((r) => r.item.name)).toEqual(['Native Button "OK"', 'Alert.alert("Delete?")']);
