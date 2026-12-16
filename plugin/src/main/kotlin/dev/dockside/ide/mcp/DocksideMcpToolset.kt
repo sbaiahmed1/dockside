@@ -104,7 +104,7 @@ class DocksideMcpToolset : McpToolset {
     suspend fun networkRequestDetails(id: String): String = run("rn_network_request_details", "id" to id)
 
     @McpTool(name = "rn_inspect_at")
-    @McpDescription("Finds the React components at a point of the screen (fractions) and where they are defined in the source.")
+    @McpDescription("Finds the React components at a point of the screen (fractions) and where they are defined in the source. Over native UI (an alert, a native menu or sheet), names the native element and what opened it.")
     suspend fun inspectAt(x: Double, y: Double): String = run("rn_inspect_at", "x" to x, "y" to y)
 
     @McpTool(name = "rn_inspect_mode")
