@@ -60,8 +60,8 @@ class InspectorService(private val ctx: DocksideContext) {
      * menu, navigation chrome) has no React view: the native accessibility tree finds it, and the
      * inspection then names it and what opened it, not the React screen behind it. While an alert or a
      * native menu is up it alone is inspected, as VoiceOver reads it alone. Sheets drawn by another
-     * process (share sheet, Apple Pay) are not placed: iOS reports their elements in their own frame. [nativeMaxAgeMillis] bounds how old the
-     * native tree may be (hovering reuses a recent one).
+     * process (share sheet, Apple Pay) are not placed: iOS reports their elements in their own frame.
+     * [nativeMaxAgeMillis] bounds how old the native tree may be (hovering reuses a recent one).
      */
     suspend fun inspectAt(point: TouchPoint, nativeMaxAgeMillis: Long = 300): Inspection? {
         val bridge = RuntimeBridge.getInstance(ctx)
@@ -71,8 +71,11 @@ class InspectorService(private val ctx: DocksideContext) {
         val native = nativeElements(nativeMaxAgeMillis)?.takeIf { it.isNotEmpty() } ?: return react
         val hit = NativeOverlay.elementAt(native, point)
         val menu = NativeOverlay.openMenu(native)
-        // The React answer fits the native element under the pointer: only a modal could overrule it.
-        val fits = hit == null || (react?.highlight != null && NativeOverlay.inside(react.highlight, hit.frame))
+        // The React view found lies within the native element: the runtime checks it says the element's label
+        // (a text behind a translucent native tab lies within the tab too).
+        val inside = if (hit != null && react?.highlight != null && NativeOverlay.inside(react.highlight, hit.frame)) {
+            react.components.firstOrNull { it.host && it.id != null }?.id
+        } else null
         val answer = runCatching {
             bridge.callAsync("nativeAt", buildJsonObject {
                 put("labels", JsonArray(native.map { kotlinx.serialization.json.JsonPrimitive(it.label) }))
@@ -86,16 +89,17 @@ class InspectorService(private val ctx: DocksideContext) {
                         })
                     })
                 }
-                if (!fits && hit != null) put("element", buildJsonObject {
+                if (hit != null) put("element", buildJsonObject {
                     put("x", hit.frame.x); put("y", hit.frame.y); put("width", hit.frame.width); put("height", hit.frame.height)
                     put("label", hit.label)
                 })
+                inside?.let { put("inside", it) }
             }, timeoutMillis = 3_000) as? JsonObject
         }.getOrNull() ?: return react
         val modal = answer["modal"]?.jsonPrimitive?.boolean == true
         // A React sheet's backdrop, not a native menu: whatever is under the pointer is judged as usual.
         val menuOpen = modal && menu != null && answer["menu"]?.jsonPrimitive?.boolean != false
-        if (!modal && (fits || answer["react"]?.jsonPrimitive?.boolean == true)) return react
+        if (!modal && (hit == null || answer["react"]?.jsonPrimitive?.boolean == true)) return react
         val presenters = (answer["items"] as? JsonArray).orEmpty().map { it.jsonObject }.map { item ->
             InspectedComponent(
                 item["name"].str() ?: "Anonymous",

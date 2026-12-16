@@ -217,7 +217,8 @@ export function inHiddenScreen(fiber: Fiber): boolean {
   return false;
 }
 
-function rootFiberOf(global: any, root: any): Fiber | null {
+/** The committed fiber of the root whose first host view is [root]. */
+export function rootFiberOf(global: any, root: any): Fiber | null {
   for (const r of fiberRoots(global)) {
     const host = firstHostFiber(r.current);
     if (host && publicInstance(host) === root) return r.current;

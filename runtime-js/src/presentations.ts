@@ -1,7 +1,8 @@
 import type { Runtime } from "./bridge";
 import { type Fiber, hostBox, HOST_COMPONENT, HOST_TEXT } from "./fiber";
 import { isDevOverlay, isInactiveScreen, selectedTabOf } from "./a11y";
-import { describeChain, type InspectedItem, offsetOf, type Rect, rootHostInstances, measureRoot } from "./inspector";
+import { describeChain, type InspectedItem, offsetOf, type Rect, rootFiberOf, rootHostInstances, measureRoot } from "./inspector";
+import { fiberOf } from "./tree";
 
 /**
  * Native UI the app opens from JavaScript: an alert or an action sheet has no React view, so the
@@ -14,6 +15,8 @@ export interface Presentation {
   texts: string[];
   /** The JavaScript stack of the call. */
   stack: string;
+  /** One of its buttons was pressed: it is gone. */
+  dismissed?: boolean;
 }
 
 interface Target {
@@ -66,6 +69,25 @@ function requireByPath(global: any, path: string): any {
   return null;
 }
 
+/** The call's arguments with its buttons (or action sheet callback) also marking [presentation] dismissed. */
+function markDismissal(target: Target, args: any[], presentation: Presentation): any[] {
+  const done = () => {
+    presentation.dismissed = true;
+  };
+  const copy = args.slice();
+  if (target.kind.startsWith("Alert.") && Array.isArray(copy[2])) {
+    copy[2] = copy[2].map((button: any) => {
+      if (!button || typeof button !== "object") return button;
+      const press = button.onPress;
+      return { ...button, onPress: (...a: any[]) => { done(); return typeof press === "function" ? press(...a) : undefined; } };
+    });
+  } else if (target.kind.startsWith("ActionSheetIOS.") && typeof copy[1] === "function") {
+    const callback = copy[1];
+    copy[1] = (...a: any[]) => { done(); return callback(...a); };
+  }
+  return copy;
+}
+
 /**
  * Wraps one call. Its own function, not a loop body: Hermes shares a loop's `const` between iterations,
  * so wrappers made in the loop would all call the last original.
@@ -81,8 +103,10 @@ function wrap(global: any, target: Target): boolean {
     try {
       const list = presentations(global);
       const texts = target.texts(args).filter((t): t is string => typeof t === "string" && t.trim() !== "");
-      list.push({ kind: target.kind, texts, stack: new Error().stack ?? "" });
+      const presentation: Presentation = { kind: target.kind, texts, stack: new Error().stack ?? "" };
+      list.push(presentation);
       if (list.length > KEPT) list.splice(0, list.length - KEPT);
+      args = markDismissal(target, args, presentation);
     } catch {
       // never break the app's call
     }
@@ -106,16 +130,22 @@ export function wrapPresenters(global: any): number {
 }
 
 /**
- * The newest presentation on screen: all its texts are among [labels] (the native elements' labels;
- * iOS exposes only the alert while it is up), [label] (the element pointed at) one of them. One shared
- * text is not enough: "Cancel" outlives the alert that showed it.
+ * The newest presentation on screen, not dismissed: all its texts are among [labels] (the native
+ * elements' labels; iOS exposes only the alert while it is up) and hardly anything else is, [label]
+ * (the element pointed at) one of them. Shared texts are not enough: "Cancel" outlives its alert.
  */
 export function presentationShowing(global: any, labels: string[], label?: string): Presentation | null {
   const shown = new Set(labels.map((l) => l.trim()).filter((l) => l !== ""));
   const list = presentations(global);
   for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i].dismissed) continue;
     const texts = list[i].texts.map((t) => t.trim());
     if (texts.length === 0 || !texts.every((t) => shown.has(t))) continue;
+    // The tree is the alert's alone: a screen that merely shows its title (an alert "Video", then a
+    // "Video" heading) lists many other labels. One more is allowed: the default "OK" button.
+    let others = 0;
+    for (const l of shown) if (!texts.includes(l)) others++;
+    if (others > 1) continue;
     if (label !== undefined && !texts.includes(label.trim())) continue;
     return list[i];
   }
@@ -183,6 +213,11 @@ export interface NativeAtArgs {
    * fit it: is a React view that element?
    */
   element?: { x: number; y: number; width: number; height: number; label: string };
+  /**
+   * The React view found under the pointer (its component id), when it lies within [element]: it
+   * stands for the element only if it, or an ancestor still within it, says the element's label.
+   */
+  inside?: number;
 }
 
 export interface NativeAtResult {
@@ -220,12 +255,8 @@ export async function nativeAt(global: any, args: NativeAtArgs): Promise<NativeA
   if (!hook || !root || !size || size.width === 0) return { ...none, modal: !!args.menu };
   const scale = (r: { x: number; y: number; width: number; height: number }): Rect =>
     ({ x: r.x * size.width, y: r.y * size.height, width: r.width * size.width, height: r.height * size.height });
-  let rootFiber: Fiber | null = null;
-  for (const id of hook.renderers.keys()) {
-    hook.getFiberRoots(id)?.forEach((r: any) => {
-      if (!rootFiber) rootFiber = r.current;
-    });
-  }
+  // The tree of the root measured: an older root can stay registered after the app mounts again.
+  const rootFiber = rootFiberOf(global, root);
   if (!rootFiber) return { ...none, modal: !!args.menu };
 
   let menuOpen = !!args.menu;
@@ -253,12 +284,44 @@ export async function nativeAt(global: any, args: NativeAtArgs): Promise<NativeA
   const element = args.element;
   const target = scale(element);
   const label = (element.label ?? "").trim();
+  if (args.inside !== undefined && insideSays(global, args.inside, target, size, label)) {
+    return { modal: false, react: true, items: [] };
+  }
   let react = false;
   shownHosts(global, rootFiber, size, (fiber, frame) => {
     if (react || frame.width <= 0 || frame.height <= 0) return;
     if (iou(frame, target) >= 0.5 && saysLabel(fiber, label)) react = true;
   });
   return args.menu ? { modal: false, react, menu: false, items: [] } : { modal: false, react, items: [] };
+}
+
+/**
+ * Whether the React view [id], or one of its host ancestors still within [target], says [label]: a
+ * text behind a translucent native tab is within the tab's frame but says something else.
+ */
+function insideSays(global: any, id: number, target: Rect, size: { width: number; height: number }, label: string): boolean {
+  let fiber = fiberOf(global, id) as Fiber | null;
+  while (fiber) {
+    if (fiber.tag === HOST_COMPONENT) {
+      const box = hostBox(global, fiber);
+      if (!box) return false;
+      const offset = offsetOf(global, fiber, size);
+      const frame = { x: box.x + offset.x, y: box.y + offset.y, width: box.width, height: box.height };
+      const w = Math.min(frame.x + frame.width, target.x + target.width) - Math.max(frame.x, target.x);
+      const h = Math.min(frame.y + frame.height, target.y + target.height) - Math.max(frame.y, target.y);
+      const area = frame.width * frame.height;
+      if (w <= 0 || h <= 0 || area <= 0 || w * h < 0.8 * area) return false;
+      if (says(fiber) !== "" && saysLabel(fiber, label)) return true;
+    }
+    fiber = fiber.return;
+  }
+  return false;
+}
+
+/** What a view says, normalized: its accessibility label and its texts. */
+function says(fiber: Fiber): string {
+  const props: any = fiber.memoizedProps ?? {};
+  return normalize([props.accessibilityLabel, props["aria-label"], textOf(fiber)].filter((t) => typeof t === "string").join(" "));
 }
 
 /** Whether a view's own accessibility label is [label] (a React sheet's backdrop is labelled so). */
@@ -278,9 +341,7 @@ const normalize = (s: string) => s.toLowerCase().replace(/[\s\p{P}\p{S}\p{Co}\p{
  */
 export function saysLabel(fiber: Fiber, label: string): boolean {
   if (label === "") return true;
-  const props: any = fiber.memoizedProps ?? {};
-  const said = [props.accessibilityLabel, props["aria-label"], textOf(fiber)].filter((t) => typeof t === "string").join(" ");
-  const hay = normalize(said);
+  const hay = says(fiber);
   if (hay === "") return true;
   return label.split(/,\s*/).map(normalize).filter((p) => p !== "").every((p) => hay.includes(p));
 }
