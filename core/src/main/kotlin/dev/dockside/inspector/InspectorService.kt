@@ -118,20 +118,25 @@ class InspectorService(private val ctx: DocksideContext) {
     }
 
     private val nativeLock = kotlinx.coroutines.sync.Mutex()
-    private var nativeRead: Pair<Long, List<dev.dockside.a11y.NativeElement>?>? = null
+
+    /** The last native tree read: of which device, when. */
+    private data class NativeRead(val deviceId: String, val at: Long, val elements: List<dev.dockside.a11y.NativeElement>?)
+    private var nativeRead: NativeRead? = null
 
     /** The native tree of the selected device, read again when older than [maxAgeMillis]. */
     private suspend fun nativeElements(maxAgeMillis: Long): List<dev.dockside.a11y.NativeElement>? = nativeLock.withLock {
-        val now = System.currentTimeMillis()
-        nativeRead?.let { (at, elements) -> if (now - at <= maxAgeMillis) return@withLock elements }
         val devices = dev.dockside.device.DeviceManager.getInstance(ctx)
         val device = devices.selected.value ?: return@withLock null
         // iOS only for now: Android's dump takes about a second, too slow while hovering, and is untested here.
         if (device.platform != dev.dockside.device.DevicePlatform.IOS) return@withLock null
+        val now = System.currentTimeMillis()
+        nativeRead?.let { if (it.deviceId == device.id && now - it.at <= maxAgeMillis) return@withLock it.elements }
         val elements = withContext(Dispatchers.IO) {
             runCatching { kotlinx.coroutines.withTimeoutOrNull(5_000) { dev.dockside.a11y.NativeAccessibility.read(device, null) } }.getOrNull()
         }
-        nativeRead = System.currentTimeMillis() to elements
+        // Another device was selected while reading: this tree is not the screen's.
+        if (devices.selected.value?.id != device.id) return@withLock null
+        nativeRead = NativeRead(device.id, System.currentTimeMillis(), elements)
         elements
     }
 

@@ -289,7 +289,9 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
                 } else {
                     val target = inspection.primary
                     if (target == null || !inspector.open(target)) {
-                        statusLabel.text = if (inspection.native) {
+                        statusLabel.text = if (inspection.native && target != null) {
+                            "${inspection.components.first().name} is native UI, opened by ${target.name}, whose source could not be opened."
+                        } else if (inspection.native) {
                             "${inspection.components.first().name} is native UI: no React component draws it, and Dockside could not tell what opened it."
                         } else {
                             "No source location for ${inspection.components.firstOrNull()?.name}."

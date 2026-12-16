@@ -65,9 +65,10 @@ export function pickNote(result: InspectResult, opened: boolean): string | undef
   if (!first) return 'No React component found there. Is the app running in development mode?';
   if (result.native) {
     const opener = primary(result);
-    return opener && opened
+    if (!opener) return `${first.name} is native UI: no React component draws it, and Dockside could not tell what opened it.`;
+    return opened
       ? `${first.name} is native UI, opened by ${opener.name}.`
-      : `${first.name} is native UI: no React component draws it, and Dockside could not tell what opened it.`;
+      : `${first.name} is native UI, opened by ${opener.name}, whose source could not be opened.`;
   }
   if (opened) return undefined;
   return `No source location for ${first.name}.`;
