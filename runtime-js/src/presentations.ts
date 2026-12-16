@@ -15,8 +15,10 @@ export interface Presentation {
   texts: string[];
   /** The JavaScript stack of the call. */
   stack: string;
-  /** One of its buttons was pressed: it is gone. */
+  /** One of its buttons was pressed, or the native tree stopped showing it: it is gone. */
   dismissed?: boolean;
+  /** The native tree showed it once. */
+  seen?: boolean;
 }
 
 interface Target {
@@ -69,13 +71,36 @@ function requireByPath(global: any, path: string): any {
   return null;
 }
 
+/** The app runs on iOS: Metro registered React Native's iOS Platform module. */
+function isIOS(global: any): boolean {
+  if (typeof global.__DOCKSIDE_IOS__ === "boolean") return global.__DOCKSIDE_IOS__;
+  const modules = typeof global.__r?.getModules === "function" ? global.__r.getModules() : null;
+  if (!modules) return false;
+  const all: any[] = typeof modules.values === "function" ? Array.from(modules.values()) : Object.values(modules);
+  return (global.__DOCKSIDE_IOS__ = all.some((m) => typeof m?.verboseName === "string" && m.verboseName.endsWith("Utilities/Platform.ios.js")));
+}
+
 /** The call's arguments with its buttons (or action sheet callback) also marking [presentation] dismissed. */
-function markDismissal(target: Target, args: any[], presentation: Presentation): any[] {
+function markDismissal(global: any, target: Target, args: any[], presentation: Presentation): any[] {
   const done = () => {
     presentation.dismissed = true;
   };
   const copy = args.slice();
-  if (target.kind.startsWith("Alert.") && Array.isArray(copy[2])) {
+  const alert = target.kind.startsWith("Alert.");
+  // A cancelable Android alert closed by back or a tap outside calls only options.onDismiss.
+  if (target.kind === "Alert.alert" && copy[3] && typeof copy[3] === "object") {
+    const dismiss = copy[3].onDismiss;
+    copy[3] = { ...copy[3], onDismiss: (...a: any[]) => { done(); return typeof dismiss === "function" ? dismiss(...a) : undefined; } };
+  }
+  // No buttons: iOS adds its own OK (key 0). A last button without text is not drawn but keeps its
+  // callback, so this one is that OK; Android shows its "OK" for it too, so a missing list is safe.
+  // An empty list is not: Android then shows no button at all.
+  if (alert && (copy[2] == null || (Array.isArray(copy[2]) && copy[2].length === 0 && isIOS(global)))) {
+    copy[2] = [{ onPress: done }];
+  } else if (alert && typeof copy[2] === "function") {
+    const callback = copy[2];
+    copy[2] = (...a: any[]) => { done(); return callback(...a); };
+  } else if (alert && Array.isArray(copy[2])) {
     copy[2] = copy[2].map((button: any) => {
       if (!button || typeof button !== "object") return button;
       const press = button.onPress;
@@ -106,7 +131,7 @@ function wrap(global: any, target: Target): boolean {
       const presentation: Presentation = { kind: target.kind, texts, stack: new Error().stack ?? "" };
       list.push(presentation);
       if (list.length > KEPT) list.splice(0, list.length - KEPT);
-      args = markDismissal(target, args, presentation);
+      args = markDismissal(global, target, args, presentation);
     } catch {
       // never break the app's call
     }
@@ -137,19 +162,32 @@ export function wrapPresenters(global: any): number {
 export function presentationShowing(global: any, labels: string[], label?: string): Presentation | null {
   const shown = new Set(labels.map((l) => l.trim()).filter((l) => l !== ""));
   const list = presentations(global);
+  let found: Presentation | null = null;
   for (let i = list.length - 1; i >= 0; i--) {
-    if (list[i].dismissed) continue;
-    const texts = list[i].texts.map((t) => t.trim());
-    if (texts.length === 0 || !texts.every((t) => shown.has(t))) continue;
-    // The tree is the alert's alone: a screen that merely shows its title (an alert "Video", then a
-    // "Video" heading) lists many other labels. One more is allowed: the default "OK" button.
-    let others = 0;
-    for (const l of shown) if (!texts.includes(l)) others++;
-    if (others > 1) continue;
+    const presentation = list[i];
+    if (presentation.dismissed) continue;
+    const texts = presentation.texts.map((t) => t.trim());
+    const up = isUp(texts, shown);
+    // A button we could not wrap (a prompt's own Cancel) closes it unseen by us: once shown, a tree
+    // without it means it is gone. An empty tree says nothing (no read).
+    if (up) presentation.seen = true;
+    else if (presentation.seen && shown.size > 0) presentation.dismissed = true;
+    if (!up || found) continue;
     if (label !== undefined && !texts.includes(label.trim())) continue;
-    return list[i];
+    found = presentation;
   }
-  return null;
+  return found;
+}
+
+/**
+ * All [texts] are in [shown], and the tree is theirs alone: a screen that merely shows an alert's title
+ * (an alert "Video", then a "Video" heading) lists many other labels. One more is allowed: the default OK.
+ */
+function isUp(texts: string[], shown: Set<string>): boolean {
+  if (texts.length === 0 || !texts.every((t) => shown.has(t))) return false;
+  let others = 0;
+  for (const l of shown) if (!texts.includes(l)) others++;
+  return others <= 1;
 }
 
 /** Native menus declared in React (Expo UI, @react-native-menu/menu, react-native-ios-context-menu, zeego). */

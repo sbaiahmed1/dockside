@@ -110,8 +110,8 @@ describe("native presentations", () => {
     wrapPresenters(global);
     Alert.alert("A");
     (Alert as any).prompt("P");
-    expect(calls).toEqual([["A"]]);
-    expect(prompts).toEqual([["P"]]);
+    expect(calls.map((c) => c[0])).toEqual(["A"]);
+    expect(prompts.map((c) => c[0])).toEqual(["P"]);
     expect(presentations(global).map((p) => p.kind)).toEqual(["Alert.alert", "Alert.prompt"]);
   });
 
@@ -213,6 +213,65 @@ describe("native presentations", () => {
     calls[0][2][0].onPress();
     expect(pressed).toBe(1);
     expect(presentationShowing(global, ["Delete?", "Delete"])).toBeNull();
+  });
+
+  it("forgets an alert without buttons once its default OK is pressed", () => {
+    const { global, Alert, calls } = withAlert();
+    wrapPresenters(global);
+    Alert.alert("Saved");
+    // One button without text: iOS draws its own OK for it, and calls it back as key 0.
+    expect(calls[0][2]).toHaveLength(1);
+    expect(calls[0][2][0].text).toBeUndefined();
+    expect(presentationShowing(global, ["Saved", "OK"])).not.toBeNull();
+    calls[0][2][0].onPress();
+    // A sparse screen that shows the same text and one other label.
+    expect(presentationShowing(global, ["Saved", "Done"])).toBeNull();
+  });
+
+  it("adds iOS's default OK to an empty button list on iOS only: Android shows none", () => {
+    const ios = withAlert();
+    ios.global.__DOCKSIDE_IOS__ = true;
+    wrapPresenters(ios.global);
+    ios.Alert.alert("Saved", undefined, []);
+    expect(ios.calls[0][2]).toHaveLength(1);
+    ios.calls[0][2][0].onPress();
+    expect(presentations(ios.global)[0].dismissed).toBe(true);
+
+    const android = withAlert();
+    android.global.__DOCKSIDE_IOS__ = false;
+    wrapPresenters(android.global);
+    android.Alert.alert("Saved", undefined, []);
+    expect(android.calls[0][2]).toEqual([]);
+  });
+
+  it("forgets a cancelable alert closed outside its buttons", () => {
+    const { global, Alert, calls } = withAlert();
+    wrapPresenters(global);
+    let dismissed = 0;
+    Alert.alert("Saved", undefined, [{ text: "OK" }], { cancelable: true, onDismiss: () => dismissed++ });
+    calls[0][3].onDismiss();
+    expect(dismissed).toBe(1);
+    expect(calls[0][3].cancelable).toBe(true);
+    expect(presentations(global)[0].dismissed).toBe(true);
+  });
+
+  it("forgets an alert the native tree stopped showing, even closed by a button it could not wrap", () => {
+    const { global } = app(() => {});
+    global.__DOCKSIDE_PRESENTATIONS__ = [{ kind: "Alert.prompt", texts: ["Name"], stack: "" }];
+    expect(presentationShowing(global, ["Name", "OK"])).not.toBeNull();
+    // No read: nothing is known.
+    expect(presentationShowing(global, [])).toBeNull();
+    expect(presentations(global)[0].dismissed).toBeUndefined();
+    // Closed: the screen behind it.
+    expect(presentationShowing(global, ["Home", "Back", "Play"])).toBeNull();
+    expect(presentationShowing(global, ["Name", "OK"])).toBeNull();
+  });
+
+  it("does not forget an alert it never saw", () => {
+    const { global } = app(() => {});
+    global.__DOCKSIDE_PRESENTATIONS__ = [{ kind: "Alert.alert", texts: ["Later"], stack: "" }];
+    expect(presentationShowing(global, ["Home", "Back", "Play"])).toBeNull();
+    expect(presentationShowing(global, ["Later", "OK"])).not.toBeNull();
   });
 
   it("does not take a screen showing an alert's only text for the alert", () => {
