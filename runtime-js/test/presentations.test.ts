@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Fiber } from "../src/fiber";
 import { inspectAt, presentedOffset } from "../src/inspector";
 import { nativeAt, presentationShowing, presentations, saysLabel, wrapPresenters } from "../src/presentations";
+import { idOf } from "../src/tree";
 
 function fiber(partial: Partial<Fiber>): Fiber {
   return { tag: 0, type: null, stateNode: null, return: null, child: null, sibling: null, ...partial } as Fiber;
@@ -201,6 +202,59 @@ describe("native presentations", () => {
       element: { x: 0.25, y: 0.8, width: 0.5, height: 0.025, label: "New group" },
     });
     expect(result).toMatchObject({ modal: false, react: true, menu: false });
+  });
+
+  it("forgets an alert whose button was pressed", () => {
+    const { global, Alert, calls } = withAlert();
+    wrapPresenters(global);
+    let pressed = 0;
+    Alert.alert("Delete?", undefined, [{ text: "Delete", onPress: () => pressed++ }]);
+    expect(presentationShowing(global, ["Delete?", "Delete"])).not.toBeNull();
+    calls[0][2][0].onPress();
+    expect(pressed).toBe(1);
+    expect(presentationShowing(global, ["Delete?", "Delete"])).toBeNull();
+  });
+
+  it("does not take a screen showing an alert's only text for the alert", () => {
+    const { global } = app(() => {});
+    global.__DOCKSIDE_PRESENTATIONS__ = [{ kind: "Alert.alert", texts: ["Video"], stack: "" }];
+    // Up, iOS lists the title and its default button only.
+    expect(presentationShowing(global, ["Video", "OK"])).not.toBeNull();
+    // Dismissed, a "Video" heading on a screen full of other labels.
+    expect(presentationShowing(global, ["Video", "Overview", "Back", "Play"])).toBeNull();
+  });
+
+  it("searches the tree of the root it measured, not an older one still registered", async () => {
+    const { global } = app((root) => {
+      const backdrop = host("RCTView", box(0, 0, 400, 800), { accessibilityLabel: "Bottom sheet backdrop" });
+      link(root, backdrop);
+    });
+    const hook = global.__REACT_DEVTOOLS_GLOBAL_HOOK__;
+    const live = hook.getFiberRoots();
+    // A smaller root registered first, from an earlier mount.
+    const oldView: any = box(0, 0, 400, 60);
+    const oldHost = host("RCTView", oldView);
+    oldView.__internalInstanceHandle = oldHost;
+    const oldRoot = fiber({ tag: 3 });
+    link(oldRoot, oldHost);
+    hook.getFiberRoots = () => new Set([{ current: oldRoot }, ...live]);
+    const result = await nativeAt(global, {
+      labels: ["Bottom sheet backdrop"],
+      menu: { x: 0, y: 0.6, width: 1, height: 0.4, backdrop: { x: 0, y: 0, width: 1, height: 1, label: "Bottom sheet backdrop" } },
+    });
+    expect(result.modal).toBe(false);
+  });
+
+  it("does not take a text behind a translucent native tab for the tab", async () => {
+    const text = host("RCTText", box(130, 740, 60, 16));
+    link(text, fiber({ tag: 6, memoizedProps: "Next up" }));
+    const { global } = app((root) => link(root, text));
+    const tab = { x: 0.288, y: 0.91, width: 0.25, height: 0.062, label: "Library" };
+    const result = await nativeAt(global, { labels: ["Library"], element: tab, inside: idOf(text as any) });
+    expect(result).toMatchObject({ modal: false, react: false });
+    // The same text inside an element it labels is that element.
+    const labelled = await nativeAt(global, { labels: ["Next up"], element: { ...tab, label: "Next up" }, inside: idOf(text as any) });
+    expect(labelled.react).toBe(true);
   });
 
   it("looks at menus only while one is open", async () => {
