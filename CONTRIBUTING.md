@@ -42,7 +42,24 @@ Needs JDK 17+ to run Gradle (JDK 25 is provisioned for compilation) and Node.js 
 ```
 
 `localIdePath` in your own `~/.gradle/gradle.properties` points at an installed IDE. Without it, Gradle downloads
-WebStorm. The VS Code extension: [vscode/README.md](vscode/README.md).
+WebStorm.
+
+### The VS Code extension
+
+```bash
+./gradlew :daemon:installDist              # the daemon the extension starts
+./gradlew :daemon:generateProtocolTypes    # vscode/src/protocol/generated.ts, after protocol changes
+cd vscode
+npm ci
+npm run build                              # dist/extension.js and media/webview.js
+npm run typecheck && npm test              # unit tests (vitest)
+DOCKSIDE_JAVA_HOME=<JDK 21+> npm run test:integration   # in a downloaded VS Code, on examples/expo-app
+```
+
+Run from the repository, the extension finds the daemon in `daemon/build/install` and the simulator helper in
+`sim-helper/.build`. Set `dockside.daemon.javaHome` to a JDK 21 or later if `JAVA_HOME` is older, and
+`dockside.daemon.path` to run another daemon. The daemon's log is in the "Dockside" output channel.
+`vscode/README.md` is the extension's Marketplace page.
 
 ## Tests
 
