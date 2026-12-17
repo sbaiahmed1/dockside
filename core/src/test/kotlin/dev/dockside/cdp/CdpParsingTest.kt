@@ -68,10 +68,23 @@ class CdpParsingTest {
               "webSocketDebuggerUrl":"ws://x/2","reactNative":{"capabilities":{"nativePageReloads":true}}}]
         """.trimIndent()
         val parsed = InspectorTargets.parse(shared)
-        val onIpad = { t: InspectorTarget -> InspectorTargets.runsOnPhysicalIos(t, "TYRFR1761TA2") }
-        assertEquals("ipad-1", InspectorTargets.choose(parsed, "dev.example", onIpad)?.id)
-        assertNull(InspectorTargets.choose(parsed.filter { it.id == "sim-1" }, "dev.example", onIpad))
-        assertNull(InspectorTargets.choose(parsed, "dev.example") { t -> InspectorTargets.runsOn(t, "TYRFR1761TA2", null) })
+        assertEquals("ipad-1", InspectorTargets.chooseOnPhysicalIos(parsed, "dev.example", "TYRFR1761TA2", alone = true)?.id)
+        assertNull(InspectorTargets.chooseOnPhysicalIos(parsed.filter { it.id == "sim-1" }, "dev.example", "TYRFR1761TA2", alone = true))
+        // Another physical device is connected: "iPad" could be either of them.
+        assertNull(InspectorTargets.chooseOnPhysicalIos(parsed, "dev.example", "TYRFR1761TA2", alone = false))
+    }
+
+    @Test
+    fun `prefers the target with the physical device's own name`() {
+        val shared = """
+            [{"id":"named","title":"dev.example (Ahmed's iPhone)","appId":"dev.example","deviceName":"Ahmed's iPhone",
+              "webSocketDebuggerUrl":"ws://x/1","reactNative":{"capabilities":{"nativePageReloads":true}}},
+             {"id":"generic","title":"iPhone | dev.example (iPhone)","appId":"dev.example","deviceName":"iPhone",
+              "webSocketDebuggerUrl":"ws://x/2","reactNative":{"capabilities":{"nativePageReloads":true}}}]
+        """.trimIndent()
+        val parsed = InspectorTargets.parse(shared)
+        assertEquals("named", InspectorTargets.chooseOnPhysicalIos(parsed, "dev.example", "Ahmed's iPhone", alone = true)?.id)
+        assertEquals("named", InspectorTargets.chooseOnPhysicalIos(parsed, "dev.example", "Ahmed's iPhone", alone = false)?.id)
     }
 
     @Test

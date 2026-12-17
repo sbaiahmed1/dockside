@@ -78,12 +78,15 @@ object InspectorTargets {
     }
 
     /**
-     * Whether a target runs on a physical iPhone or iPad named [deviceName]. Since iOS 16 an app
-     * reads the device's name as only "iPhone" or "iPad" (the name it was given needs an
-     * entitlement), and Metro reports that: no simulator has either name.
+     * Picks the target for an app on a physical iPhone or iPad named [deviceName]. Since iOS 16 an
+     * app reads the device's name as only "iPhone" or "iPad" (the name it was given needs an
+     * entitlement), and Metro reports that. A target with the device's own name comes first; one
+     * with only "iPhone" or "iPad" says nothing of which device it is, so it is taken only when
+     * [alone]: no other physical device is connected. No simulator has either name.
      */
-    fun runsOnPhysicalIos(target: InspectorTarget, deviceName: String): Boolean =
-        runsOn(target, deviceName, null) || IOS_FAMILIES.any { runsOn(target, it, null) }
+    fun chooseOnPhysicalIos(targets: List<InspectorTarget>, appId: String?, deviceName: String, alone: Boolean): InspectorTarget? =
+        choose(targets, appId) { runsOn(it, deviceName, null) }
+            ?: if (alone) choose(targets, appId) { t -> IOS_FAMILIES.any { runsOn(t, it, null) } } else null
 
     private val IOS_FAMILIES = listOf("iPhone", "iPad")
 
