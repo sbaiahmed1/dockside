@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.4.3](https://github.com/sbaiahmed1/dockside/compare/dockside-vscode%400.4.2...dockside-vscode%400.4.3) (2026-12-17)
+
+### Bug Fixes
+
+* **core:** connect to the app on a physical iPhone or iPad ([eda6985](https://github.com/sbaiahmed1/dockside/commit/eda6985f6830cecb3831e45a9e9b2fbf9a716502))
+* **core:** forget an alert closed by a button the app did not pass, or by a tap outside it ([9761344](https://github.com/sbaiahmed1/dockside/commit/9761344ccedbc4adaf50dd86dbf2faa8e61a454a))
+* **core:** inspect native alerts, menus and chrome, and iOS sheets where iOS draws them ([ea9d8eb](https://github.com/sbaiahmed1/dockside/commit/ea9d8eb66409266507c9a2342bed77b412e4a228))
+* **core:** keep a dismissed alert, a stale root or a view behind a native tab from deciding an inspection ([74b14cc](https://github.com/sbaiahmed1/dockside/commit/74b14cceb48a4f94de2c5539496bb318256f99cb))
+* **core:** know a prompt without buttons by the OK and Cancel iOS adds to it ([284846e](https://github.com/sbaiahmed1/dockside/commit/284846ef1fe8c2041ea6a0ace7425844aad7fb8f))
+* **core:** never take another physical device's app for the selected one ([1dc4e79](https://github.com/sbaiahmed1/dockside/commit/1dc4e7906ac3294a6fec9eba66fb7bd51350ddaf))
+* **core:** point a physical device at the Mac's current network address ([a0387e0](https://github.com/sbaiahmed1/dockside/commit/a0387e0cc9fff5a4a7d0d2c0ab2a6d9e8e8b08f8))
+* **core:** serve a physical iPhone or iPad from a bundler it can reach ([bcedf30](https://github.com/sbaiahmed1/dockside/commit/bcedf30523318d7e6fa1ed443998a6c84b1ea572))
+* **core:** tie the cached native tree to its device, and name a known opener whose source does not open ([cd6e1d8](https://github.com/sbaiahmed1/dockside/commit/cd6e1d8a99ca117399d0821ed2826c71c1dbc575))
+
 ## [0.4.2](https://github.com/sbaiahmed1/dockside/compare/dockside-vscode%400.4.1...dockside-vscode%400.4.2) (2026-12-15)
 
 ### Bug Fixes
