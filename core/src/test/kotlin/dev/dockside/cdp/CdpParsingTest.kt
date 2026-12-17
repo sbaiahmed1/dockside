@@ -60,6 +60,21 @@ class CdpParsingTest {
     }
 
     @Test
+    fun `finds the app on a physical iPad that Metro knows only as iPad`() {
+        val shared = """
+            [{"id":"sim-1","title":"dev.example (iPhone 18 Pro)","appId":"dev.example","deviceName":"iPhone 18 Pro",
+              "webSocketDebuggerUrl":"ws://x/1","reactNative":{"capabilities":{"nativePageReloads":true}}},
+             {"id":"ipad-1","title":"iPad | dev.example (iPad)","appId":"dev.example","deviceName":"iPad",
+              "webSocketDebuggerUrl":"ws://x/2","reactNative":{"capabilities":{"nativePageReloads":true}}}]
+        """.trimIndent()
+        val parsed = InspectorTargets.parse(shared)
+        val onIpad = { t: InspectorTarget -> InspectorTargets.runsOnPhysicalIos(t, "TYRFR1761TA2") }
+        assertEquals("ipad-1", InspectorTargets.choose(parsed, "dev.example", onIpad)?.id)
+        assertNull(InspectorTargets.choose(parsed.filter { it.id == "sim-1" }, "dev.example", onIpad))
+        assertNull(InspectorTargets.choose(parsed, "dev.example") { t -> InspectorTargets.runsOn(t, "TYRFR1761TA2", null) })
+    }
+
+    @Test
     fun `parses symbolicated stacks and CDP stacks`() {
         val frames = Symbolicator.parse(
             """{"stack":[{"methodName":"onPress","file":"/app/src/Home.tsx","lineNumber":12,"column":4},

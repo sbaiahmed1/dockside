@@ -141,7 +141,9 @@ open class AppBridge(private val ctx: DocksideContext, private val forMirror: Bo
         val identity = AppRunner.getInstance(ctx).identity
         val onDevice: ((InspectorTarget) -> Boolean)? = when (device?.platform) {
             null -> null
-            dev.dockside.device.DevicePlatform.IOS -> { t -> InspectorTargets.runsOn(t, device.name, null) }
+            dev.dockside.device.DevicePlatform.IOS ->
+                if (dev.dockside.device.ios.Devicectl.isPhysical(device)) { t -> InspectorTargets.runsOnPhysicalIos(t, device.name) }
+                else { t -> InspectorTargets.runsOn(t, device.name, null) }
             dev.dockside.device.DevicePlatform.ANDROID -> {
                 val model = androidModel(device) ?: return null
                 val matcher: (InspectorTarget) -> Boolean = { t -> InspectorTargets.runsOn(t, null, model) }
