@@ -349,7 +349,7 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
         val response = http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
         if (response.body().trim() != "packager-status:running") null
         else response.headers().firstValue("X-React-Native-Project-Root").orElse("")
-    }.getOrNull()
+    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
 
     /** Sends a message to every app connected to the bundler (`reload`, `devMenu`). */
     suspend fun broadcast(method: String): Boolean {

@@ -76,9 +76,12 @@ object Devicectl {
         return apps != null && apps.isNotEmpty()
     }
 
-    /** This Mac's address on the local network: a device reaches the bundler there. */
+    /**
+     * This Mac's address on the local network: a device reaches the bundler there. A VPN's tunnel
+     * (point to point, such as utun) also has a private address, which the device cannot reach.
+     */
     fun macAddress(): String? = java.net.NetworkInterface.getNetworkInterfaces().toList()
-        .filter { it.isUp && !it.isLoopback && !it.isVirtual }
+        .filter { it.isUp && !it.isLoopback && !it.isVirtual && !it.isPointToPoint }
         .flatMap { it.inetAddresses.toList() }
         .firstOrNull { it is java.net.Inet4Address && it.isSiteLocalAddress }?.hostAddress
 }
