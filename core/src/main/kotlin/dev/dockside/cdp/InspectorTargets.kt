@@ -77,5 +77,15 @@ object InspectorTargets {
         else -> true
     }
 
+    /**
+     * Whether a target runs on a physical iPhone or iPad named [deviceName]. Since iOS 16 an app
+     * reads the device's name as only "iPhone" or "iPad" (the name it was given needs an
+     * entitlement), and Metro reports that: no simulator has either name.
+     */
+    fun runsOnPhysicalIos(target: InspectorTarget, deviceName: String): Boolean =
+        runsOn(target, deviceName, null) || IOS_FAMILIES.any { runsOn(target, it, null) }
+
+    private val IOS_FAMILIES = listOf("iPhone", "iPad")
+
     private fun JsonObject.flag(key: String): Boolean = runCatching { this[key]?.jsonPrimitive?.boolean }.getOrNull() ?: false
 }
