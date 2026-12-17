@@ -297,8 +297,14 @@ class AppRunner(private val ctx: DocksideContext) {
         launchedAt = 0
         when (device.platform) {
             DevicePlatform.IOS -> if (dev.dockside.device.ios.Devicectl.isPhysical(device)) {
-                // A device reaches the bundler at this Mac's address on the network: the one the bundler was checked at.
-                val host = MetroService.getInstance(ctx).deviceHost ?: dev.dockside.device.ios.Devicectl.macAddress() ?: "127.0.0.1"
+                // A device reaches the bundler at this Mac's address on the network. The bundler was checked
+                // there when it started; an address that changed since (another network) is checked again.
+                val metro = MetroService.getInstance(ctx)
+                val host = dev.dockside.device.ios.Devicectl.macAddress()
+                    ?: throw IllegalStateException("This Mac has no local network address, so ${device.name} cannot reach the bundler. Connect the Mac to the same Wi-Fi as the device.")
+                if (host != metro.deviceHost && metro.probe(port, host) == null) {
+                    throw IllegalStateException("The bundler does not answer at $host:$port, where ${device.name} looks for it. Run the app again.")
+                }
                 launchedAt = System.currentTimeMillis()
                 dev.dockside.device.ios.Devicectl.launch(device, appId, listOf("-RCT_jsLocation", "$host:$port"), devClientUrl("$host:$port"))
             } else {
