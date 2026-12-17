@@ -26,6 +26,19 @@
     <p>Needs macOS with Xcode for iOS, the Android SDK for Android, and React Native 0.76+ or Expo SDK 52+.</p>
     ]]></description>
     <change-notes><![CDATA[
+    <p><b>0.4.3</b></p>
+    <ul>
+      <li>Fixed: point a physical device at the Mac&#x27;s current network address</li>
+      <li>Fixed: never take another physical device&#x27;s app for the selected one</li>
+      <li>Fixed: connect to the app on a physical iPhone or iPad</li>
+      <li>Fixed: serve a physical iPhone or iPad from a bundler it can reach</li>
+      <li>Fixed: know a prompt without buttons by the OK and Cancel iOS adds to it</li>
+      <li>Fixed: give the IDE&#x27;s rn_inspect_at the description of the core tool</li>
+      <li>Fixed: forget an alert closed by a button the app did not pass, or by a tap outside it</li>
+      <li>Fixed: tie the cached native tree to its device, and name a known opener whose source does not open</li>
+      <li>Fixed: keep a dismissed alert, a stale root or a view behind a native tab from deciding an inspection</li>
+      <li>Fixed: inspect native alerts, menus and chrome, and iOS sheets where iOS draws them</li>
+    </ul>
     <p><b>0.4.2</b></p>
     <ul>
       <li>Fixed: give up on the process list after 2 seconds when stopping a process</li>
