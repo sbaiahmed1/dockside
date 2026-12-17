@@ -297,8 +297,8 @@ class AppRunner(private val ctx: DocksideContext) {
         launchedAt = 0
         when (device.platform) {
             DevicePlatform.IOS -> if (dev.dockside.device.ios.Devicectl.isPhysical(device)) {
-                // A device reaches the bundler at this Mac's address on the network.
-                val host = dev.dockside.device.ios.Devicectl.macAddress() ?: "127.0.0.1"
+                // A device reaches the bundler at this Mac's address on the network: the one the bundler was checked at.
+                val host = MetroService.getInstance(ctx).deviceHost ?: dev.dockside.device.ios.Devicectl.macAddress() ?: "127.0.0.1"
                 launchedAt = System.currentTimeMillis()
                 dev.dockside.device.ios.Devicectl.launch(device, appId, listOf("-RCT_jsLocation", "$host:$port"), devClientUrl("$host:$port"))
             } else {

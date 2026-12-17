@@ -11,7 +11,9 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeNotNull
 import org.junit.Test
 
 /**
@@ -32,9 +34,10 @@ class MetroDiscoveryTest {
         }
     }
 
-    /** A fake bundler for [root] on 127.0.0.1 only, as `expo start --localhost` listens. */
-    private fun fakeBundler(port: Int, root: File) {
-        val server = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 0)
+    /** A fake bundler for [root] on 127.0.0.1 only, as `expo start --localhost` listens; on every address with [lan], as `--lan`. */
+    private fun fakeBundler(port: Int, root: File, lan: Boolean = false) {
+        val address = if (lan) InetSocketAddress(port) else InetSocketAddress(InetAddress.getByName("127.0.0.1"), port)
+        val server = HttpServer.create(address, 0)
         server.createContext("/status") { exchange ->
             exchange.responseHeaders.add("X-React-Native-Project-Root", root.path)
             val body = "packager-status:running".toByteArray()
@@ -75,5 +78,25 @@ class MetroDiscoveryTest {
         // And it is kept while free.
         val free = freePorts(1).first()
         assertEquals(free, metro.choosePort(preferred = free))
+    }
+
+    @Test
+    fun testPhysicalDeviceUsesOnlyABundlerItReachesOnTheNetwork() {
+        // The address a physical iPhone or iPad is pointed at; machines without a network skip this.
+        val lanHost = dev.dockside.device.ios.Devicectl.macAddress()
+        assumeNotNull(lanHost)
+        val root = Files.createTempDirectory("app-lan").toFile()
+        val (localOnly, everywhere) = freePorts(2)
+        fakeBundler(localOnly, root)
+        fakeBundler(everywhere, root, lan = true)
+        val metro = MetroService.getInstance(ctx)
+
+        // Simulators and Android (adb reverse) reach both on localhost.
+        assertTrue(runBlocking { metro.reachable(localOnly, app(root), lan = null) })
+        // A physical device reaches only the one listening on the network (started with --lan).
+        assertFalse(runBlocking { metro.reachable(localOnly, app(root), lanHost) })
+        assertTrue(runBlocking { metro.reachable(everywhere, app(root), lanHost) })
+        // Another project's bundler on the network is not this app's.
+        assertFalse(runBlocking { metro.reachable(everywhere, app(Files.createTempDirectory("app-other").toFile()), lanHost) })
     }
 }

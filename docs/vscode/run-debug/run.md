@@ -96,8 +96,10 @@ and can also be opened in a VS Code terminal. The run pipeline itself (`AppRunne
   - test: unit test of `ManagedProcess` killing a child tree; manual: Stop during a Gradle build.
 - [x] **Metro start with port selection** (done: `MetroService.ensureRunning`; `metro/state` with `external` and note; `MetroDiscoveryTest`; e2e on the configured port): reuse a bundler already serving this app (8081–8181, by
   `X-React-Native-Project-Root`), else the port set by the developer, else the last automatic port when free, else
-  the first free one from 8081; `--localhost` or `--lan` for a cabled iPhone; flavour change restarts it; restarts
+  the first free one from 8081; `--localhost`, or `--lan` for a physical iPhone or iPad; flavour change restarts it; restarts
   after an unexpected exit (3 times a minute at most); a reused external bundler is watched and replaced if it goes.
+  For a physical device a bundler is used only if it serves the app at this Mac's network address (`deviceHost`, which
+  the launch uses too): one of ours on localhost only is restarted with `--lan` on the same port, an external one is refused.
   - core: `MetroService` unchanged on `ManagedProcess`.
   - protocol: `metro/state` (with `external` and the note).
   - extension: the panel's Metro tab; status bar tooltip shows the port.

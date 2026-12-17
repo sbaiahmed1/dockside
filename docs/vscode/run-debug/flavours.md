@@ -77,7 +77,7 @@ bundler Dockside runs, and the build cache knows which flavour the native folder
   - extension: none.
   - test: e2e: Run with `int`, switch to `prd`, Run: a build happens; switch back: a build happens again.
 - [x] **Metro restart on change**: a bundler Dockside started for another flavour is restarted on the same port; an
-  external one is reused as it is.
+  external one is reused as it is, unless a physical device cannot reach it on the network (see [run.md](run.md)).
   - core: `MetroService.ensureRunningLocked` unchanged.
   - protocol: `metro/state`.
   - extension: none.
