@@ -72,21 +72,35 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
     private val starting = kotlinx.coroutines.sync.Mutex()
 
     private suspend fun ensureRunningLocked(app: RnProject): Int {
+        val lan = lanHostForSelected()
+        deviceHost = lan
         // The app config (extra, name…) is served with the bundle: a bundler of ours started for
         // another flavour is restarted. One started outside Dockside is reused as it is.
+        // A physical device reaches the bundler over the network: one listening on this Mac only
+        // (`--localhost`, started for a simulator or Android) is restarted with `--lan` if ours,
+        // and refused if started outside Dockside.
         val flavor = FlavorService.getInstance(ctx).current()
         val previous = (_state.value as? MetroState.Running)?.let {
-            if (isAlive(it.port) && (_process.value == null || startedFlavor == flavor?.name)) return it.port
+            if (isAlive(it.port) && (_process.value == null || startedFlavor == flavor?.name)) {
+                if (reachable(it.port, app, lan)) return it.port
+                if (_process.value == null) throw unreachable(it.port, lan!!)
+                docksideLog().info("The bundler on port ${it.port} listens on this Mac only; restarting it for the network ($lan)")
+            }
             it.port
         }
         val ours = _process.value != null
         stop()
         // Restarting ours (another flavour): give its port back first, so the new one takes the same.
-        if (ours && previous != null) withTimeoutOrNull(10_000) { while (isAlive(previous)) delay(250) }
+        if (ours && previous != null) {
+            withTimeoutOrNull(10_000) { while (isAlive(previous)) delay(250) }
+            // Still answering: found again below, it would be taken for one started outside Dockside.
+            if (isAlive(previous)) throw IllegalStateException("The bundler on port $previous did not stop within 10 seconds. Stop it and run again.")
+        }
         val settings = ctx.settings.state
         val explicit = settings.metroPort.takeIf { it > 0 }
         val existing = if (explicit != null) explicit.takeIf { servesApp(probe(it), app) } else discover(app, ctx.remembered.autoMetroPort)
         if (existing != null) {
+            if (!reachable(existing, app, lan)) throw unreachable(existing, lan!!)
             _state.value = MetroState.Running(existing)
             _note.value = "Using the bundler already running on port $existing for this app (started outside Dockside): " +
                 "its output is in the terminal that started it. Stop it to have Dockside run its own."
@@ -118,7 +132,7 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
         startedFlavor = flavor?.name
         val line = when (bundlerMode(app)) {
             // A physical iPhone reaches the bundler over the network; simulators and adb (reverse) use localhost.
-            BuildMode.EXPO -> if (dev.dockside.device.DeviceManager.getInstance(ctx).selected.value?.let { dev.dockside.device.ios.Devicectl.isPhysical(it) } == true) {
+            BuildMode.EXPO -> if (lan != null) {
                 commands.script(commands.expoCli, "start", "--port", port.toString(), "--lan", env = env)
             } else {
                 commands.script(commands.expoCli, "start", "--port", port.toString(), "--localhost", env = env)
@@ -170,8 +184,42 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
             _state.value = MetroState.Failed(message)
             throw IllegalStateException(message)
         }
+        if (!reachable(port, app, lan)) {
+            val message = "The bundler started on port $port but does not answer at $lan:$port, where the device looks for it. " +
+                "Check that the Mac's firewall lets node accept incoming connections."
+            docksideLog().warn("$message Command: ${line.commandLineString}")
+            stop()
+            _state.value = MetroState.Failed(message)
+            throw IllegalStateException(message)
+        }
         _state.value = MetroState.Running(port)
         return port
+    }
+
+    /**
+     * Where the device of the last start reaches the bundler: this Mac's network address for a
+     * physical iPhone or iPad, null for localhost (simulators, and Android through adb reverse).
+     */
+    @Volatile var deviceHost: String? = null
+        private set
+
+    /** This Mac's network address when the selected device is a physical iPhone or iPad; null otherwise. */
+    private fun lanHostForSelected(): String? {
+        val device = dev.dockside.device.DeviceManager.getInstance(ctx).selected.value ?: return null
+        if (!dev.dockside.device.ios.Devicectl.isPhysical(device)) return null
+        return dev.dockside.device.ios.Devicectl.macAddress()
+            ?: throw IllegalStateException("This Mac has no local network address, so ${device.name} cannot reach the bundler. Connect the Mac to the same Wi-Fi as the device.")
+    }
+
+    /** Whether the bundler on [port] serves [app] where the device reaches it ([lan], or localhost when null). */
+    internal suspend fun reachable(port: Int, app: RnProject, lan: String?): Boolean =
+        lan == null || servesApp(probe(port, lan), app)
+
+    private fun unreachable(port: Int, lan: String): IllegalStateException {
+        val message = "The bundler on port $port was started outside Dockside and listens on this Mac only: a physical device cannot reach it at $lan:$port. " +
+            "Stop it, or start it with `npx expo start --lan`."
+        docksideLog().info(message)
+        return IllegalStateException(message)
     }
 
     /** The flavour our bundler was started with. */
@@ -296,8 +344,8 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
      * Null when no bundler answers on [port]; otherwise the project root it reports
      * (`X-React-Native-Project-Root`), or an empty string if it does not say.
      */
-    suspend fun probe(port: Int): String? = runCatching {
-        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/status")).timeout(Duration.ofSeconds(2)).GET().build()
+    suspend fun probe(port: Int, host: String = "127.0.0.1"): String? = runCatching {
+        val request = HttpRequest.newBuilder(URI("http://$host:$port/status")).timeout(Duration.ofSeconds(2)).GET().build()
         val response = http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
         if (response.body().trim() != "packager-status:running") null
         else response.headers().firstValue("X-React-Native-Project-Root").orElse("")
