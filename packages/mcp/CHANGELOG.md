@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.3](https://github.com/sbaiahmed1/dockside/compare/dockside-mcp%400.4.2...dockside-mcp%400.4.3) (2026-12-17)
+
+### Bug Fixes
+
+* **core:** inspect native alerts, menus and chrome, and iOS sheets where iOS draws them ([ea9d8eb](https://github.com/sbaiahmed1/dockside/commit/ea9d8eb66409266507c9a2342bed77b412e4a228))
+
 ## [0.4.2](https://github.com/sbaiahmed1/dockside/compare/dockside-mcp%400.4.1...dockside-mcp%400.4.2) (2026-12-15)
 
 ## [0.4.1](https://github.com/sbaiahmed1/dockside/compare/dockside-mcp%400.4.0...dockside-mcp%400.4.1) (2026-12-14)
