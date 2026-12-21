@@ -152,6 +152,7 @@ object DocksideTools {
                 else -> throw ToolError("Step $n: args must be an object.")
             }
             missing(found, stepArgs).takeIf { it.isNotEmpty() }?.let { throw ToolError("Step $n: $tool needs ${it.joinToString()}.") }
+            ToolArgs(stepArgs, found.params).invalid()?.let { throw ToolError("Step $n: $tool: $it") }
             val wait = when (val w = step["wait_ms"]) {
                 null, is JsonNull -> SEQUENCE_DEFAULT_WAIT_MS.toLong()
                 // In range before it is made whole: -0.5 or 10000.5 is outside it, not 0 or 10000.

@@ -108,4 +108,19 @@ class ToolArgs(private val values: JsonObject, private val params: List<ToolPara
 
     fun boolean(name: String): Boolean = raw(name)?.let { it.booleanOrNull ?: it.content.toBooleanStrictOrNull() ?: throw ToolError("$name must be true or false.") }
         ?: default(name) as Boolean
+
+    /** Why a value given is not of its parameter's type, read the way the tool will read it; null when all are. */
+    fun invalid(): String? = params.filter { raw(it.name) != null }.firstNotNullOfOrNull { p ->
+        try {
+            when (p.type) {
+                ToolParam.Type.NUMBER -> double(p.name)
+                ToolParam.Type.INTEGER -> int(p.name)
+                ToolParam.Type.BOOLEAN -> boolean(p.name)
+                ToolParam.Type.STRING -> string(p.name)
+            }
+            null
+        } catch (e: ToolError) {
+            e.message
+        }
+    }
 }
