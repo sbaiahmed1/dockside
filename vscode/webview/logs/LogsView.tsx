@@ -97,6 +97,16 @@ const Entry = memo(function Entry({ entry, timestamps }: { entry: LogLine; times
         {timestamps && <span className="log-time">{time(entry.timestamp)}</span>}
         <span className="log-text">{entry.text}</span>
         {entry.location && <Source frame={entry.location} />}
+        {entry.level === 'error' && (
+          <span className="log-actions">
+            <button className="toolbar-button" title="Copy Error" aria-label="Copy Error" onClick={() => command('dockside.copyError', entry)}>
+              <Icon name="copy" />
+            </button>
+            <button className="toolbar-button" title="Fix in Chat" aria-label="Fix in Chat" onClick={() => command('dockside.fixInChat', entry)}>
+              <Icon name="sparkle" />
+            </button>
+          </span>
+        )}
       </div>
       {frames.length > 0 && (
         <div className="log-stack">
