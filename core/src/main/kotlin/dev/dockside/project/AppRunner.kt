@@ -346,9 +346,9 @@ class AppRunner(private val ctx: DocksideContext) {
      * default ports only: its `exp+<slug>://expo-development-client/?url=` link opens the app on ours.
      */
     private fun devClientUrl(hostPort: String): String? {
-        if (app?.devClient != true) return null
+        val app = app?.takeIf { it.devClient } ?: return null
         val slug = identity?.slug ?: return null
-        return "exp+$slug://expo-development-client/?url=" + java.net.URLEncoder.encode("http://$hostPort", Charsets.UTF_8)
+        return devClientUrl(slug, hostPort, expoMajor(app))
     }
 
     /**
@@ -375,5 +375,25 @@ class AppRunner(private val ctx: DocksideContext) {
     fun openDevMenu(): Job = scope.launch(Dispatchers.IO) { MetroService.getInstance(ctx).broadcast("devMenu") }
 
     companion object : ServiceKey<AppRunner>(::AppRunner) {
+        /**
+         * The link that opens a development build on the bundler at [hostPort]. The legacy form works on every
+         * SDK. From SDK 58 the launcher also reads `__expo_*` parameters: skip the first-launch onboarding (which
+         * marks it done), and, for this launch only, hide the floating Tools button and keep the dev menu closed
+         * at start, so they stay out of screenshots, audits and taps. Opened from the home screen, the app
+         * shows them again.
+         * (Expo's docs: develop/development-builds/development-workflows, "Using launch URLs in automation".)
+         */
+        internal fun devClientUrl(slug: String, hostPort: String, expoMajor: Int?): String {
+            val url = "exp+$slug://expo-development-client/?url=" + java.net.URLEncoder.encode("http://$hostPort", Charsets.UTF_8)
+            return if (expoMajor != null && expoMajor >= 58) "$url&__expo_disable_onboarding=1&__expo_disable_fab=1&__expo_disable_auto_launch=1" else url
+        }
+
+        /** The installed Expo SDK's major version, else the one package.json asks for. */
+        internal fun expoMajor(app: RnProject): Int? {
+            val installed = java.io.File(app.root, "node_modules/expo/package.json").takeIf { it.isFile }
+                ?.let { runCatching { Regex(""""version"\s*:\s*"(\d+)""").find(it.readText())?.groupValues?.get(1)?.toInt() }.getOrNull() }
+            return installed ?: app.expoVersion?.let { Regex("""(\d+)""").find(it)?.groupValues?.get(1)?.toInt() }
+        }
+
     }
 }
