@@ -42,7 +42,8 @@ While the editor is closed the tools are still listed, and calling one says to o
 
 Dockside writes every tool call that reaches it to `dockside-mcp-calls.log`: the time, the project, the tool, how
 long it took, whether it worked and its arguments. `dockside_status`, and calls made while the editor is closed, are
-answered before they reach Dockside and are not in the log.
+answered before they reach Dockside and are not in the log. Neither are calls refused before a tool is found: an
+unknown tool, or no single open project to run it in.
 
 Only the arguments named `text` and `value` (typed text, stored values) are hidden: the log gives their length, and
 leaves out the error message of a call that carried one. Every other argument is written, up to 200 characters,

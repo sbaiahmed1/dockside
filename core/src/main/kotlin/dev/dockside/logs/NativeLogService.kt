@@ -35,25 +35,32 @@ class NativeLogService(private val ctx: DocksideContext) : AutoCloseable {
     private val recent = ArrayDeque<String>()
     private val partial = StringBuilder()
 
-    /** How many lines were ever kept: the number of the newest line, the first being 1. */
-    private var kept = 0L
+    /**
+     * The number before the first line's. It is the time this service started, in milliseconds, so that a number
+     * given before the IDE restarted is below every number given since (no app logs a line each millisecond for a
+     * whole session), and is not taken for one of these lines.
+     */
+    internal val start = System.currentTimeMillis()
+
+    /** The number of the newest line kept, or [start]. */
+    private var kept = start
 
     fun recentLines(): List<String> = synchronized(recent) { recent.toList() }
 
     /**
-     * Lines kept after line number [after] (0 for all), oldest first. A number past the newest line comes
-     * from before the count started again (the IDE restarted): everything kept is returned.
+     * Lines kept after line number [after] (0 for all), oldest first. A number that is not one of this service's
+     * comes from before the IDE restarted: everything kept is returned.
      */
     fun linesAfter(after: Long): LinesAfter = synchronized(recent) {
-        val restarted = after > kept
-        val from = if (restarted) 0 else after
+        val restarted = after != 0L && after !in start..kept
+        val from = if (restarted || after == 0L) start else after
         val first = kept - recent.size + 1
         val skip = (from + 1 - first).coerceIn(0, recent.size.toLong()).toInt()
-        LinesAfter(recent.drop(skip), kept, missed = (first - 1 - from).coerceAtLeast(0), restarted)
+        LinesAfter(recent.drop(skip), if (kept == start) 0 else kept, missed = (first - 1 - from).coerceAtLeast(0), restarted)
     }
 
     /**
-     * [lines] after a cursor, the cursor for the next call ([last]), how many lines between went before they
+     * [lines] after a cursor, the cursor for the next call ([last], 0 when no line was kept yet), how many lines between went before they
      * were read, and whether the cursor was from before the count started again.
      */
     class LinesAfter(val lines: List<String>, val last: Long, val missed: Long, val restarted: Boolean)
