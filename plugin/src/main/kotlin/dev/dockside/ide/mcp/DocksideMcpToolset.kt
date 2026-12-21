@@ -124,7 +124,7 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_network_requests")
     @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Lists recent network requests made by the app, with the line of the project's code that made each one when known. GraphQL requests also give their operations, and the errors a successful response carried.")
+    @McpDescription("Lists recent network requests made by the app, with the line of the project's code that made each one when known. GraphQL requests also give their operations, and the errors their response carried.")
     suspend fun networkRequests(@McpDescription("Maximum number, newest last") limit: Int = 50): String =
         run("rn_network_requests", "limit" to limit)
 

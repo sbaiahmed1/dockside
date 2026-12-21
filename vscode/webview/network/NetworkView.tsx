@@ -240,7 +240,7 @@ function headersOf(r: RequestSummary, d: RequestDetails): Record<string, Record<
       graphql[`Operation${n}`] = op.label;
       if (op.variables) graphql[`Variables${n}`] = op.variables;
     });
-    if (r.graphqlErrors) graphql.Errors = r.graphqlErrors;
+    if (r.graphqlErrors != null) graphql.Errors = r.graphqlErrors;
     out.GraphQL = graphql;
   }
   const query = queryParameters(r.url);

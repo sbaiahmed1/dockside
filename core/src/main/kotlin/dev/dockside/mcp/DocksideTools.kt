@@ -439,7 +439,7 @@ object DocksideTools {
             }.ifEmpty { "No log entries." }
         },
 
-        tool("rn_network_requests", "Lists recent network requests made by the app, with the line of the project's code that made each one when known. GraphQL requests also give their operations, and the errors a successful response carried.",
+        tool("rn_network_requests", "Lists recent network requests made by the app, with the line of the project's code that made each one when known. GraphQL requests also give their operations, and the errors their response carried.",
             int("limit", "Maximum number, newest last", 50)) { ctx, args ->
             NetworkService.getInstance(ctx).all().takeLast(args.int("limit").coerceIn(1, 500)).joinToString("\n") { r ->
                 "${r.id}\t${r.method}\t${r.status ?: r.error ?: "pending"}\t${r.durationMillis?.let { "${it}ms" } ?: ""}\t${r.url}" +

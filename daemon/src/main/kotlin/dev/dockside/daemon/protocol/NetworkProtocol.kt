@@ -33,7 +33,7 @@ data class RequestSummary(
     val wallTimeMillis: Long,
     /** The GraphQL operations it carries, one per element of a batch. */
     val graphql: List<GraphQlOperationInfo> = emptyList(),
-    /** The errors its GraphQL response carried, though its status was a success. */
+    /** The errors its GraphQL response carried, whatever its HTTP status. */
     val graphqlErrors: String? = null,
 ) {
     companion object {

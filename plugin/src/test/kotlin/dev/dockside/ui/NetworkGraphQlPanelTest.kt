@@ -14,32 +14,32 @@ class NetworkGraphQlPanelTest : BasePlatformTestCase() {
         val panel = NetworkPanel(project, testRootDisposable)
         val service = NetworkService.getInstance(project.dockside)
         PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
-        val handle = NetworkService::class.java.declaredMethods.first { it.name.startsWith("handle") && it.parameterCount == 3 }.apply { isAccessible = true }
-        fun send(method: String, json: String) = handle.invoke(service, method, Json.parseToJsonElement(json).jsonObject, false)
-        val url = "https://api.example.com/graphql"
-        for ((id, body) in listOf("g1" to """{\"operationName\":\"GetUser\",\"query\":\"query GetUser(${'$'}id: ID!) { user(id: ${'$'}id) { name } }\",\"variables\":{\"id\":7}}""",
-                                  "g2" to """{\"query\":\"mutation AddTodo { add { id } }\"}""")) {
-            send("Network.requestWillBeSent", """{"requestId":"$id","type":"Fetch","request":{"url":"$url","method":"POST","postData":"$body"}}""")
-            send("Network.responseReceived", """{"requestId":"$id","response":{"status":200,"statusText":"OK","headers":{},"mimeType":"application/json"}}""")
-        }
-        send("Network.loadingFinished", """{"requestId":"g1","body":"{\"data\":{\"user\":null},\"errors\":[{\"message\":\"Not authorised\"}]}"}""")
-        send("Network.loadingFinished", """{"requestId":"g2","body":"{\"data\":{\"add\":{\"id\":1}}}"}""")
+        sendGraphQl(service)
         PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
         assertEquals(listOf("200 GetUser (failed)", "200 AddTodo"), panel.rowsForTest())
         assertEquals(listOf("200 AddTodo"), panel.rowsForTest("addto"))
-        panel.rowsForTest("")
+        // An operation without a name is found by what its row says.
+        sendNetworkEvent(service, "Network.requestWillBeSent", """{"requestId":"g3","type":"Fetch","request":{"url":"$GRAPHQL_URL","method":"POST","postData":"{\"query\":\"{ me { id } }\"}"}}""")
         PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
-        System.getenv("DOCKSIDE_RENDER_DIR")?.let { dir ->
-            panel.showForTest(url, 0)
-            val frame = javax.swing.JFrame().apply { rootPane.glassPane = com.intellij.openapi.wm.impl.IdeGlassPaneImpl(rootPane); contentPane.add(panel); setSize(900, 560); addNotify(); validate() }
-            repeat(3) { PlatformTestUtil.dispatchAllEventsInIdeEventQueue(); Thread.sleep(100) }
-            panel.rowsForTest("GetUser")
-            panel.showForTest("graphql", 0)
-            PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
-            val image = java.awt.image.BufferedImage(900, 560, java.awt.image.BufferedImage.TYPE_INT_RGB)
-            frame.contentPane.paint(image.graphics)
-            javax.imageio.ImageIO.write(image, "png", java.io.File(dir, "network-graphql.png"))
-            frame.dispose()
-        }
+        assertEquals(listOf("- (anonymous query)"), panel.rowsForTest("(anonymous query"))
     }
+}
+
+internal const val GRAPHQL_URL = "https://api.example.com/graphql"
+
+internal fun sendNetworkEvent(service: NetworkService, method: String, json: String) {
+    // handle() is internal to core.
+    NetworkService::class.java.declaredMethods.first { it.name.startsWith("handle") && it.parameterCount == 3 }
+        .apply { isAccessible = true }.invoke(service, method, Json.parseToJsonElement(json).jsonObject, false)
+}
+
+/** Two GraphQL requests: GetUser, answered 200 with an error, and AddTodo, answered 200. */
+internal fun sendGraphQl(service: NetworkService) {
+    for ((id, body) in listOf("g1" to """{\"operationName\":\"GetUser\",\"query\":\"query GetUser(${'$'}id: ID!) { user(id: ${'$'}id) { name } }\",\"variables\":{\"id\":7}}""",
+                              "g2" to """{\"query\":\"mutation AddTodo { add { id } }\"}""")) {
+        sendNetworkEvent(service, "Network.requestWillBeSent", """{"requestId":"$id","type":"Fetch","request":{"url":"$GRAPHQL_URL","method":"POST","postData":"$body"}}""")
+        sendNetworkEvent(service, "Network.responseReceived", """{"requestId":"$id","response":{"status":200,"statusText":"OK","headers":{},"mimeType":"application/json"}}""")
+    }
+    sendNetworkEvent(service, "Network.loadingFinished", """{"requestId":"g1","body":"{\"data\":{\"user\":null},\"errors\":[{\"message\":\"Not authorised\"}]}"}""")
+    sendNetworkEvent(service, "Network.loadingFinished", """{"requestId":"g2","body":"{\"data\":{\"add\":{\"id\":1}}}"}""")
 }

@@ -33,6 +33,8 @@ describe('cells', () => {
     const graphql = req('a', { graphql: [{ label: 'query GetUser', name: 'GetUser' }] });
     expect(matches(graphql, 'getuser')).toBe(true);
     expect(matches(graphql, 'GetPosts')).toBe(false);
+    // An operation without a name is found by what its row says.
+    expect(matches(req('a', { name: '(anonymous query)', graphql: [{ label: 'query (anonymous)' }] }), 'anonymous q')).toBe(true);
   });
 
   it('shows the status and its class', () => {
@@ -43,6 +45,8 @@ describe('cells', () => {
     expect(statusClass(req('a', { status: 304, finished: true }))).toBe('redirect');
     expect(statusClass(req('a', { status: 200, finished: true, graphqlErrors: 'Not authorised' }))).toBe('failed');
     expect(statusText(req('a', { status: 200, finished: true, graphqlErrors: 'Not authorised' }))).toBe('200');
+    // An error whose message is empty is still an error.
+    expect(statusClass(req('a', { status: 200, finished: true, graphqlErrors: '' }))).toBe('failed');
     expect(statusText(req('a', { error: 'Network request failed', finished: true }))).toBe('failed');
     expect(statusText(req('a', { isWebSocket: true }))).toBe('WS');
   });
