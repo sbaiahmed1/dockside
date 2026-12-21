@@ -30,6 +30,9 @@ describe('cells', () => {
     expect(matches(req('a', { method: 'POST' }), 'post')).toBe(true);
     expect(matches(req('a'), 'pos')).toBe(false);
     expect(matches(req('a'), '  ')).toBe(true);
+    const graphql = req('a', { graphql: [{ label: 'query GetUser', name: 'GetUser' }] });
+    expect(matches(graphql, 'getuser')).toBe(true);
+    expect(matches(graphql, 'GetPosts')).toBe(false);
   });
 
   it('shows the status and its class', () => {
@@ -38,6 +41,8 @@ describe('cells', () => {
     expect(statusText(req('a', { status: 404, finished: true }))).toBe('404');
     expect(statusClass(req('a', { status: 404, finished: true }))).toBe('failed');
     expect(statusClass(req('a', { status: 304, finished: true }))).toBe('redirect');
+    expect(statusClass(req('a', { status: 200, finished: true, graphqlErrors: 'Not authorised' }))).toBe('failed');
+    expect(statusText(req('a', { status: 200, finished: true, graphqlErrors: 'Not authorised' }))).toBe('200');
     expect(statusText(req('a', { error: 'Network request failed', finished: true }))).toBe('failed');
     expect(statusText(req('a', { isWebSocket: true }))).toBe('WS');
   });

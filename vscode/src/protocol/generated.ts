@@ -896,6 +896,12 @@ export interface FrameSocket {
   key: string;
 }
 
+export interface GraphQlOperationInfo {
+  label: string;
+  name?: string;
+  variables?: string;
+}
+
 export interface HandledRequest {
   time: number;
   method: string;
@@ -1718,6 +1724,8 @@ export interface RequestSummary {
   isWebSocket: boolean;
   finished: boolean;
   wallTimeMillis: number;
+  graphql?: GraphQlOperationInfo[];
+  graphqlErrors?: string;
 }
 
 export interface ResendResult {

@@ -22,10 +22,11 @@ export function merge(list: RequestSummary[], changed: RequestSummary[]): Reques
   return next.length > MAX_REQUESTS ? next.slice(next.length - MAX_REQUESTS) : next;
 }
 
-/** By URL text, or by method (case ignored). */
+/** By URL text, method or GraphQL operation name (case ignored). */
 export function matches(r: RequestSummary, search: string): boolean {
-  const text = search.trim();
-  return !text || r.url.toLowerCase().includes(text.toLowerCase()) || r.method.toLowerCase() === text.toLowerCase();
+  const text = search.trim().toLowerCase();
+  return !text || r.url.toLowerCase().includes(text) || r.method.toLowerCase() === text ||
+    (r.graphql ?? []).some((op) => op.name?.toLowerCase().includes(text));
 }
 
 export function statusText(r: RequestSummary): string {
@@ -36,7 +37,7 @@ export type StatusClass = 'ok' | 'redirect' | 'failed' | 'pending' | 'other';
 
 export function statusClass(r: RequestSummary): StatusClass {
   const s = r.status ?? 0;
-  if (r.error || s >= 400) return 'failed';
+  if (r.error || s >= 400 || r.graphqlErrors) return 'failed';
   if (s >= 300) return 'redirect';
   if (s >= 200) return 'ok';
   return !r.finished && r.status == null ? 'pending' : 'other';

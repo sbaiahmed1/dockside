@@ -31,14 +31,23 @@ data class RequestSummary(
     val finished: Boolean,
     /** Wall-clock start, in ms since the epoch. */
     val wallTimeMillis: Long,
+    /** The GraphQL operations it carries, one per element of a batch. */
+    val graphql: List<GraphQlOperationInfo> = emptyList(),
+    /** The errors its GraphQL response carried, though its status was a success. */
+    val graphqlErrors: String? = null,
 ) {
     companion object {
         fun of(r: NetworkRequest) = RequestSummary(
             r.id, r.url, r.name, r.method, r.status, r.statusText, r.type, r.mimeType, r.size, r.startTime, r.responseTime,
             r.endTime, r.durationMillis, r.error, r.isWebSocket, r.finished, r.wallTimeMillis,
+            r.graphql.map { GraphQlOperationInfo(it.label, it.name, it.variables) }, r.graphqlErrors,
         )
     }
 }
+
+/** A GraphQL operation: [label] such as `query GetUser`, [variables] as JSON. */
+@Serializable
+data class GraphQlOperationInfo(val label: String, val name: String? = null, val variables: String? = null)
 
 @Serializable
 data class WsMessage(val sent: Boolean, val data: String, val time: Double)

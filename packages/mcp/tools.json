@@ -326,7 +326,7 @@
         },
         {
             "name": "rn_network_requests",
-            "description": "Lists recent network requests made by the app, with the line of the project's code that made each one when known.",
+            "description": "Lists recent network requests made by the app, with the line of the project's code that made each one when known. GraphQL requests also give their operations, and the errors a successful response carried.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

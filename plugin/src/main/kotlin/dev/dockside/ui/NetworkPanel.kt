@@ -191,7 +191,8 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
 
     private fun matches(request: NetworkRequest): Boolean {
         val text = search.text.trim()
-        return text.isEmpty() || request.url.contains(text, ignoreCase = true) || request.method.equals(text, ignoreCase = true)
+        return text.isEmpty() || request.url.contains(text, ignoreCase = true) || request.method.equals(text, ignoreCase = true) ||
+            request.graphql.any { it.name?.contains(text, ignoreCase = true) == true }
     }
 
     private fun reload() {
@@ -247,6 +248,14 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
             r.durationMillis?.let { add("Duration" to formatMillis(it)) }
             if (r.size > 0) add("Size" to formatSize(r.size))
         }))
+        if (r.graphql.isNotEmpty()) put("GraphQL", obj(buildList {
+            r.graphql.forEachIndexed { i, op ->
+                val n = if (r.graphql.size > 1) " ${i + 1}" else ""
+                add("Operation$n" to op.label)
+                op.variables?.let { add("Variables$n" to it) }
+            }
+            r.graphqlErrors?.let { add("Errors" to it) }
+        }))
         val query = r.url.substringAfter('?', "").substringBefore('#')
         if (query.isNotEmpty()) put("Query String Parameters", obj(query.split('&').filter { it.isNotEmpty() }.map { BodyView.decode(it.substringBefore('=')) to BodyView.decode(it.substringAfter('=', "")) }))
         if (r.responseHeaders.isNotEmpty()) put("Response Headers (${r.responseHeaders.size})", obj(r.responseHeaders.entries.sortedBy { it.key.lowercase() }.map { it.key to it.value }))
@@ -262,7 +271,7 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
             waterfall = null
             border = JBUI.Borders.empty(0, 6)
             val r = model.getItem(table.convertRowIndexToModel(row))
-            val failed = r.error != null || (r.status ?: 0) >= 400
+            val failed = r.failed
             val dim = !r.finished && r.status == null
             val text = value?.toString().orEmpty()
             when (columns[table.convertColumnIndexToModel(column)].name) {
@@ -435,6 +444,12 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
     internal fun initiatorEmptyForTest(): String = initiatorView.emptyText.text
 
     /** For tests: selects the last request whose URL contains [url] and shows the tab [tab]. */
+    /** For tests: the rows as the Status and Name columns show them, after [search]. */
+    internal fun rowsForTest(search: String = ""): List<String> {
+        this.search.text = search
+        return model.items.map { "${it.status ?: "-"} ${it.name}${if (it.failed) " (failed)" else ""}" }
+    }
+
     internal fun showForTest(url: String, tab: Int) {
         val index = model.items.indexOfLast { url in it.url }
         if (index >= 0) table.selectionModel.setSelectionInterval(index, index)
