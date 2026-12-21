@@ -30,6 +30,7 @@ const bridge = new Bridge({
   fetch: globalThis.fetch,
   notify: write,
   snapshot: shipped.protocol === PROTOCOL ? (shipped.tools as Tool[]) : [],
+  instructions: typeof shipped.instructions === "string" ? shipped.instructions : undefined,
   cache: {
     read() {
       try {

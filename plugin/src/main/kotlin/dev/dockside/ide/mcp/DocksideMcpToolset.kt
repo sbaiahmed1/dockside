@@ -5,6 +5,8 @@ import com.intellij.mcpserver.McpExpectedError
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
+import com.intellij.mcpserver.annotations.McpToolHintValue
+import com.intellij.mcpserver.annotations.McpToolHints
 import com.intellij.mcpserver.project
 import dev.dockside.host.dockside
 import dev.dockside.mcp.DocksideTools
@@ -37,37 +39,45 @@ class DocksideMcpToolset : McpToolset {
     }
 
     @McpTool(name = "rn_list_devices")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Lists iOS simulators, Android emulators and connected physical iPhones, iPads and Android phones, marking running (or connected) ones and the selected one.")
     suspend fun listDevices(): String = run("rn_list_devices")
 
     @McpTool(name = "rn_select_device")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, idempotentHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Selects a device (booting it if needed) and shows it in the Dockside view.")
     suspend fun selectDevice(@McpDescription("Device id from rn_list_devices (simulator UDID or AVD name)") id: String): String =
         run("rn_select_device", "id" to id)
 
     @McpTool(name = "rn_screenshot")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Saves a PNG screenshot of the device screen and returns its path (open the file to see it).")
     suspend fun screenshot(): String = run("rn_screenshot")
 
     @McpTool(name = "rn_tap")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Taps the device screen at a point given as fractions of its width and height.")
     suspend fun tap(@McpDescription("0 = left edge, 1 = right edge") x: Double, @McpDescription("0 = top edge, 1 = bottom edge") y: Double): String =
         run("rn_tap", "x" to x, "y" to y)
 
     @McpTool(name = "rn_swipe")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Swipes between two points (fractions of the screen). Swipe up (fromY > toY) to scroll content down.")
     suspend fun swipe(fromX: Double, fromY: Double, toX: Double, toY: Double, @McpDescription("Duration in milliseconds") durationMs: Int = 300): String =
         run("rn_swipe", "fromX" to fromX, "fromY" to fromY, "toX" to toX, "toY" to toY, "durationMs" to durationMs)
 
     @McpTool(name = "rn_type_text")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows.")
     suspend fun typeText(text: String): String = run("rn_type_text", "text" to text)
 
     @McpTool(name = "rn_press_key")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Presses a special key: Enter, Escape, Backspace, Tab, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight.")
     suspend fun pressKey(key: String): String = run("rn_press_key", "key" to key)
 
     @McpTool(name = "rn_press_button")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Presses a hardware button: home, back (Android), app_switch (Android), lock, volume_up, volume_down.")
     suspend fun pressButton(button: String): String = run("rn_press_button", "button" to button)
 
@@ -77,6 +87,7 @@ class DocksideMcpToolset : McpToolset {
         run("rn_rotate", "orientation" to orientation)
 
     @McpTool(name = "rn_run_app")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.")
     suspend fun runApp(
         @McpDescription("Force a native rebuild") rebuild: Boolean = false,
@@ -84,15 +95,18 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_run_app", "rebuild" to rebuild, "flavor" to flavor)
 
     @McpTool(name = "rn_flavors")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, idempotentHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("The app's flavours (environments such as int / qua / prd, declared in app.config.ts through process.env, package.json scripts, .env.<name> files or eas.json profiles): each with its variables, the default and the one Run App uses. Give select to choose the flavour for the next runs.")
     suspend fun flavors(@McpDescription("Flavour to choose for the next runs; empty to only list them") select: String = ""): String =
         run("rn_flavors", "select" to select)
 
     @McpTool(name = "rn_reload")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Reloads the app's JavaScript.")
     suspend fun reload(): String = run("rn_reload")
 
     @McpTool(name = "rn_logs")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Returns recent JavaScript console output and uncaught errors, with source locations.")
     suspend fun logs(
         @McpDescription("Minimum level: debug, log, info, warn, error") level: String = "log",
@@ -100,40 +114,49 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_logs", "level" to level, "limit" to limit)
 
     @McpTool(name = "rn_network_requests")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Lists recent network requests made by the app.")
     suspend fun networkRequests(@McpDescription("Maximum number, newest last") limit: Int = 50): String =
         run("rn_network_requests", "limit" to limit)
 
     @McpTool(name = "rn_network_request_details")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Headers and bodies of one request from rn_network_requests, and the request as a cURL command. Send it again, changed or not, with rn_network_resend.")
     suspend fun networkRequestDetails(id: String): String = run("rn_network_request_details", "id" to id)
 
     @McpTool(name = "rn_inspect_at")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Finds the React components at a point of the screen (fractions) and where they are defined in the source. Over native UI (an alert, a native menu or sheet), names the native element and what opened it.")
     suspend fun inspectAt(x: Double, y: Double): String = run("rn_inspect_at", "x" to x, "y" to y)
 
     @McpTool(name = "rn_inspect_mode")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, idempotentHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Switches Inspect Element on the device panel on or off. While on, the user's pointer inspects components instead of touching the device, and rn_inspect_at outlines what it found.")
     suspend fun inspectMode(@McpDescription("true to switch it on, false to switch it off") on: Boolean): String = run("rn_inspect_mode", "on" to on)
 
     @McpTool(name = "rn_current_route")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("The app's current navigation route and the known routes.")
     suspend fun currentRoute(): String = run("rn_current_route")
 
     @McpTool(name = "rn_navigate")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, idempotentHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Navigates the app: a path like /settings (Expo Router), route names separated by /, or a full deep link URL.")
     suspend fun navigate(target: String): String = run("rn_navigate", "target" to target)
 
     @McpTool(name = "rn_set_appearance")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, idempotentHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Switches the device between light and dark mode.")
     suspend fun setAppearance(@McpDescription("light or dark") appearance: String): String =
         run("rn_set_appearance", "appearance" to appearance)
 
     @McpTool(name = "rn_evaluate_js")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.TRUE)
     @McpDescription("Evaluates a JavaScript expression in the running app (development builds) and returns its JSON value.")
     suspend fun evaluate(expression: String): String = run("rn_evaluate_js", "expression" to expression)
 
     @McpTool(name = "rn_accessibility_audit")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Audits the app's accessibility (EN 301 549 / WCAG) and returns the result as JSON (or JUnit XML for CI). scope: screen (the screen shown), full (also text size, dark mode, landscape, motion, Reduce Motion; takes about a minute) or all (every route). With a saved baseline, issues are marked new or open and fixed ones are listed.")
     suspend fun accessibilityAudit(
         @McpDescription("screen, full or all") scope: String = "screen",
@@ -141,10 +164,12 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_accessibility_audit", "scope" to scope, "format" to format)
 
     @McpTool(name = "rn_release_checks")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Checks the app before a store release and returns the findings, worst first. kind: store (privacy manifest, permission texts, icons, launch screens, versions, unused permissions, target SDK, signing) or security (secrets in the app and its production bundle, tokens in Async Storage / MMKV, plain-HTTP configuration and traffic; the running app is checked too). Each line: severity, area, platform, title, detail, file:line.")
     suspend fun releaseChecks(@McpDescription("store or security") kind: String = "store"): String = run("rn_release_checks", "kind" to kind)
 
     @McpTool(name = "rn_translations")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("The app's translation files (JSON catalogs such as i18next, catalogs written in TypeScript/JavaScript as one object per language, iOS .strings, Android strings.xml) and what needs fixing: keys missing in a language, empty values, values left as in the source language, placeholders that differ from the source, and keys no code uses. One line per problem: catalog, key, language, problem, value, source value, file:line. With catalog and key and language and value, writes that translation instead (added when missing; the file keeps its formatting).")
     suspend fun translations(
         @McpDescription("Only this catalog (its name as listed, or part of it); empty for all") catalog: String = "",
@@ -154,14 +179,17 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_translations", "catalog" to catalog, "key" to key, "language" to language, "value" to value)
 
     @McpTool(name = "rn_app_size")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Breaks down the size of a built app (APK, AAB, IPA, .app or .xcarchive) by category: code, native libraries, frameworks, JavaScript bundle, assets, resources. Without a path, the project's most recent build. Sizes in bytes, compressed and uncompressed, with the change since the platform's previous report.")
     suspend fun appSize(@McpDescription("Path of the build; empty for the most recent one") path: String = ""): String = run("rn_app_size", "path" to path)
 
     @McpTool(name = "rn_previews")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Lists the component previews registered in the running app with preview() from dockside-preview: number, title and file:line. Show one with rn_preview_show.")
     suspend fun previews(): String = run("rn_previews")
 
     @McpTool(name = "rn_preview_show")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Shows one preview alone on the device and returns its props (each with its type and value). props sets some of them (a JSON object; null removes one); width gives the frame a width in points (0: the screen's).")
     suspend fun previewShow(
         @McpDescription("Preview number or title from rn_previews") id: String,
@@ -170,10 +198,12 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_preview_show", "id" to id, "props" to props, "width" to width)
 
     @McpTool(name = "rn_preview_close")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, idempotentHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Leaves the preview and goes back to the app.")
     suspend fun previewClose(): String = run("rn_preview_close")
 
     @McpTool(name = "rn_component_tree")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("The app's React component tree: one component per line, indented, with its id (#n) for rn_component_details. host includes native views (View, Text). find lists only the components whose name contains it, each with its owners.")
     suspend fun componentTree(
         @McpDescription("Include host components") host: Boolean = false,
@@ -183,12 +213,14 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_component_tree", "host" to host, "depth" to depth, "limit" to limit, "find" to find)
 
     @McpTool(name = "rn_component_details")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("A component's props, hooks (with their state) and class state, its owners, and where it is defined and used. Editable values show their path for rn_component_edit.")
     suspend fun componentDetails(
         @McpDescription("Component id from rn_component_tree") id: Int,
     ): String = run("rn_component_details", "id" to id)
 
     @McpTool(name = "rn_component_edit")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Changes a value of a mounted component live: a prop, a hook's state (useState / useReducer) or a class component's state.")
     suspend fun componentEdit(
         @McpDescription("Component id") id: Int,
@@ -198,6 +230,7 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_component_edit", "id" to id, "target" to target, "path" to path, "value" to value)
 
     @McpTool(name = "rn_state")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("The app's Redux, Zustand, Jotai and React Query stores: current state (JSON) and the latest actions with what each changed. store narrows to one.")
     suspend fun state(
         @McpDescription("Store name or id; empty for all") store: String = "",
@@ -206,6 +239,7 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_state", "store" to store, "history" to history, "maxChars" to maxChars)
 
     @McpTool(name = "rn_state_jump")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Time travel: puts a store back to its state after one action (its #seq from rn_state).")
     suspend fun stateJump(
         @McpDescription("Store name or id") store: String,
@@ -213,6 +247,7 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_state_jump", "store" to store, "seq" to seq)
 
     @McpTool(name = "rn_storage")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("The app's storage: Async Storage, MMKV and SecureStore entries, and its SQLite databases. With store and key, writes value instead (delete: true removes the key).")
     suspend fun storage(
         @McpDescription("To write: asyncStorage, secureStore or mmkv:<id>") store: String = "",
@@ -222,6 +257,7 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_storage", "store" to store, "key" to key, "value" to value, "delete" to delete)
 
     @McpTool(name = "rn_sqlite")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Runs SQL on one of the app's SQLite databases (from rn_storage) and returns the rows, tab separated.")
     suspend fun sqlite(
         database: String,
@@ -230,6 +266,7 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_sqlite", "database" to database, "sql" to sql, "limit" to limit)
 
     @McpTool(name = "rn_crashes")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("The app's native crashes on the selected device (iOS crash reports, Android Java and native crashes), newest first, with the crashing thread; frames in the project show file:line.")
     suspend fun crashes(
         @McpDescription("Maximum number of crashes") limit: Int = 5,
@@ -237,6 +274,7 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_crashes", "limit" to limit, "raw" to raw)
 
     @McpTool(name = "rn_native_logs")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Recent native log lines of the app launched by Dockside (iOS unified log, Android logcat), newest last. filter keeps lines containing it (case-insensitive).")
     suspend fun nativeLogs(
         @McpDescription("Text the lines must contain") filter: String = "",
@@ -244,6 +282,7 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_native_logs", "filter" to filter, "limit" to limit)
 
     @McpTool(name = "rn_network_conditions")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, idempotentHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Throttles the app's network or takes it offline (requests from fetch / XMLHttpRequest), and drops a share of requests. Without arguments, tells the current setting.")
     suspend fun networkConditions(
         @McpDescription("none, fast_4g, g4, g3, slow_3g, edge or offline; empty to keep") profile: String = "",
@@ -251,12 +290,14 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_network_conditions", "profile" to profile, "loss" to loss)
 
     @McpTool(name = "rn_network_mocks")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Mocks, delays, fails or pauses the app's requests whose URL contains a text. rules is a JSON array replacing all rules: [{\"url\": \"/api/user\", \"method\": \"GET\", \"action\": \"mock\" | \"fail\" | \"pause\", \"status\": 200, \"body\": \"{...}\", \"contentType\": \"application/json\", \"delayMs\": 0}]; [] removes them. Without rules, lists the rules, the paused requests and what was handled. Paused requests wait for rn_network_release.")
     suspend fun networkMocks(
         @McpDescription("JSON array of rules; empty to only list") rules: String = "",
     ): String = run("rn_network_mocks", "rules" to rules)
 
     @McpTool(name = "rn_network_release")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Lets a request paused by a pause rule go on (proceed: true) or fail.")
     suspend fun networkRelease(
         @McpDescription("Paused request id from rn_network_mocks") id: Int,
@@ -264,6 +305,7 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_network_release", "id" to id, "proceed" to proceed)
 
     @McpTool(name = "rn_send_push")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Sends a push notification to the app on the simulator or emulator. data is the JSON payload's custom data.")
     suspend fun sendPush(
         title: String,
@@ -273,12 +315,14 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_send_push", "title" to title, "body" to body, "data" to data, "allow" to allow)
 
     @McpTool(name = "rn_record")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Screen video of the device as MP4: start, stop (returns the file), or replay (saves the last 30 seconds, which are always kept).")
     suspend fun record(
         @McpDescription("start, stop or replay") action: String,
     ): String = run("rn_record", "action" to action)
 
     @McpTool(name = "rn_device_settings")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Changes a device setting. setting and value: text_size (xs, s, m, l, xl, xxl, a11y), contrast (on/off), reduce_motion (on/off), locale (e.g. fr-FR; reset for the default), location (\"lat,lng\"), clean_status_bar (on/off), permission (<name>:grant|revoke|reset, names camera, microphone, photos, location, contacts, calendar, notifications, motion, reminders), biometric (match / fail: scan a finger or face), biometric_enrolled (on/off), clipboard (text to put on the device's clipboard), open_url (a URL).")
     suspend fun deviceSettings(
         setting: String,
@@ -286,6 +330,7 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_device_settings", "setting" to setting, "value" to value)
 
     @McpTool(name = "rn_performance")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Performance of the running app. monitor: samples for the given seconds and returns JS frame rate, JS thread load, heap, longest frame, UI frame rate and jank (Android), CPU and memory, plus commits slower than a frame. renders: records React renders for the given seconds (interact meanwhile) and returns the slowest components with why they rendered. startup: the measured launch times. For where JavaScript time goes, use rn_cpu_profile.")
     suspend fun performance(
         @McpDescription("monitor, renders or startup") mode: String = "monitor",
@@ -293,6 +338,7 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_performance", "mode" to mode, "seconds" to seconds)
 
     @McpTool(name = "rn_cpu_profile")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Profiles where the app's JavaScript thread spends its time (Hermes sampling profiler) for the given seconds; interact with the app meanwhile (or start with action start, interact, then call with action stop). Returns the busiest functions by self and total time with file:line, time by package, and the hottest call paths; the profile is also saved as a .cpuprofile file and shown as a flame graph in the Performance tab.")
     suspend fun cpuProfile(
         @McpDescription("How long to profile (with action profile)") seconds: Int = 5,
@@ -301,12 +347,14 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_cpu_profile", "seconds" to seconds, "action" to action, "limit" to limit)
 
     @McpTool(name = "rn_memory")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Finds what grows in the JS heap: baseline takes a heap snapshot; do the action that may leak (e.g. open and close a screen) and call compare, which lists the object groups that grew, with retaining paths.")
     suspend fun memory(
         @McpDescription("baseline or compare") action: String,
     ): String = run("rn_memory", "action" to action)
 
     @McpTool(name = "rn_timeline")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("What happened in the app recently, on one time axis, oldest first: touches, keys and buttons (from the user or an agent), route changes, launches and reloads, console logs, network requests, state actions, slow frames, errors and crashes. Times are seconds before now. details adds each event's details; report also saves a bug report (one HTML file with the last 30 seconds of video and these events) and returns its path.")
     suspend fun timeline(
         @McpDescription("How far back to look") seconds: Int = 30,
@@ -316,6 +364,7 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_timeline", "seconds" to seconds, "lanes" to lanes, "details" to details, "report" to report)
 
     @McpTool(name = "rn_network_resend")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.TRUE)
     @McpDescription("Sends a captured request again from the app (its own networking: same cookies, certificates and mocks), optionally changed, and lists it in rn_network_requests like any other. Values left empty keep the original's.")
     suspend fun networkResend(
         @McpDescription("Request id from rn_network_requests") id: String,
@@ -326,10 +375,12 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_network_resend", "id" to id, "method" to method, "url" to url, "headers" to headers, "body" to body)
 
     @McpTool(name = "rn_app_tools")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("The commands and panels the app registered for debugging with command() and panel() from dockside-preview: each command with its description and arguments (run one with rn_app_command), each panel with its description (read one with rn_app_panel).")
     suspend fun appTools(): String = run("rn_app_tools")
 
     @McpTool(name = "rn_app_command")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.TRUE)
     @McpDescription("Runs a command the app registered (see rn_app_tools), e.g. log in as a test user or clear the cart, and returns what it returned as JSON.")
     suspend fun appCommand(
         @McpDescription("The command's name, as rn_app_tools lists it") name: String,
@@ -337,6 +388,7 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_app_command", "name" to name, "args" to args)
 
     @McpTool(name = "rn_app_panel")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Reads a panel the app registered (see rn_app_tools): its data now, as JSON.")
     suspend fun appPanel(@McpDescription("The panel's name, as rn_app_tools lists it") name: String): String = run("rn_app_panel", "name" to name)
 }

@@ -6,6 +6,7 @@ import dev.dockside.core.mcp.ToolArgs
 import dev.dockside.core.mcp.ToolError
 import dev.dockside.core.mcp.ToolOutput
 import dev.dockside.core.mcp.ToolParam
+import dev.dockside.core.mcp.ToolHints
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.HardwareButton
 import dev.dockside.device.KeyInput
@@ -56,6 +57,63 @@ object DocksideTools {
     /** Version of what the plugin and `dockside-mcp` say to each other; raised when that changes incompatibly. */
     const val PROTOCOL = 1
 
+    /** What `initialize` says about the tools as a whole: Claude Code reads it before it searches its tools. */
+    const val INSTRUCTIONS = "Dockside shows and drives the iOS Simulator or Android emulator of a React Native or Expo app " +
+        "open in WebStorm or VS Code, and reads the running app: its logs, network traffic, components, state and storage. " +
+        "WebStorm or VS Code must be open with the project.\n" +
+        "- Pick a device with rn_list_devices and rn_select_device, then start the app with rn_run_app.\n" +
+        "- rn_screenshot returns the screen as a picture. rn_tap, rn_swipe, rn_type_text and rn_press_key drive the device; " +
+        "positions are fractions (0 to 1) of that picture, from its top left.\n" +
+        "- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, " +
+        "rn_component_tree, rn_state and rn_timeline read the app.\n" +
+        "- Some tools change the app's data or the project's files: rn_storage and rn_sqlite writes, rn_evaluate_js, " +
+        "rn_state_jump, rn_component_edit, rn_app_command and rn_translations with a value."
+
+    /**
+     * What each tool may do, for the client (see [ToolHints]). Read-only means every mode leaves the
+     * device, the app and the project as they were: rn_screenshot, rn_cpu_profile and rn_timeline's
+     * report only add files to Dockside's own folders. A tool left out gets no hints, so clients
+     * assume the worst of it.
+     */
+    private val HINTS: Map<String, ToolHints> = buildMap {
+        val readOnly = ToolHints(readOnly = true, openWorld = false)
+        listOf(
+            "rn_list_devices", "rn_screenshot", "rn_logs", "rn_network_requests", "rn_network_request_details",
+            "rn_inspect_at", "rn_current_route", "rn_previews", "rn_component_tree", "rn_component_details",
+            "rn_state", "rn_crashes", "rn_native_logs", "rn_app_tools", "rn_app_panel", "rn_timeline",
+            "rn_cpu_profile", "rn_performance", "rn_memory", "rn_release_checks",
+        ).forEach { put(it, readOnly) }
+        // Change the device or the app's screen, not data: safe, and the same call twice lands in the same place.
+        val settles = ToolHints(readOnly = false, destructive = false, idempotent = true, openWorld = false)
+        listOf(
+            "rn_select_device", "rn_navigate", "rn_set_appearance", "rn_inspect_mode", "rn_preview_close",
+            "rn_network_conditions", "rn_flavors",
+        ).forEach { put(it, settles) }
+        val acts = ToolHints(readOnly = false, destructive = false, openWorld = false)
+        listOf(
+            "rn_tap", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_run_app", "rn_reload",
+            "rn_preview_show", "rn_accessibility_audit", "rn_app_size", "rn_send_push", "rn_record",
+            "rn_network_release",
+        ).forEach { put(it, acts) }
+        put("rn_network_resend", ToolHints(readOnly = false, destructive = false, openWorld = true))
+        // Overwrite or delete what the app or the project holds.
+        val writes = ToolHints(readOnly = false, destructive = true, openWorld = false)
+        listOf(
+            "rn_storage", "rn_sqlite", "rn_state_jump", "rn_component_edit", "rn_translations", "rn_device_settings",
+            "rn_network_mocks",
+        ).forEach { put(it, writes) }
+        // Run the app's own code, which may do anything, including reach the network.
+        listOf("rn_evaluate_js", "rn_app_command").forEach { put(it, ToolHints(readOnly = false, destructive = true, openWorld = true)) }
+    }
+
+    /** Offered up front, the way an agent sees and drives the device; the rest are found through tool search. */
+    private val ALWAYS_LOAD = setOf("rn_list_devices", "rn_select_device", "rn_screenshot", "rn_tap", "rn_swipe", "rn_type_text", "rn_press_key")
+
+    private fun hinted(tool: DocksideTool): DocksideTool {
+        val hints = HINTS[tool.name] ?: return tool
+        return tool.withHints(hints.copy(alwaysLoad = tool.name in ALWAYS_LOAD))
+    }
+
     fun find(name: String): DocksideTool? = all.firstOrNull { it.name == name }
 
     suspend fun call(ctx: DocksideContext, name: String, arguments: JsonObject): ToolOutput {
@@ -82,7 +140,7 @@ object DocksideTools {
     }
 
     /** Lazy: [DebugTools] uses this object's helpers while it is built. */
-    val all: List<DocksideTool> by lazy { listOf(
+    val all: List<DocksideTool> by lazy { (listOf(
         tool("rn_list_devices", "Lists iOS simulators, Android emulators and connected physical iPhones, iPads and Android phones, marking running (or connected) ones and the selected one.") { ctx, _ ->
             val manager = DeviceManager.getInstance(ctx)
             manager.refresh().join()
@@ -422,5 +480,5 @@ object DocksideTools {
             r.notes.forEach { out.append("\nNote: $it") }
             out.toString()
         },
-    ) + DebugTools.all }
+    ) + DebugTools.all).map(::hinted) }
 }

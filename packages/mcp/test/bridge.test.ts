@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -55,6 +55,19 @@ function setup(over: Partial<Deps> & { running?: Instance[]; answer?: (body: any
 const textOf = (result: any) => result.content.map((c: any) => c.text).join("\n");
 
 describe("the bridge", () => {
+  it("tells the agent the instructions shipped with the tools", async () => {
+    expect((await setup({ instructions: "Use rn_tap." }).ask("initialize", {})).result.instructions).toBe("Use rn_tap.");
+    expect((await setup().ask("initialize", {})).result.instructions).toContain("Dockside");
+  });
+
+  it("the tools.json it ships has instructions, hints and every tool", async () => {
+    const file = JSON.parse(readFileSync(new URL("../tools.json", import.meta.url), "utf8"));
+    expect(file.instructions).toContain("rn_screenshot");
+    const tap = file.tools.find((t: any) => t.name === "rn_tap");
+    expect(tap.annotations).toEqual({ readOnlyHint: false, destructiveHint: false, openWorldHint: false });
+    expect(tap._meta).toEqual({ "anthropic/alwaysLoad": true });
+  });
+
   it("initializes in the client's MCP version, or the newest", async () => {
     const { ask } = setup();
     expect((await ask("initialize", { protocolVersion: "2025-03-26" })).result.protocolVersion).toBe("2025-03-26");

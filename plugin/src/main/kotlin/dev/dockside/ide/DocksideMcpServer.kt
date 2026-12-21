@@ -31,7 +31,7 @@ class DocksideMcpServer : Disposable {
     private val log = docksideLog()
     private val token = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     private val version = (DocksideMcpServer::class.java.classLoader as? PluginAwareClassLoader)?.pluginDescriptor?.version ?: "dev"
-    private val http = McpHttp(McpEndpoint(token, version, { DocksideTools.all }, ::projects), PREFERRED_PORT)
+    private val http = McpHttp(McpEndpoint(token, version, { DocksideTools.all }, ::projects, DocksideTools.INSTRUCTIONS), PREFERRED_PORT)
     private val instance = McpInstanceFile()
     private val shutdownHook = Thread { instance.delete() }
 

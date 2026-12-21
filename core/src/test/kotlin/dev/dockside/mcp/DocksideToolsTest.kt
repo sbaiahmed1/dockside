@@ -5,7 +5,7 @@ import dev.dockside.core.mcp.ToolError
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
@@ -35,6 +35,24 @@ class DocksideToolsTest {
         }
     }
 
+    @Test
+    fun `every tool says what it may do, and the hints agree with each other`() {
+        for (t in DocksideTools.all) {
+            val h = t.hints
+            assertTrue("${t.name} has no readOnly hint", h.readOnly != null)
+            assertTrue("${t.name} has no openWorld hint", h.openWorld != null)
+            if (h.readOnly == true) assertTrue("${t.name} is read-only, so not destructive", h.destructive != true)
+            else assertTrue("${t.name} changes things, so it must say whether destructively", h.destructive != null)
+        }
+        assertEquals(listOf("rn_list_devices", "rn_press_key", "rn_screenshot", "rn_select_device", "rn_swipe", "rn_tap", "rn_type_text"),
+            DocksideTools.all.filter { it.hints.alwaysLoad }.map { it.name }.sorted())
+        val tap = DocksideTools.find("rn_tap")!!.listing()
+        assertEquals("""{"readOnlyHint":false,"destructiveHint":false,"openWorldHint":false}""", tap["annotations"].toString())
+        assertEquals("""{"anthropic/alwaysLoad":true}""", tap["_meta"].toString())
+        assertEquals(null, DocksideTools.find("rn_logs")!!.listing()["_meta"])
+        assertTrue(DocksideTools.INSTRUCTIONS.length < 4096)
+    }
+
     /**
      * `dockside-mcp` ships this list, to offer the tools while the IDE is closed. When a tool
      * changes, run the tests once with DOCKSIDE_UPDATE_SNAPSHOTS=1 to write it again.
@@ -43,12 +61,9 @@ class DocksideToolsTest {
     fun `the tool list shipped with @dockside-mcp is up to date`() {
         val expected = Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), buildJsonObject {
             put("protocol", DocksideTools.PROTOCOL)
+            put("instructions", DocksideTools.INSTRUCTIONS)
             putJsonArray("tools") {
-                for (t in DocksideTools.all) addJsonObject {
-                    put("name", t.name)
-                    put("description", t.description)
-                    put("inputSchema", t.inputSchema())
-                }
+                for (t in DocksideTools.all) add(t.listing())
             }
         }) + "\n"
         val root = generateSequence(File(System.getProperty("user.dir")).absoluteFile) { it.parentFile }.first { File(it, "packages").isDirectory }

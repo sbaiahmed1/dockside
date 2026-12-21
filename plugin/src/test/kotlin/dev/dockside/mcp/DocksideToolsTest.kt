@@ -3,6 +3,8 @@ package dev.dockside.mcp
 import dev.dockside.core.mcp.ToolParam
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
+import com.intellij.mcpserver.annotations.McpToolHintValue
+import com.intellij.mcpserver.annotations.McpToolHints
 import dev.dockside.ide.mcp.DocksideMcpToolset
 import kotlin.reflect.KParameter
 import kotlin.reflect.full.declaredMemberFunctions
@@ -18,6 +20,12 @@ class DocksideToolsTest {
         for (tool in DocksideTools.all) {
             val f = methods.getValue(tool.name)
             assertEquals(tool.name, tool.description, f.findAnnotation<McpDescription>()?.description)
+            val hints = f.findAnnotation<McpToolHints>()
+            fun value(b: Boolean?) = when (b) { true -> McpToolHintValue.TRUE; false -> McpToolHintValue.FALSE; null -> McpToolHintValue.UNSPECIFIED }
+            assertEquals("${tool.name} readOnlyHint", value(tool.hints.readOnly), hints?.readOnlyHint)
+            assertEquals("${tool.name} destructiveHint", value(tool.hints.destructive), hints?.destructiveHint)
+            assertEquals("${tool.name} idempotentHint", value(tool.hints.idempotent), hints?.idempotentHint)
+            assertEquals("${tool.name} openWorldHint", value(tool.hints.openWorld), hints?.openWorldHint)
             val params = f.parameters.filter { it.kind == KParameter.Kind.VALUE }
             assertEquals(tool.name, tool.params.map { it.name }, params.map { it.name })
             for ((p, kp) in tool.params.zip(params)) {
