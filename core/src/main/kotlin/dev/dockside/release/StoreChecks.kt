@@ -126,10 +126,11 @@ object StoreChecks {
         "react-native-appsflyer", "react-native-branch", "react-native-fbsdk-next", "@microsoft/react-native-clarity", "@braze/react-native-sdk",
     )
 
-    fun check(root: File): List<Finding> {
+    /** [xcodeMajor]: the selected Xcode's major version, which decides whether a missing scene life cycle stops the app. */
+    fun check(root: File, xcodeMajor: Int? = null): List<Finding> {
         val app = AppFiles(root)
         val out = mutableListOf<Finding>()
-        if (app.hasIos) out += ios(app) else if (app.isExpo) out += Finding(Severity.INFO, "Project", Platform.IOS, "No ios folder",
+        if (app.hasIos) out += ios(app) + SceneLifecycle.finding(app, xcodeMajor) else if (app.isExpo) out += Finding(Severity.INFO, "Project", Platform.IOS, "No ios folder",
             "The app uses Continuous Native Generation: the iOS checks need the native project. Run `npx expo prebuild -p ios` to generate it (it can stay out of version control).")
         if (app.hasAndroid) out += android(app) else if (app.isExpo) out += Finding(Severity.INFO, "Project", Platform.ANDROID, "No android folder",
             "The app uses Continuous Native Generation: the Android checks need the native project. Run `npx expo prebuild -p android` to generate it.")
