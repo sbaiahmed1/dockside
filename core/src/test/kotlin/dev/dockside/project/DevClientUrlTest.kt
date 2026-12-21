@@ -32,4 +32,37 @@ class DevClientUrlTest {
             root.deleteRecursively()
         }
     }
+
+    @Test
+    fun `an Expo hoisted to a folder above the app counts, the app's own first`() {
+        val repo = Files.createTempDirectory("dockside-monorepo").toFile()
+        try {
+            val root = File(repo, "apps/mobile").apply { mkdirs() }
+            val app = RnProject(root, ProjectKind.EXPO, "0.88.1", "*", hasIosDir = false, hasAndroidDir = false, devClient = true)
+            assertNull(AppRunner.expoMajor(app))
+            File(repo, "node_modules/expo").mkdirs()
+            File(repo, "node_modules/expo/package.json").writeText("""{"name": "expo", "version": "58.0.3"}""")
+            assertEquals(58, AppRunner.expoMajor(app))
+            File(root, "node_modules/expo").mkdirs()
+            File(root, "node_modules/expo/package.json").writeText("""{"name": "expo", "version": "57.0.4"}""")
+            assertEquals(57, AppRunner.expoMajor(app))
+        } finally {
+            repo.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `only a range that fixes one major names the SDK`() {
+        mapOf("58.0.1" to 58, "~58.0.26" to 58, "^59.0.0-preview.3" to 59, "58.x" to 58, "=58.0.0" to 58, "v58" to 58, " ^58 " to 58)
+            .forEach { (spec, major) -> assertEquals(spec, major, AppRunner.declaredMajor(spec)) }
+        listOf(">=57 <59", "<59 >=57", ">=57", "*", "latest", "58.0.0 || 59.0.0", "57 - 59",
+            "git+https://github.com/expo/expo.git#1234abc", "file:../expo-58", "link:../expo", "npm:expo@58")
+            .forEach { spec -> assertNull(spec, AppRunner.declaredMajor(spec)) }
+    }
+
+    @Test
+    fun `a link goes to the device's shell as one word`() {
+        assertEquals("'exp+shop://x/?url=a&b=1'", dev.dockside.device.android.Adb.shellQuote("exp+shop://x/?url=a&b=1"))
+        assertEquals("""'it'\''s'""", dev.dockside.device.android.Adb.shellQuote("it's"))
+    }
 }

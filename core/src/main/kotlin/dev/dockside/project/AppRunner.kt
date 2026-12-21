@@ -388,12 +388,24 @@ class AppRunner(private val ctx: DocksideContext) {
             return if (expoMajor != null && expoMajor >= 58) "$url&__expo_disable_onboarding=1&__expo_disable_fab=1&__expo_disable_auto_launch=1" else url
         }
 
-        /** The installed Expo SDK's major version, else the one package.json asks for. */
+        /**
+         * The installed Expo SDK's major version (the nearest `node_modules/expo`: the app's own, else one hoisted to
+         * a folder above it, as in a monorepo), else the one package.json asks for when its range fixes one major.
+         */
         internal fun expoMajor(app: RnProject): Int? {
-            val installed = java.io.File(app.root, "node_modules/expo/package.json").takeIf { it.isFile }
+            val installed = generateSequence(app.root) { it.parentFile }
+                .map { java.io.File(it, "node_modules/expo/package.json") }.firstOrNull { it.isFile }
                 ?.let { runCatching { Regex(""""version"\s*:\s*"(\d+)""").find(it.readText())?.groupValues?.get(1)?.toInt() }.getOrNull() }
-            return installed ?: app.expoVersion?.let { Regex("""(\d+)""").find(it)?.groupValues?.get(1)?.toInt() }
+            return installed ?: app.expoVersion?.let(::declaredMajor)
         }
+
+        /**
+         * The major of a version range that fixes one (`58.0.1`, `~58.0.26`, `^59.0.0-preview.3`, `58.x`), else null:
+         * compound ranges (`>=57 <59`), open ones (`>=57`, `*`), tags, and git, file or link specs don't say which SDK
+         * is installed.
+         */
+        internal fun declaredMajor(spec: String): Int? =
+            Regex("""^\s*[~^]?=?\s*v?(\d+)(\.(\d+|[xX*])){0,2}(-[0-9A-Za-z.-]+)?\s*$""").find(spec)?.groupValues?.get(1)?.toIntOrNull()
 
     }
 }
