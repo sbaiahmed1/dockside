@@ -62,15 +62,23 @@ object BundleAnalyzer {
     /**
      * The source map of [bundle], fetched from [bundleUrl]: the URL its last `sourceMappingURL` comment names, which a `debugId` comment may follow (Expo's
      * `/.expo/.virtual-metro-entry.bundle` answers, but its `.map` is a 404: the comment names the real entry's map),
-     * else [mapUrl].
+     * else [mapUrl]. Metro 0.83.0 and 0.83.1 name an `http` map for a bundle served over HTTPS: the same server's map
+     * is asked over HTTPS too.
      */
     fun mapUrl(bundleUrl: String, bundle: String): String {
         val named = Regex("""//# sourceMappingURL=(\S+)""").findAll(bundle.takeLast(4096)).lastOrNull()?.groupValues?.get(1)
-        return named?.takeUnless { it.startsWith("data:") }?.let { runCatching { URI(bundleUrl).resolve(it).toString() }.getOrNull() } ?: mapUrl(bundleUrl)
+        if (named == null || named.startsWith("data:")) return mapUrl(bundleUrl)
+        return runCatching {
+            val from = URI(bundleUrl)
+            val map = from.resolve(named)
+            val sameServer = map.port == from.port && map.host.equals(from.host, ignoreCase = true)
+            if (sameServer && from.scheme.equals("https", true) && map.scheme.equals("http", true)) "https" + map.toString().substring("http".length) else map.toString()
+        }.getOrNull() ?: mapUrl(bundleUrl)
     }
 
     suspend fun fetch(url: String): String {
-        val uri = URI(url)
+        // Schemes are case-insensitive; the client is chosen by the lower-case one.
+        val uri = URI(url).let { u -> u.scheme?.let { URI(it.lowercase() + url.substring(it.length)) } ?: u }
         val request = HttpRequest.newBuilder(uri).timeout(Duration.ofMinutes(5)).GET().build()
         val client = if (uri.scheme == "https") dev.dockside.project.MetroHttp.clientFor(uri) else http
         val response = client.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()

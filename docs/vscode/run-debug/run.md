@@ -15,10 +15,12 @@ and can also be opened in a VS Code terminal. The run pipeline itself (`AppRunne
 A bundler with `server.tls` in its Metro configuration (Metro 0.83+, Expo CLI 58+) answers only HTTPS and WSS.
 `MetroService.probe` asks in plain HTTP first and again over HTTPS when a server took the connection, and
 `project/MetroHttp.kt` remembers the scheme per port for the status check, `/message`, `/json/list`, the inspector
-socket and `/symbolicate`. Its certificate is trusted without checks only on this Mac's own addresses. The app is
-pointed at it with `RCT_packager_scheme` on iOS and an `https` link for a development build. The device must
-trust the certificate (for a simulator, `xcrun simctl keychain <udid> add-root-cert`). Android has no scheme
-setting in React Native, and Expo CLI 58's manifest still names an `http` bundle URL.
+socket and `/symbolicate`. Its certificate is trusted without checks only at `localhost` or a literal loopback or
+local-interface IP address. Any other host name gets the JDK's normal checks, even one that points at this Mac: names
+are not looked up. The app is pointed at it with `RCT_packager_scheme` on iOS and an `https` link for a development
+build. The device must trust the certificate (for a simulator,
+`xcrun simctl keychain <udid> add-root-cert <certificate-path>`). Android has no scheme setting in React Native, and
+Expo CLI 58's manifest still names an `http` bundle URL.
 
 ## JetBrains reference
 
