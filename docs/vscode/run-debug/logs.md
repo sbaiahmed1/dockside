@@ -52,6 +52,11 @@ with `OpenFileHyperlinkInfo` becomes a webview list (JS logs) and pseudoterminal
   `vscode.window.showTextDocument(Uri.file(file), { selection: new Range(line-1, column, line-1, column) })`.
 - Pseudoterminals *Dockside: Native Logs*, *Dockside: Metro*, *Dockside: Build* (shared with [run.md](run.md)).
 - Commands: `dockside.showLogs`, `dockside.clearLogs`, `dockside.showNativeLogs`.
+- An error row has *Copy Error* and *Fix in Chat* on hover (`dockside.copyError`, `dockside.fixInChat`; from the
+  Command Palette they take the latest error). Both give the message, the project's frames (paths from the app
+  folder, 1-based columns) and the current route. *Fix in Chat* opens VS Code's chat with
+  `workbench.action.chat.open { query, isPartialQuery: true, attachFiles }`, attaching the file that threw, and
+  leaves sending to the person; without a chat it puts the text on the clipboard. JetBrains has no equivalent yet.
 - Settings: `dockside.logs.minLevel` (`debug` | `info` | `warn` | `error`), `dockside.logs.showTimestamps`.
 
 ## Sub-features

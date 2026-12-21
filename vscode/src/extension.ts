@@ -32,6 +32,7 @@ import type { Device, SourceLocation } from './protocol/generated';
 import { setFigmaToken } from './settings/figma';
 import { appRootProblem, settingsAction } from './settings/rules';
 import { registerDeviceCommands } from './device/commands';
+import { registerErrorChatCommands } from './chat/ErrorChatCommands';
 import { NetworkControl } from './network/NetworkControl';
 import { registerCrashCommands } from './crash/CrashCommands';
 import { RouterControl } from './router/RouterControl';
@@ -161,6 +162,7 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
     vscode.commands.registerCommand('dockside.openSettings', () => openSettings()),
     vscode.commands.registerCommand('dockside.design.setFigmaToken', () => setFigmaToken(context.secrets)),
     registerDeviceCommands(() => daemon),
+    ...registerErrorChatCommands(() => daemon, () => found?.app.root),
   );
 
   const start = () => {

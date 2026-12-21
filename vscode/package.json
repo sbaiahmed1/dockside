@@ -564,6 +564,17 @@
         "category": "Dockside"
       },
       {
+        "command": "dockside.fixInChat",
+        "title": "Fix Last Error in Chat",
+        "category": "Dockside",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "dockside.copyError",
+        "title": "Copy Last Error",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.sendClipboardToDevice",
         "title": "Send Clipboard to Device",
         "category": "Dockside"
