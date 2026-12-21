@@ -27,11 +27,8 @@ class NetworkGraphQlPanelTest : BasePlatformTestCase() {
 
 internal const val GRAPHQL_URL = "https://api.example.com/graphql"
 
-internal fun sendNetworkEvent(service: NetworkService, method: String, json: String) {
-    // handle() is internal to core.
-    NetworkService::class.java.declaredMethods.first { it.name.startsWith("handle") && it.parameterCount == 3 }
-        .apply { isAccessible = true }.invoke(service, method, Json.parseToJsonElement(json).jsonObject, false)
-}
+internal fun sendNetworkEvent(service: NetworkService, method: String, json: String) =
+    service.receiveForTest(method, Json.parseToJsonElement(json).jsonObject)
 
 /** Two GraphQL requests: GetUser, answered 200 with an error, and AddTodo, answered 200. */
 internal fun sendGraphQl(service: NetworkService) {

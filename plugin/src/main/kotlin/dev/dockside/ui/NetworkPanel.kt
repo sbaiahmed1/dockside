@@ -443,7 +443,6 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
     /** For tests: what the Initiator tab says when it lists nothing. */
     internal fun initiatorEmptyForTest(): String = initiatorView.emptyText.text
 
-    /** For tests: selects the last request whose URL contains [url] and shows the tab [tab]. */
     /** For tests: the rows as the Status and Name columns show them, after [search]. */
     internal fun rowsForTest(search: String = ""): List<String> {
         this.search.text = search

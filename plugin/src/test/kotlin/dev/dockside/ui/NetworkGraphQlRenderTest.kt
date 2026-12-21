@@ -23,7 +23,7 @@ class NetworkGraphQlRenderTest : BasePlatformTestCase() {
             frame.addNotify()
             frame.validate()
             repeat(3) { PlatformTestUtil.dispatchAllEventsInIdeEventQueue(); Thread.sleep(100) }
-            panel.rowsForTest("GetUser")
+            assertEquals(listOf("200 GetUser (failed)"), panel.rowsForTest("GetUser"))
             panel.showForTest("graphql", 0)
             PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
             val image = java.awt.image.BufferedImage(900, 560, java.awt.image.BufferedImage.TYPE_INT_RGB)
