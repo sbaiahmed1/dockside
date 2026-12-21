@@ -55,6 +55,16 @@ class ManagedProcessTest {
     }
 
     @Test
+    fun aPrefaceComesFirstAndALateConsoleGetsItToo() {
+        val recorder = Recorder()
+        val process = sh("echo built").apply { addListener(recorder); preface = "Warning: no scenes" }.start()
+        assertEquals(0, process.waitFor(10_000))
+        assertEquals("Warning: no scenes\n\nbuilt\n", process.follow(Recorder()))
+        // Not in stdout, where a custom build's last line is its app path.
+        assertEquals("built\n", recorder.out.toString())
+    }
+
+    @Test
     fun stdoutAndStderrAreSeparate() {
         val recorder = Recorder()
         sh("echo out; echo err >&2").apply { addListener(recorder) }.start().waitFor(10_000)

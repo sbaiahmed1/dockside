@@ -197,7 +197,7 @@ class AppRunner(private val ctx: DocksideContext) {
                 throw IllegalStateException("expo prebuild failed for ${device.platform.displayName}. See the Build output or ${RunLog.fileFor(ctx, "build").path}.")
             }
         }
-        if (ios) warnWithoutScenes(app)
+        val warning = if (ios) sceneWarning(app) else null
         val line: CommandLine = when (mode) {
             // Expo rejects --port with --no-bundler; RCT_METRO_PORT carries the port into the build, and
             // the launch step points the app at the bundler anyway.
@@ -223,7 +223,7 @@ class AppRunner(private val ctx: DocksideContext) {
         }
         val output = StringBuilder()
         val log = if (prebuilt) RunLog.next(ctx, "build", line.commandLineString) else RunLog.start(ctx, "build", line.commandLineString)
-        val exit = runProcess(line, output, log)
+        val exit = runProcess(line, output, log, warning)
         if (exit != 0) {
             val tail = synchronized(output) { output.takeLast(4000).toString() }
             docksideLog().warn("Build failed: ${line.commandLineString}\n$tail")
@@ -239,17 +239,17 @@ class AppRunner(private val ctx: DocksideContext) {
         }
     }
 
-    /** Before an iOS build: an app without the scene life cycle, built with Xcode 27 or later, won't launch. */
-    private suspend fun warnWithoutScenes(app: RnProject) {
+    /** The warning an iOS build starts with: an app without the scene life cycle, built with Xcode 27 or later, won't launch. */
+    private suspend fun sceneWarning(app: RnProject): String? {
         val files = dev.dockside.release.AppFiles(app.root)
-        if (!files.hasIos || dev.dockside.release.SceneLifecycle.adoption(files) != null) return
-        val xcode = dev.dockside.release.SceneLifecycle.xcodeMajor() ?: return
-        if (xcode < dev.dockside.release.SceneLifecycle.REQUIRED_FROM_XCODE) return
-        val text = "${java.time.LocalTime.now().withNano(0)}  Warning: this app doesn't use the UIScene life cycle, and apps built with Xcode $xcode " +
+        if (!files.hasIos || dev.dockside.release.SceneLifecycle.adoption(files) != null) return null
+        val xcode = dev.dockside.release.SceneLifecycle.xcodeMajor() ?: return null
+        if (xcode < dev.dockside.release.SceneLifecycle.REQUIRED_FROM_XCODE) return null
+        val text = "Warning: this app doesn't use the UIScene life cycle, and apps built with Xcode $xcode " +
             "don't launch without it (it may close as soon as it opens). ${dev.dockside.release.SceneLifecycle.advice(files)}\n" +
             "See ${dev.dockside.release.SceneLifecycle.TECH_NOTE}"
         docksideLog().warn(text)
-        _buildNote.value = text
+        return text
     }
 
     /**
@@ -263,10 +263,10 @@ class AppRunner(private val ctx: DocksideContext) {
         return ignored.any { it == dir || it == "/$dir" }
     }
 
-    /** Runs [line] in the Build tab; its whole output (stdout and stderr) also goes to [log]. */
-    private suspend fun runProcess(line: CommandLine, stdout: StringBuilder, log: RunLog): Int {
+    /** Runs [line] in the Build tab; its whole output (stdout and stderr, after [preface]) also goes to [log]. */
+    private suspend fun runProcess(line: CommandLine, stdout: StringBuilder, log: RunLog, preface: String? = null): Int {
         // Stopped softly (SIGINT to the tree), as IntelliJ's killable handlers stop a build.
-        val handler = line.process(stopSoftly = true)
+        val handler = line.process(stopSoftly = true).also { it.preface = preface }
         val done = CompletableDeferred<Int>()
         handler.addListener(object : ManagedProcess.Listener {
             override fun onOutput(stream: ManagedProcess.Stream, text: String) {

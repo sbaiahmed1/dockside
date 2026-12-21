@@ -171,13 +171,37 @@ $body
             }
         """)
         assertEquals("Scene-based life cycle (AppDelegate.swift implements configurationForConnecting)", scene(27).title)
+        // One that only mentions it, in a comment or a string, has not.
+        write("ios/App/AppDelegate.swift", """
+            // TODO: func application(_ application: UIApplication, configurationForConnecting session: UISceneSession)
+            /* func application(_ a: UIApplication, configurationForConnecting s: UISceneSession) {} */
+            let accept = "*/*"; let note = "func application(configurationForConnecting"
+        """)
+        assertEquals(Severity.ERROR, scene(27).severity)
         File(root, "ios/App/AppDelegate.swift").delete()
+
+        // Objective-C, after a string that would open a comment.
+        write("ios/App/AppDelegate.mm", """
+            static NSString *accept = @"image/*";
+            - (UISceneConfiguration *)application:(UIApplication *)application
+                configurationForConnectingSceneSession:(UISceneSession *)session
+                options:(UISceneConnectionOptions *)options {
+              return nil;
+            }
+        """)
+        assertEquals("Scene-based life cycle (AppDelegate.mm implements configurationForConnecting)", scene(27).title)
+        File(root, "ios/App/AppDelegate.mm").delete()
 
         // So has a scene manifest with a configuration; an empty one is not enough.
         val info = File(root, "ios/App/Info.plist")
         val base = info.readText()
         info.writeText(base.replace("</dict>\n</plist>", "<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>\n</dict>\n</plist>"))
         assertEquals(Severity.ERROR, scene(27).severity)
+        info.writeText(base.replace("</dict>\n</plist>", """<key>UIApplicationSceneManifest</key><dict><key>UISceneConfigurations</key><dict>
+            <key>UIWindowSceneSessionRoleApplication</key><array><dict/></array></dict></dict>
+            </dict>
+            </plist>""".trimIndent()))
+        assertEquals("a configuration that says nothing", Severity.ERROR, scene(27).severity)
         info.writeText(base.replace("</dict>\n</plist>", """<key>UIApplicationSceneManifest</key><dict><key>UISceneConfigurations</key><dict>
             <key>UIWindowSceneSessionRoleApplication</key><array><dict><key>UISceneDelegateClassName</key><string>$(PRODUCT_MODULE_NAME).SceneDelegate</string></dict></array>
             </dict></dict>
