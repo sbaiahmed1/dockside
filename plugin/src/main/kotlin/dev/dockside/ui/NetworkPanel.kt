@@ -66,6 +66,7 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
     private val payloadView = BodyView(project, this)
     private val responseView = BodyView(project, this)
     private val timingView = TimingView()
+    private val initiatorView = InitiatorView(project)
     private val detailTabs = JBTabbedPane()
 
     init {
@@ -75,6 +76,7 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
             addTab("Payload", payloadView)
             addTab("Response", responseView)
             addTab("Timing", JBScrollPane(timingView))
+            addTab("Initiator", JBScrollPane(initiatorView))
         }
         headersTree.emptyText.text = "Select a request"
         val splitter = com.intellij.ui.OnePixelSplitter(true, "Dockside.Network.split", 0.5f).apply {
@@ -204,9 +206,11 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
             payloadView.showMessage("Select a request")
             responseView.showMessage("Select a request")
             timingView.request = null
+            initiatorView.show(null)
             return
         }
         headersTree.show(headersOf(r))
+        initiatorView.show(r)
         val contentType = r.requestHeaders.entries.firstOrNull { it.key.equals("content-type", ignoreCase = true) }?.value.orEmpty()
         payloadView.setTitle("Payload", listOfNotNull(contentType.substringBefore(';').ifEmpty { null }, r.requestBody?.let { formatSize(it.toByteArray().size.toLong()) }).joinToString(" · "))
         responseView.setTitle("Response", listOfNotNull(r.mimeType.ifEmpty { null }, r.size.takeIf { it > 0 }?.let { formatSize(it) }).joinToString(" · "))
@@ -311,6 +315,50 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
     }
 
     /** Waiting for the server (time to first byte) and downloading, as bars. */
+    /** The JavaScript stack that made the request; a project frame opens its source on double-click or Enter. */
+    private class InitiatorView(private val project: Project) : com.intellij.ui.components.JBList<dev.dockside.cdp.StackFrame>() {
+        private val frames = javax.swing.DefaultListModel<dev.dockside.cdp.StackFrame>()
+
+        init {
+            model = frames
+            emptyText.text = "Select a request"
+            cellRenderer = object : com.intellij.ui.ColoredListCellRenderer<dev.dockside.cdp.StackFrame>() {
+                override fun customizeCellRenderer(list: javax.swing.JList<out dev.dockside.cdp.StackFrame>, f: dev.dockside.cdp.StackFrame, index: Int, selected: Boolean, hasFocus: Boolean) {
+                    val ours = f.isProjectSource
+                    append(f.functionName.ifEmpty { "<anonymous>" } + "  ", if (ours) com.intellij.ui.SimpleTextAttributes.REGULAR_ATTRIBUTES else com.intellij.ui.SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                    val place = "${project.basePath?.let { f.file.removePrefix("$it/") } ?: f.file}:${f.line}"
+                    append(place, if (ours) com.intellij.ui.SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES else com.intellij.ui.SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                }
+            }
+            object : com.intellij.ui.DoubleClickListener() {
+                override fun onDoubleClick(event: java.awt.event.MouseEvent): Boolean = open()
+            }.installOn(this)
+            addKeyListener(object : java.awt.event.KeyAdapter() {
+                override fun keyPressed(e: java.awt.event.KeyEvent) { if (e.keyCode == java.awt.event.KeyEvent.VK_ENTER && open()) e.consume() }
+            })
+        }
+
+        fun show(r: NetworkRequest?) {
+            val stack = r?.initiator.orEmpty()
+            if (stack == (0 until frames.size()).map { frames[it] }) return
+            frames.clear()
+            stack.forEach { frames.addElement(it) }
+            emptyText.text = when {
+                r == null -> "Select a request"
+                r.isWebSocket -> "WebSocket connections show no initiator"
+                else -> "No call stack for this request"
+            }
+            stack.indexOfFirst { it.isProjectSource }.takeIf { it >= 0 }?.let { selectedIndex = it }
+        }
+
+        private fun open(): Boolean {
+            val f = selectedValue?.takeIf { it.isProjectSource } ?: return false
+            val file = com.intellij.openapi.vfs.LocalFileSystem.getInstance().findFileByPath(f.file) ?: return false
+            com.intellij.openapi.fileEditor.OpenFileDescriptor(project, file, (f.line - 1).coerceAtLeast(0), f.column).navigate(true)
+            return true
+        }
+    }
+
     private class TimingView : JPanel() {
         var request: NetworkRequest? = null
             set(value) {
@@ -378,6 +426,10 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
     }
 
     /** For tests: selects the last request whose URL contains [url] and shows the tab [tab]. */
+    /** For tests: the Initiator tab's rows as shown, and the one selected. */
+    internal fun initiatorForTest(): Pair<List<String>, Int> =
+        (0 until initiatorView.model.size).map { initiatorView.model.getElementAt(it).let { f -> "${f.functionName} ${f.file}:${f.line}" } } to initiatorView.selectedIndex
+
     internal fun showForTest(url: String, tab: Int) {
         val index = model.items.indexOfLast { url in it.url }
         if (index >= 0) table.selectionModel.setSelectionInterval(index, index)

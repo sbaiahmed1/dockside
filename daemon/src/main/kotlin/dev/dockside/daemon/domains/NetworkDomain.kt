@@ -6,6 +6,7 @@ import dev.dockside.daemon.protocol.CurlCommand
 import dev.dockside.daemon.protocol.DraftOf
 import dev.dockside.daemon.protocol.HandledRequest
 import dev.dockside.daemon.protocol.HeldRequest
+import dev.dockside.daemon.protocol.InitiatorFrame
 import dev.dockside.daemon.protocol.NetworkLab
 import dev.dockside.daemon.protocol.NetworkProfile
 import dev.dockside.daemon.protocol.NetworkProtocol
@@ -48,6 +49,7 @@ class NetworkDomain(private val context: () -> DocksideContext) : Domain {
                 requestBody = r.requestBody,
                 messages = synchronized(r.frames) { r.frames.map { WsMessage(it.sent, it.data, it.time) } },
                 bodyDropped = r.bodyDropped,
+                initiator = r.initiator.map { InitiatorFrame(it.functionName, it.file, it.line, it.column, it.isProjectSource) },
             )
         }
         connection.handle(NetworkProtocol.body) { p ->

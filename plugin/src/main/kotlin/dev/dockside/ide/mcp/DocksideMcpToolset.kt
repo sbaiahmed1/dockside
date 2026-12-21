@@ -124,13 +124,13 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_network_requests")
     @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Lists recent network requests made by the app.")
+    @McpDescription("Lists recent network requests made by the app, with the line of the project's code that made each one when known.")
     suspend fun networkRequests(@McpDescription("Maximum number, newest last") limit: Int = 50): String =
         run("rn_network_requests", "limit" to limit)
 
     @McpTool(name = "rn_network_request_details")
     @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Headers and bodies of one request from rn_network_requests, and the request as a cURL command. Send it again, changed or not, with rn_network_resend.")
+    @McpDescription("Headers and bodies of one request from rn_network_requests, the JavaScript call stack that made it (file:line), and the request as a cURL command. Send it again, changed or not, with rn_network_resend.")
     suspend fun networkRequestDetails(id: String): String = run("rn_network_request_details", "id" to id)
 
     @McpTool(name = "rn_inspect_at")

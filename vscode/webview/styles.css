@@ -207,6 +207,8 @@ i.download { background: var(--vscode-progressBar-background, var(--vscode-focus
 i.download.failed { background: var(--vscode-errorForeground); }
 .network-details { height: 100%; display: flex; flex-direction: column; }
 .network-tab { flex: 1; min-height: 0; overflow: auto; padding: 2px 8px; }
+.initiator { margin: 4px 0; padding-left: 22px; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); }
+.initiator li { padding: 1px 0; white-space: nowrap; }
 .network-body-bar { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
 .network-body-bar .muted-inline { flex: 1; }
 .network-raw { margin: 0; white-space: pre-wrap; word-break: break-all; font-family: var(--vscode-editor-font-family); font-size: var(--vscode-editor-font-size); }

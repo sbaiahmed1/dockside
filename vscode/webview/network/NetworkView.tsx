@@ -3,8 +3,9 @@
 // Copy as cURL (docs/vscode/run-debug/network.md; the plugin's NetworkPanel, NetworkRulesDialog and ResendDialog).
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { NetworkLab, NetworkProfile, NetworkRule, RequestDetails, RequestDraft, RequestSummary, ResponseBody, RuleAction } from '../../src/protocol/generated';
-import { on, request, requestRaw } from '../bus';
+import { command, on, request, requestRaw } from '../bus';
 import { JsonTree } from '../JsonTree';
+import { Initiator } from './Initiator';
 import { Icon, ToolbarButton } from '../Toolbar';
 import { onRevealRequest, takeRevealedRequest } from '../reveal';
 import {
@@ -17,7 +18,7 @@ const PROFILES: { value: NetworkProfile; label: string }[] = [
   { value: 'slow3g', label: 'Slow 3G' }, { value: 'edge', label: 'EDGE' }, { value: 'offline', label: 'Offline' },
 ];
 const LOSSES = [0, 5, 10, 25, 50];
-const TABS = ['Headers', 'Payload', 'Response', 'Timing'] as const;
+const TABS = ['Headers', 'Payload', 'Response', 'Timing', 'Initiator'] as const;
 type Tab = (typeof TABS)[number];
 
 const copy = (text: string) => void requestRaw('view.copy', { text });
@@ -215,7 +216,8 @@ function Details({ request: r }: { request: RequestSummary }) {
           : tab === 'Headers' ? <JsonTree value={headersOf(r, details)} unfoldDepth={1} plainStrings />
             : tab === 'Payload' ? <Payload text={details.requestBody} contentType={contentType} />
               : tab === 'Response' ? <Response r={r} details={details} body={body} />
-                : <Timing r={r} />}
+                : tab === 'Timing' ? <Timing r={r} />
+                  : <Initiator r={r} frames={details.initiator ?? []} open={(f) => command('dockside.openSource', f.file, f.line, f.column)} />}
       </div>
     </div>
   );

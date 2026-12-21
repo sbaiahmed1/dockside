@@ -20,6 +20,8 @@ import dev.dockside.inspector.InspectorService
 import dev.dockside.logs.LogLevel
 import dev.dockside.logs.LogService
 import dev.dockside.network.NetworkService
+import dev.dockside.network.initiatorShort
+import dev.dockside.network.initiatorText
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RunState
 import dev.dockside.recording.RecordingService
@@ -404,14 +406,15 @@ object DocksideTools {
             }.ifEmpty { "No log entries." }
         },
 
-        tool("rn_network_requests", "Lists recent network requests made by the app.",
+        tool("rn_network_requests", "Lists recent network requests made by the app, with the line of the project's code that made each one when known.",
             int("limit", "Maximum number, newest last", 50)) { ctx, args ->
             NetworkService.getInstance(ctx).all().takeLast(args.int("limit").coerceIn(1, 500)).joinToString("\n") { r ->
-                "${r.id}\t${r.method}\t${r.status ?: r.error ?: "pending"}\t${r.durationMillis?.let { "${it}ms" } ?: ""}\t${r.url}"
+                "${r.id}\t${r.method}\t${r.status ?: r.error ?: "pending"}\t${r.durationMillis?.let { "${it}ms" } ?: ""}\t${r.url}" +
+                    (r.initiatorShort(ctx.root)?.let { "\tfrom $it" } ?: "")
             }.ifEmpty { "No requests." }
         },
 
-        tool("rn_network_request_details", "Headers and bodies of one request from rn_network_requests, and the request as a cURL command. Send it again, changed or not, with rn_network_resend.", str("id")) { ctx, args ->
+        tool("rn_network_request_details", "Headers and bodies of one request from rn_network_requests, the JavaScript call stack that made it (file:line), and the request as a cURL command. Send it again, changed or not, with rn_network_resend.", str("id")) { ctx, args ->
             val id = args.string("id")
             val service = NetworkService.getInstance(ctx)
             val r = service.all().firstOrNull { it.id == id } ?: throw ToolError("Unknown request $id")
@@ -419,6 +422,7 @@ object DocksideTools {
             buildString {
                 appendLine("${r.method} ${r.url}")
                 appendLine("Status: ${r.status ?: "-"} ${r.statusText} ${r.error.orEmpty()}")
+                r.initiatorText(ctx.root)?.let { appendLine("Initiator (innermost first):\n$it") }
                 appendLine("Request headers: ${r.requestHeaders}")
                 r.requestBody?.let { appendLine("Request body: ${it.take(20_000)}") }
                 appendLine("Response headers: ${r.responseHeaders}")

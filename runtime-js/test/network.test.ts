@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRuntime } from "../src/bridge";
-import { installNetworkInterception } from "../src/network";
+import { initiatorOf, installNetworkInterception } from "../src/network";
 
 function makeXHR() {
   return class FakeXHR {
@@ -87,6 +87,51 @@ describe("network interception", () => {
     const patched = global.XMLHttpRequest.prototype.send;
     installNetworkInterception(runtime, global);
     expect(global.XMLHttpRequest.prototype.send).toBe(patched);
+  });
+});
+
+describe("request initiator", () => {
+  it("reads Hermes stack text into CDP call frames, 0-based lines, skipping frames with no location", () => {
+    const stack = [
+      "Error",
+      "    at fetch (native)",
+      "    at loadUsers (http://127.0.0.1:8081/index.bundle//&platform=ios&dev=true:123:45)",
+      "    at http://127.0.0.1:8081/index.bundle//&platform=ios&dev=true:200:7",
+      "    at apply (native)",
+      "    at ?anon_0_ (address at /app/InternalBytecode.js:1:1234)",
+      "    at anonymous (eval code)",
+    ].join("\n");
+    expect(initiatorOf(stack)).toEqual({
+      type: "script",
+      stack: {
+        callFrames: [
+          { functionName: "loadUsers", url: "http://127.0.0.1:8081/index.bundle//&platform=ios&dev=true", lineNumber: 122, columnNumber: 45 },
+          { functionName: "", url: "http://127.0.0.1:8081/index.bundle//&platform=ios&dev=true", lineNumber: 199, columnNumber: 7 },
+          { functionName: "?anon_0_", url: "/app/InternalBytecode.js", lineNumber: 0, columnNumber: 1234 },
+        ],
+      },
+    });
+    expect(initiatorOf("Error\n    at foo (native)")).toBeUndefined();
+    expect(initiatorOf(undefined)).toBeUndefined();
+    expect(initiatorOf(Array.from({ length: 50 }, (_, i) => `    at f${i} (http://h/b.js:${i + 1}:1)`).join("\n"))!.stack.callFrames).toHaveLength(30);
+  });
+
+  it("sends the caller's stack with fetch and XMLHttpRequest requests", async () => {
+    const messages: any[] = [];
+    const global: any = { XMLHttpRequest: makeXHR(), __dockside: (m: string) => messages.push(JSON.parse(m)) };
+    global.fetch = () => Promise.resolve({ status: 200, headers: new Map(), clone: () => ({ text: () => Promise.resolve("") }) });
+    installNetworkInterception(createRuntime(global), global);
+    const xhr: any = new global.XMLHttpRequest();
+    xhr.open("GET", "https://api.example.com/a");
+    xhr.send();
+    await global.fetch("https://api.example.com/b");
+    const sent = messages.filter((m) => m.type === "network" && m.payload.method === "Network.requestWillBeSent").map((m) => m.payload.params);
+    expect(sent).toHaveLength(2);
+    for (const params of sent) {
+      expect(params.initiator.type).toBe("script");
+      // Node's stack names this test file, as Hermes names the bundle.
+      expect(params.initiator.stack.callFrames.some((f: any) => f.url.endsWith("network.test.ts"))).toBe(true);
+    }
   });
 });
 
