@@ -16,8 +16,8 @@ import kotlinx.serialization.json.JsonPrimitive
  *
  * Arguments named `text` or `value` (typed text, stored values) are logged as their length only, also inside
  * arguments that carry JSON as a string (rn_sequence steps, rn_network_mocks rules), and other strings are cut
- * to [MAX_VALUE] characters. A call that carries one is logged without its error message, which may quote it.
- * Past [maxBytes] the whole file moves to `<name>.1`, replacing the one before; when it cannot be moved, only
+ * to [MAX_VALUE] characters, and all the arguments of a call to [MAX_ARGUMENTS]. A call that carries one is logged without its error message, which may quote it.
+ * Before it would pass [maxBytes] the whole file moves to `<name>.1`, replacing the one before; when it cannot be moved, only
  * its newer half is kept.
  */
 class McpCallLog(private val file: File, private val maxBytes: Long = 1L shl 20) {
@@ -25,17 +25,19 @@ class McpCallLog(private val file: File, private val maxBytes: Long = 1L shl 20)
     fun write(project: String, tool: String, arguments: JsonObject, millis: Long, error: String?) {
         runCatching {
             file.parentFile?.mkdirs()
-            if (file.length() > maxBytes) {
-                val old = File(file.parentFile, file.name + ".1")
-                old.delete()
-                if (!file.renameTo(old)) keepNewerHalf()
-            }
             val outcome = when {
                 error == null -> "ok"
                 hidesValue(arguments) -> "error: (message left out: it may quote the text or value)"
                 else -> "error: " + error.lineSequence().first().take(MAX_VALUE)
             }
-            file.appendText("${LocalDateTime.now().format(TIME)} [${project.replace(LINE_BREAKS, " ")}] $tool ${millis}ms $outcome ${redact(arguments)}\n")
+            val given = redact(arguments).toString().let { if (it.length > MAX_ARGUMENTS) it.take(MAX_ARGUMENTS) + "… (${it.length} chars)" else it }
+            val line = "${LocalDateTime.now().format(TIME)} [${project.replace(LINE_BREAKS, " ")}] $tool ${millis}ms $outcome $given\n".toByteArray()
+            if (file.length() > 0 && file.length() + line.size > maxBytes) {
+                val old = File(file.parentFile, file.name + ".1")
+                old.delete()
+                if (!file.renameTo(old)) keepNewerHalf()
+            }
+            file.appendBytes(line)
         }
     }
 
@@ -50,6 +52,7 @@ class McpCallLog(private val file: File, private val maxBytes: Long = 1L shl 20)
     companion object {
         const val FILE_NAME = "dockside-mcp-calls.log"
         const val MAX_VALUE = 200
+        const val MAX_ARGUMENTS = 4000
         private val SECRET = setOf("text", "value")
         private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
 
