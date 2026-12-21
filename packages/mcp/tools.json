@@ -207,6 +207,11 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
             }
         },
         {

@@ -82,6 +82,7 @@ class DocksideMcpToolset : McpToolset {
     suspend fun pressButton(button: String): String = run("rn_press_button", "button" to button)
 
     @McpTool(name = "rn_rotate")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Rotates the device: to portrait, landscape_left, landscape_right or portrait_upside_down, or a quarter turn clockwise from where it is when orientation is empty. Returns the orientation it is in now.")
     suspend fun rotate(@McpDescription("portrait, landscape_left, landscape_right or portrait_upside_down; empty for a quarter turn") orientation: String = ""): String =
         run("rn_rotate", "orientation" to orientation)
