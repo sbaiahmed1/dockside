@@ -1,0 +1,67 @@
+package dev.dockside.mcp
+
+import dev.dockside.core.mcp.ToolError
+import dev.dockside.core.testContext
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class SequenceToolTest {
+    private fun run(steps: String, screenshot: Boolean = false): String {
+        val ctx = testContext("sequence")
+        return runBlocking {
+            DocksideTools.call(ctx, "rn_sequence", buildJsonObject {
+                put("steps", JsonPrimitive(steps))
+                put("screenshot", JsonPrimitive(screenshot))
+            }).text
+        }
+    }
+
+    private fun error(steps: String, screenshot: Boolean = false): String = try {
+        run(steps, screenshot); fail("expected an error"); ""
+    } catch (e: ToolError) {
+        e.message!!
+    }
+
+    @Test
+    fun `runs the steps in order and returns each result`() {
+        val text = run("""[{"tool":"rn_logs","wait_ms":0},{"tool":"rn_logs","args":{"limit":5},"wait_ms":10}]""")
+        val lines = text.lines()
+        assertEquals(2, lines.size)
+        assertTrue(text, lines[0].startsWith("1. rn_logs: "))
+        assertTrue(text, lines[1].startsWith("2. rn_logs: "))
+    }
+
+    @Test
+    fun `stops at the first failing step and says what did not run`() {
+        val text = error("""[{"tool":"rn_logs"},{"tool":"rn_tap","args":{"x":0.5,"y":0.5}},{"tool":"rn_logs"},{"tool":"rn_logs"}]""")
+        val lines = text.lines()
+        assertTrue(text, lines[0].startsWith("1. rn_logs: "))
+        assertTrue(text, lines[1].startsWith("2. rn_tap failed: "))
+        assertEquals("Stopped: steps 3 to 4 did not run.", lines[2])
+        assertTrue(error("""[{"tool":"rn_tap","args":{"x":0,"y":0}},{"tool":"rn_logs"}]""").endsWith("Stopped: step 2 did not run."))
+    }
+
+    @Test
+    fun `checks every step before running any`() {
+        assertEquals("Step 2: unknown tool rn_fly.", error("""[{"tool":"rn_logs"},{"tool":"rn_fly"}]"""))
+        assertEquals("Step 1: a sequence cannot run rn_sequence.", error("""[{"tool":"rn_sequence"}]"""))
+        assertEquals("Step 1 has no tool.", error("""[{"args":{}}]"""))
+        assertEquals("Step 1: args must be an object.", error("""[{"tool":"rn_logs","args":[1]}]"""))
+        assertEquals("Step 1: wait_ms must be a number from 0 to 10000.", error("""[{"tool":"rn_logs","wait_ms":60000}]"""))
+        assertEquals("steps is empty.", error("[]"))
+        assertTrue(error("tap then type").startsWith("steps must be a JSON array"))
+        assertEquals("At most 50 steps in one sequence.", error((1..51).joinToString(",", "[", "]") { """{"tool":"rn_logs"}""" }))
+    }
+
+    @Test
+    fun `a screenshot that cannot be taken does not hide the steps that ran`() {
+        val text = run("""[{"tool":"rn_logs"}]""", screenshot = true)
+        assertTrue(text, text.lines()[0].startsWith("1. rn_logs: "))
+        assertTrue(text, text.lines()[1].startsWith("No screenshot: "))
+    }
+}

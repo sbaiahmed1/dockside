@@ -87,6 +87,13 @@ class DocksideMcpToolset : McpToolset {
     suspend fun rotate(@McpDescription("portrait, landscape_left, landscape_right or portrait_upside_down; empty for a quarter turn") orientation: String = ""): String =
         run("rn_rotate", "orientation" to orientation)
 
+    @McpTool(name = "rn_sequence")
+    @McpDescription("Runs several tools in one call, in order, for steps known in advance (tap, type, press Enter, swipe to scroll). Stops at the first step that fails and says which; the steps after it do not run. Returns each step's result and, unless screenshot is false, a screenshot taken after the last step.")
+    suspend fun sequence(
+        @McpDescription("JSON array of steps, each {\"tool\": \"rn_tap\", \"args\": {\"x\": 0.5, \"y\": 0.4}, \"wait_ms\": 300}; args is optional; wait_ms is the pause after the step, 300 by default so the app takes in each step before the next, 0 to 10000") steps: String,
+        @McpDescription("Take a screenshot after the last step") screenshot: Boolean = true,
+    ): String = run("rn_sequence", "steps" to steps, "screenshot" to screenshot)
+
     @McpTool(name = "rn_run_app")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.")
