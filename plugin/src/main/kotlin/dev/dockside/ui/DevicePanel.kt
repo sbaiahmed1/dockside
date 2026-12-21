@@ -21,7 +21,6 @@ import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
 import dev.dockside.device.DeviceSession
 import dev.dockside.device.HardwareButton
-import dev.dockside.device.Orientation
 import dev.dockside.device.SessionStatus
 import dev.dockside.device.TouchPoint
 import dev.dockside.host.getInstance
@@ -61,7 +60,6 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
         foreground = UIUtil.getContextHelpForeground()
     }
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.EDT)
-    private var orientation = Orientation.PORTRAIT
     private var updatingCombo = false
 
     private val deviceCombo = ComboBox<DeviceDescriptor>().apply {
@@ -82,7 +80,6 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
             val device = selectedItem as? DeviceDescriptor ?: return@addActionListener
             // Picking the selected device again starts it when it was shut down.
             if (device.id != manager.selected.value?.id || !manager.isStarted) {
-                orientation = Orientation.PORTRAIT
                 manager.select(device)
             }
         }
@@ -755,9 +752,7 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
         add(buttonAction(HardwareButton.APP_SWITCH, DocksideIcons.RecentApps))
         add(object : DumbAwareAction("Rotate", "Rotate the device", DocksideIcons.Rotate) {
             override fun actionPerformed(e: AnActionEvent) {
-                orientation = orientation.next()
-                val target = orientation
-                manager.input { it.rotate(target) }
+                manager.rotate(manager.orientation.next())
             }
 
             override fun update(e: AnActionEvent) {

@@ -134,6 +134,21 @@
             }
         },
         {
+            "name": "rn_rotate",
+            "description": "Rotates the device: to portrait, landscape_left, landscape_right or portrait_upside_down, or a quarter turn clockwise from where it is when orientation is empty. Returns the orientation it is in now.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "orientation": {
+                        "type": "string",
+                        "description": "portrait, landscape_left, landscape_right or portrait_upside_down; empty for a quarter turn",
+                        "default": ""
+                    }
+                },
+                "required": []
+            }
+        },
+        {
             "name": "rn_run_app",
             "description": "Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.",
             "inputSchema": {

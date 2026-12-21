@@ -656,8 +656,8 @@ class AccessibilityService(private val ctx: DocksideContext) {
                 progress("Checking in landscape…")
                 layoutChange(
                     A11yIssue.LANDSCAPE, false,
-                    { devices.input { it.rotate(dev.dockside.device.Orientation.LANDSCAPE_LEFT) }; true },
-                    { devices.input { it.rotate(dev.dockside.device.Orientation.PORTRAIT) } },
+                    { devices.rotate(dev.dockside.device.Orientation.LANDSCAPE_LEFT); true },
+                    { devices.rotate(dev.dockside.device.Orientation.PORTRAIT) },
                 )
             }
             if (AppRunner.getInstance(ctx).state.value is dev.dockside.project.RunState.Launched && step("rtl")) {

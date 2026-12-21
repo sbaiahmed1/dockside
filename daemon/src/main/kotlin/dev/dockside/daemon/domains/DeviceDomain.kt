@@ -44,9 +44,6 @@ class DeviceDomain(
 ) : Domain {
     private fun manager() = DeviceManager.getInstance(context())
 
-    /** The orientation set on the current session (a new session starts in portrait, as the panel's does). */
-    private val orientations = java.util.concurrent.ConcurrentHashMap<DeviceSession, Orientation>()
-
     private fun list(m: DeviceManager) = DeviceList(m.devices.value.map(Device::of), m.problems.value)
 
     /**
@@ -122,15 +119,13 @@ class DeviceDomain(
         connection.handle(DeviceProtocol.rotate) { r ->
             val session = manager().session.value ?: throw RpcException(RpcErrors.NO_DEVICE, "No device is running. Select one first.")
             if (!session.capabilities.rotation) throw RpcException(RpcErrors.INVALID_PARAMS, "${session.device.name} cannot be rotated.")
-            val current = orientations[session] ?: Orientation.PORTRAIT
+            val current = manager().orientation
             val orientation = when {
                 r.orientation != null -> Orientation.valueOf(r.orientation.name)
                 r.turns != null -> Orientation.entries[Math.floorMod(current.ordinal + r.turns, Orientation.entries.size)]
                 else -> throw RpcException(RpcErrors.INVALID_PARAMS, "Give orientation or turns.")
             }
-            orientations.clear()
-            orientations[session] = orientation
-            input { it.rotate(orientation) }
+            manager().rotate(orientation)
             Empty
         }
         connection.handle(DeviceProtocol.startMirror) { params ->

@@ -68,17 +68,17 @@ class PreviewCapture(private val ctx: DocksideContext) {
             previews.setFrame(null)
             if (devices.session.value?.capabilities?.rotation == true) {
                 rotated = true
-                devices.input { it.rotate(Orientation.LANDSCAPE_LEFT) }
+                devices.rotate(Orientation.LANDSCAPE_LEFT)
                 settle(2500)
                 capture("Landscape")
-                devices.input { it.rotate(Orientation.PORTRAIT) }
+                devices.rotate(Orientation.PORTRAIT)
                 rotated = false
                 settle(2000)
             }
         } finally {
             // Also when stopped: the device is put back as it was.
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                if (rotated) runCatching { devices.input { it.rotate(Orientation.PORTRAIT) } }
+                if (rotated) runCatching { devices.rotate(Orientation.PORTRAIT) }
                 runCatching { previews.setFrame(null) }
                 runCatching { settings.restoreDisplay(original) }
                 settle()
