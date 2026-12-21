@@ -463,6 +463,11 @@ internal object DebugTools {
             "Set ${args.string("setting")} to $value."
         },
 
+        tool("rn_device_clipboard", "Reads the text on the device's clipboard, such as a code, an ID or a link the app copied (a simulator or an Android emulator). To put text on it, use rn_device_settings with setting clipboard.") { ctx, _ ->
+            requireSession(ctx)
+            DeviceSettingsService.getInstance(ctx).readClipboard().ifEmpty { "The clipboard holds no text." }
+        },
+
         tool("rn_performance", "Performance of the running app. monitor: samples for the given seconds and returns JS frame rate, JS thread load, heap, longest frame, UI frame rate and jank (Android), CPU and memory, plus commits slower than a frame. renders: records React renders for the given seconds (interact meanwhile) and returns the slowest components with why they rendered. startup: the measured launch times. For where JavaScript time goes, use rn_cpu_profile.",
             str("mode", "monitor, renders or startup", "monitor"),
             int("seconds", "How long to measure", 5)) { ctx, args ->

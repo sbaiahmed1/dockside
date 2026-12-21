@@ -569,6 +569,11 @@
         "category": "Dockside"
       },
       {
+        "command": "dockside.copyClipboardFromDevice",
+        "title": "Copy Device Clipboard",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.openUrlOnDevice",
         "title": "Open URL on Device",
         "category": "Dockside"
@@ -1202,6 +1207,10 @@
         },
         {
           "command": "dockside.sendClipboardToDevice",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.copyClipboardFromDevice",
           "when": "dockside.deviceRunning"
         },
         {

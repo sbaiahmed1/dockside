@@ -3,6 +3,7 @@ package dev.dockside.daemon.domains
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.daemon.events.EventHub
 import dev.dockside.daemon.protocol.Choice
+import dev.dockside.daemon.protocol.ClipboardText
 import dev.dockside.daemon.protocol.DeviceSettingsCapabilities
 import dev.dockside.daemon.protocol.DeviceSettingsProtocol
 import dev.dockside.daemon.protocol.LocationChoice
@@ -71,6 +72,7 @@ class DeviceSettingsDomain(private val context: () -> DocksideContext) : Domain 
             if (q.text.isEmpty()) invalid("The clipboard is empty.")
             settings().pasteToDevice(q.text); Empty
         }
+        connection.handle(p.readClipboard) { ClipboardText(settings().readClipboard()) }
         connection.handle(p.openUrl) { q ->
             val url = q.url.trim()
             if (!url.contains("://")) invalid("Type a URL with its scheme, such as https://example.com or expoapp://explore.")

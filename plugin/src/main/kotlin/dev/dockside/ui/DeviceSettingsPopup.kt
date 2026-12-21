@@ -2,9 +2,11 @@ package dev.dockside.ui
 
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
+import com.intellij.openapi.application.EDT
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.popup.JBPopupFactory
+import com.intellij.openapi.wm.WindowManager
 import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.COLUMNS_SHORT
@@ -23,8 +25,11 @@ import dev.dockside.settings.DeviceSettingsService
 import dev.dockside.settings.PermissionAction
 import dev.dockside.settings.TextSize
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.awt.datatransfer.DataFlavor
+import java.awt.datatransfer.StringSelection
 import javax.swing.DefaultComboBoxModel
 import javax.swing.JComponent
 
@@ -113,6 +118,24 @@ object DeviceSettingsPopup {
                     button("Send clipboard to device") {
                         val text = CopyPasteManager.getInstance().getContents<String>(DataFlavor.stringFlavor)
                         if (!text.isNullOrEmpty()) apply("the clipboard") { settings.pasteToDevice(text) }
+                    }
+                    button("Copy device clipboard") {
+                        scope.launch {
+                            val text = runCatching { settings.readClipboard() }.getOrElse {
+                                NotificationGroupManager.getInstance().getNotificationGroup("Dockside")
+                                    .createNotification("Could not read the device clipboard", it.message ?: it.toString(), NotificationType.WARNING)
+                                    .notify(project)
+                                return@launch
+                            }
+                            withContext(Dispatchers.EDT) {
+                                if (text.isEmpty()) {
+                                    WindowManager.getInstance().getStatusBar(project)?.info = "The device clipboard holds no text"
+                                } else {
+                                    CopyPasteManager.getInstance().setContents(StringSelection(text))
+                                    WindowManager.getInstance().getStatusBar(project)?.info = "Copied the device clipboard (${text.length} characters)"
+                                }
+                            }
+                        }
                     }
                 }
                 row("Open URL:") {
