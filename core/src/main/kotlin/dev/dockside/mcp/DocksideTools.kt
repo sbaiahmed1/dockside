@@ -29,6 +29,7 @@ import dev.dockside.settings.Appearance
 import dev.dockside.settings.DeviceSettingsService
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -121,6 +122,71 @@ object DocksideTools {
         tool.params.filter { it.required && (arguments[it.name] == null || arguments[it.name] is JsonNull) }
             .takeIf { it.isNotEmpty() }?.let { missing -> throw ToolError("Missing argument ${missing.joinToString { it.name }}.") }
         return tool.run(ctx, ToolArgs(arguments, tool.params))
+    }
+
+    const val SEQUENCE_MAX_STEPS = 50
+    const val SEQUENCE_MAX_WAIT_MS = 10_000
+    /** The pause after a step that sets no wait_ms: with less, iOS Safari took an Enter sent 100 ms after typing before the text. */
+    const val SEQUENCE_DEFAULT_WAIT_MS = 300
+
+    private class Step(val tool: String, val args: JsonObject, val waitMs: Long)
+
+    private fun parseSteps(json: String): List<Step> {
+        val array = runCatching { Json.parseToJsonElement(json) }.getOrNull() as? kotlinx.serialization.json.JsonArray
+            ?: throw ToolError("steps must be a JSON array of {\"tool\": ..., \"args\": {...}}.")
+        if (array.isEmpty()) throw ToolError("steps is empty.")
+        if (array.size > SEQUENCE_MAX_STEPS) throw ToolError("At most $SEQUENCE_MAX_STEPS steps in one sequence.")
+        return array.mapIndexed { i, element ->
+            val n = i + 1
+            val step = element as? JsonObject ?: throw ToolError("Step $n is not an object.")
+            val tool = (step["tool"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw ToolError("Step $n has no tool.")
+            if (tool == "rn_sequence") throw ToolError("Step $n: a sequence cannot run rn_sequence.")
+            if (find(tool) == null) throw ToolError("Step $n: unknown tool $tool.")
+            val stepArgs = when (val a = step["args"]) {
+                null, is JsonNull -> JsonObject(emptyMap())
+                is JsonObject -> a
+                else -> throw ToolError("Step $n: args must be an object.")
+            }
+            val wait = when (val w = step["wait_ms"]) {
+                null, is JsonNull -> SEQUENCE_DEFAULT_WAIT_MS.toLong()
+                is JsonPrimitive -> w.content.toDoubleOrNull()?.toLong()?.takeIf { it in 0..SEQUENCE_MAX_WAIT_MS }
+                    ?: throw ToolError("Step $n: wait_ms must be a number from 0 to $SEQUENCE_MAX_WAIT_MS.")
+                else -> throw ToolError("Step $n: wait_ms must be a number.")
+            }
+            Step(tool, stepArgs, wait)
+        }
+    }
+
+    /** Checks every step before running any, so a typo in step 5 does not leave steps 1 to 4 done. */
+    private suspend fun runSequence(ctx: DocksideContext, json: String, screenshot: Boolean): ToolOutput {
+        val steps = parseSteps(json)
+        val lines = mutableListOf<String>()
+        var image: java.io.File? = null
+        for ((i, step) in steps.withIndex()) {
+            val output = try {
+                call(ctx, step.tool, step.args)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lines += "${i + 1}. ${step.tool} failed: ${(e as? ToolError)?.message ?: e.message ?: e.javaClass.simpleName}"
+                val left = steps.size - i - 1
+                if (left > 0) lines += "Stopped: step${if (left > 1) "s ${i + 2} to ${steps.size}" else " ${steps.size}"} did not run."
+                throw ToolError(lines.joinToString("\n"))
+            }
+            lines += "${i + 1}. ${step.tool}: ${output.text}"
+            output.image?.let { image = it }
+            if (step.waitMs > 0) delay(step.waitMs)
+        }
+        if (screenshot) {
+            try {
+                val shot = call(ctx, "rn_screenshot", JsonObject(emptyMap()))
+                lines += "Screenshot: ${shot.text}"
+                image = shot.image
+            } catch (e: ToolError) {
+                lines += "No screenshot: ${e.message}"
+            }
+        }
+        return ToolOutput(lines.joinToString("\n"), image)
     }
 
     internal fun tool(name: String, description: String, vararg params: ToolParam, run: suspend (DocksideContext, ToolArgs) -> String) =
@@ -258,6 +324,13 @@ object DocksideTools {
             dev.dockside.timeline.TimelineService.getInstance(ctx).note(dev.dockside.timeline.Lane.INPUT, "Rotate to ${target.name.lowercase()}", "agent")
             "Rotated to ${target.name.lowercase()}."
         },
+
+        DocksideTool("rn_sequence", "Runs several tools in one call, in order, for steps known in advance (tap, type, press Enter, swipe to scroll). " +
+            "Stops at the first step that fails and says which; the steps after it do not run. Returns each step's result and, unless screenshot is false, a screenshot taken after the last step.",
+            listOf(
+                str("steps", "JSON array of steps, each {\"tool\": \"rn_tap\", \"args\": {\"x\": 0.5, \"y\": 0.4}, \"wait_ms\": 300}; args is optional; wait_ms is the pause after the step, $SEQUENCE_DEFAULT_WAIT_MS by default so the app takes in each step before the next, 0 to $SEQUENCE_MAX_WAIT_MS"),
+                bool("screenshot", "Take a screenshot after the last step", true),
+            )) { ctx, args -> runSequence(ctx, args.string("steps"), args.boolean("screenshot")) },
 
         tool("rn_run_app", "Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.",
             bool("rebuild", "Force a native rebuild", false),
