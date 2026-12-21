@@ -53,6 +53,13 @@ class SequenceToolTest {
         assertEquals("Step 1 has no tool.", error("""[{"args":{}}]"""))
         assertEquals("Step 1: args must be an object.", error("""[{"tool":"rn_logs","args":[1]}]"""))
         assertEquals("Step 1: wait_ms must be a number from 0 to 10000.", error("""[{"tool":"rn_logs","wait_ms":60000}]"""))
+        // Out of range before it is made whole, not truncated into it.
+        assertEquals("Step 1: wait_ms must be a number from 0 to 10000.", error("""[{"tool":"rn_logs","wait_ms":-0.5}]"""))
+        assertEquals("Step 1: wait_ms must be a number from 0 to 10000.", error("""[{"tool":"rn_logs","wait_ms":10000.5}]"""))
+        assertTrue(run("""[{"tool":"rn_logs","wait_ms":0.0}]""").startsWith("1. rn_logs: "))
+        // A required argument left out stops the sequence before step 1 runs; one with a default may be left out.
+        assertEquals("Step 2: rn_press_key needs key.", error("""[{"tool":"rn_logs"},{"tool":"rn_press_key"}]"""))
+        assertEquals("Step 1: rn_tap needs x, y.", error("""[{"tool":"rn_tap"}]"""))
         assertEquals("steps is empty.", error("[]"))
         assertTrue(error("tap then type").startsWith("steps must be a JSON array"))
         assertEquals("At most 50 steps in one sequence.", error((1..51).joinToString(",", "[", "]") { """{"tool":"rn_logs"}""" }))

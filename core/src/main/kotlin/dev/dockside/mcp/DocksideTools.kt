@@ -119,10 +119,13 @@ object DocksideTools {
 
     suspend fun call(ctx: DocksideContext, name: String, arguments: JsonObject): ToolOutput {
         val tool = find(name) ?: throw ToolError("Unknown tool $name.")
-        tool.params.filter { it.required && (arguments[it.name] == null || arguments[it.name] is JsonNull) }
-            .takeIf { it.isNotEmpty() }?.let { missing -> throw ToolError("Missing argument ${missing.joinToString { it.name }}.") }
+        missing(tool, arguments).takeIf { it.isNotEmpty() }?.let { throw ToolError("Missing argument ${it.joinToString()}.") }
         return tool.run(ctx, ToolArgs(arguments, tool.params))
     }
+
+    /** The required parameters of [tool] that [arguments] leaves out; one with a default may be left out. */
+    private fun missing(tool: DocksideTool, arguments: JsonObject): List<String> =
+        tool.params.filter { it.required && (arguments[it.name] == null || arguments[it.name] is JsonNull) }.map { it.name }
 
     const val SEQUENCE_MAX_STEPS = 50
     const val SEQUENCE_MAX_WAIT_MS = 10_000
@@ -141,15 +144,17 @@ object DocksideTools {
             val step = element as? JsonObject ?: throw ToolError("Step $n is not an object.")
             val tool = (step["tool"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw ToolError("Step $n has no tool.")
             if (tool == "rn_sequence") throw ToolError("Step $n: a sequence cannot run rn_sequence.")
-            if (find(tool) == null) throw ToolError("Step $n: unknown tool $tool.")
+            val found = find(tool) ?: throw ToolError("Step $n: unknown tool $tool.")
             val stepArgs = when (val a = step["args"]) {
                 null, is JsonNull -> JsonObject(emptyMap())
                 is JsonObject -> a
                 else -> throw ToolError("Step $n: args must be an object.")
             }
+            missing(found, stepArgs).takeIf { it.isNotEmpty() }?.let { throw ToolError("Step $n: $tool needs ${it.joinToString()}.") }
             val wait = when (val w = step["wait_ms"]) {
                 null, is JsonNull -> SEQUENCE_DEFAULT_WAIT_MS.toLong()
-                is JsonPrimitive -> w.content.toDoubleOrNull()?.toLong()?.takeIf { it in 0..SEQUENCE_MAX_WAIT_MS }
+                // In range before it is made whole: -0.5 or 10000.5 is outside it, not 0 or 10000.
+                is JsonPrimitive -> w.content.toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..SEQUENCE_MAX_WAIT_MS.toDouble() }?.toLong()
                     ?: throw ToolError("Step $n: wait_ms must be a number from 0 to $SEQUENCE_MAX_WAIT_MS.")
                 else -> throw ToolError("Step $n: wait_ms must be a number.")
             }
@@ -182,8 +187,11 @@ object DocksideTools {
                 val shot = call(ctx, "rn_screenshot", JsonObject(emptyMap()))
                 lines += "Screenshot: ${shot.text}"
                 image = shot.image
-            } catch (e: ToolError) {
-                lines += "No screenshot: ${e.message}"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The steps ran: their results are kept whatever went wrong with the picture.
+                lines += "No screenshot: ${e.message ?: e.javaClass.simpleName}"
             }
         }
         return ToolOutput(lines.joinToString("\n"), image)
