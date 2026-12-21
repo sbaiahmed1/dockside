@@ -8,6 +8,7 @@ import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -15,8 +16,8 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class ToolEdgesTest {
-    private fun call(tool: String, args: String) = runBlocking {
-        DocksideTools.call(testContext("edges"), tool, Json.parseToJsonElement(args).jsonObject)
+    private fun call(tool: String, args: String, project: String = "edges") = runBlocking {
+        DocksideTools.call(testContext(project), tool, Json.parseToJsonElement(args).jsonObject)
     }
 
     private fun error(tool: String, args: String): String = try {
@@ -38,7 +39,15 @@ class ToolEdgesTest {
 
     @Test
     fun `native log lines are numbered so an agent reads only new ones`() {
-        val service = NativeLogService.getInstance(testContext("native-cursor"))
+        val ctx = testContext("native-cursor")
+        try {
+            cursors(NativeLogService.getInstance(ctx))
+        } finally {
+            ctx.close()
+        }
+    }
+
+    private fun cursors(service: NativeLogService) {
         service.keepForTest("one\ntwo\nthree\n")
         service.linesAfter(0).let { assertEquals(listOf("one", "two", "three"), it.lines); assertEquals(3, it.last); assertEquals(0, it.missed) }
         service.keepForTest("four\nfi")
@@ -50,6 +59,11 @@ class ToolEdgesTest {
         service.keepForTest((1..NativeLogService.MAX_LINES).joinToString("") { "x$it\n" })
         service.linesAfter(5).let { assertEquals(NativeLogService.MAX_LINES, it.lines.size); assertEquals(0, it.missed) }
         service.linesAfter(3).let { assertEquals("x1", it.lines.first()); assertEquals(2, it.missed) }
+        // The first read says so too: the 5 lines before these are gone.
+        assertEquals(5, service.linesAfter(0).missed)
+        // A cursor from before the count started again gets what is kept, not "nothing new".
+        service.linesAfter(9_999_999_999).let { assertTrue(it.restarted); assertEquals(NativeLogService.MAX_LINES, it.lines.size) }
+        assertTrue(!service.linesAfter(3).restarted)
     }
 
     @Test
@@ -59,6 +73,39 @@ class ToolEdgesTest {
         assertEquals("""{"text":"<7 chars>","key":"token","value":"<3 chars>","steps":"[{\"tool\":\"rn_type_text\",\"args\":{\"text\":\"<6 chars>\"}}]","x":0.5}""", redacted.toString())
         val long = McpCallLog.redact(Json.parseToJsonElement("""{"expression":"${"a".repeat(500)}"}""")) as JsonObject
         assertEquals(McpCallLog.MAX_VALUE, long["expression"].toString().length - 2)
+        // Whatever the type under a hidden name: a tool reads 123456 as the text "123456".
+        assertEquals("""{"text":"<6 chars>","value":"<13 chars>"}""",
+            McpCallLog.redact(Json.parseToJsonElement("""{"text":123456,"value":{"pin":[1,2]}}""")).toString())
+        // JSON in a string is cut too, and broken JSON is not written as it is.
+        val rules = McpCallLog.redact(Json.parseToJsonElement("""{"rules":"[${"1,".repeat(300)}1]"}""")) as JsonObject
+        assertEquals(McpCallLog.MAX_VALUE, (rules["rules"] as JsonPrimitive).content.length)
+        assertEquals("""{"steps":"<18 chars, not valid JSON>"}""", McpCallLog.redact(Json.parseToJsonElement("""{"steps":"[{\"text\":\"hunter2\""}""")).toString())
+    }
+
+    @Test
+    fun `the call log leaves out an error that may quote a hidden value`() {
+        val file = java.io.File(Files.createTempDirectory("calls").toFile(), McpCallLog.FILE_NAME)
+        val log = McpCallLog(file)
+        log.write("my\napp", "rn_device_settings", Json.parseToJsonElement("""{"setting":"permission","value":"private:grant"}""").jsonObject, 3, "Unknown permission private.")
+        log.write("app", "rn_sequence", Json.parseToJsonElement("""{"steps":"[{\"tool\":\"rn_type_text\",\"args\":{\"text\":\"hunter2\"}}]"}""").jsonObject, 3, "1. rn_type_text failed: hunter2")
+        val lines = file.readLines()
+        assertEquals(lines.toString(), 2, lines.size)
+        assertTrue(lines[0], lines[0].contains("[my app] rn_device_settings 3ms error: (message left out") && "private" !in lines[0])
+        assertTrue(lines[1], "hunter2" !in lines[1])
+    }
+
+    @Test
+    fun `the call log keeps its newer half when it cannot roll over`() {
+        val dir = Files.createTempDirectory("calls").toFile()
+        val file = java.io.File(dir, McpCallLog.FILE_NAME)
+        // A folder with something in it, where the old log should go: neither deleted nor replaced.
+        java.io.File(dir, McpCallLog.FILE_NAME + ".1/kept").mkdirs()
+        val log = McpCallLog(file, maxBytes = 300)
+        repeat(20) { log.write("app", "rn_logs", JsonObject(emptyMap()), it.toLong(), null) }
+        assertTrue("${file.length()}", file.length() < 300 + 200)
+        val lines = file.readLines()
+        assertTrue(lines.last(), lines.last().endsWith("rn_logs 19ms ok {}"))
+        assertTrue(lines.toString(), lines.all { "[app] rn_logs" in it })
     }
 
     @Test
@@ -78,9 +125,15 @@ class ToolEdgesTest {
     @Test
     fun `every tool call is written to the call log, failed ones too`() {
         val file = DocksideTools.callLog.let { java.io.File(dev.dockside.core.host.Dockside.host.logDir, McpCallLog.FILE_NAME) }
-        val before = if (file.exists()) file.readLines().size else 0
-        error("rn_tap", """{"x":540,"y":0.5}""")
-        val added = file.readLines().drop(before)
-        assertTrue(added.toString(), added.any { it.contains("rn_tap") && it.contains("error: x is 540.0") })
+        // Found by a name of its own, so it does not matter whether the shared file rolls over meanwhile.
+        val name = "edges-${java.util.UUID.randomUUID()}"
+        for (args in listOf("""{"x":540,"y":0.5}""", """{"x":0.5}""")) {
+            runCatching { call("rn_tap", args, name) }.exceptionOrNull().let { assertTrue("$it", it is ToolError) }
+        }
+        val added = file.readLines().filter { "[$name]" in it }
+        assertEquals(added.toString(), 2, added.size)
+        assertTrue(added[0], added[0].contains("rn_tap") && added[0].contains("error: x is 540.0"))
+        // Refused before the tool ran, and logged all the same.
+        assertTrue(added[1], added[1].contains("error: Missing argument y."))
     }
 }

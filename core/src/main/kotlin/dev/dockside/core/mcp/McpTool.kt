@@ -59,10 +59,24 @@ class McpTool<P>(
     val description: String,
     val params: List<ToolParam>,
     val hints: ToolHints = ToolHints(),
+    /** Told of a call refused before [run], for a required argument left out. */
+    private val refused: (P, JsonObject, ToolError) -> Unit = { _, _, _ -> },
     val run: suspend (P, ToolArgs) -> ToolOutput,
 ) {
     /** The same tool with [hints]. */
-    fun withHints(hints: ToolHints) = McpTool(name, description, params, hints, run)
+    fun withHints(hints: ToolHints) = McpTool(name, description, params, hints, refused, run)
+
+    /** The required parameters that [arguments] leaves out; one with a default may be left out. */
+    fun missing(arguments: JsonObject): List<String> =
+        params.filter { it.required && (arguments[it.name] == null || arguments[it.name] is JsonNull) }.map { it.name }
+
+    /** Runs the tool once every required argument is there. */
+    suspend fun call(project: P, arguments: JsonObject): ToolOutput {
+        missing(arguments).takeIf { it.isNotEmpty() }?.let {
+            throw ToolError("Missing argument ${it.joinToString()}.").also { e -> refused(project, arguments, e) }
+        }
+        return run(project, ToolArgs(arguments, params))
+    }
 
     /** How `tools/list` describes the tool. */
     fun listing(): JsonObject = buildJsonObject {
@@ -105,6 +119,10 @@ class ToolArgs(internal val values: JsonObject, private val params: List<ToolPar
 
     fun int(name: String): Int = raw(name)?.let { (it.longOrNull ?: it.content.toDoubleOrNull()?.toLong())?.toInt() ?: throw ToolError("$name must be a whole number.") }
         ?: (default(name) as Number).toInt()
+
+    /** A whole number that may pass 2^31, such as a cursor. */
+    fun long(name: String): Long = raw(name)?.let { it.longOrNull ?: it.content.toDoubleOrNull()?.toLong() ?: throw ToolError("$name must be a whole number.") }
+        ?: (default(name) as Number).toLong()
 
     fun boolean(name: String): Boolean = raw(name)?.let { it.booleanOrNull ?: it.content.toBooleanStrictOrNull() ?: throw ToolError("$name must be true or false.") }
         ?: default(name) as Boolean

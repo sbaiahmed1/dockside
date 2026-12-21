@@ -96,11 +96,7 @@ class McpEndpoint<P>(
         }
         val tool = tools().firstOrNull { it.name == name } ?: return failure("Unknown tool $name.")
         return try {
-            val output = runBlocking {
-                tool.params.filter { it.required && (arguments[it.name] == null || arguments[it.name] is JsonNull) }
-                    .takeIf { it.isNotEmpty() }?.let { missing -> throw ToolError("Missing argument ${missing.joinToString { it.name }}.") }
-                tool.run(project, ToolArgs(arguments, tool.params))
-            }
+            val output = runBlocking { tool.call(project, arguments) }
             buildJsonObject {
                 putJsonArray("content") {
                     output.image?.let { file -> image(file)?.let { data -> addJsonObject { put("type", "image"); put("data", data); put("mimeType", "image/jpeg") } } }

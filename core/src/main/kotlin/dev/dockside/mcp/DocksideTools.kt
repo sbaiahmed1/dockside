@@ -121,13 +121,8 @@ object DocksideTools {
 
     suspend fun call(ctx: DocksideContext, name: String, arguments: JsonObject): ToolOutput {
         val tool = find(name) ?: throw ToolError("Unknown tool $name.")
-        missing(tool, arguments).takeIf { it.isNotEmpty() }?.let { throw ToolError("Missing argument ${it.joinToString()}.") }
-        return tool.run(ctx, ToolArgs(arguments, tool.params))
+        return tool.call(ctx, arguments)
     }
-
-    /** The required parameters of [tool] that [arguments] leaves out; one with a default may be left out. */
-    private fun missing(tool: DocksideTool, arguments: JsonObject): List<String> =
-        tool.params.filter { it.required && (arguments[it.name] == null || arguments[it.name] is JsonNull) }.map { it.name }
 
     const val SEQUENCE_MAX_STEPS = 50
     const val SEQUENCE_MAX_WAIT_MS = 10_000
@@ -152,7 +147,7 @@ object DocksideTools {
                 is JsonObject -> a
                 else -> throw ToolError("Step $n: args must be an object.")
             }
-            missing(found, stepArgs).takeIf { it.isNotEmpty() }?.let { throw ToolError("Step $n: $tool needs ${it.joinToString()}.") }
+            found.missing(stepArgs).takeIf { it.isNotEmpty() }?.let { throw ToolError("Step $n: $tool needs ${it.joinToString()}.") }
             ToolArgs(stepArgs, found.params).invalid()?.let { throw ToolError("Step $n: $tool: $it") }
             val wait = when (val w = step["wait_ms"]) {
                 null, is JsonNull -> SEQUENCE_DEFAULT_WAIT_MS.toLong()
@@ -204,7 +199,10 @@ object DocksideTools {
     val callLog: McpCallLog by lazy { McpCallLog(java.io.File(dev.dockside.core.host.Dockside.host.logDir, McpCallLog.FILE_NAME)) }
 
     /** [tool] writing each call to [callLog], whichever MCP server called it. */
-    private fun logged(tool: DocksideTool): DocksideTool = DocksideTool(tool.name, tool.description, tool.params) { ctx, args ->
+    private fun logged(tool: DocksideTool): DocksideTool = DocksideTool(
+        tool.name, tool.description, tool.params,
+        refused = { ctx, arguments, e -> callLog.write(ctx.name, tool.name, arguments, 0, e.message) },
+    ) { ctx, args ->
         val start = System.nanoTime()
         fun log(error: String?) = callLog.write(ctx.name, tool.name, args.values, (System.nanoTime() - start) / 1_000_000, error)
         try {

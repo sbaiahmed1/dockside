@@ -288,7 +288,7 @@ class DocksideMcpToolset : McpToolset {
     suspend fun nativeLogs(
         @McpDescription("Text the lines must contain") filter: String = "",
         @McpDescription("Maximum number of lines") limit: Int = 200,
-        @McpDescription("Cursor from an earlier call: only lines logged after it; 0 for the latest lines") after: Int = 0,
+        @McpDescription("Cursor from an earlier call: only lines logged after it; 0 for the latest lines") after: Long = 0,
     ): String = run("rn_native_logs", "filter" to filter, "limit" to limit, "after" to after)
 
     @McpTool(name = "rn_network_conditions")

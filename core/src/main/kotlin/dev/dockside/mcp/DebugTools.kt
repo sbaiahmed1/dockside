@@ -300,7 +300,7 @@ internal object DebugTools {
             val service = NativeLogService.getInstance(ctx)
             service.note.value?.let { return@tool it }
             val filter = args.string("filter").lowercase()
-            val after = args.int("after").toLong().coerceAtLeast(0)
+            val after = args.long("after").coerceAtLeast(0)
             val page = service.linesAfter(after)
             val matching = page.lines.filter { filter.isEmpty() || filter in it.lowercase() }
             val limit = args.int("limit").coerceIn(1, 5000)
@@ -314,7 +314,11 @@ internal object DebugTools {
                 }
             }
             buildString {
-                if (after > 0 && page.missed > 0) append("(${page.missed} lines after cursor $after were dropped before this call: only the last ${NativeLogService.MAX_LINES} are kept.)\n")
+                if (page.restarted) append("(Cursor $after is from before the log started again: these are all the lines kept since.)\n")
+                if (page.missed > 0) {
+                    val which = if (after > 0 && !page.restarted) "lines after cursor $after" else "older lines"
+                    append("(${page.missed} $which were dropped before this call: only the last ${NativeLogService.MAX_LINES} are kept.)\n")
+                }
                 if (matching.size > shown.size) append("(${matching.size - shown.size} earlier lines left out: raise limit to see them.)\n")
                 append(body)
                 if (page.last > 0) append("\n[cursor ${page.last}: pass after=${page.last} for newer lines]")

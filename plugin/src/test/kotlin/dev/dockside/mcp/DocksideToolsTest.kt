@@ -34,7 +34,7 @@ class DocksideToolsTest {
                 val type = when (kp.type.classifier) {
                     String::class -> ToolParam.Type.STRING
                     Double::class -> ToolParam.Type.NUMBER
-                    Int::class -> ToolParam.Type.INTEGER
+                    Int::class, Long::class -> ToolParam.Type.INTEGER
                     Boolean::class -> ToolParam.Type.BOOLEAN
                     else -> null
                 }
