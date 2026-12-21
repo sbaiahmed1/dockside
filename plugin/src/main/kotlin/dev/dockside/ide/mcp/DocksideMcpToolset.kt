@@ -88,6 +88,7 @@ class DocksideMcpToolset : McpToolset {
         run("rn_rotate", "orientation" to orientation)
 
     @McpTool(name = "rn_sequence")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.TRUE)
     @McpDescription("Runs several tools in one call, in order, for steps known in advance (tap, type, press Enter, swipe to scroll). Stops at the first step that fails and says which; the steps after it do not run. Returns each step's result and, unless screenshot is false, a screenshot taken after the last step.")
     suspend fun sequence(
         @McpDescription("JSON array of steps, each {\"tool\": \"rn_tap\", \"args\": {\"x\": 0.5, \"y\": 0.4}, \"wait_ms\": 300}; args is optional; wait_ms is the pause after the step, 300 by default so the app takes in each step before the next, 0 to 10000") steps: String,

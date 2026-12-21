@@ -103,8 +103,9 @@ object DocksideTools {
             "rn_storage", "rn_sqlite", "rn_state_jump", "rn_component_edit", "rn_translations", "rn_device_settings",
             "rn_network_mocks",
         ).forEach { put(it, writes) }
-        // Run the app's own code, which may do anything, including reach the network.
-        listOf("rn_evaluate_js", "rn_app_command").forEach { put(it, ToolHints(readOnly = false, destructive = true, openWorld = true)) }
+        // Run the app's own code, which may do anything, including reach the network. A sequence may run
+        // any of the tools above as a step, so it takes the hints of the riskiest.
+        listOf("rn_evaluate_js", "rn_app_command", "rn_sequence").forEach { put(it, ToolHints(readOnly = false, destructive = true, openWorld = true)) }
     }
 
     /** Offered up front, the way an agent sees and drives the device; the rest are found through tool search. */
