@@ -38,5 +38,10 @@ class BundleAnalyzerTest {
         assertEquals("http://127.0.0.1:8081/index.map?platform=ios", BundleAnalyzer.mapUrl("http://127.0.0.1:8081/index.bundle?platform=ios", "var a=1;\n//# sourceMappingURL=/index.map?platform=ios"))
         assertEquals("http://127.0.0.1:8081/.expo/.virtual-metro-entry.map?platform=ios&dev=false", BundleAnalyzer.mapUrl(virtual, "var a=1;"))
         assertEquals("http://127.0.0.1:8081/.expo/.virtual-metro-entry.map?platform=ios&dev=false", BundleAnalyzer.mapUrl(virtual, "var a=1;\n//# sourceMappingURL=data:application/json;base64,e30="))
+        // Metro 0.83.0 over HTTPS names its map with http: same server, so HTTPS. Another server's map is left as named.
+        val secure = virtual.replace("http:", "https:")
+        assertEquals(named.replace("http:", "https:"), BundleAnalyzer.mapUrl(secure, "var a=1;\n//# sourceMappingURL=$named\n"))
+        assertEquals("http://maps.example.com/a.map", BundleAnalyzer.mapUrl(secure, "var a=1;\n//# sourceMappingURL=http://maps.example.com/a.map\n"))
+        assertEquals("http://127.0.0.1:9000/a.map", BundleAnalyzer.mapUrl(secure, "var a=1;\n//# sourceMappingURL=http://127.0.0.1:9000/a.map\n"))
     }
 }

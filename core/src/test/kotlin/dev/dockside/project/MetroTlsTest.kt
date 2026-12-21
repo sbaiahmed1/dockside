@@ -1,7 +1,9 @@
 package dev.dockside.project
 
+import com.sun.net.httpserver.HttpServer
 import com.sun.net.httpserver.HttpsConfigurator
 import com.sun.net.httpserver.HttpsServer
+import dev.dockside.bundle.BundleAnalyzer
 import dev.dockside.cdp.InspectorTargets
 import dev.dockside.core.testContext
 import java.io.File
@@ -10,6 +12,7 @@ import java.net.ConnectException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.URI
 import java.nio.file.Files
 import java.security.KeyStore
 import javax.net.ssl.KeyManagerFactory
@@ -18,6 +21,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,7 +31,7 @@ import org.junit.Test
  */
 class MetroTlsTest {
     private val ctx = testContext("MetroTlsTest")
-    private var server: HttpsServer? = null
+    private var server: HttpServer? = null
 
     @After
     fun tearDown() {
@@ -79,6 +83,16 @@ class MetroTlsTest {
         server = https
     }
 
+    private fun plainBundler(port: Int, root: File): HttpServer = HttpServer.create(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 0).apply {
+        createContext("/status") { exchange ->
+            exchange.responseHeaders.add("X-React-Native-Project-Root", root.path)
+            val body = "packager-status:running".toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        start()
+    }
+
     @Test
     fun testFindsABundlerThatSpeaksOnlyHttpsAndUsesHttpsAfterwards() {
         val root = Files.createTempDirectory("app-tls").toFile()
@@ -95,9 +109,15 @@ class MetroTlsTest {
         val targets = runBlocking { InspectorTargets.list(port) }
         assertEquals(listOf("wss://127.0.0.1:$port/inspector/debug?device=1&page=1"), targets.map { it.webSocketUrl })
 
-        // Once it stops, the port is forgotten as secure when a plain bundler answers there.
-        MetroHttp.remember(port, secure = false)
+        // Bundle analysis reaches it too, however the scheme is written.
+        assertEquals("packager-status:running", runBlocking { BundleAnalyzer.fetch("HTTPS://127.0.0.1:$port/status") })
+
+        // Once it stops and a plain bundler answers there, the port is not secure any more.
+        server?.stop(0)
+        server = plainBundler(port, root)
+        assertEquals(port, runBlocking { metro.discover(app, preferred = port) })
         assertFalse(MetroHttp.isSecure(port))
+        assertEquals("http://127.0.0.1:$port", MetroHttp.base(port))
     }
 
     @Test
@@ -108,7 +128,14 @@ class MetroTlsTest {
         assertFalse(MetroHttp.isThisMac("8.8.8.8"))
         // A name other than localhost is never looked up, so no DNS answer can make it count as this Mac.
         assertFalse(MetroHttp.isThisMac("metro.example.com"))
+        // Names too, though made of digits, hex letters and dots only; and numbers that are no address.
+        for (name in listOf("a.de", "cafe.de", "fade", "beef.cc", "127.1", "1.2.3", "256.0.0.1", "127.0.0.1.de", "")) {
+            assertFalse(name, MetroHttp.isThisMac(name))
+        }
+        assertFalse(MetroHttp.isThisMac("[2001:db8::1]"))
         assertFalse(MetroHttp.isThisMac(null))
+        assertSame(MetroHttp.clientFor(URI("https://127.0.0.1/")), MetroHttp.clientFor(URI("WSS://localhost/")))
+        assertSame(MetroHttp.plain, MetroHttp.clientFor(URI("https://a.de/")))
     }
 
     @Test
