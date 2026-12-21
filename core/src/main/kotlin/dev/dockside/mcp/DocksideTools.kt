@@ -184,10 +184,19 @@ object DocksideTools {
             if (!session.capabilities.rotation) throw ToolError("${session.device.name} cannot be rotated.")
             val devices = DeviceManager.getInstance(ctx)
             val asked = args.string("orientation").trim()
-            val target = if (asked.isEmpty()) devices.orientation.next()
+            val exact = if (asked.isEmpty()) null
                 else Orientation.entries.firstOrNull { it.name.equals(asked.replace(' ', '_').replace('-', '_'), ignoreCase = true) }
                     ?: throw ToolError("Unknown orientation $asked: use portrait, landscape_left, landscape_right or portrait_upside_down.")
-            devices.rotate(target)
+            // Answer once the device has turned, or say why it did not.
+            val target = try {
+                kotlinx.coroutines.withTimeout(15_000) { devices.turn { exact ?: it.next() }.await() }
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                throw ToolError("${session.device.name} did not finish rotating in 15 s.")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw ToolError("Could not rotate ${session.device.name}: ${e.message ?: e::class.simpleName}")
+            }
             dev.dockside.timeline.TimelineService.getInstance(ctx).note(dev.dockside.timeline.Lane.INPUT, "Rotate to ${target.name.lowercase()}", "agent")
             "Rotated to ${target.name.lowercase()}."
         },

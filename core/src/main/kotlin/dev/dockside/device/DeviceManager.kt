@@ -5,6 +5,8 @@ import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.device.android.AndroidDeviceProvider
 import dev.dockside.device.ios.IosDeviceProvider
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,21 +40,53 @@ class DeviceManager(private val ctx: DocksideContext) : AutoCloseable {
     private val _session = MutableStateFlow<DeviceSession?>(null)
     val session: StateFlow<DeviceSession?> = _session.asStateFlow()
 
-    /** The orientation set on a session through [rotate]; another session starts in portrait. */
+    /**
+     * The orientation a session was turned to through [turn]; another session starts in portrait. Written only by
+     * the input queue, after the device took the rotation, so it follows the order the device turned in.
+     */
     @Volatile private var turned: Pair<DeviceSession, Orientation>? = null
 
-    /** The current session's orientation, as last set through [rotate] (portrait until then). */
+    private fun orientationOf(session: DeviceSession?): Orientation =
+        turned?.takeIf { it.first === session }?.second ?: Orientation.PORTRAIT
+
+    /** The current session's orientation, as last turned through [turn] (portrait until then). */
     val orientation: Orientation
-        get() = turned?.takeIf { it.first === _session.value }?.second ?: Orientation.PORTRAIT
+        get() = orientationOf(_session.value)
+
+    /** Turns the current session's device to [orientation]; see [turn]. */
+    fun rotate(orientation: Orientation): Deferred<Orientation> = turn { orientation }
 
     /**
-     * Turns the current session's device to [orientation] and remembers it, so the panel's Rotate,
-     * the agents' rn_rotate and the audits all start from the same orientation.
+     * Turns the current session's device to what [next] makes of its orientation, so the panel's Rotate, the agents'
+     * rn_rotate, the daemon and the audits all start from the same one. [next] runs in the input queue, after earlier
+     * rotations: two quarter turns asked at once make two turns. The orientation is remembered only once the device
+     * took it; the result completes then, or fails with the device's error.
      */
-    fun rotate(orientation: Orientation) {
-        val session = _session.value ?: return
-        turned = session to orientation
-        input { it.rotate(orientation) }
+    fun turn(next: (Orientation) -> Orientation): Deferred<Orientation> {
+        val done = CompletableDeferred<Orientation>()
+        if (_session.value == null) {
+            done.completeExceptionally(IllegalStateException("No device is running."))
+            return done
+        }
+        var target: Orientation? = null
+        input { session ->
+            // The mirrored device (MirrorService) follows the main one's turn.
+            if (session !== _session.value) {
+                target?.let { session.rotate(it) }
+                return@input
+            }
+            val to = next(orientationOf(session))
+            target = to
+            try {
+                session.rotate(to)
+            } catch (e: Exception) {
+                done.completeExceptionally(e)
+                throw e
+            }
+            turned = session to to
+            done.complete(to)
+        }
+        return done
     }
 
     /** The size the device panel paints the main screen at, in device pixels. */
