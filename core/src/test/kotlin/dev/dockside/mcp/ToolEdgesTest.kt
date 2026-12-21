@@ -79,6 +79,7 @@ class ToolEdgesTest {
         // JSON in a string is cut too, and broken JSON is not written as it is.
         val rules = McpCallLog.redact(Json.parseToJsonElement("""{"rules":"[${"1,".repeat(300)}1]"}""")) as JsonObject
         assertEquals(McpCallLog.MAX_VALUE, (rules["rules"] as JsonPrimitive).content.length)
+        assertEquals("""{"steps":"<28 chars, not valid JSON>"}""", McpCallLog.redact(Json.parseToJsonElement("""{"steps":"{\"t\\u0065xt\":\"hunter2\",\"a\":1"}""")).toString())
         assertEquals("""{"steps":"<18 chars, not valid JSON>"}""", McpCallLog.redact(Json.parseToJsonElement("""{"steps":"[{\"text\":\"hunter2\""}""")).toString())
     }
 
@@ -88,8 +89,10 @@ class ToolEdgesTest {
         val log = McpCallLog(file)
         log.write("my\napp", "rn_device_settings", Json.parseToJsonElement("""{"setting":"permission","value":"private:grant"}""").jsonObject, 3, "Unknown permission private.")
         log.write("app", "rn_sequence", Json.parseToJsonElement("""{"steps":"[{\"tool\":\"rn_type_text\",\"args\":{\"text\":\"hunter2\"}}]"}""").jsonObject, 3, "1. rn_type_text failed: hunter2")
+        log.write("app", "rn_sequence", Json.parseToJsonElement("""{"steps":"[{\"t\\u0065xt\":\"hunter2\",]"}""").jsonObject, 3, "bad JSON near hunter2")
         val lines = file.readLines()
-        assertEquals(lines.toString(), 2, lines.size)
+        assertEquals(lines.toString(), 3, lines.size)
+        assertTrue(lines[2], "hunter2" !in lines[2])
         assertTrue(lines[0], lines[0].contains("[my app] rn_device_settings 3ms error: (message left out") && "private" !in lines[0])
         assertTrue(lines[1], "hunter2" !in lines[1])
     }
