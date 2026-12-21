@@ -187,22 +187,30 @@ export class DeviceSettingsControl implements vscode.Disposable {
 
   /** The device's clipboard onto the Mac's. */
   private async copyClipboard(): Promise<void> {
-    const found = await this.capabilities();
-    if (!found) return;
-    if (found.caps.physicalIos) {
-      void vscode.window.showInformationMessage(`Apple's tools can't read the clipboard of a physical ${found.caps.deviceName ?? 'iPhone'}; they read a simulator's.`);
+    // The reason goes in the message: a notification shows no `detail`.
+    const failed = (what: string, e: unknown) => void vscode.window.showWarningMessage(`${what}: ${e instanceof Error ? e.message : String(e)}`);
+    let text: string;
+    try {
+      const found = await this.capabilities();
+      if (!found) return;
+      if (found.caps.physicalIos) {
+        void vscode.window.showInformationMessage(`Apple's tools can't read the clipboard of a physical ${found.caps.deviceName ?? 'iPhone'}; they read a simulator's.`);
+        return;
+      }
+      ({ text } = await found.c.request('deviceSettings.readClipboard', {}));
+    } catch (e) {
+      failed('Could not read the device clipboard', e);
+      return;
+    }
+    if (!text) {
+      void vscode.window.showInformationMessage('The device clipboard holds no text.');
       return;
     }
     try {
-      const { text } = await found.c.request('deviceSettings.readClipboard', {});
-      if (!text) {
-        void vscode.window.showInformationMessage('The device clipboard holds no text.');
-        return;
-      }
       await vscode.env.clipboard.writeText(text);
       vscode.window.setStatusBarMessage(`Copied the device clipboard (${text.length} characters)`, 3000);
     } catch (e) {
-      void vscode.window.showWarningMessage('Could not read the device clipboard', { detail: e instanceof Error ? e.message : String(e) });
+      failed("Could not write to the Mac's clipboard", e);
     }
   }
 
