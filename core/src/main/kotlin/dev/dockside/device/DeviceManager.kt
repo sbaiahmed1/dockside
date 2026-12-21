@@ -38,6 +38,23 @@ class DeviceManager(private val ctx: DocksideContext) : AutoCloseable {
     private val _session = MutableStateFlow<DeviceSession?>(null)
     val session: StateFlow<DeviceSession?> = _session.asStateFlow()
 
+    /** The orientation set on a session through [rotate]; another session starts in portrait. */
+    @Volatile private var turned: Pair<DeviceSession, Orientation>? = null
+
+    /** The current session's orientation, as last set through [rotate] (portrait until then). */
+    val orientation: Orientation
+        get() = turned?.takeIf { it.first === _session.value }?.second ?: Orientation.PORTRAIT
+
+    /**
+     * Turns the current session's device to [orientation] and remembers it, so the panel's Rotate,
+     * the agents' rn_rotate and the audits all start from the same orientation.
+     */
+    fun rotate(orientation: Orientation) {
+        val session = _session.value ?: return
+        turned = session to orientation
+        input { it.rotate(orientation) }
+    }
+
     /** The size the device panel paints the main screen at, in device pixels. */
     @Volatile private var panelViewport: Pair<Int, Int>? = null
     /** Larger frames asked for (a recording, the instant replay): the longest side each needs. */

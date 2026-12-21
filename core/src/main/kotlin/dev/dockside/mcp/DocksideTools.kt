@@ -9,6 +9,7 @@ import dev.dockside.core.mcp.ToolParam
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.HardwareButton
 import dev.dockside.device.KeyInput
+import dev.dockside.device.Orientation
 import dev.dockside.device.SessionStatus
 import dev.dockside.device.SpecialKey
 import dev.dockside.device.TouchEvent
@@ -175,6 +176,20 @@ object DocksideTools {
             session.button(hardware)
             dev.dockside.timeline.TimelineService.getInstance(ctx).note(dev.dockside.timeline.Lane.INPUT, "Button $button", "agent")
             "Pressed $button."
+        },
+
+        tool("rn_rotate", "Rotates the device: to portrait, landscape_left, landscape_right or portrait_upside_down, or a quarter turn clockwise from where it is when orientation is empty. Returns the orientation it is in now.",
+            str("orientation", "portrait, landscape_left, landscape_right or portrait_upside_down; empty for a quarter turn", "")) { ctx, args ->
+            val session = requireSession(ctx)
+            if (!session.capabilities.rotation) throw ToolError("${session.device.name} cannot be rotated.")
+            val devices = DeviceManager.getInstance(ctx)
+            val asked = args.string("orientation").trim()
+            val target = if (asked.isEmpty()) devices.orientation.next()
+                else Orientation.entries.firstOrNull { it.name.equals(asked.replace(' ', '_').replace('-', '_'), ignoreCase = true) }
+                    ?: throw ToolError("Unknown orientation $asked: use portrait, landscape_left, landscape_right or portrait_upside_down.")
+            devices.rotate(target)
+            dev.dockside.timeline.TimelineService.getInstance(ctx).note(dev.dockside.timeline.Lane.INPUT, "Rotate to ${target.name.lowercase()}", "agent")
+            "Rotated to ${target.name.lowercase()}."
         },
 
         tool("rn_run_app", "Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.",

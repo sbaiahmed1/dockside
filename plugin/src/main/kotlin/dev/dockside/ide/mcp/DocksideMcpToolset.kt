@@ -71,6 +71,11 @@ class DocksideMcpToolset : McpToolset {
     @McpDescription("Presses a hardware button: home, back (Android), app_switch (Android), lock, volume_up, volume_down.")
     suspend fun pressButton(button: String): String = run("rn_press_button", "button" to button)
 
+    @McpTool(name = "rn_rotate")
+    @McpDescription("Rotates the device: to portrait, landscape_left, landscape_right or portrait_upside_down, or a quarter turn clockwise from where it is when orientation is empty. Returns the orientation it is in now.")
+    suspend fun rotate(@McpDescription("portrait, landscape_left, landscape_right or portrait_upside_down; empty for a quarter turn") orientation: String = ""): String =
+        run("rn_rotate", "orientation" to orientation)
+
     @McpTool(name = "rn_run_app")
     @McpDescription("Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.")
     suspend fun runApp(
