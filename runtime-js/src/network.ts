@@ -62,24 +62,37 @@ const MAX_INITIATOR_FRAMES = 30;
 
 /**
  * The CDP `initiator` of a request made now: the JavaScript stack that called fetch or XMLHttpRequest.send,
- * from an Error's stack text (Hermes and JSC: `at name (url:line:column)` or `at url:line:column`). Frames
- * without a location (native code, this runtime, evaluated in no file) are left out; the IDE maps the rest
- * to source files.
+ * from an Error's stack text. Hermes writes `at name (url:line:column)`, or `at name (address at url:line:offset)`
+ * for a frame of compiled bytecode; JavaScriptCore writes `name@url:line:column`. A column is 1-based and an
+ * offset 0-based, as React Native's parseErrorStack reads them. Frames without a location in the app (native
+ * code, Hermes's own InternalBytecode.js, evaluated in no file) are left out; the IDE maps the rest to source files.
  */
 export function initiatorOf(stack: unknown): { type: "script"; stack: { callFrames: CallFrame[] } } | undefined {
   if (typeof stack !== "string") return undefined;
   const callFrames: CallFrame[] = [];
   for (const raw of stack.split("\n")) {
     const line = raw.trim();
-    if (!line.startsWith("at ")) continue;
-    const body = line.slice(3);
-    const open = body.lastIndexOf(" (");
-    const name = open >= 0 && body.endsWith(")") ? body.slice(0, open) : "";
-    let where = open >= 0 && body.endsWith(")") ? body.slice(open + 2, -1) : body;
-    if (where.startsWith("address at ")) where = where.slice("address at ".length);
+    let name = "";
+    let where = line;
+    if (line.startsWith("at ")) {
+      where = line.slice(3);
+      const open = where.lastIndexOf(" (");
+      if (open >= 0 && where.endsWith(")")) {
+        name = where.slice(0, open);
+        where = where.slice(open + 2, -1);
+      }
+    } else {
+      const at = line.indexOf("@");
+      if (at < 0) continue;
+      name = line.slice(0, at);
+      where = line.slice(at + 1);
+    }
+    const bytecode = where.startsWith("address at ");
+    if (bytecode) where = where.slice("address at ".length);
     const m = /^(.*):(\d+):(\d+)$/.exec(where);
     if (!m || !m[1]) continue;
-    callFrames.push({ functionName: name, url: m[1], lineNumber: Number(m[2]) - 1, columnNumber: Number(m[3]) });
+    if (bytecode && /(^|\/)InternalBytecode\.js$/.test(m[1])) continue;
+    callFrames.push({ functionName: name, url: m[1], lineNumber: Number(m[2]) - 1, columnNumber: bytecode ? Number(m[3]) : Math.max(0, Number(m[3]) - 1) });
     if (callFrames.length >= MAX_INITIATOR_FRAMES) break;
   }
   return callFrames.length ? { type: "script", stack: { callFrames } } : undefined;

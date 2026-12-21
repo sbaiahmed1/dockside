@@ -447,7 +447,7 @@ object DocksideTools {
             }.ifEmpty { "No requests." }
         },
 
-        tool("rn_network_request_details", "Headers and bodies of one request from rn_network_requests, the JavaScript call stack that made it (file:line), and the request as a cURL command. Send it again, changed or not, with rn_network_resend.", str("id")) { ctx, args ->
+        tool("rn_network_request_details", "Headers and bodies of one request from rn_network_requests, the JavaScript call stack that made it (file:line) when known, and the request as a cURL command. Send it again, changed or not, with rn_network_resend.", str("id")) { ctx, args ->
             val id = args.string("id")
             val service = NetworkService.getInstance(ctx)
             val r = service.all().firstOrNull { it.id == id } ?: throw ToolError("Unknown request $id")

@@ -571,7 +571,7 @@ internal object DebugTools {
             val network = dev.dockside.network.NetworkService.getInstance(ctx)
             val requests = network.all().associateBy { it.id }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                dev.dockside.timeline.BugReport.write(capture, file) { id -> requests[id]?.let { dev.dockside.timeline.BugReport.requestDetail(it) } }
+                dev.dockside.timeline.BugReport.write(capture, file) { id -> requests[id]?.let { dev.dockside.timeline.BugReport.requestDetail(it, ctx.root) } }
             }
             "$text\n\nBug report saved: ${file.path}"
         },

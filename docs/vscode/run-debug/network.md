@@ -5,8 +5,8 @@
 ## Goal
 
 A Network view in VS Code lists the app's fetch, XMLHttpRequest and WebSocket traffic like the JetBrains Network
-tab: status, method, name, type, size, time and a waterfall; Headers, Payload, Response and Timing for the selected
-request; a search box. The developer can throttle the network (profiles and packet loss), mock, fail or hold
+tab: status, method, name, type, size, time and a waterfall; Headers, Payload, Response, Timing and Initiator (the
+JavaScript call stack that made it) for the selected request; a search box. The developer can throttle the network (profiles and packet loss), mock, fail or hold
 requests at a breakpoint, edit and resend a request from the app, and copy it as cURL. Rules are applied again when
 the app reconnects. Capture (`NetworkService`), the proxy that throttles and mocks (`NetworkLabService`) and replay
 (`RequestReplay`) come from `core`; the Swing table and dialogs become a webview.
@@ -86,7 +86,8 @@ durationMillis, error, isWebSocket, finished }`; `Draft` is `{ method, url, head
     or method.
   - test: `NetworkBudgetTest`, `runtime-js/test/network.test.ts`; contract test for batching.
 - [x] **Detail tabs** (done: `webview/JsonTree.tsx` folds JSON, Raw and Copy links, text cut at 200 000 characters, images inline, WebSocket messages listed): Headers (General, query parameters, response, request), Payload (JSON tree, form fields or
-  raw), Response (JSON tree or highlighted raw; WebSocket messages), Timing bars.
+  raw), Response (JSON tree or highlighted raw; WebSocket messages), Timing bars, Initiator (the call stack that made
+  the request, when known; a project frame opens its source).
   - core: none.
   - protocol: `network.details`, `network.body`.
   - extension: tabs in the webview; images shown as `<img>` from base64.

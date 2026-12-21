@@ -17,9 +17,9 @@ import java.util.Date
  * details of each event. Nothing is loaded from the network.
  */
 object BugReport {
-    /** A request's headers and bodies as text (credentials hidden), for bug reports and agents. */
-    fun requestDetail(r: dev.dockside.network.NetworkRequest): String = buildString {
-        r.initiatorText()?.let { append("Initiator:\n").append(it).append('\n') }
+    /** A request's call stack (paths under [root] relative to it), headers and bodies as text (credentials hidden), for bug reports and agents. */
+    fun requestDetail(r: dev.dockside.network.NetworkRequest, root: File? = null): String = buildString {
+        r.initiatorText(root)?.let { append("Initiator:\n").append(it).append('\n') }
         append("Request headers:\n")
         r.requestHeaders.forEach { (k, v) -> append("  $k: ${if (k.equals("authorization", true) || k.equals("cookie", true)) "(hidden)" else v}\n") }
         r.requestBody?.let { append("Request body:\n").append(it.take(4000)).append('\n') }
@@ -36,10 +36,10 @@ object BugReport {
         file.writeText(html(capture, note, requests))
     }
 
-    /** Writes [capture] to [file] with the details of the [network] requests it shows (the plugin and the daemon). */
-    fun export(capture: TimelineCapture, file: File, network: List<dev.dockside.network.NetworkRequest>, note: String = "") {
+    /** Writes [capture] to [file] with the details of the [network] requests it shows (the plugin and the daemon), for the project in [root]. */
+    fun export(capture: TimelineCapture, file: File, network: List<dev.dockside.network.NetworkRequest>, note: String = "", root: File? = null) {
         val byId = network.associateBy { it.id }
-        write(capture, file, note) { id -> byId[id]?.let(::requestDetail) }
+        write(capture, file, note) { id -> byId[id]?.let { requestDetail(it, root) } }
     }
 
     fun html(capture: TimelineCapture, note: String = "", requests: (String) -> String? = { null }): String {

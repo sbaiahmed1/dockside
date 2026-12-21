@@ -57,9 +57,10 @@ class TimelineDomain(private val context: () -> DocksideContext) : Domain {
             val capture = captureOf(p.captureId)
             val file = File(p.path)
             if (!file.isAbsolute) throw RpcException(RpcErrors.INVALID_PARAMS, "The path is not absolute.")
+            val root = context().root
             val requests = NetworkService.getInstance(context()).all()
             withContext(Dispatchers.IO) {
-                runCatching { BugReport.export(capture, file, requests, p.note.orEmpty()) }
+                runCatching { BugReport.export(capture, file, requests, p.note.orEmpty(), root) }
                     .onFailure { throw RpcException(RpcErrors.INTERNAL_ERROR, it.message ?: it.javaClass.simpleName) }
             }
             BugReportSaved(file.path)

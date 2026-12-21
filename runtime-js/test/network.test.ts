@@ -91,7 +91,7 @@ describe("network interception", () => {
 });
 
 describe("request initiator", () => {
-  it("reads Hermes stack text into CDP call frames, 0-based lines, skipping frames with no location", () => {
+  it("reads Hermes stack text into 0-based CDP call frames, skipping frames with no location in the app", () => {
     const stack = [
       "Error",
       "    at fetch (native)",
@@ -99,21 +99,36 @@ describe("request initiator", () => {
       "    at http://127.0.0.1:8081/index.bundle//&platform=ios&dev=true:200:7",
       "    at apply (native)",
       "    at ?anon_0_ (address at /app/InternalBytecode.js:1:1234)",
+      "    at then (address at InternalBytecode.js:1:99)",
+      "    at boot (address at /data/app/index.android.bundle:1:5678)",
       "    at anonymous (eval code)",
     ].join("\n");
     expect(initiatorOf(stack)).toEqual({
       type: "script",
       stack: {
         callFrames: [
-          { functionName: "loadUsers", url: "http://127.0.0.1:8081/index.bundle//&platform=ios&dev=true", lineNumber: 122, columnNumber: 45 },
-          { functionName: "", url: "http://127.0.0.1:8081/index.bundle//&platform=ios&dev=true", lineNumber: 199, columnNumber: 7 },
-          { functionName: "?anon_0_", url: "/app/InternalBytecode.js", lineNumber: 0, columnNumber: 1234 },
+          { functionName: "loadUsers", url: "http://127.0.0.1:8081/index.bundle//&platform=ios&dev=true", lineNumber: 122, columnNumber: 44 },
+          { functionName: "", url: "http://127.0.0.1:8081/index.bundle//&platform=ios&dev=true", lineNumber: 199, columnNumber: 6 },
+          { functionName: "boot", url: "/data/app/index.android.bundle", lineNumber: 0, columnNumber: 5678 },
         ],
       },
     });
     expect(initiatorOf("Error\n    at foo (native)")).toBeUndefined();
     expect(initiatorOf(undefined)).toBeUndefined();
     expect(initiatorOf(Array.from({ length: 50 }, (_, i) => `    at f${i} (http://h/b.js:${i + 1}:1)`).join("\n"))!.stack.callFrames).toHaveLength(30);
+  });
+
+  it("reads JavaScriptCore stack text", () => {
+    const url = "http://127.0.0.1:8081/index.bundle//&platform=ios&dev=true";
+    expect(initiatorOf([`loadUsers@${url}:123:45`, `@${url}:200:7`, "forEach@[native code]", "[native code]"].join("\n"))).toEqual({
+      type: "script",
+      stack: {
+        callFrames: [
+          { functionName: "loadUsers", url, lineNumber: 122, columnNumber: 44 },
+          { functionName: "", url, lineNumber: 199, columnNumber: 6 },
+        ],
+      },
+    });
   });
 
   it("sends the caller's stack with fetch and XMLHttpRequest requests", async () => {

@@ -130,7 +130,7 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_network_request_details")
     @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Headers and bodies of one request from rn_network_requests, the JavaScript call stack that made it (file:line), and the request as a cURL command. Send it again, changed or not, with rn_network_resend.")
+    @McpDescription("Headers and bodies of one request from rn_network_requests, the JavaScript call stack that made it (file:line) when known, and the request as a cURL command. Send it again, changed or not, with rn_network_resend.")
     suspend fun networkRequestDetails(id: String): String = run("rn_network_request_details", "id" to id)
 
     @McpTool(name = "rn_inspect_at")
