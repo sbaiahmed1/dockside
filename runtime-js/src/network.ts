@@ -50,6 +50,49 @@ function parseHeaders(raw: string): Record<string, string> {
   return headers;
 }
 
+/** A frame of a CDP stack trace: lineNumber and columnNumber 0-based. */
+export interface CallFrame {
+  functionName: string;
+  url: string;
+  lineNumber: number;
+  columnNumber: number;
+}
+
+const MAX_INITIATOR_FRAMES = 30;
+
+/**
+ * The CDP `initiator` of a request made now: the JavaScript stack that called fetch or XMLHttpRequest.send,
+ * from an Error's stack text (Hermes and JSC: `at name (url:line:column)` or `at url:line:column`). Frames
+ * without a location (native code, this runtime, evaluated in no file) are left out; the IDE maps the rest
+ * to source files.
+ */
+export function initiatorOf(stack: unknown): { type: "script"; stack: { callFrames: CallFrame[] } } | undefined {
+  if (typeof stack !== "string") return undefined;
+  const callFrames: CallFrame[] = [];
+  for (const raw of stack.split("\n")) {
+    const line = raw.trim();
+    if (!line.startsWith("at ")) continue;
+    const body = line.slice(3);
+    const open = body.lastIndexOf(" (");
+    const name = open >= 0 && body.endsWith(")") ? body.slice(0, open) : "";
+    let where = open >= 0 && body.endsWith(")") ? body.slice(open + 2, -1) : body;
+    if (where.startsWith("address at ")) where = where.slice("address at ".length);
+    const m = /^(.*):(\d+):(\d+)$/.exec(where);
+    if (!m || !m[1]) continue;
+    callFrames.push({ functionName: name, url: m[1], lineNumber: Number(m[2]) - 1, columnNumber: Number(m[3]) });
+    if (callFrames.length >= MAX_INITIATOR_FRAMES) break;
+  }
+  return callFrames.length ? { type: "script", stack: { callFrames } } : undefined;
+}
+
+function initiatorHere() {
+  try {
+    return initiatorOf(new Error().stack);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Network conditions set by the IDE: its proxy, and the hosts that must not go through it (the bundler). */
 export interface NetConditions {
   proxy: string | null;
@@ -110,6 +153,7 @@ export function installNetworkInterception(runtime: Runtime, global: any): boole
           timestamp: now(),
           type: "Fetch",
           request: { url, method, headers: headersToRecord(init?.headers ?? input?.headers), postData: truncate(init?.body) },
+          initiator: initiatorHere(),
         },
       });
       let promise: any;
@@ -190,6 +234,7 @@ export function installNetworkInterception(runtime: Runtime, global: any): boole
           wallTime: now(),
           type: "XHR",
           request: { url: info.url, method: info.method, headers: info.headers, postData: truncate(body) },
+          initiator: initiatorHere(),
         },
       });
       this.addEventListener?.("readystatechange", () => {

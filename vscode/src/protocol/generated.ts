@@ -1062,6 +1062,14 @@ export interface HoverPoint {
   y?: number;
 }
 
+export interface InitiatorFrame {
+  functionName: string;
+  file: string;
+  line: number;
+  column: number;
+  inProject: boolean;
+}
+
 export interface InspectMode {
   on: boolean;
 }
@@ -1673,6 +1681,7 @@ export interface RequestDetails {
   requestBody?: string;
   messages?: WsMessage[];
   bodyDropped?: boolean;
+  initiator?: InitiatorFrame[];
 }
 
 export interface RequestDraft {

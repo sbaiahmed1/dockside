@@ -1,5 +1,6 @@
 package dev.dockside.timeline
 
+import dev.dockside.network.initiatorText
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -18,6 +19,7 @@ import java.util.Date
 object BugReport {
     /** A request's headers and bodies as text (credentials hidden), for bug reports and agents. */
     fun requestDetail(r: dev.dockside.network.NetworkRequest): String = buildString {
+        r.initiatorText()?.let { append("Initiator:\n").append(it).append('\n') }
         append("Request headers:\n")
         r.requestHeaders.forEach { (k, v) -> append("  $k: ${if (k.equals("authorization", true) || k.equals("cookie", true)) "(hidden)" else v}\n") }
         r.requestBody?.let { append("Request body:\n").append(it.take(4000)).append('\n') }

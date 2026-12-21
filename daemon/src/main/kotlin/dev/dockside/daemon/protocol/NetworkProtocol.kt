@@ -43,6 +43,10 @@ data class RequestSummary(
 @Serializable
 data class WsMessage(val sent: Boolean, val data: String, val time: Double)
 
+/** A frame of the JavaScript stack that made a request: [line] 1-based, [column] 0-based; [inProject] when [file] is the project's own source. */
+@Serializable
+data class InitiatorFrame(val functionName: String, val file: String, val line: Int, val column: Int, val inProject: Boolean)
+
 /** Headers keep their order and case; [requestBody] as sent; [messages] for a WebSocket. */
 @Serializable
 data class RequestDetails(
@@ -53,6 +57,8 @@ data class RequestDetails(
     val messages: List<WsMessage> = emptyList(),
     /** Its body (or a WebSocket's older messages) was let go to stay within the memory budget. */
     val bodyDropped: Boolean = false,
+    /** The JavaScript stack that made it, innermost first; empty when the app did not say. */
+    val initiator: List<InitiatorFrame> = emptyList(),
 )
 
 @Serializable

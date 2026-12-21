@@ -1,6 +1,8 @@
 package dev.dockside.network
 
 import dev.dockside.cdp.CdpEvent
+import dev.dockside.cdp.StackFrame
+import dev.dockside.cdp.Symbolicator
 import dev.dockside.cdp.str
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
@@ -49,6 +51,11 @@ class NetworkRequest(val id: String, val url: String, val method: String) {
     var bodyFromCdp = false
     /** Whether its body (or a WebSocket's older messages) was let go to stay within the memory budget. */
     @Volatile var bodyDropped = false
+    /** The JavaScript stack that made it, innermost first: bundle locations, then source files once Metro mapped them. */
+    @Volatile var initiator: List<StackFrame> = emptyList()
+
+    /** Where in the project's code it was made: the innermost frame of the project's own source, if any. */
+    val initiatorInProject: StackFrame? get() = initiator.firstOrNull { it.isProjectSource }
 
     /** Characters of body and messages kept for it (what the memory budget counts). */
     internal fun keptChars(): Long =
@@ -58,6 +65,30 @@ class NetworkRequest(val id: String, val url: String, val method: String) {
     val finished: Boolean get() = endTime != null || error != null
     val durationMillis: Long? get() = endTime?.let { ((it - startTime) * 1000).toLong() }
     val name: String get() = url.substringBefore('?').trimEnd('/').substringAfterLast('/').ifEmpty { url }
+}
+
+/**
+ * [NetworkRequest.initiator] as text, one frame a line: the project's own frames when there are some (where a
+ * developer would look), else the first few as they are. Paths under [root] are shown relative to it.
+ */
+fun NetworkRequest.initiatorText(root: java.io.File? = null, max: Int = 8): String? {
+    if (initiator.isEmpty()) return null
+    fun place(f: StackFrame): String {
+        val path = root?.let { r -> f.file.removePrefix(r.path.trimEnd('/') + "/").takeIf { it != f.file } } ?: f.file
+        return "$path:${f.line}:${f.column}"
+    }
+    val ours = initiator.filter { it.isProjectSource }
+    val shown = ours.ifEmpty { initiator }.take(max)
+    return buildString {
+        shown.forEach { append("  at ${it.functionName.ifEmpty { "<anonymous>" }} (${place(it)})\n") }
+        if (ours.isEmpty()) append("  (no frame in the project's source: not mapped yet, or made by a library)\n")
+    }.trimEnd()
+}
+
+/** Where [NetworkRequest.initiatorInProject] is, short: `src/api.ts:12`. */
+fun NetworkRequest.initiatorShort(root: java.io.File? = null): String? = initiatorInProject?.let { f ->
+    val path = root?.let { r -> f.file.removePrefix(r.path.trimEnd('/') + "/").takeIf { it != f.file } } ?: f.file.substringAfterLast('/')
+    "$path:${f.line}"
 }
 
 data class WebSocketFrame(val sent: Boolean, val data: String, val time: Double)
@@ -137,9 +168,11 @@ class NetworkService(private val ctx: DocksideContext) {
                     requestBody = request["postData"].str()
                     startTime = params["timestamp"].double() ?: 0.0
                     bodyFromCdp = fromCdp
+                    initiator = Symbolicator.fromCdp((params["initiator"] as? JsonObject)?.get("stack") as? JsonObject)
                 }
                 // A redirect reuses the id: keep the latest hop.
                 add(entry, replacing = true)
+                if (entry.initiator.isNotEmpty()) mapInitiator(entry)
                 keep(entry.requestBody?.length ?: 0)
             }
             "Network.responseReceived" -> update(id) {
@@ -190,6 +223,17 @@ class NetworkService(private val ctx: DocksideContext) {
                 keep(data.length - freed)
             }
             "Network.webSocketClosed" -> update(id) { endTime = params["timestamp"].double() ?: (System.currentTimeMillis() / 1000.0) }
+        }
+    }
+
+    /** Maps [entry]'s initiator to source files through Metro, then shows it again. */
+    private fun mapInitiator(entry: NetworkRequest) {
+        val symbolicator = RuntimeBridge.getInstance(ctx).symbolicator ?: return
+        scope.launch {
+            val mapped = runCatching { symbolicator.symbolicate(entry.initiator) }.getOrNull() ?: return@launch
+            if (mapped == entry.initiator) return@launch
+            entry.initiator = mapped
+            _changes.tryEmit(entry)
         }
     }
 

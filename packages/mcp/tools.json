@@ -326,7 +326,7 @@
         },
         {
             "name": "rn_network_requests",
-            "description": "Lists recent network requests made by the app.",
+            "description": "Lists recent network requests made by the app, with the line of the project's code that made each one when known.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -345,7 +345,7 @@
         },
         {
             "name": "rn_network_request_details",
-            "description": "Headers and bodies of one request from rn_network_requests, and the request as a cURL command. Send it again, changed or not, with rn_network_resend.",
+            "description": "Headers and bodies of one request from rn_network_requests, the JavaScript call stack that made it (file:line), and the request as a cURL command. Send it again, changed or not, with rn_network_resend.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
