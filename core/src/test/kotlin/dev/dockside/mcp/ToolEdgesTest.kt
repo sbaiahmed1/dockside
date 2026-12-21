@@ -52,22 +52,25 @@ class ToolEdgesTest {
     }
 
     private fun cursors(service: NativeLogService) {
+        val start = service.start
+        assertEquals("no line, no cursor", 0, service.linesAfter(0).last)
         service.keepForTest("one\ntwo\nthree\n")
-        service.linesAfter(0).let { assertEquals(listOf("one", "two", "three"), it.lines); assertEquals(3, it.last); assertEquals(0, it.missed) }
+        service.linesAfter(0).let { assertEquals(listOf("one", "two", "three"), it.lines); assertEquals(start + 3, it.last); assertEquals(0, it.missed) }
         service.keepForTest("four\nfi")
-        service.linesAfter(3).let { assertEquals(listOf("four"), it.lines); assertEquals(4, it.last) }
+        service.linesAfter(start + 3).let { assertEquals(listOf("four"), it.lines); assertEquals(start + 4, it.last) }
         service.keepForTest("ve\n")
-        assertEquals(listOf("five"), service.linesAfter(4).lines)
-        assertEquals(emptyList<String>(), service.linesAfter(5).lines)
+        assertEquals(listOf("five"), service.linesAfter(start + 4).lines)
+        service.linesAfter(start + 5).let { assertEquals(emptyList<String>(), it.lines); assertTrue(!it.restarted) }
+        // Cursors from before the IDE restarted, however many lines there were: everything since, not "nothing new".
+        for (old in listOf(3L, start - 60_000 + 3, start + 9_999)) {
+            service.linesAfter(old).let { assertEquals("$old", 5, it.lines.size); assertTrue("$old", it.restarted); assertEquals(0, it.missed) }
+        }
         // Lines that went before they were read are counted, not silently skipped.
         service.keepForTest((1..NativeLogService.MAX_LINES).joinToString("") { "x$it\n" })
-        service.linesAfter(5).let { assertEquals(NativeLogService.MAX_LINES, it.lines.size); assertEquals(0, it.missed) }
-        service.linesAfter(3).let { assertEquals("x1", it.lines.first()); assertEquals(2, it.missed) }
+        service.linesAfter(start + 5).let { assertEquals(NativeLogService.MAX_LINES, it.lines.size); assertEquals(0, it.missed) }
+        service.linesAfter(start + 3).let { assertEquals("x1", it.lines.first()); assertEquals(2, it.missed) }
         // The first read says so too: the 5 lines before these are gone.
         assertEquals(5, service.linesAfter(0).missed)
-        // A cursor from before the count started again gets what is kept, not "nothing new".
-        service.linesAfter(9_999_999_999).let { assertTrue(it.restarted); assertEquals(NativeLogService.MAX_LINES, it.lines.size) }
-        assertTrue(!service.linesAfter(3).restarted)
     }
 
     @Test
