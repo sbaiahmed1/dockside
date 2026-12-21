@@ -153,6 +153,45 @@ $body
         assertEquals(Severity.OK, findings.titled("Launch screen (UILaunchScreen").single().severity)
     }
 
+    fun testSceneLifeCycle() {
+        iosProject()
+        fun scene(xcode: Int?) = StoreChecks.check(root, xcode).single { it.area == "App life cycle" }
+        // No scene manifest, no scene delegate: Xcode 27 builds an app that won't launch.
+        val missing = scene(27)
+        assertEquals(Severity.ERROR, missing.severity)
+        assertEquals("Built with Xcode 27, the app won't launch: it doesn't use scenes", missing.title)
+        assertTrue(missing.detail, missing.detail.contains("tn3187"))
+        assertEquals(Severity.WARNING, scene(26).severity)
+        assertEquals(Severity.WARNING, scene(null).severity)
+
+        // An app delegate that hands out scene configurations has adopted it.
+        write("ios/App/AppDelegate.swift", """
+            func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+              UISceneConfiguration(name: "Default", sessionRole: connectingSceneSession.role)
+            }
+        """)
+        assertEquals("Scene-based life cycle (AppDelegate.swift implements configurationForConnecting)", scene(27).title)
+        File(root, "ios/App/AppDelegate.swift").delete()
+
+        // So has a scene manifest with a configuration; an empty one is not enough.
+        val info = File(root, "ios/App/Info.plist")
+        val base = info.readText()
+        info.writeText(base.replace("</dict>\n</plist>", "<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>\n</dict>\n</plist>"))
+        assertEquals(Severity.ERROR, scene(27).severity)
+        info.writeText(base.replace("</dict>\n</plist>", """<key>UIApplicationSceneManifest</key><dict><key>UISceneConfigurations</key><dict>
+            <key>UIWindowSceneSessionRoleApplication</key><array><dict><key>UISceneDelegateClassName</key><string>$(PRODUCT_MODULE_NAME).SceneDelegate</string></dict></array>
+            </dict></dict>
+            </dict>
+            </plist>""".trimIndent()))
+        assertEquals("Scene-based life cycle (UIApplicationSceneManifest in Info.plist)", scene(27).title)
+    }
+
+    fun testXcodeVersionIsRead() {
+        // On a Mac with Xcode: its major version, as `xcodebuild -version` prints it ("Xcode 27.3").
+        val major = kotlinx.coroutines.runBlocking { SceneLifecycle.xcodeMajor() } ?: return
+        assertTrue("$major", major >= 15)
+    }
+
     /** An app with an Android project and one camera library. */
     private fun androidProject() {
         write("package.json", """{"name":"app","dependencies":{"react-native":"0.88.1"}}""")

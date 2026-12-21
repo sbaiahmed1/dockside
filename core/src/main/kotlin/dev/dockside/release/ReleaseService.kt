@@ -37,7 +37,8 @@ class ReleaseService(private val ctx: DocksideContext) {
 
     suspend fun storeChecks(): Checks? {
         val root = root() ?: return null
-        return Checks(withContext(Dispatchers.IO) { StoreChecks.check(root) }).also { _store.value = it }
+        val xcode = SceneLifecycle.xcodeMajor()
+        return Checks(withContext(Dispatchers.IO) { StoreChecks.check(root, xcode) }).also { _store.value = it }
     }
 
     /**
