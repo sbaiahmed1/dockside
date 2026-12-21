@@ -11,7 +11,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
@@ -25,7 +24,6 @@ data class StackFrame(val functionName: String, val file: String, val line: Int,
 
 /** Maps bundle locations to source files through Metro's `/symbolicate` endpoint. */
 class Symbolicator(private val port: Int) {
-    private val http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build()
     /** Mapped frames, the least recently used going past [MAX_CACHED] (a long session maps many). */
     private val cache = object : LinkedHashMap<StackFrame, StackFrame>(1024, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<StackFrame, StackFrame>?) = size > MAX_CACHED
@@ -58,12 +56,13 @@ class Symbolicator(private val port: Int) {
                 }
             })
         }.toString()
-        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/symbolicate"))
+        val uri = URI("${dev.dockside.project.MetroHttp.base(port)}/symbolicate")
+        val request = HttpRequest.newBuilder(uri)
             .timeout(Duration.ofSeconds(10))
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(body))
             .build()
-        val response = http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
+        val response = dev.dockside.project.MetroHttp.clientFor(uri).sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
         return parse(response.body())
     }
 

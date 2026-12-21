@@ -7,7 +7,6 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
@@ -26,11 +25,11 @@ data class InspectorTarget(
 )
 
 object InspectorTargets {
-    private val http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build()
 
     suspend fun list(port: Int): List<InspectorTarget> {
-        val request = HttpRequest.newBuilder(URI("http://127.0.0.1:$port/json/list")).timeout(Duration.ofSeconds(3)).GET().build()
-        val body = http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await().body()
+        val uri = URI("${dev.dockside.project.MetroHttp.base(port)}/json/list")
+        val request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(3)).GET().build()
+        val body = dev.dockside.project.MetroHttp.clientFor(uri).sendAsync(request, HttpResponse.BodyHandlers.ofString()).await().body()
         return parse(body)
     }
 

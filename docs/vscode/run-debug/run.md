@@ -12,6 +12,14 @@ build, Stop cancels it, Reload JS and Open Dev Menu talk to the running app, Bac
 preview. Metro, Build and Native Logs output appear in the Output group of the Dockside panel, as in WebStorm,
 and can also be opened in a VS Code terminal. The run pipeline itself (`AppRunner`, `MetroService`, `BuildCache`) is reused from `core`.
 
+A bundler with `server.tls` in its Metro configuration (Metro 0.83+, Expo CLI 58+) answers only HTTPS and WSS.
+`MetroService.probe` asks in plain HTTP first and again over HTTPS when a server took the connection, and
+`project/MetroHttp.kt` remembers the scheme per port for the status check, `/message`, `/json/list`, the inspector
+socket and `/symbolicate`. Its certificate is trusted without checks only on this Mac's own addresses. The app is
+pointed at it with `RCT_packager_scheme` on iOS and an `https` link for a development build. The device must
+trust the certificate (for a simulator, `xcrun simctl keychain <udid> add-root-cert`). Android has no scheme
+setting in React Native, and Expo CLI 58's manifest still names an `http` bundle URL.
+
 ## JetBrains reference
 
 - Kotlin: `plugin/src/main/kotlin/dev/dockside/project/AppRunner.kt` (`RunState` Idle / Working / Launched / Failed,

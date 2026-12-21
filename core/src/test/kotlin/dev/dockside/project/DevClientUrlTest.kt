@@ -11,11 +11,15 @@ class DevClientUrlTest {
     fun `SDK 58 and later launch without the onboarding, the Tools button and the dev menu`() {
         assertEquals("exp+shop://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8083" +
             "&__expo_disable_onboarding=1&__expo_disable_fab=1&__expo_disable_auto_launch=1",
-            AppRunner.devClientUrl("shop", "127.0.0.1:8083", 58))
-        assertEquals(AppRunner.devClientUrl("shop", "127.0.0.1:8083", 58), AppRunner.devClientUrl("shop", "127.0.0.1:8083", 59))
+            AppRunner.devClientUrl("shop", "http://127.0.0.1:8083", 58))
+        assertEquals(AppRunner.devClientUrl("shop", "http://127.0.0.1:8083", 58), AppRunner.devClientUrl("shop", "http://127.0.0.1:8083", 59))
+        // A bundler with server.tls is named with its scheme.
+        assertEquals("exp+shop://expo-development-client/?url=https%3A%2F%2F127.0.0.1%3A8083" +
+            "&__expo_disable_onboarding=1&__expo_disable_fab=1&__expo_disable_auto_launch=1",
+            AppRunner.devClientUrl("shop", "https://127.0.0.1:8083", 58))
         // Older launchers get the link they know.
-        assertEquals("exp+shop://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081", AppRunner.devClientUrl("shop", "localhost:8081", 57))
-        assertEquals("exp+shop://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081", AppRunner.devClientUrl("shop", "localhost:8081", null))
+        assertEquals("exp+shop://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081", AppRunner.devClientUrl("shop", "http://localhost:8081", 57))
+        assertEquals("exp+shop://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081", AppRunner.devClientUrl("shop", "http://localhost:8081", null))
     }
 
     @Test
