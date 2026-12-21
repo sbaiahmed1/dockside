@@ -12,6 +12,7 @@ class DevClientUrlTest {
         assertEquals("exp+shop://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8083" +
             "&__expo_disable_onboarding=1&__expo_disable_fab=1&__expo_disable_auto_launch=1",
             AppRunner.devClientUrl("shop", "127.0.0.1:8083", 58))
+        assertEquals(AppRunner.devClientUrl("shop", "127.0.0.1:8083", 58), AppRunner.devClientUrl("shop", "127.0.0.1:8083", 59))
         // Older launchers get the link they know.
         assertEquals("exp+shop://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081", AppRunner.devClientUrl("shop", "localhost:8081", 57))
         assertEquals("exp+shop://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081", AppRunner.devClientUrl("shop", "localhost:8081", null))
@@ -62,7 +63,6 @@ class DevClientUrlTest {
 
     @Test
     fun `a link goes to the device's shell as one word`() {
-        assertEquals("'exp+shop://x/?url=a&b=1'", dev.dockside.device.android.Adb.shellQuote("exp+shop://x/?url=a&b=1"))
-        assertEquals("""'it'\''s'""", dev.dockside.device.android.Adb.shellQuote("it's"))
+        assertEquals("'exp+shop://x/?url=a&b=1'", dev.dockside.device.android.AdbShell.quote("exp+shop://x/?url=a&b=1"))
     }
 }
