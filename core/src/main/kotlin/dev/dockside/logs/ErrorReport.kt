@@ -13,7 +13,8 @@ object ErrorReport {
     const val MAX_FRAMES = 8
 
     fun relativePath(file: String, root: File?): String {
-        val base = root?.path?.trimEnd('/')?.plus('/') ?: return file
+        // A frame's file has "/" on every system.
+        val base = root?.invariantSeparatorsPath?.trimEnd('/')?.plus('/') ?: return file
         return if (file.startsWith(base)) file.removePrefix(base) else file
     }
 
@@ -30,10 +31,15 @@ object ErrorReport {
 
     /** The error as it would be pasted into an issue. */
     fun text(entry: LogEntry, root: File? = null, route: String? = null): String {
-        val others = entry.stack.count { !it.isProjectSource }
+        val ours = entry.stack.count { it.isProjectSource }
+        val others = entry.stack.size - ours
         val lines = mutableListOf(entry.text.trimEnd())
         projectFrames(entry).mapTo(lines) { frameText(it, root) }
-        if (others > 0) lines += "    ($others frame${if (others == 1) "" else "s"} in libraries and React Native left out)"
+        val left = listOfNotNull(
+            (ours - MAX_FRAMES).takeIf { it > 0 }?.let { "$it more of the project's frames" },
+            others.takeIf { it > 0 }?.let { "$it frame${if (it == 1) "" else "s"} in libraries and React Native" },
+        )
+        if (left.isNotEmpty()) lines += "    (${left.joinToString(" and ")} left out)"
         if (!route.isNullOrEmpty()) lines += listOf("", "Screen: $route")
         return lines.joinToString("\n")
     }

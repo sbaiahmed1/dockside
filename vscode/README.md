@@ -63,7 +63,7 @@
 - Run, rebuild and reload the app, with Expo, the React Native CLI or your own build commands
 - Switch between build flavours (`APP_ENV` values, `eas.json` profiles)
 - Attach VS Code's debugger to Hermes and stop at breakpoints
-- Read JavaScript and native logs, open a log line in the editor, and send an error to the chat to fix it
+- Read JavaScript and native logs, open a log line in the editor, and prepare a request in the chat to fix an error
 - See crashes with their stack
 - Open a route or a deep link, and go back in the app
 - Change the device's appearance, text size, language, location and permissions, or send a push notification
