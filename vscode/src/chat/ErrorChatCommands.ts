@@ -1,6 +1,6 @@
 // "Copy Error" and "Fix in Chat" on a JavaScript error in the Logs view, or on the latest error from the Command Palette.
 // Fix in Chat opens VS Code's chat with the error, its project frames and the current screen, and attaches the file that
-// threw it; the person sends it.
+// threw it; the person sends it. The request also goes on the clipboard, for when no chat opens.
 import * as vscode from 'vscode';
 import type { DaemonClient } from '../daemon/DaemonClient';
 import type { LogLine } from '../protocol/generated';
@@ -23,9 +23,18 @@ export function registerErrorChatCommands(daemon: () => DaemonClient | undefined
   const errorOf = async (entry?: LogLine): Promise<LogLine | undefined> => {
     if (entry) return entry;
     const client = daemon();
-    const latest = client?.state.kind === 'running'
-      ? (await client.state.connection.request('log.get', {})).entries.filter((e) => e.level === 'error').pop()
-      : undefined;
+    if (client?.state.kind !== 'running') {
+      void vscode.window.showInformationMessage('Dockside is not running, so there is no log to read the error from.');
+      return undefined;
+    }
+    let entries: LogLine[];
+    try {
+      entries = (await client.state.connection.request('log.get', {})).entries;
+    } catch (e) {
+      void vscode.window.showErrorMessage(`Could not read the log: ${e instanceof Error ? e.message : String(e)}`);
+      return undefined;
+    }
+    const latest = entries.filter((e) => e.level === 'error').pop();
     if (!latest) void vscode.window.showInformationMessage('The app has logged no error.');
     return latest;
   };
@@ -45,11 +54,14 @@ export function registerErrorChatCommands(daemon: () => DaemonClient | undefined
       const attachFiles = top
         ? [{ uri: vscode.Uri.file(top.file), range: new vscode.Range(Math.max(0, top.line - 1), 0, Math.max(0, top.line - 1), 0) }]
         : [];
+      // Always on the clipboard too: the chat command can return without opening a chat (a Chat view that is hidden or
+      // not registered) and without an error, so a failure cannot be told apart from success.
+      await vscode.env.clipboard.writeText(query);
       try {
         // A partial query: the chat shows it, with the file attached, and the person sends it.
         await vscode.commands.executeCommand(CHAT_OPEN, { query, isPartialQuery: true, attachFiles });
+        vscode.window.setStatusBarMessage('Dockside: the request is in the chat, and on the clipboard', 5000);
       } catch {
-        await vscode.env.clipboard.writeText(query);
         void vscode.window.showInformationMessage('No chat is available in this VS Code. The error and a request to fix it are on the clipboard.');
       }
     }),
