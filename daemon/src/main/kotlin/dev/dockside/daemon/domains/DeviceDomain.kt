@@ -119,13 +119,13 @@ class DeviceDomain(
         connection.handle(DeviceProtocol.rotate) { r ->
             val session = manager().session.value ?: throw RpcException(RpcErrors.NO_DEVICE, "No device is running. Select one first.")
             if (!session.capabilities.rotation) throw RpcException(RpcErrors.INVALID_PARAMS, "${session.device.name} cannot be rotated.")
-            val current = manager().orientation
-            val orientation = when {
-                r.orientation != null -> Orientation.valueOf(r.orientation.name)
-                r.turns != null -> Orientation.entries[Math.floorMod(current.ordinal + r.turns, Orientation.entries.size)]
+            val next: (Orientation) -> Orientation = when {
+                r.orientation != null -> Orientation.valueOf(r.orientation.name).let { exact -> { exact } }
+                r.turns != null -> { current -> Orientation.entries[Math.floorMod(current.ordinal + r.turns, Orientation.entries.size)] }
                 else -> throw RpcException(RpcErrors.INVALID_PARAMS, "Give orientation or turns.")
             }
-            manager().rotate(orientation)
+            // The turn is worked out from the orientation the device is in once earlier rotations ran.
+            manager().turn(next)
             Empty
         }
         connection.handle(DeviceProtocol.startMirror) { params ->

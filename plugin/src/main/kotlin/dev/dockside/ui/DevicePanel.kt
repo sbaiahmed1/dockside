@@ -752,7 +752,7 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
         add(buttonAction(HardwareButton.APP_SWITCH, DocksideIcons.RecentApps))
         add(object : DumbAwareAction("Rotate", "Rotate the device", DocksideIcons.Rotate) {
             override fun actionPerformed(e: AnActionEvent) {
-                manager.rotate(manager.orientation.next())
+                manager.turn { it.next() }
             }
 
             override fun update(e: AnActionEvent) {
