@@ -1,6 +1,7 @@
 package dev.dockside.mcp
 
 import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.mcp.McpCallLog
 import dev.dockside.core.mcp.McpTool
 import dev.dockside.core.mcp.ToolArgs
 import dev.dockside.core.mcp.ToolError
@@ -199,6 +200,31 @@ object DocksideTools {
         return ToolOutput(lines.joinToString("\n"), image)
     }
 
+    /** Where every call is written, in the IDE's log folder (WebStorm) or the extension's (VS Code). */
+    val callLog: McpCallLog by lazy { McpCallLog(java.io.File(dev.dockside.core.host.Dockside.host.logDir, McpCallLog.FILE_NAME)) }
+
+    /** [tool] writing each call to [callLog], whichever MCP server called it. */
+    private fun logged(tool: DocksideTool): DocksideTool = DocksideTool(tool.name, tool.description, tool.params) { ctx, args ->
+        val start = System.nanoTime()
+        fun log(error: String?) = callLog.write(ctx.name, tool.name, args.values, (System.nanoTime() - start) / 1_000_000, error)
+        try {
+            tool.run(ctx, args).also { log(null) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            log("cancelled"); throw e
+        } catch (e: Exception) {
+            log(e.message ?: e.javaClass.simpleName); throw e
+        }
+    }
+
+    /** A screen position as a fraction, refusing pixels and points rather than pressing an edge. */
+    internal fun fraction(args: ToolArgs, name: String): Double {
+        val value = args.double(name)
+        if (value.isNaN() || value < 0.0 || value > 1.0) throw ToolError(
+            "$name is $value, but positions are fractions of the screen from 0 to 1 (0.5 is the middle), not pixels. " +
+                "Divide by the screenshot's width or height.")
+        return value
+    }
+
     internal fun tool(name: String, description: String, vararg params: ToolParam, run: suspend (DocksideContext, ToolArgs) -> String) =
         DocksideTool(name, description, params.toList()) { ctx, args -> ToolOutput(run(ctx, args)) }
 
@@ -259,10 +285,10 @@ object DocksideTools {
 
         tool("rn_tap", "Taps the device screen at a point given as fractions of its width and height.",
             num("x", "0 = left edge, 1 = right edge"), num("y", "0 = top edge, 1 = bottom edge")) { ctx, args ->
-            val x = args.double("x")
-            val y = args.double("y")
+            val x = fraction(args, "x")
+            val y = fraction(args, "y")
             val session = requireSession(ctx)
-            val point = TouchPoint(x.coerceIn(0.0, 1.0), y.coerceIn(0.0, 1.0))
+            val point = TouchPoint(x, y)
             val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
             TouchEvent(TouchPhase.DOWN, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
             delay(60)
@@ -272,8 +298,8 @@ object DocksideTools {
 
         tool("rn_swipe", "Swipes between two points (fractions of the screen). Swipe up (fromY > toY) to scroll content down.",
             num("fromX"), num("fromY"), num("toX"), num("toY"), int("durationMs", "Duration in milliseconds", 300)) { ctx, args ->
-            val fromX = args.double("fromX"); val fromY = args.double("fromY")
-            val toX = args.double("toX"); val toY = args.double("toY")
+            val fromX = fraction(args, "fromX"); val fromY = fraction(args, "fromY")
+            val toX = fraction(args, "toX"); val toY = fraction(args, "toY")
             val session = requireSession(ctx)
             val steps = (args.int("durationMs") / 16).coerceIn(4, 120)
             val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
@@ -430,7 +456,7 @@ object DocksideTools {
         tool("rn_inspect_at", "Finds the React components at a point of the screen (fractions) and where they are defined in the source. Over native UI (an alert, a native menu or sheet), names the native element and what opened it.",
             num("x"), num("y")) { ctx, args ->
             val inspector = InspectorService.getInstance(ctx)
-            val inspection = inspector.inspectAt(TouchPoint(args.double("x"), args.double("y")))
+            val inspection = inspector.inspectAt(TouchPoint(fraction(args, "x"), fraction(args, "y")))
                 ?: throw ToolError("No React component found. Is the app running in development mode?")
             if (inspector.mode.value) inspector.shown.value = inspection.highlight
             buildString {
@@ -563,5 +589,5 @@ object DocksideTools {
             r.notes.forEach { out.append("\nNote: $it") }
             out.toString()
         },
-    ) + DebugTools.all).map(::hinted) }
+    ) + DebugTools.all).map(::logged).map(::hinted) }
 }

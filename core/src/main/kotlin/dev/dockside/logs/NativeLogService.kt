@@ -35,7 +35,22 @@ class NativeLogService(private val ctx: DocksideContext) : AutoCloseable {
     private val recent = ArrayDeque<String>()
     private val partial = StringBuilder()
 
+    /** How many lines were ever kept: the number of the newest line, the first being 1. */
+    private var kept = 0L
+
     fun recentLines(): List<String> = synchronized(recent) { recent.toList() }
+
+    /** Lines kept after line number [after] (0 for all), oldest first. */
+    fun linesAfter(after: Long): LinesAfter = synchronized(recent) {
+        val first = kept - recent.size + 1
+        val skip = (after + 1 - first).coerceIn(0, recent.size.toLong()).toInt()
+        LinesAfter(recent.drop(skip), kept, missed = (first - 1 - after).coerceAtLeast(0))
+    }
+
+    /** [lines] after a cursor, the cursor for the next call ([last]), and how many lines between went before they were read. */
+    class LinesAfter(val lines: List<String>, val last: Long, val missed: Long)
+
+    internal fun keepForTest(text: String) = keep(text)
 
     private fun keep(text: String) = synchronized(recent) {
         partial.append(text)
@@ -43,6 +58,7 @@ class NativeLogService(private val ctx: DocksideContext) : AutoCloseable {
             val end = partial.indexOf("\n")
             if (end < 0) break
             recent.addLast(partial.substring(0, end).trimEnd('\r'))
+            kept++
             partial.delete(0, end + 1)
             if (recent.size > MAX_LINES) recent.removeFirst()
         }
@@ -139,6 +155,6 @@ class NativeLogService(private val ctx: DocksideContext) : AutoCloseable {
     }
 
     companion object : ServiceKey<NativeLogService>(::NativeLogService) {
-        private const val MAX_LINES = 5000
+        internal const val MAX_LINES = 5000
     }
 }

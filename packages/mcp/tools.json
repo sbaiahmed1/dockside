@@ -876,7 +876,7 @@
         },
         {
             "name": "rn_native_logs",
-            "description": "Recent native log lines of the app launched by Dockside (iOS unified log, Android logcat), newest last. filter keeps lines containing it (case-insensitive).",
+            "description": "Recent native log lines of the app launched by Dockside (iOS unified log, Android logcat), newest last. filter keeps lines containing it (case-insensitive). The last line gives a cursor: pass it as after to get only the lines logged since.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -889,6 +889,11 @@
                         "type": "integer",
                         "description": "Maximum number of lines",
                         "default": 200
+                    },
+                    "after": {
+                        "type": "integer",
+                        "description": "Cursor from an earlier call: only lines logged after it; 0 for the latest lines",
+                        "default": 0
                     }
                 },
                 "required": []
