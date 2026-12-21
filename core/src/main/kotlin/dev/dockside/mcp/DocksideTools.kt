@@ -93,7 +93,7 @@ object DocksideTools {
         listOf(
             "rn_tap", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_run_app", "rn_reload",
             "rn_preview_show", "rn_accessibility_audit", "rn_app_size", "rn_send_push", "rn_record",
-            "rn_network_release",
+            "rn_network_release", "rn_rotate",
         ).forEach { put(it, acts) }
         put("rn_network_resend", ToolHints(readOnly = false, destructive = false, openWorld = true))
         // Overwrite or delete what the app or the project holds.
