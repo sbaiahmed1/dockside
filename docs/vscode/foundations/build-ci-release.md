@@ -14,9 +14,10 @@ conventional commits.
 
 - `.github/workflows/plugin.yml`: on every push to `main`, on `macos-latest` (Temurin JDK 25, Node 22, Gradle):
   `:plugin:signPlugin` when the signing secrets exist, else `:plugin:buildPlugin`; checks the ZIP holds
-  `dockside/bin/dockside-sim-helper` and `runtime/dockside-runtime.js`; uploads the ZIP as an artifact (30 days);
-  replaces the "Latest plugin build" pre-release (`plugin-latest`); creates a release per version
-  (`dockside-plugin@<version>`) with notes from `plugin.xml`'s change notes
+  `dockside/bin/dockside-sim-helper` and `runtime/dockside-runtime.js`; uploads the ZIP as an artifact (30 days).
+  A push publishes nothing, so merges land without a release. A run started by hand on `main`, or by `release.yml`
+  at a version's tag, replaces the "Latest plugin build" pre-release (`plugin-latest`); only the run at the tag
+  creates the version's release (`dockside-plugin@<version>`) with notes from `plugin.xml`'s change notes
   (`.github/scripts/plugin-change-notes.py`). It runs no tests.
 - `.github/workflows/marketplace.yml`: started by `release.yml`, or by hand; uploads a release's ZIP to the JetBrains Marketplace with
   `PUBLISH_TOKEN`; the channel comes from the version (`1.2.0-beta.1` → `beta`).
@@ -78,8 +79,8 @@ On pushes to `main` and on pull requests touching `core/`, `daemon/`, `vscode/`,
    signing and notarization when the secrets exist (ad hoc otherwise), `npm run package`; checks each VSIX
    holds `daemon/runtime/bin/java`, `daemon/lib/`, the AppCDS archive and, on darwin, `bin/dockside-sim-helper`;
    uploads the VSIX files as artifacts (30 days).
-3. On `main`: replaces a "Latest VS Code build" pre-release (tag `vscode-latest`) with the VSIX files, like
-   `plugin-latest`.
+3. On a run started by hand on `main`, or by `release.yml` at the version's tag: replaces a "Latest VS Code build"
+   pre-release (tag `vscode-latest`) with the VSIX files, like `plugin-latest`. A push to `main` publishes nothing.
 
 `plugin.yml` keeps building the plugin. Its ZIP check looks for the helper and the runtime JS; a check that no
 gRPC, coroutines or serialization jar came in from `core` ([core-extraction.md](core-extraction.md)) is not
@@ -184,8 +185,8 @@ vscode-marketplace.yml -f release=dockside-vscode@0.1.0`) and the registries (bo
   the darwin-arm64 VSIX with `npm run package`, signed with the Developer ID from the repository secrets (a
   keychain of the run only), and uploads it; green on every run so far. On `main` and on runs started by hand it
   is notarized too, with an App Store Connect API key from the secrets ([daemon-packaging.md](daemon-packaging.md)):
-  run 48766415809, accepted in 86 seconds. Missing: the `vscode-latest` pre-release, which only a push to `main`
-  makes.
+  run 48766415809, accepted in 86 seconds. Missing: the `vscode-latest` pre-release, which a run started by hand
+  on `main`, or a release, makes.
   - test: the VSIX from the pre-release installs with "Install from VSIX…" and starts on a clean Mac.
 - [x] **release-it for `vscode/`** and the tag workflow (done: `vscode/.release-it.json`, `release` and
   `release:dry` scripts, `scripts/release-commits.mjs`, the release step of `vscode.yml` on `dockside-vscode@*`
