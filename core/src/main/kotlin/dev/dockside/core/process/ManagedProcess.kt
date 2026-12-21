@@ -60,6 +60,9 @@ class ManagedProcess(
         tailText.toString()
     }
 
+    /** Text shown first in the output, before the process prints anything, such as a warning about what it will do. */
+    @Volatile var preface: String? = null
+
     /** Starts the process. Throws if it cannot be started (missing executable, bad folder). */
     @Synchronized
     fun start(): ManagedProcess {
@@ -69,6 +72,8 @@ class ManagedProcess(
             environment().putAll(env)
         }
         emit(Stream.SYSTEM, commandLine + "\n")
+        // Not SYSTEM: a console that attaches later gets it with the rest of the output.
+        preface?.let { emit(Stream.STDERR, it.trimEnd() + "\n\n") }
         val started = builder.start()
         process = started
         started.outputStream.close()

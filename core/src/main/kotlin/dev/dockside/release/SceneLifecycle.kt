@@ -4,6 +4,7 @@ import dev.dockside.release.Finding.Platform
 import dev.dockside.release.Finding.Severity
 import dev.dockside.util.Cli
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -21,11 +22,28 @@ object SceneLifecycle {
     fun adoption(app: AppFiles): String? {
         val manifest = app.infoPlist["UIApplicationSceneManifest"] as? Map<*, *>
         val configurations = manifest?.get("UISceneConfigurations") as? Map<*, *>
-        if (configurations != null && configurations.values.any { (it as? List<*>)?.isNotEmpty() == true }) return "UIApplicationSceneManifest in Info.plist"
+        if (configurations != null && configurations.values.any { role -> (role as? List<*>)?.any(::isConfiguration) == true }) return "UIApplicationSceneManifest in Info.plist"
         val delegate = app.iosTarget?.walkTopDown()?.onEnter { it.name != "Pods" && it.name != "build" }
-            ?.firstOrNull { it.isFile && it.extension in setOf("swift", "m", "mm") && it.readText().contains("configurationForConnecting") }
+            ?.firstOrNull { it.isFile && it.extension in setOf("swift", "m", "mm") && implementsConfiguration(it.readText()) }
         return delegate?.let { "${it.name} implements configurationForConnecting" }
     }
+
+    /** A scene configuration that says something: a delegate, a storyboard, a class or a name, not `{}`. */
+    private fun isConfiguration(entry: Any?): Boolean =
+        (entry as? Map<*, *>)?.any { (key, value) -> key in CONFIGURATION_KEYS && !(value as? String).isNullOrBlank() } == true
+
+    private val CONFIGURATION_KEYS = setOf("UISceneDelegateClassName", "UISceneStoryboardFile", "UISceneClassName", "UISceneConfigurationName")
+
+    /** Whether [source] (Swift or Objective-C) defines the app delegate's method; a comment or a string that names it does not count. */
+    internal fun implementsConfiguration(source: String): Boolean {
+        // Strings are matched first, so that one holding "//" or "/*" does not open a comment.
+        val code = STRING_OR_COMMENT.replace(source) { if (it.value.startsWith("\"")) "\"\"" else " " }
+        return SWIFT_METHOD.containsMatchIn(code) || OBJC_METHOD.containsMatchIn(code)
+    }
+
+    private val STRING_OR_COMMENT = Regex(""""[^"\\\n]*+(?:\\.[^"\\\n]*+)*+"|//[^\n]*|/\*[\s\S]*?\*/""")
+    private val SWIFT_METHOD = Regex("""\bfunc\s+application\s*\([^{}]*\bconfigurationForConnecting\b""")
+    private val OBJC_METHOD = Regex("""^\s*-\s*\([^)]*\)\s*application\s*:[^{};]*\bconfigurationForConnectingSceneSession\s*:[^{};]*\{""", RegexOption.MULTILINE)
 
     /** The release check: [xcodeMajor] is the major version of the selected Xcode, null when unknown. */
     fun finding(app: AppFiles, xcodeMajor: Int?): Finding {
@@ -46,5 +64,5 @@ object SceneLifecycle {
     /** The major version of the selected Xcode (`xcodebuild -version`), or null. */
     suspend fun xcodeMajor(): Int? = runCatching {
         Regex("""^Xcode (\d+)""", RegexOption.MULTILINE).find(Cli.run("xcodebuild", "-version", timeout = 20.seconds).stdout)?.groupValues?.get(1)?.toInt()
-    }.getOrNull()
+    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 }

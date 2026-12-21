@@ -37,7 +37,8 @@ class ReleaseService(private val ctx: DocksideContext) {
 
     suspend fun storeChecks(): Checks? {
         val root = root() ?: return null
-        val xcode = SceneLifecycle.xcodeMajor()
+        // Only the iOS checks use it, and asking Xcode starts a process.
+        val xcode = if (withContext(Dispatchers.IO) { AppFiles(root).hasIos }) SceneLifecycle.xcodeMajor() else null
         return Checks(withContext(Dispatchers.IO) { StoreChecks.check(root, xcode) }).also { _store.value = it }
     }
 
