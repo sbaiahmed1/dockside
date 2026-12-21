@@ -340,6 +340,7 @@ class DocksideMcpToolset : McpToolset {
     ): String = run("rn_device_settings", "setting" to setting, "value" to value)
 
     @McpTool(name = "rn_device_clipboard")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Reads the text on the device's clipboard, such as a code, an ID or a link the app copied (a simulator or an Android emulator). To put text on it, use rn_device_settings with setting clipboard.")
     suspend fun deviceClipboard(): String = run("rn_device_clipboard")
 

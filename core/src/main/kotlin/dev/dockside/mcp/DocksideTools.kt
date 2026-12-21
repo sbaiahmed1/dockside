@@ -85,7 +85,7 @@ object DocksideTools {
             "rn_list_devices", "rn_screenshot", "rn_logs", "rn_network_requests", "rn_network_request_details",
             "rn_inspect_at", "rn_current_route", "rn_previews", "rn_component_tree", "rn_component_details",
             "rn_state", "rn_crashes", "rn_native_logs", "rn_app_tools", "rn_app_panel", "rn_timeline",
-            "rn_cpu_profile", "rn_performance", "rn_memory", "rn_release_checks",
+            "rn_cpu_profile", "rn_performance", "rn_memory", "rn_release_checks", "rn_device_clipboard",
         ).forEach { put(it, readOnly) }
         // Change the device or the app's screen, not data: safe, and the same call twice lands in the same place.
         val settles = ToolHints(readOnly = false, destructive = false, idempotent = true, openWorld = false)
