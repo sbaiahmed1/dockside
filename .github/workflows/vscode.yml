@@ -1,6 +1,7 @@
 # Tests the shared code and the VS Code extension, and builds the extension's VSIX (docs/vscode/foundations/
 # build-ci-release.md). Apple silicon only: the VSIX is darwin-arm64, built on an arm64 macOS runner (macos-latest).
-# Each run keeps its VSIX as an artifact for 30 days; on main the newest also replaces the "Latest VS Code build"
+# Each run keeps its VSIX as an artifact for 30 days. A push to main publishes nothing: merges land without a release.
+# A run started by hand (Run workflow) on main or by the release workflow replaces the "Latest VS Code build"
 # pre-release (tag vscode-latest), and on a dockside-vscode@<version> tag it is that version's release. With the DOCKSIDE_SIGN_* secrets the runtime, the jars' native libraries and the
 # helper are signed with the Developer ID; without them (a fork's pull request) they are ad hoc signed. On main, on a
 # release tag and on a run started by hand (Run workflow), the DOCKSIDE_NOTARY_* secrets (an App Store Connect API key) also have
@@ -254,10 +255,11 @@ jobs:
             gh release create "$tag" "$asset" --verify-tag --latest=false --title "Dockside for VS Code $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           fi
 
-      # One release for the newest build of main, replaced each time: its VSIX is always at
-      # releases/download/vscode-latest/dockside-vscode-latest-darwin-arm64.vsix.
+      # One release for the newest build published, replaced each time: its VSIX is always at
+      # releases/download/vscode-latest/dockside-vscode-latest-darwin-arm64.vsix. Not on a push: only a run started
+      # by hand on main, or by a release at its tag.
       - name: Update the Latest VS Code build release
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/dockside-vscode@'))
         env:
           GH_TOKEN: ${{ github.token }}
           VSIX: ${{ steps.vsix.outputs.vsix }}
@@ -267,11 +269,11 @@ jobs:
           cp "$VSIX" dockside-vscode-latest-darwin-arm64.vsix
           message=$(git log -1 --format=%s "$GITHUB_SHA")
           cat > notes.md <<NOTES
-          The VS Code extension built from main at ${GITHUB_SHA::7} ($message), $(date -u '+%Y-%m-%d %H:%M UTC'), for Apple silicon Macs.
+          The VS Code extension built from $GITHUB_REF_NAME at ${GITHUB_SHA::7} ($message), $(date -u '+%Y-%m-%d %H:%M UTC'), for Apple silicon Macs.
 
           Version $VERSION, $SIGNED. Install: VS Code › Extensions › ⋯ › Install from VSIX…, and choose dockside-vscode-latest-darwin-arm64.vsix.
 
-          This release is replaced by every push to main. Earlier builds are kept for 30 days as artifacts of their runs in Actions.
+          This release is replaced by each release and each VS Code run started by hand on main. Every push to main is built too, and kept for 30 days as an artifact of its run in Actions.
           NOTES
           gh release delete vscode-latest --cleanup-tag --yes 2>/dev/null || true
           gh release create vscode-latest dockside-vscode-latest-darwin-arm64.vsix --target "$GITHUB_SHA" --prerelease \
