@@ -54,6 +54,9 @@ data class DeviceSettingsCapabilities(
 
 @Serializable data class PasteText(val text: String)
 
+/** The text on the device's clipboard; empty when it holds none. */
+@Serializable data class ClipboardText(val text: String)
+
 @Serializable data class OpenUrl(val url: String)
 
 /** The JetBrains *Device Settings* popup (requests `deviceSettings.…`); each applies at once, a failure is an error. */
@@ -71,9 +74,10 @@ object DeviceSettingsProtocol {
     val biometricScan = Method("deviceSettings.biometricScan", BiometricScan.serializer(), EMPTY)
     val paste = Method("deviceSettings.paste", PasteText.serializer(), EMPTY)
     val openUrl = Method("deviceSettings.openUrl", OpenUrl.serializer(), EMPTY)
+    val readClipboard = Method("deviceSettings.readClipboard", EMPTY, ClipboardText.serializer())
 
     val all = listOf(
         capabilities, setAppearance, setTextSize, setIncreaseContrast, setCleanStatusBar, setLocale, resetLocale,
-        setLocation, setPermission, setBiometricEnrolled, biometricScan, paste, openUrl,
+        setLocation, setPermission, setBiometricEnrolled, biometricScan, paste, openUrl, readClipboard,
     )
 }

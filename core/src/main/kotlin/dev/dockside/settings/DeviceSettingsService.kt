@@ -425,6 +425,8 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
         when (d.platform) {
             DevicePlatform.IOS -> Cli.run(listOf("xcrun", "simctl", "pbcopy", d.id), stdin = text.toByteArray()).orThrow(listOf("simctl", "pbcopy"))
             DevicePlatform.ANDROID -> {
+                // An emulator takes it through its control API.
+                emulatorOf(d)?.let { if (runCatching { it.setClipboard(text) }.isSuccess) return }
                 // `cmd clipboard` is not available on every image; typing is the portable fallback.
                 val result = adb(d).shell("cmd", "clipboard", "set-text", text)
                 if (!result.ok || result.stdout.contains("Unknown") || result.stderr.isNotBlank()) {
@@ -433,6 +435,25 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
             }
         }
     }
+
+    /** The text on the device's clipboard (empty when it holds none): from a simulator or an Android emulator. */
+    suspend fun readClipboard(): String {
+        val d = device()
+        return when (d.platform) {
+            DevicePlatform.IOS -> {
+                if (dev.dockside.device.ios.Devicectl.isPhysical(d)) throw IllegalStateException("Apple's tools can't read the clipboard of a physical iPhone; they read a simulator's.")
+                val result = Cli.run("xcrun", "simctl", "pbpaste", d.id)
+                result.orThrow(listOf("simctl", "pbpaste"))
+                result.stdout
+            }
+            DevicePlatform.ANDROID -> emulatorOf(d)?.getClipboard()
+                ?: throw IllegalStateException("Dockside reads the clipboard of an Android emulator, through its control API; ${d.name} has none.")
+        }
+    }
+
+    /** The emulator control session of [d], when it is an emulator shown now. */
+    private fun emulatorOf(d: DeviceDescriptor): dev.dockside.device.android.EmulatorGrpcSession? =
+        (DeviceManager.getInstance(ctx).session.value as? dev.dockside.device.android.EmulatorGrpcSession)?.takeIf { it.device.id == d.id }
 
     suspend fun openUrl(url: String) {
         val d = device()

@@ -456,6 +456,10 @@ export interface ClientInfo {
   version?: string;
 }
 
+export interface ClipboardText {
+  text: string;
+}
+
 export interface Component {
   id: number;
   name: string;
@@ -2298,6 +2302,7 @@ export interface Requests {
   "deviceSettings.biometricScan": { params: BiometricScan; result: Empty };
   "deviceSettings.paste": { params: PasteText; result: Empty };
   "deviceSettings.openUrl": { params: OpenUrl; result: Empty };
+  "deviceSettings.readClipboard": { params: Empty; result: ClipboardText };
   "inspector.getState": { params: Empty; result: InspectMode };
   "inspector.setMode": { params: InspectMode; result: InspectMode };
   "inspector.inspectAt": { params: InspectPoint; result: InspectResult };

@@ -28,6 +28,7 @@ export class DeviceSettingsControl implements vscode.Disposable {
       register('dockside.setPermission', (permission?: string, action?: PermissionChange) => this.setPermission(permission, action)),
       register('dockside.biometrics', (action?: BiometricAction) => this.biometrics(action)),
       register('dockside.sendClipboardToDevice', () => this.sendClipboard()),
+      register('dockside.copyClipboardFromDevice', () => this.copyClipboard()),
       register('dockside.openUrlOnDevice', (url?: string) => this.openUrl(url)),
     );
   }
@@ -90,6 +91,7 @@ export class DeviceSettingsControl implements vscode.Disposable {
       { label: 'Permission…', command: 'dockside.setPermission' },
       { label: 'Face ID or Fingerprint…', command: 'dockside.biometrics' },
       { label: 'Send Clipboard to Device', command: 'dockside.sendClipboardToDevice' },
+      { label: 'Copy Device Clipboard', description: 'to the Mac', command: 'dockside.copyClipboardFromDevice' },
       { label: 'Open URL on Device…', command: 'dockside.openUrlOnDevice' },
     ];
     const chosen = await vscode.window.showQuickPick(items, { placeHolder: 'Device setting' });
@@ -180,6 +182,27 @@ export class DeviceSettingsControl implements vscode.Disposable {
     }
     if (await this.apply('the clipboard', 'display', (c) => c.request('deviceSettings.paste', { text }))) {
       vscode.window.setStatusBarMessage('Clipboard sent to the device', 3000);
+    }
+  }
+
+  /** The device's clipboard onto the Mac's. */
+  private async copyClipboard(): Promise<void> {
+    const found = await this.capabilities();
+    if (!found) return;
+    if (found.caps.physicalIos) {
+      void vscode.window.showInformationMessage(`Apple's tools can't read the clipboard of a physical ${found.caps.deviceName ?? 'iPhone'}; they read a simulator's.`);
+      return;
+    }
+    try {
+      const { text } = await found.c.request('deviceSettings.readClipboard', {});
+      if (!text) {
+        void vscode.window.showInformationMessage('The device clipboard holds no text.');
+        return;
+      }
+      await vscode.env.clipboard.writeText(text);
+      vscode.window.setStatusBarMessage(`Copied the device clipboard (${text.length} characters)`, 3000);
+    } catch (e) {
+      void vscode.window.showWarningMessage('Could not read the device clipboard', { detail: e instanceof Error ? e.message : String(e) });
     }
   }
 

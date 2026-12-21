@@ -267,6 +267,17 @@ class EmulatorGrpcSession(
         Unit
     }
 
+    /** The emulator's clipboard: the guest's primary clip, as text. */
+    suspend fun getClipboard(): String = withContext(Dispatchers.IO) {
+        blocking.withDeadlineAfter(5, TimeUnit.SECONDS).getClipboard(Empty.getDefaultInstance()).text
+    }
+
+    /** Sets the guest's primary clip, without typing it. */
+    suspend fun setClipboard(text: String) = withContext(Dispatchers.IO) {
+        blocking.withDeadlineAfter(5, TimeUnit.SECONDS).setClipboard(com.android.emulator.control.ClipData.newBuilder().setText(text).build())
+        Unit
+    }
+
     override fun onClose() {
         currentStream.getAndSet(null)?.cancel(null)
         if (::channel.isInitialized) channel.shutdownNow()
