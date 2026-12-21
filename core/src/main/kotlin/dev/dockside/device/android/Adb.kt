@@ -81,7 +81,7 @@ class Adb(private val sdk: AndroidSdk, val serial: String) {
 
     suspend fun openUrl(url: String, packageName: String? = null) {
         // `adb shell` hands its arguments to the device's shell as one line: unquoted, a `&` in the link ends the command.
-        val args = mutableListOf("am", "start", "-a", "android.intent.action.VIEW", "-d", shellQuote(url))
+        val args = mutableListOf("am", "start", "-a", "android.intent.action.VIEW", "-d", AdbShell.quote(url))
         if (packageName != null) args += packageName
         shell(*args.toTypedArray()).orThrow(cmd(*args.toTypedArray()))
     }
@@ -111,9 +111,6 @@ class Adb(private val sdk: AndroidSdk, val serial: String) {
         shell("pm", "path", packageName).stdout.contains("package:")
 
     companion object {
-        /** [text] as one word for the device's shell. */
-        internal fun shellQuote(text: String) = "'" + text.replace("'", "'\\''") + "'"
-
         /** The app's preferences XML with `debug_http_host` set to [hostPort] (created when [xml] is null). */
         fun withDebugHttpHost(xml: String?, hostPort: String): String {
             val entry = """    <string name="debug_http_host">$hostPort</string>"""
