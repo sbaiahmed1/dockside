@@ -21,7 +21,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.ServerSocket
 import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.net.http.WebSocket
@@ -47,7 +46,6 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
     private val _process = MutableStateFlow<ManagedProcess?>(null)
     val process: StateFlow<ManagedProcess?> = _process.asStateFlow()
 
-    private val http: HttpClient = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(2)).build()
 
     /** The bundler's most recent output, for diagnostics. */
     private val outputTail = ArrayDeque<String>()
@@ -344,20 +342,33 @@ class MetroService(private val ctx: DocksideContext) : AutoCloseable {
      * Null when no bundler answers on [port]; otherwise the project root it reports
      * (`X-React-Native-Project-Root`), or an empty string if it does not say.
      */
-    suspend fun probe(port: Int, host: String = "127.0.0.1"): String? = runCatching {
-        val request = HttpRequest.newBuilder(URI("http://$host:$port/status")).timeout(Duration.ofSeconds(2)).GET().build()
-        val response = http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
-        if (response.body().trim() != "packager-status:running") null
+    suspend fun probe(port: Int, host: String = "127.0.0.1"): String? {
+        val plain = runCatching { status(URI("http://$host:$port/status")) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+        plain.getOrNull()?.let { MetroHttp.remember(port, secure = false); return it }
+        // A bundler with `server.tls` closes a plain request: ask again over HTTPS.
+        if (plain.exceptionOrNull()?.let(MetroHttp::mayBeTls) != true) return null
+        return runCatching { status(URI("https://$host:$port/status")) }
+            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+            .getOrNull()?.also { MetroHttp.remember(port, secure = true) }
+    }
+
+    /** The project root a bundler reports at [uri], empty if it does not say; null for another server. */
+    private suspend fun status(uri: URI): String? {
+        val request = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(2)).GET().build()
+        val response = MetroHttp.clientFor(uri).sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
+        return if (response.body().trim() != "packager-status:running") null
         else response.headers().firstValue("X-React-Native-Project-Root").orElse("")
-    }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
+    }
 
     /** Sends a message to every app connected to the bundler (`reload`, `devMenu`). */
     suspend fun broadcast(method: String): Boolean {
         val port = (_state.value as? MetroState.Running)?.port ?: return false
         return runCatching {
-            val socket = http.newWebSocketBuilder()
+            val uri = URI("${MetroHttp.socketBase(port)}/message")
+            val socket = MetroHttp.clientFor(uri).newWebSocketBuilder()
                 .connectTimeout(Duration.ofSeconds(3))
-                .buildAsync(URI("ws://127.0.0.1:$port/message"), object : WebSocket.Listener {
+                .buildAsync(uri, object : WebSocket.Listener {
                     override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
                         webSocket.request(1)
                         return null

@@ -70,8 +70,10 @@ object BundleAnalyzer {
     }
 
     suspend fun fetch(url: String): String {
-        val request = HttpRequest.newBuilder(URI(url)).timeout(Duration.ofMinutes(5)).GET().build()
-        val response = http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
+        val uri = URI(url)
+        val request = HttpRequest.newBuilder(uri).timeout(Duration.ofMinutes(5)).GET().build()
+        val client = if (uri.scheme == "https") dev.dockside.project.MetroHttp.clientFor(uri) else http
+        val response = client.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
         if (response.statusCode() != 200) error("Metro answered ${response.statusCode()} for $url: ${response.body().take(300)}")
         return response.body()
     }

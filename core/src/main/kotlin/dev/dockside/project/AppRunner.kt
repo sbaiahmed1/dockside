@@ -320,16 +320,19 @@ class AppRunner(private val ctx: DocksideContext) {
                     throw IllegalStateException("The bundler does not answer at $host:$port, where ${device.name} looks for it. Run the app again.")
                 }
                 launchedAt = System.currentTimeMillis()
-                dev.dockside.device.ios.Devicectl.launch(device, appId, listOf("-RCT_jsLocation", "$host:$port"), devClientUrl("$host:$port"))
+                dev.dockside.device.ios.Devicectl.launch(device, appId, listOf("-RCT_jsLocation", "$host:$port", "-RCT_packager_scheme", scheme(port)), devClientUrl(host, port))
             } else {
                 // Point the app at our bundler even if it was built for another port: as a launch
                 // argument (it takes precedence over stored preferences) and in the app's own
                 // preferences, so relaunching it from the home screen keeps working.
-                runCatching { Simctl.writeAppDefault(device.id, appId, "RCT_jsLocation", "-string", "127.0.0.1:$port") }
-                    .onFailure { docksideLog().info("Could not store the bundler location", it) }
+                // The scheme is stored too, so a bundler that stopped using TLS is not looked for over HTTPS.
+                runCatching {
+                    Simctl.writeAppDefault(device.id, appId, "RCT_jsLocation", "-string", "127.0.0.1:$port")
+                    Simctl.writeAppDefault(device.id, appId, "RCT_packager_scheme", "-string", scheme(port))
+                }.onFailure { docksideLog().info("Could not store the bundler location", it) }
                 launchedAt = System.currentTimeMillis()
-                Simctl.launch(device.id, appId, listOf("-RCT_jsLocation", "127.0.0.1:$port"))
-                devClientUrl("127.0.0.1:$port")?.let { url -> runCatching { Simctl.openUrl(device.id, url) }.onFailure { docksideLog().info("Could not open $url", it) } }
+                Simctl.launch(device.id, appId, listOf("-RCT_jsLocation", "127.0.0.1:$port", "-RCT_packager_scheme", scheme(port)))
+                devClientUrl("127.0.0.1", port)?.let { url -> runCatching { Simctl.openUrl(device.id, url) }.onFailure { docksideLog().info("Could not open $url", it) } }
             }
             DevicePlatform.ANDROID -> {
                 val adb = DeviceManager.getInstance(ctx).android.adbFor(device) ?: return
@@ -347,7 +350,7 @@ class AppRunner(private val ctx: DocksideContext) {
                 launchedAt = System.currentTimeMillis()
                 // A development build opens on the bundler from its link; it must start from that link (a link
                 // delivered to a launcher that is still starting is ignored), so no plain launch before it.
-                val url = devClientUrl("localhost:$port")
+                val url = devClientUrl("localhost", port)
                 if (url == null || runCatching { adb.openUrl(url, appId) }.onFailure { docksideLog().info("Could not open $url", it) }.isFailure) {
                     adb.launch(appId)
                 }
@@ -359,11 +362,14 @@ class AppRunner(private val ctx: DocksideContext) {
      * A development build (expo-dev-client) opens on its launcher, which looks for bundlers on the
      * default ports only: its `exp+<slug>://expo-development-client/?url=` link opens the app on ours.
      */
-    private fun devClientUrl(hostPort: String): String? {
+    private fun devClientUrl(host: String, port: Int): String? {
         val app = app?.takeIf { it.devClient } ?: return null
         val slug = identity?.slug ?: return null
-        return devClientUrl(slug, hostPort, expoMajor(app))
+        return devClientUrl(slug, MetroHttp.base(port, host), expoMajor(app))
     }
+
+    /** What React Native's `RCTBundleURLProvider` reads from `RCT_packager_scheme`: `https` for a bundler with TLS. */
+    private fun scheme(port: Int): String = if (MetroHttp.isSecure(port)) "https" else "http"
 
     /**
      * Quits the launched app and starts it again, pointed at the running bundler (for settings the
@@ -397,8 +403,8 @@ class AppRunner(private val ctx: DocksideContext) {
          * shows them again.
          * (Expo's docs: develop/development-builds/development-workflows, "Using launch URLs in automation".)
          */
-        internal fun devClientUrl(slug: String, hostPort: String, expoMajor: Int?): String {
-            val url = "exp+$slug://expo-development-client/?url=" + java.net.URLEncoder.encode("http://$hostPort", Charsets.UTF_8)
+        internal fun devClientUrl(slug: String, bundler: String, expoMajor: Int?): String {
+            val url = "exp+$slug://expo-development-client/?url=" + java.net.URLEncoder.encode(bundler, Charsets.UTF_8)
             return if (expoMajor != null && expoMajor >= 58) "$url&__expo_disable_onboarding=1&__expo_disable_fab=1&__expo_disable_auto_launch=1" else url
         }
 

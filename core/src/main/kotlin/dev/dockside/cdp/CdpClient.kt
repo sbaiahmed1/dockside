@@ -22,7 +22,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import java.net.URI
-import java.net.http.HttpClient
 import java.net.http.WebSocket
 import java.time.Duration
 import java.util.concurrent.CompletionStage
@@ -52,12 +51,12 @@ class CdpClient private constructor(private val url: String) {
     private suspend fun open() {
         val buffer = StringBuilder()
         val uri = URI(url)
-        socket = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(5)).build()
+        socket = dev.dockside.project.MetroHttp.clientFor(uri)
             .newWebSocketBuilder()
             .connectTimeout(Duration.ofSeconds(5))
             // React Native's inspector proxy only accepts a local Origin, and Expo CLI additionally
             // requires it to match the server's own host exactly: use the endpoint's host and port.
-            .header("Origin", "http://${uri.host}${if (uri.port > 0) ":${uri.port}" else ""}")
+            .header("Origin", "${if (uri.scheme == "wss") "https" else "http"}://${uri.host}${if (uri.port > 0) ":${uri.port}" else ""}")
             .buildAsync(uri, object : WebSocket.Listener {
                 override fun onOpen(webSocket: WebSocket) {
                     _connected.value = true
