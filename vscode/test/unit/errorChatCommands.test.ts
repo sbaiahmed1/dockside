@@ -16,7 +16,6 @@ vi.mock('vscode', () => ({
   window: { showInformationMessage: ui.info, showErrorMessage: ui.error, setStatusBarMessage: ui.status },
   env: { clipboard: { writeText: ui.writeText } },
   Uri: { file: (path: string) => ({ path }) },
-  Range: class { constructor(readonly startLine: number, readonly startCharacter: number, readonly endLine: number, readonly endCharacter: number) {} },
 }));
 
 import { registerErrorChatCommands } from '../../src/chat/ErrorChatCommands';
@@ -69,7 +68,9 @@ describe('Copy Error and Fix in Chat', () => {
     const [command, options] = ui.executeCommand.mock.calls[0] as [string, { query: string; isPartialQuery: boolean; attachFiles: unknown[] }];
     expect(command).toBe('workbench.action.chat.open');
     expect(options.isPartialQuery).toBe(true);
-    expect(options.attachFiles).toEqual([{ uri: { path: `${root}/src/Total.tsx` }, range: { startLine: 11, startCharacter: 0, endLine: 12, endCharacter: 0 } }]);
+    expect(options.attachFiles).toEqual([{ uri: { path: `${root}/src/Total.tsx` }, range: { startLineNumber: 12, startColumn: 1, endLineNumber: 12, endColumn: 2 ** 30 } }]);
+    // A plain object: VS Code does not convert a vscode.Range inside the options, and the chat would see no range.
+    expect(Object.getPrototypeOf((options.attachFiles[0] as { range: object }).range)).toBe(Object.prototype);
     expect(ui.writeText).toHaveBeenCalledWith(options.query);
   });
 

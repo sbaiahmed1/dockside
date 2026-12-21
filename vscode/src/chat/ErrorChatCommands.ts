@@ -9,6 +9,18 @@ import { errorReport, fixPrompt, projectFrames } from './errorReport';
 /** VS Code's command that opens the chat with a query (IChatViewOpenOptions in chatActions.ts). */
 const CHAT_OPEN = 'workbench.action.chat.open';
 
+/**
+ * Line [line] (from 1) as the chat reads a range: VS Code's own IRange, with lines and columns from 1. VS Code turns a
+ * vscode.Range into one only when it is an argument itself, not inside an object as here, and the chat then sees none.
+ */
+function wholeLine(line: number) {
+  const at = Math.max(1, line);
+  return { startLineNumber: at, startColumn: 1, endLineNumber: at, endColumn: END_OF_LINE };
+}
+
+/** Past the end of any line; VS Code cuts it to the line's length. */
+const END_OF_LINE = 2 ** 30;
+
 export function registerErrorChatCommands(daemon: () => DaemonClient | undefined, root: () => string | undefined): vscode.Disposable[] {
   const route = async (): Promise<string | undefined> => {
     const client = daemon();
@@ -52,8 +64,7 @@ export function registerErrorChatCommands(daemon: () => DaemonClient | undefined
       const query = fixPrompt(entry, options);
       const top = projectFrames(entry)[0];
       const attachFiles = top
-        // The whole line that threw, up to the start of the next: an empty range would attach no text.
-        ? [{ uri: vscode.Uri.file(top.file), range: new vscode.Range(Math.max(0, top.line - 1), 0, Math.max(1, top.line), 0) }]
+        ? [{ uri: vscode.Uri.file(top.file), range: wholeLine(top.line) }]
         : [];
       // Always on the clipboard too: the chat command can return without opening a chat (a Chat view that is hidden or
       // not registered) and without an error, so a failure cannot be told apart from success.
