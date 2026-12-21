@@ -56,7 +56,10 @@ with `OpenFileHyperlinkInfo` becomes a webview list (JS logs) and pseudoterminal
   Command Palette they take the latest error). Both give the message, the project's frames (paths from the app
   folder, 1-based columns) and the current route. *Fix in Chat* opens VS Code's chat with
   `workbench.action.chat.open { query, isPartialQuery: true, attachFiles }`, attaching the file that threw, and
-  leaves sending to the person; without a chat it puts the text on the clipboard. JetBrains has no equivalent yet.
+  leaves sending to the person; without a chat it puts the text on the clipboard. WebStorm's Logs panel has the
+  same two as links after each error and as toolbar actions for the latest one, from `core`'s `logs/ErrorReport.kt`.
+  The JetBrains AI chat has no public way to fill in a request, so its Fix in Chat puts the request on the
+  clipboard and opens the `air.chat` tool window when it is installed.
 - Settings: `dockside.logs.minLevel` (`debug` | `info` | `warn` | `error`), `dockside.logs.showTimestamps`.
 
 ## Sub-features
