@@ -248,7 +248,7 @@ class TimelinePanel(private val project: Project, parent: Disposable) : SimpleTo
             .save(project.basePath?.let { java.nio.file.Path.of(it) }, BugReport.defaultName(c)) ?: return
         uiScope.launch {
             val requests = NetworkService.getInstance(project).all()
-            val result = withContext(Dispatchers.IO) { runCatching { BugReport.export(c, target.file, requests) } }
+            val result = withContext(Dispatchers.IO) { runCatching { BugReport.export(c, target.file, requests, root = project.basePath?.let { java.io.File(it) }) } }
             status.text = result.fold({ "Saved ${target.file.path}" }, { "Could not save: ${it.message}" })
             if (result.isSuccess) com.intellij.ide.actions.RevealFileAction.openFile(target.file)
         }

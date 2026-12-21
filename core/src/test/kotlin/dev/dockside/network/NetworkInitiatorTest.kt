@@ -2,6 +2,8 @@ package dev.dockside.network
 
 import dev.dockside.core.testContext
 import java.io.File
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.After
@@ -35,6 +37,63 @@ class NetworkInitiatorTest {
         assertEquals("src/api/users.ts:42", r.initiatorShort(File("/work/app")))
         assertEquals("users.ts:42", r.initiatorShort())
         assertEquals("  at loadUsers (src/api/users.ts:42:10)\n  at UsersScreen (src/screens/Users.tsx:12:4)", r.initiatorText(File("/work/app")))
+    }
+
+    /** Metro's `/symbolicate`: maps every frame to src/api/users.ts, counting the requests; [hold] keeps them waiting. */
+    private class FakeMetro : AutoCloseable {
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        val hold = java.util.concurrent.CountDownLatch(1)
+        private val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = java.util.concurrent.Executors.newCachedThreadPool()
+            createContext("/symbolicate") { x ->
+                asked.incrementAndGet()
+                hold.await()
+                val body = """{"stack":[{"methodName":"loadUsers","file":"/work/app/src/api/users.ts","lineNumber":42,"column":10}]}""".toByteArray()
+                x.sendResponseHeaders(200, body.size.toLong())
+                x.responseBody.use { it.write(body) }
+            }
+            start()
+        }
+        val symbolicator = dev.dockside.cdp.Symbolicator(server.address.port)
+        override fun close() { hold.countDown(); server.stop(0) }
+    }
+
+    private fun waitFor(what: String, condition: () -> Boolean) {
+        val end = System.currentTimeMillis() + 5_000
+        while (!condition()) {
+            if (System.currentTimeMillis() > end) org.junit.Assert.fail("timed out: $what")
+            Thread.sleep(10)
+        }
+    }
+
+    private val bundleFrame = """{"functionName":"a","url":"http://127.0.0.1:8081/index.bundle","lineNumber":99,"columnNumber":3}"""
+
+    @Test
+    fun `a burst from one place asks Metro once`() = FakeMetro().use { metro ->
+        NetworkService.getInstance(ctx).symbolicator = { metro.symbolicator }
+        val all = (1..5).map { request("burst-$it", bundleFrame) }
+        waitFor("Metro is asked") { metro.asked.get() > 0 }
+        metro.hold.countDown()
+        waitFor("every stack is mapped") { all.all { it.initiatorInProject != null } }
+        assertEquals(1, metro.asked.get())
+    }
+
+    @Test
+    fun `a stack mapped after the list was cleared does not bring its request back`() = FakeMetro().use { metro ->
+        val service = NetworkService.getInstance(ctx)
+        service.symbolicator = { metro.symbolicator }
+        val cleared = request("gone", bundleFrame)
+        waitFor("Metro is asked") { metro.asked.get() > 0 }
+        val shown = java.util.concurrent.CopyOnWriteArrayList<NetworkRequest?>()
+        val collecting = ctx.scope.launch(start = CoroutineStart.UNDISPATCHED) { service.changes.collect { shown += it } }
+        service.clear()
+        val next = request("next", """{"functionName":"b","url":"http://127.0.0.1:8081/index.bundle","lineNumber":7,"columnNumber":1}""")
+        metro.hold.countDown()
+        // The queue is in order: once the later request is mapped, the cleared one was dealt with.
+        waitFor("the later request is mapped") { next.initiatorInProject != null && shown.count { it === next } >= 2 }
+        collecting.cancel()
+        assertEquals(emptyList<Any>(), shown.filter { it === cleared })
+        assertNull(cleared.initiatorInProject)
     }
 
     @Test

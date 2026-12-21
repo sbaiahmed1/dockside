@@ -11,6 +11,28 @@ import kotlinx.serialization.json.jsonObject
 
 /** The Network panel's Initiator tab lists the stack that made a request and selects the project's frame. */
 class NetworkInitiatorPanelTest : BasePlatformTestCase() {
+    fun testTheEmptyTabSaysWhyForEachRequest() {
+        val panel = NetworkPanel(project, testRootDisposable)
+        val service = NetworkService.getInstance(project.dockside)
+        PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+        fun shows(url: String, text: String) {
+            val deadline = System.currentTimeMillis() + 5_000
+            do {
+                panel.showForTest(url, 4)
+                PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+                Thread.sleep(20)
+            } while (System.currentTimeMillis() < deadline && panel.initiatorEmptyForTest() != text)
+            assertEquals(text, panel.initiatorEmptyForTest())
+        }
+        service.receiveForTest("Network.requestWillBeSent", Json.parseToJsonElement(
+            """{"requestId":"r","type":"Fetch","request":{"url":"https://api.example.com/plain","method":"GET"}}""").jsonObject)
+        service.receiveForTest("Network.webSocketCreated", Json.parseToJsonElement("""{"requestId":"w","url":"wss://api.example.com/live"}""").jsonObject)
+        // None has a stack: only the reason changes.
+        shows("/plain", "No call stack for this request")
+        shows("/live", "WebSocket connections show no initiator")
+        shows("/plain", "No call stack for this request")
+    }
+
     fun testTheInitiatorTabShowsTheStack() {
         val panel = NetworkPanel(project, testRootDisposable)
         val service = NetworkService.getInstance(project.dockside)
@@ -20,10 +42,9 @@ class NetworkInitiatorPanelTest : BasePlatformTestCase() {
              "initiator":{"type":"script","stack":{"callFrames":[
                {"functionName":"fetchJson","url":"$root/node_modules/ky/index.js","lineNumber":9,"columnNumber":2},
                {"functionName":"loadUsers","url":"$root/src/api/users.ts","lineNumber":41,"columnNumber":10}]}}}""").jsonObject
-        // The panel starts listening on the EDT; then the request arrives. handle() is internal to core.
+        // The panel starts listening on the EDT; then the request arrives.
         PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
-        NetworkService::class.java.declaredMethods.first { it.name.startsWith("handle") && it.parameterCount == 3 }
-            .apply { isAccessible = true }.invoke(service, "Network.requestWillBeSent", event, false)
+        service.receiveForTest("Network.requestWillBeSent", event)
         val deadline = System.currentTimeMillis() + 5_000
         while (System.currentTimeMillis() < deadline && panel.initiatorForTest().first.isEmpty()) {
             panel.showForTest("api.example.com/users", 4)

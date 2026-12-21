@@ -11,7 +11,9 @@ import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -106,6 +108,15 @@ class NetworkService(private val ctx: DocksideContext) {
 
     private var interceptSoon: Job? = null
 
+    /**
+     * Requests whose initiator is to be mapped, one after the other: in a burst from one place in the code, the
+     * first answer fills the symbolicator's cache and the others need no request to Metro.
+     */
+    private val toMap = Channel<NetworkRequest>(capacity = MAX_REQUESTS, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Metro's symbolicator while the app is connected; replaced in tests. */
+    internal var symbolicator: () -> Symbolicator? = { RuntimeBridge.getInstance(ctx).symbolicator }
+
     @Volatile var source: String = "none"
         private set
 
@@ -118,6 +129,17 @@ class NetworkService(private val ctx: DocksideContext) {
                 .onFailure { docksideLog().info("Network interception unavailable", it) }
             val native = runCatching { cdp.send("Network.enable") }.isSuccess
             source = if (native) "JavaScript interception + DevTools protocol" else "JavaScript interception"
+        }
+        scope.launch {
+            for (entry in toMap) {
+                try {
+                    mapInitiator(entry)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    docksideLog().info("Could not map a request's call stack", e)
+                }
+            }
         }
         scope.launch {
             bridge.events.collect { event -> if (event.method.startsWith("Network.")) handle(event.method, event.params, fromCdp = true) }
@@ -148,11 +170,16 @@ class NetworkService(private val ctx: DocksideContext) {
     fun all(): List<NetworkRequest> = synchronized(order) { order.toList() }
 
     fun clear() {
-        synchronized(order) { order.clear() }
-        requests.clear()
-        keptChars.set(0)
-        _changes.tryEmit(null)
+        synchronized(order) {
+            order.clear()
+            requests.clear()
+            keptChars.set(0)
+            _changes.tryEmit(null)
+        }
     }
+
+    /** An event as the app's runtime reports it, for tests outside `core`. */
+    fun receiveForTest(method: String, params: JsonObject) = handle(method, params, fromCdp = false)
 
     internal fun handle(method: String, params: JsonObject, fromCdp: Boolean) {
         val id = params["requestId"].str() ?: return
@@ -172,7 +199,7 @@ class NetworkService(private val ctx: DocksideContext) {
                 }
                 // A redirect reuses the id: keep the latest hop.
                 add(entry, replacing = true)
-                if (entry.initiator.isNotEmpty()) mapInitiator(entry)
+                if (entry.initiator.isNotEmpty()) toMap.trySend(entry)
                 keep(entry.requestBody?.length ?: 0)
             }
             "Network.responseReceived" -> update(id) {
@@ -226,12 +253,14 @@ class NetworkService(private val ctx: DocksideContext) {
         }
     }
 
-    /** Maps [entry]'s initiator to source files through Metro, then shows it again. */
-    private fun mapInitiator(entry: NetworkRequest) {
-        val symbolicator = RuntimeBridge.getInstance(ctx).symbolicator ?: return
-        scope.launch {
-            val mapped = runCatching { symbolicator.symbolicate(entry.initiator) }.getOrNull() ?: return@launch
-            if (mapped == entry.initiator) return@launch
+    /** Maps [entry]'s initiator to source files through Metro, then shows it again if it is still listed. */
+    private suspend fun mapInitiator(entry: NetworkRequest) {
+        if (requests[entry.id] !== entry) return
+        val mapped = symbolicator()?.symbolicate(entry.initiator) ?: return
+        if (mapped == entry.initiator) return
+        // Cleared, or replaced by a redirect, while Metro answered: showing it again would bring it back.
+        synchronized(order) {
+            if (requests[entry.id] !== entry) return
             entry.initiator = mapped
             _changes.tryEmit(entry)
         }

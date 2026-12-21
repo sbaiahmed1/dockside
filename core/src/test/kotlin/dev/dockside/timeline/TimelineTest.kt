@@ -41,7 +41,9 @@ class TimelineTest {
             responseHeaders = mapOf("Set-Cookie" to "sid=2", "Content-Type" to "application/json")
             responseBody = "x".repeat(9000)
         }
-        val text = BugReport.requestDetail(r)
+        r.initiator = listOf(dev.dockside.cdp.StackFrame("loadUser", "/Users/me/shop/src/api/user.ts", 42, 10))
+        val text = BugReport.requestDetail(r, java.io.File("/Users/me/shop"))
+        assertTrue("paths are relative to the project: $text", text.startsWith("Initiator:\n  at loadUser (src/api/user.ts:42:10)\n"))
         assertTrue(text, text.contains("Authorization: (hidden)") && text.contains("Cookie: (hidden)") && text.contains("Set-Cookie: (hidden)"))
         assertTrue(text, text.contains("Accept: application/json"))
         assertFalse(text, text.contains("secret") || text.contains("sid="))

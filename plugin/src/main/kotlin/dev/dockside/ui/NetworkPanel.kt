@@ -314,7 +314,6 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
         }
     }
 
-    /** Waiting for the server (time to first byte) and downloading, as bars. */
     /** The JavaScript stack that made the request; a project frame opens its source on double-click or Enter. */
     private class InitiatorView(private val project: Project) : com.intellij.ui.components.JBList<dev.dockside.cdp.StackFrame>() {
         private val frames = javax.swing.DefaultListModel<dev.dockside.cdp.StackFrame>()
@@ -339,15 +338,17 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
         }
 
         fun show(r: NetworkRequest?) {
-            val stack = r?.initiator.orEmpty()
-            if (stack == (0 until frames.size()).map { frames[it] }) return
-            frames.clear()
-            stack.forEach { frames.addElement(it) }
-            emptyText.text = when {
+            // First: two requests without a stack have the same (empty) list, and different reasons for it.
+            val why = when {
                 r == null -> "Select a request"
                 r.isWebSocket -> "WebSocket connections show no initiator"
                 else -> "No call stack for this request"
             }
+            if (emptyText.text != why) emptyText.text = why
+            val stack = r?.initiator.orEmpty()
+            if (stack == (0 until frames.size()).map { frames[it] }) return
+            frames.clear()
+            stack.forEach { frames.addElement(it) }
             stack.indexOfFirst { it.isProjectSource }.takeIf { it >= 0 }?.let { selectedIndex = it }
         }
 
@@ -359,6 +360,7 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
         }
     }
 
+    /** Waiting for the server (time to first byte) and downloading, as bars. */
     private class TimingView : JPanel() {
         var request: NetworkRequest? = null
             set(value) {
@@ -425,11 +427,14 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
         override fun getPreferredStringValue() = "X".repeat(width / 8)
     }
 
-    /** For tests: selects the last request whose URL contains [url] and shows the tab [tab]. */
     /** For tests: the Initiator tab's rows as shown, and the one selected. */
     internal fun initiatorForTest(): Pair<List<String>, Int> =
         (0 until initiatorView.model.size).map { initiatorView.model.getElementAt(it).let { f -> "${f.functionName} ${f.file}:${f.line}" } } to initiatorView.selectedIndex
 
+    /** For tests: what the Initiator tab says when it lists nothing. */
+    internal fun initiatorEmptyForTest(): String = initiatorView.emptyText.text
+
+    /** For tests: selects the last request whose URL contains [url] and shows the tab [tab]. */
     internal fun showForTest(url: String, tab: Int) {
         val index = model.items.indexOfLast { url in it.url }
         if (index >= 0) table.selectionModel.setSelectionInterval(index, index)
