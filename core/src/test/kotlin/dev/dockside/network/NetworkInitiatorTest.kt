@@ -43,8 +43,9 @@ class NetworkInitiatorTest {
     private class FakeMetro : AutoCloseable {
         val asked = java.util.concurrent.atomic.AtomicInteger()
         val hold = java.util.concurrent.CountDownLatch(1)
+        private val workers = java.util.concurrent.Executors.newCachedThreadPool()
         private val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
-            executor = java.util.concurrent.Executors.newCachedThreadPool()
+            executor = workers
             createContext("/symbolicate") { x ->
                 asked.incrementAndGet()
                 hold.await()
@@ -55,7 +56,7 @@ class NetworkInitiatorTest {
             start()
         }
         val symbolicator = dev.dockside.cdp.Symbolicator(server.address.port)
-        override fun close() { hold.countDown(); server.stop(0) }
+        override fun close() { hold.countDown(); server.stop(0); workers.shutdownNow() }
     }
 
     private fun waitFor(what: String, condition: () -> Boolean) {
@@ -76,6 +77,19 @@ class NetworkInitiatorTest {
         metro.hold.countDown()
         waitFor("every stack is mapped") { all.all { it.initiatorInProject != null } }
         assertEquals(1, metro.asked.get())
+    }
+
+    @Test
+    fun `redirects do not push another request's stack out of the queue`() = FakeMetro().use { metro ->
+        NetworkService.getInstance(ctx).symbolicator = { metro.symbolicator }
+        val first = request("first", bundleFrame)
+        waitFor("Metro is asked") { metro.asked.get() > 0 }
+        // Waiting behind the first, then more hops of one other request than the list holds.
+        val waiting = request("waiting", bundleFrame)
+        repeat(NetworkService.MAX_REQUESTS + 5) { request("hops", bundleFrame) }
+        val lastHop = NetworkService.getInstance(ctx).all().single { it.id == "hops" }
+        metro.hold.countDown()
+        waitFor("each listed request is mapped") { listOf(first, waiting, lastHop).all { it.initiatorInProject != null } }
     }
 
     @Test

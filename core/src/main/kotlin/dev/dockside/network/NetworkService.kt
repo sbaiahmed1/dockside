@@ -109,10 +109,14 @@ class NetworkService(private val ctx: DocksideContext) {
     private var interceptSoon: Job? = null
 
     /**
-     * Requests whose initiator is to be mapped, one after the other: in a burst from one place in the code, the
-     * first answer fills the symbolicator's cache and the others need no request to Metro.
+     * Listed requests whose initiator is to be mapped, by id (guarded by [order]): a request that leaves the list
+     * leaves here too, and a redirect takes its first hop's place. They are mapped one after the other: in a burst
+     * from one place in the code, the first answer fills the symbolicator's cache and the others need no request to Metro.
      */
-    private val toMap = Channel<NetworkRequest>(capacity = MAX_REQUESTS, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val toMap = LinkedHashMap<String, NetworkRequest>()
+    private val mapSoon = Channel<Unit>(Channel.CONFLATED)
+
+    private fun nextToMap(): NetworkRequest? = synchronized(order) { toMap.keys.firstOrNull()?.let(toMap::remove) }
 
     /** Metro's symbolicator while the app is connected; replaced in tests. */
     internal var symbolicator: () -> Symbolicator? = { RuntimeBridge.getInstance(ctx).symbolicator }
@@ -131,7 +135,8 @@ class NetworkService(private val ctx: DocksideContext) {
             source = if (native) "JavaScript interception + DevTools protocol" else "JavaScript interception"
         }
         scope.launch {
-            for (entry in toMap) {
+            for (signal in mapSoon) while (true) {
+                val entry = nextToMap() ?: break
                 try {
                     mapInitiator(entry)
                 } catch (e: CancellationException) {
@@ -173,6 +178,7 @@ class NetworkService(private val ctx: DocksideContext) {
         synchronized(order) {
             order.clear()
             requests.clear()
+            toMap.clear()
             keptChars.set(0)
             _changes.tryEmit(null)
         }
@@ -199,7 +205,6 @@ class NetworkService(private val ctx: DocksideContext) {
                 }
                 // A redirect reuses the id: keep the latest hop.
                 add(entry, replacing = true)
-                if (entry.initiator.isNotEmpty()) toMap.trySend(entry)
                 keep(entry.requestBody?.length ?: 0)
             }
             "Network.responseReceived" -> update(id) {
@@ -255,7 +260,6 @@ class NetworkService(private val ctx: DocksideContext) {
 
     /** Maps [entry]'s initiator to source files through Metro, then shows it again if it is still listed. */
     private suspend fun mapInitiator(entry: NetworkRequest) {
-        if (requests[entry.id] !== entry) return
         val mapped = symbolicator()?.symbolicate(entry.initiator) ?: return
         if (mapped == entry.initiator) return
         // Cleared, or replaced by a redirect, while Metro answered: showing it again would bring it back.
@@ -280,16 +284,19 @@ class NetworkService(private val ctx: DocksideContext) {
 
     /** Adds a request (or WebSocket) to the list, the oldest going past [MAX_REQUESTS]. */
     private fun add(entry: NetworkRequest, replacing: Boolean) {
-        requests[entry.id] = entry
         synchronized(order) {
+            requests[entry.id] = entry
+            if (entry.initiator.isEmpty()) toMap.remove(entry.id) else toMap[entry.id] = entry
             if (replacing) order.removeAll { (it.id == entry.id).also { same -> if (same) keptChars.addAndGet(-it.keptChars()) } }
             order += entry
             while (order.size > MAX_REQUESTS) order.removeAt(0).also {
                 requests.remove(it.id)
+                toMap.remove(it.id)
                 keptChars.addAndGet(-it.keptChars())
             }
         }
         _changes.tryEmit(entry)
+        mapSoon.trySend(Unit)
     }
 
     /**
