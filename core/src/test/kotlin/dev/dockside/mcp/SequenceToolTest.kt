@@ -29,11 +29,16 @@ class SequenceToolTest {
 
     @Test
     fun `runs the steps in order and returns each result`() {
-        val text = run("""[{"tool":"rn_logs","wait_ms":0},{"tool":"rn_logs","args":{"limit":5},"wait_ms":10}]""")
-        val lines = text.lines()
-        assertEquals(2, lines.size)
-        assertTrue(text, lines[0].startsWith("1. rn_logs: "))
-        assertTrue(text, lines[1].startsWith("2. rn_logs: "))
+        // Three tools whose answers differ without a device, so each line shows which step it came from.
+        val text = run("""[{"tool":"rn_crashes","wait_ms":0},{"tool":"rn_logs","args":{"limit":5},"wait_ms":10},{"tool":"rn_native_logs","wait_ms":0}]""")
+        assertEquals(
+            listOf(
+                "1. rn_crashes: No crashes of the app on this device.",
+                "2. rn_logs: No log entries.",
+                "3. rn_native_logs: No native log yet: run the app with rn_run_app.",
+            ),
+            text.lines(),
+        )
     }
 
     @Test
@@ -60,6 +65,11 @@ class SequenceToolTest {
         // A required argument left out stops the sequence before step 1 runs; one with a default may be left out.
         assertEquals("Step 2: rn_press_key needs key.", error("""[{"tool":"rn_logs"},{"tool":"rn_press_key"}]"""))
         assertEquals("Step 1: rn_tap needs x, y.", error("""[{"tool":"rn_tap"}]"""))
+        // A value of the wrong type stops it too: here the text would be typed before the tap failed.
+        assertEquals("Step 2: rn_tap: x must be a number.", error("""[{"tool":"rn_type_text","args":{"text":"hello"},"wait_ms":0},{"tool":"rn_tap","args":{"x":"oops","y":0.5}}]"""))
+        assertEquals("Step 1: rn_logs: limit must be a whole number.", error("""[{"tool":"rn_logs","args":{"limit":"many"}}]"""))
+        // The coercions the tools accept still pass: a number written as a string.
+        assertTrue(run("""[{"tool":"rn_logs","args":{"limit":"5"}}]""").startsWith("1. rn_logs: "))
         assertEquals("steps is empty.", error("[]"))
         assertTrue(error("tap then type").startsWith("steps must be a JSON array"))
         assertEquals("At most 50 steps in one sequence.", error((1..51).joinToString(",", "[", "]") { """{"tool":"rn_logs"}""" }))
