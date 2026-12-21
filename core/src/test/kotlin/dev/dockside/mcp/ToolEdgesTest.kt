@@ -16,8 +16,12 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class ToolEdgesTest {
-    private fun call(tool: String, args: String, project: String = "edges") = runBlocking {
-        DocksideTools.call(testContext(project), tool, Json.parseToJsonElement(args).jsonObject)
+    private fun call(tool: String, args: String, project: String = "edges") = testContext(project).let { ctx ->
+        try {
+            runBlocking { DocksideTools.call(ctx, tool, Json.parseToJsonElement(args).jsonObject) }
+        } finally {
+            ctx.close()
+        }
     }
 
     private fun error(tool: String, args: String): String = try {
@@ -105,7 +109,7 @@ class ToolEdgesTest {
         java.io.File(dir, McpCallLog.FILE_NAME + ".1/kept").mkdirs()
         val log = McpCallLog(file, maxBytes = 300)
         repeat(20) { log.write("app", "rn_logs", JsonObject(emptyMap()), it.toLong(), null) }
-        assertTrue("${file.length()}", file.length() < 300 + 200)
+        assertTrue("${file.length()}", file.length() <= 300)
         val lines = file.readLines()
         assertTrue(lines.last(), lines.last().endsWith("rn_logs 19ms ok {}"))
         assertTrue(lines.toString(), lines.all { "[app] rn_logs" in it })
@@ -122,7 +126,18 @@ class ToolEdgesTest {
         assertTrue(lines[1], lines[1].contains(""" [app] rn_tap 0ms error: x is 540.0, but positions are fractions {"x":540,"y":0.4}"""))
         repeat(5) { log.write("app", "rn_logs", JsonObject(emptyMap()), 1, null) }
         assertTrue(java.io.File(dir, McpCallLog.FILE_NAME + ".1").exists())
-        assertTrue(java.io.File(dir, McpCallLog.FILE_NAME).length() < 300 + 200)
+        for (name in listOf(McpCallLog.FILE_NAME, McpCallLog.FILE_NAME + ".1")) assertTrue(name, java.io.File(dir, name).length() in 1..300)
+    }
+
+    @Test
+    fun `one call with very large arguments does not outgrow the call log`() {
+        val file = java.io.File(Files.createTempDirectory("calls").toFile(), McpCallLog.FILE_NAME)
+        val log = McpCallLog(file, maxBytes = 10_000)
+        val list = Json.parseToJsonElement("""{"ids":[${(1..50_000).joinToString(",")}]}""").jsonObject
+        repeat(3) { log.write("app", "rn_logs", list, 1, null) }
+        assertTrue("${file.length()}", file.length() in 1..10_000)
+        assertTrue(java.io.File(file.path + ".1").length() in 1..10_000)
+        assertTrue(file.readLines().all { it.contains("rn_logs 1ms ok {\"ids\":[1,2,") && it.endsWith(" chars)") })
     }
 
     @Test
