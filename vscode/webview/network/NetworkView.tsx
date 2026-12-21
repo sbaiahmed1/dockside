@@ -85,7 +85,7 @@ export function NetworkView() {
         <ToolbarButton icon="debug-rerun" title="Edit and Resend…" disabled={!canReplay} onClick={() => void editAndResend()} />
         <ToolbarButton icon="copy" title="Copy as cURL" disabled={!canReplay} onClick={() => void copyCurl()} />
         <ToolbarButton icon="link" title="Copy URL" disabled={!selected} onClick={() => { copy(selected!.url); say('Copied the URL.'); }} />
-        <input className="logs-filter" type="search" placeholder="Filter by URL or method" aria-label="Filter" value={search} onChange={(e) => setSearch(e.target.value)} />
+        <input className="logs-filter" type="search" placeholder="Filter by URL, method or GraphQL operation" aria-label="Filter" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select className="logs-level" aria-label="Network conditions" title="Network conditions for the app's fetch and XMLHttpRequest requests"
           value={lab?.profile ?? 'none'} onChange={(e) => void request('network.setProfile', { profile: e.target.value as NetworkProfile })}>
           {PROFILES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
@@ -232,6 +232,17 @@ function headersOf(r: RequestSummary, d: RequestDetails): Record<string, Record<
   if (r.size > 0) general.Size = formatSize(r.size);
   const sorted = (h: string[][]) => Object.fromEntries([...h].sort((a, b) => a[0].toLowerCase().localeCompare(b[0].toLowerCase())).map(([k, v]) => [k, v]));
   const out: Record<string, Record<string, string>> = { General: general };
+  const ops = r.graphql ?? [];
+  if (ops.length) {
+    const graphql: Record<string, string> = {};
+    ops.forEach((op, i) => {
+      const n = ops.length > 1 ? ` ${i + 1}` : '';
+      graphql[`Operation${n}`] = op.label;
+      if (op.variables) graphql[`Variables${n}`] = op.variables;
+    });
+    if (r.graphqlErrors) graphql.Errors = r.graphqlErrors;
+    out.GraphQL = graphql;
+  }
   const query = queryParameters(r.url);
   if (query.length) out['Query String Parameters'] = Object.fromEntries(query);
   if (d.responseHeaders.length) out[`Response Headers (${d.responseHeaders.length})`] = sorted(d.responseHeaders);

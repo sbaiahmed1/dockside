@@ -66,7 +66,22 @@ class NetworkRequest(val id: String, val url: String, val method: String) {
     val isWebSocket: Boolean get() = type == "WebSocket"
     val finished: Boolean get() = endTime != null || error != null
     val durationMillis: Long? get() = endTime?.let { ((it - startTime) * 1000).toLong() }
-    val name: String get() = url.substringBefore('?').trimEnd('/').substringAfterLast('/').ifEmpty { url }
+    val name: String get() = graphql.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.name ?: "(anonymous ${it.type ?: "query"})" }
+        ?: url.substringBefore('?').trimEnd('/').substringAfterLast('/').ifEmpty { url }
+
+    /** The GraphQL operations it carries (more than one in a batch), read once from its URL and body. */
+    val graphql: List<GraphQlOperation> get() {
+        val key = url to requestBody
+        graphqlCache?.takeIf { it.first == key }?.let { return it.second }
+        return GraphQl.operations(url, requestBody).also { graphqlCache = key to it }
+    }
+    @Volatile private var graphqlCache: Pair<Pair<String, String?>, List<GraphQlOperation>>? = null
+
+    /** The `errors` its GraphQL response carried, though its status was a success. */
+    @Volatile var graphqlErrors: String? = null
+
+    /** It failed: an error, an HTTP error status, or GraphQL errors. */
+    val failed: Boolean get() = error != null || (status ?: 0) >= 400 || graphqlErrors != null
 }
 
 /**
@@ -223,6 +238,7 @@ class NetworkService(private val ctx: DocksideContext) {
                 params["body"].str()?.let {
                     responseBody = it
                     keep(it.length)
+                    if (graphql.isNotEmpty()) graphqlErrors = GraphQl.errors(it)
                 }
             }
             "Network.loadingFailed" -> update(id) {

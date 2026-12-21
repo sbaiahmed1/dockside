@@ -439,11 +439,13 @@ object DocksideTools {
             }.ifEmpty { "No log entries." }
         },
 
-        tool("rn_network_requests", "Lists recent network requests made by the app, with the line of the project's code that made each one when known.",
+        tool("rn_network_requests", "Lists recent network requests made by the app, with the line of the project's code that made each one when known. GraphQL requests also give their operations, and the errors a successful response carried.",
             int("limit", "Maximum number, newest last", 50)) { ctx, args ->
             NetworkService.getInstance(ctx).all().takeLast(args.int("limit").coerceIn(1, 500)).joinToString("\n") { r ->
                 "${r.id}\t${r.method}\t${r.status ?: r.error ?: "pending"}\t${r.durationMillis?.let { "${it}ms" } ?: ""}\t${r.url}" +
-                    (r.initiatorShort(ctx.root)?.let { "\tfrom $it" } ?: "")
+                    r.initiatorShort(ctx.root)?.let { "\tfrom $it" }.orEmpty() +
+                    r.graphql.takeIf { it.isNotEmpty() }?.let { ops -> "\tGraphQL ${ops.joinToString(", ") { it.label }}" }.orEmpty() +
+                    r.graphqlErrors?.let { "\tGraphQL errors: $it" }.orEmpty()
             }.ifEmpty { "No requests." }
         },
 
@@ -456,6 +458,8 @@ object DocksideTools {
                 appendLine("${r.method} ${r.url}")
                 appendLine("Status: ${r.status ?: "-"} ${r.statusText} ${r.error.orEmpty()}")
                 r.initiatorText(ctx.root)?.let { appendLine("Initiator (innermost first):\n$it") }
+                r.graphql.forEach { op -> appendLine("GraphQL: ${op.label}" + (op.variables?.let { " variables $it" } ?: "")) }
+                r.graphqlErrors?.let { appendLine("GraphQL errors: $it") }
                 appendLine("Request headers: ${r.requestHeaders}")
                 r.requestBody?.let { appendLine("Request body: ${it.take(20_000)}") }
                 appendLine("Response headers: ${r.responseHeaders}")
