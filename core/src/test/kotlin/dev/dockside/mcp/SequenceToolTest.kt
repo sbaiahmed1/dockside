@@ -68,6 +68,10 @@ class SequenceToolTest {
         // A value of the wrong type stops it too: here the text would be typed before the tap failed.
         assertEquals("Step 2: rn_tap: x must be a number.", error("""[{"tool":"rn_type_text","args":{"text":"hello"},"wait_ms":0},{"tool":"rn_tap","args":{"x":"oops","y":0.5}}]"""))
         assertEquals("Step 1: rn_logs: limit must be a whole number.", error("""[{"tool":"rn_logs","args":{"limit":"many"}}]"""))
+        // So does a position in pixels.
+        assertTrue(error("""[{"tool":"rn_type_text","args":{"text":"hello"},"wait_ms":0},{"tool":"rn_tap","args":{"x":540,"y":0.5}}]""")
+            .startsWith("Step 2: rn_tap: x is 540.0, but positions are fractions"))
+        assertTrue(error("""[{"tool":"rn_logs"},{"tool":"rn_swipe","args":{"fromX":0.5,"fromY":0.8,"toX":0.5,"toY":-1}}]""").startsWith("Step 2: rn_swipe: toY is -1.0"))
         // The coercions the tools accept still pass: a number written as a string.
         assertTrue(run("""[{"tool":"rn_logs","args":{"limit":"5"}}]""").startsWith("1. rn_logs: "))
         assertEquals("steps is empty.", error("[]"))

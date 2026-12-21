@@ -54,8 +54,6 @@ class McpCallLog(private val file: File, private val maxBytes: Long = 1L shl 20)
         private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
 
         private val LINE_BREAKS = Regex("[\\r\\n]+")
-        /** A `text` or `value` key in JSON too broken to parse. */
-        private val SECRET_KEY = Regex("""["'](text|value)["']\s*:""")
 
         fun redact(element: JsonElement, key: String? = null): JsonElement = when {
             // Whatever its type: a tool reads the number 123456 as the text "123456".
@@ -68,11 +66,10 @@ class McpCallLog(private val file: File, private val maxBytes: Long = 1L shl 20)
 
         private fun length(element: JsonElement) = (element as? JsonPrimitive)?.content?.length ?: element.toString().length
 
-        /** [text], redacted when it holds JSON. */
+        /** [text], redacted when it holds JSON. Broken JSON is left out whole: its keys cannot be told apart. */
         private fun string(text: String): String = when {
             !looksLikeJson(text) -> text
-            else -> nested(text)?.let { redact(it).toString() }
-                ?: if (SECRET_KEY.containsMatchIn(text)) "<${text.length} chars, not valid JSON>" else text
+            else -> nested(text)?.let { redact(it).toString() } ?: "<${text.length} chars, not valid JSON>"
         }
 
         private fun looksLikeJson(text: String) = text.trimStart().let { it.startsWith("[") || it.startsWith("{") }
@@ -86,10 +83,7 @@ class McpCallLog(private val file: File, private val maxBytes: Long = 1L shl 20)
             key in SECRET && element !is JsonNull -> length(element) > 0
             element is JsonObject -> element.any { (k, v) -> hidesValue(v, k) }
             element is JsonArray -> element.any { hidesValue(it) }
-            element is JsonPrimitive && element.isString -> when (val json = nested(element.content)) {
-                null -> looksLikeJson(element.content) && SECRET_KEY.containsMatchIn(element.content)
-                else -> hidesValue(json)
-            }
+            element is JsonPrimitive && element.isString -> looksLikeJson(element.content) && (nested(element.content)?.let { hidesValue(it) } ?: true)
             else -> false
         }
     }

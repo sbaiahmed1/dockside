@@ -148,7 +148,13 @@ object DocksideTools {
                 else -> throw ToolError("Step $n: args must be an object.")
             }
             found.missing(stepArgs).takeIf { it.isNotEmpty() }?.let { throw ToolError("Step $n: $tool needs ${it.joinToString()}.") }
-            ToolArgs(stepArgs, found.params).invalid()?.let { throw ToolError("Step $n: $tool: $it") }
+            val given = ToolArgs(stepArgs, found.params)
+            given.invalid()?.let { throw ToolError("Step $n: $tool: $it") }
+            try {
+                found.params.filter { it.name in POSITIONS && it.type == ToolParam.Type.NUMBER }.forEach { fraction(given, it.name) }
+            } catch (e: ToolError) {
+                throw ToolError("Step $n: $tool: ${e.message}")
+            }
             val wait = when (val w = step["wait_ms"]) {
                 null, is JsonNull -> SEQUENCE_DEFAULT_WAIT_MS.toLong()
                 // In range before it is made whole: -0.5 or 10000.5 is outside it, not 0 or 10000.
@@ -213,6 +219,9 @@ object DocksideTools {
             log(e.message ?: e.javaClass.simpleName); throw e
         }
     }
+
+    /** The parameters that hold a screen position, in every tool that takes one. */
+    private val POSITIONS = setOf("x", "y", "fromX", "fromY", "toX", "toY")
 
     /** A screen position as a fraction, refusing pixels and points rather than pressing an edge. */
     internal fun fraction(args: ToolArgs, name: String): Double {
