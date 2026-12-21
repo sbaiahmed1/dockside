@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -15,7 +16,9 @@ import kotlinx.serialization.json.JsonPrimitive
  *
  * Arguments named `text` or `value` (typed text, stored values) are logged as their length only, also inside
  * arguments that carry JSON as a string (rn_sequence steps, rn_network_mocks rules), and other strings are cut
- * to [MAX_VALUE] characters. The file is cut to [maxBytes]: the older half moves to `<name>.1`.
+ * to [MAX_VALUE] characters. A call that carries one is logged without its error message, which may quote it.
+ * Past [maxBytes] the whole file moves to `<name>.1`, replacing the one before; when it cannot be moved, only
+ * its newer half is kept.
  */
 class McpCallLog(private val file: File, private val maxBytes: Long = 1L shl 20) {
     @Synchronized
@@ -25,11 +28,23 @@ class McpCallLog(private val file: File, private val maxBytes: Long = 1L shl 20)
             if (file.length() > maxBytes) {
                 val old = File(file.parentFile, file.name + ".1")
                 old.delete()
-                file.renameTo(old)
+                if (!file.renameTo(old)) keepNewerHalf()
             }
-            val outcome = if (error == null) "ok" else "error: " + error.lineSequence().first().take(MAX_VALUE)
-            file.appendText("${LocalDateTime.now().format(TIME)} [$project] $tool ${millis}ms $outcome ${redact(arguments)}\n")
+            val outcome = when {
+                error == null -> "ok"
+                hidesValue(arguments) -> "error: (message left out: it may quote the text or value)"
+                else -> "error: " + error.lineSequence().first().take(MAX_VALUE)
+            }
+            file.appendText("${LocalDateTime.now().format(TIME)} [${project.replace(LINE_BREAKS, " ")}] $tool ${millis}ms $outcome ${redact(arguments)}\n")
         }
+    }
+
+    /** Cuts the file to whole lines within half of [maxBytes]. */
+    private fun keepNewerHalf() {
+        val bytes = file.readBytes()
+        val from = (bytes.size - maxBytes / 2).toInt().coerceAtLeast(0)
+        val line = (from until bytes.size).firstOrNull { bytes[it] == '\n'.code.toByte() }?.plus(1) ?: bytes.size
+        file.writeBytes(bytes.copyOfRange(line, bytes.size))
     }
 
     companion object {
@@ -38,22 +53,44 @@ class McpCallLog(private val file: File, private val maxBytes: Long = 1L shl 20)
         private val SECRET = setOf("text", "value")
         private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
 
-        fun redact(element: JsonElement, key: String? = null): JsonElement = when (element) {
-            is JsonObject -> JsonObject(element.mapValues { (k, v) -> redact(v, k) })
-            is JsonArray -> JsonArray(element.map { redact(it) })
-            is JsonPrimitive -> when {
-                !element.isString -> element
-                key in SECRET -> JsonPrimitive("<${element.content.length} chars>")
-                else -> nested(element.content)?.let { JsonPrimitive(it.toString()) } ?: JsonPrimitive(element.content.take(MAX_VALUE))
-            }
+        private val LINE_BREAKS = Regex("[\\r\\n]+")
+        /** A `text` or `value` key in JSON too broken to parse. */
+        private val SECRET_KEY = Regex("""["'](text|value)["']\s*:""")
+
+        fun redact(element: JsonElement, key: String? = null): JsonElement = when {
+            // Whatever its type: a tool reads the number 123456 as the text "123456".
+            key in SECRET && element !is JsonNull -> JsonPrimitive("<${length(element)} chars>")
+            element is JsonObject -> JsonObject(element.mapValues { (k, v) -> redact(v, k) })
+            element is JsonArray -> JsonArray(element.map { redact(it) })
+            element is JsonPrimitive && element.isString -> JsonPrimitive(string(element.content).take(MAX_VALUE))
+            else -> element
         }
 
-        /** A string that holds a JSON object or array, redacted, or null when it holds none. */
-        private fun nested(text: String): JsonElement? {
-            val trimmed = text.trim()
-            if (!(trimmed.startsWith("[") || trimmed.startsWith("{"))) return null
-            val parsed = runCatching { Json.parseToJsonElement(trimmed) }.getOrNull() ?: return null
-            return if (parsed is JsonObject || parsed is JsonArray) redact(parsed) else null
+        private fun length(element: JsonElement) = (element as? JsonPrimitive)?.content?.length ?: element.toString().length
+
+        /** [text], redacted when it holds JSON. */
+        private fun string(text: String): String = when {
+            !looksLikeJson(text) -> text
+            else -> nested(text)?.let { redact(it).toString() }
+                ?: if (SECRET_KEY.containsMatchIn(text)) "<${text.length} chars, not valid JSON>" else text
+        }
+
+        private fun looksLikeJson(text: String) = text.trimStart().let { it.startsWith("[") || it.startsWith("{") }
+
+        /** The JSON object or array [text] holds, or null when it holds none. */
+        private fun nested(text: String): JsonElement? =
+            if (!looksLikeJson(text)) null else runCatching { Json.parseToJsonElement(text) }.getOrNull()?.takeIf { it !is JsonPrimitive }
+
+        /** Whether [redact] hides something in [element], so that an error about it must not be quoted. */
+        private fun hidesValue(element: JsonElement, key: String? = null): Boolean = when {
+            key in SECRET && element !is JsonNull -> length(element) > 0
+            element is JsonObject -> element.any { (k, v) -> hidesValue(v, k) }
+            element is JsonArray -> element.any { hidesValue(it) }
+            element is JsonPrimitive && element.isString -> when (val json = nested(element.content)) {
+                null -> looksLikeJson(element.content) && SECRET_KEY.containsMatchIn(element.content)
+                else -> hidesValue(json)
+            }
+            else -> false
         }
     }
 }

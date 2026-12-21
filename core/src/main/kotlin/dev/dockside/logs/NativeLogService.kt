@@ -40,15 +40,23 @@ class NativeLogService(private val ctx: DocksideContext) : AutoCloseable {
 
     fun recentLines(): List<String> = synchronized(recent) { recent.toList() }
 
-    /** Lines kept after line number [after] (0 for all), oldest first. */
+    /**
+     * Lines kept after line number [after] (0 for all), oldest first. A number past the newest line comes
+     * from before the count started again (the IDE restarted): everything kept is returned.
+     */
     fun linesAfter(after: Long): LinesAfter = synchronized(recent) {
+        val restarted = after > kept
+        val from = if (restarted) 0 else after
         val first = kept - recent.size + 1
-        val skip = (after + 1 - first).coerceIn(0, recent.size.toLong()).toInt()
-        LinesAfter(recent.drop(skip), kept, missed = (first - 1 - after).coerceAtLeast(0))
+        val skip = (from + 1 - first).coerceIn(0, recent.size.toLong()).toInt()
+        LinesAfter(recent.drop(skip), kept, missed = (first - 1 - from).coerceAtLeast(0), restarted)
     }
 
-    /** [lines] after a cursor, the cursor for the next call ([last]), and how many lines between went before they were read. */
-    class LinesAfter(val lines: List<String>, val last: Long, val missed: Long)
+    /**
+     * [lines] after a cursor, the cursor for the next call ([last]), how many lines between went before they
+     * were read, and whether the cursor was from before the count started again.
+     */
+    class LinesAfter(val lines: List<String>, val last: Long, val missed: Long, val restarted: Boolean)
 
     internal fun keepForTest(text: String) = keep(text)
 
