@@ -2,7 +2,9 @@ package dev.dockside.network
 
 import dev.dockside.core.testContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,6 +25,44 @@ class GraphQlTest {
     }
 
     @Test
+    fun `finds the operation wherever it is in the document`() {
+        fun of(document: String, name: String? = null) = GraphQl.operations(url, buildJsonObject {
+            put("query", document)
+            name?.let { put("operationName", it) }
+        }.toString()).single()
+        assertEquals(GraphQlOperation("query", "GetUser", null), of("fragment F on User { id name }\nquery GetUser { me { ...F } }"))
+        // operationName picks one of several, for its type.
+        assertEquals(GraphQlOperation("mutation", "B", null), of("query A { a } mutation B { b }", "B"))
+        assertEquals(GraphQlOperation("query", "A", null), of("query A { a } mutation B { b }"))
+        // Brackets, comments and strings in the head and the body are not definitions.
+        assertEquals(GraphQlOperation("query", "Q", null), of("query Q(${'$'}f: Filter = {a: [1], s: \"} mutation X {\"}) @live { q # }\n }"))
+        assertEquals(GraphQlOperation("query", null, null), of("query @live { q(s: \"\"\"a \" } b\"\"\") }"))
+        assertEquals(GraphQlOperation("query", "Long", null), of("query Long { q(s: \"${"\\\"x".repeat(50_000)}\") }"))
+    }
+
+    @Test
+    fun `keeps its name and its errors once the body is let go`() {
+        val ctx = testContext("GraphQlDropTest")
+        try {
+            val service = NetworkService.getInstance(ctx)
+            fun send(method: String, text: String) = service.handle(method, Json.parseToJsonElement(text).jsonObject, fromCdp = false)
+            send("Network.requestWillBeSent", """{"requestId":"g","type":"Fetch","request":{"url":"$url","method":"POST","postData":"{\"query\":\"query GetUser { me { id } }\",\"variables\":{\"id\":7}}"}}""")
+            val r = service.all().single()
+            service.dropBodies()
+            assertNull(r.requestBody)
+            assertEquals("GetUser", r.name)
+            assertEquals(listOf(GraphQlOperation("query", "GetUser", """{"id":7}""")), r.graphql)
+            // The response came after the body went, with an HTTP error status.
+            send("Network.responseReceived", """{"requestId":"g","response":{"status":400,"headers":{}}}""")
+            send("Network.loadingFinished", """{"requestId":"g","body":"{\"errors\":[{\"message\":\"\"}]}"}""")
+            assertEquals("", r.graphqlErrors)
+            assertTrue(r.failed)
+        } finally {
+            ctx.close()
+        }
+    }
+
+    @Test
     fun `reads batches, GET requests and persisted queries`() {
         assertEquals(listOf("GetA", "GetB"), GraphQl.operations(url, """[{"query":"query GetA { a }"},{"query":"query GetB { b }"}]""").map { it.name })
         assertEquals(GraphQlOperation("query", "Feed", """{"first":10}"""),
@@ -37,6 +77,12 @@ class GraphQlTest {
         assertEquals(emptyList<GraphQlOperation>(), GraphQl.operations("https://api.example.com/users", """{"name":"Ada"}"""))
         assertEquals(emptyList<GraphQlOperation>(), GraphQl.operations("https://api.example.com/search?q=query", null))
         assertEquals(emptyList<GraphQlOperation>(), GraphQl.operations(url, "not json"))
+        // A `query` that is not a GraphQL document: a search.
+        for (words in listOf("shoes", "query", "query%20shoes", "red%20%7Bshoes%7D", "%7Bshoes")) {
+            assertEquals(words, emptyList<GraphQlOperation>(), GraphQl.operations("https://api.example.com/search?query=$words", null))
+        }
+        assertEquals(emptyList<GraphQlOperation>(), GraphQl.operations("https://api.example.com/search", """{"query":"shoes","page":1}"""))
+        assertEquals("search", NetworkRequest("s", "https://api.example.com/search?query=shoes", "GET").name)
         assertEquals(emptyList<GraphQlOperation>(), GraphQl.operations(url, """{"operationName":"Feed"}"""))
     }
 

@@ -71,17 +71,35 @@ class NetworkRequest(val id: String, val url: String, val method: String) {
 
     /** The GraphQL operations it carries (more than one in a batch), read once from its URL and body. */
     val graphql: List<GraphQlOperation> get() {
+        graphqlKept?.let { return it }
         val key = url to requestBody
         graphqlCache?.takeIf { it.first == key }?.let { return it.second }
         return GraphQl.operations(url, requestBody).also { graphqlCache = key to it }
     }
     @Volatile private var graphqlCache: Pair<Pair<String, String?>, List<GraphQlOperation>>? = null
 
-    /** The `errors` its GraphQL response carried, though its status was a success. */
+    /** The operations as they were when the body was let go; long variables go with the body. */
+    @Volatile private var graphqlKept: List<GraphQlOperation>? = null
+
+    /** Lets go of its bodies and messages, for the memory budget; it stays listed, under the same name. */
+    internal fun dropBody() {
+        graphqlKept = graphql.map { op -> op.copy(variables = op.variables?.takeIf { it.length <= MAX_KEPT_VARIABLES }) }
+        graphqlCache = null
+        requestBody = null
+        responseBody = null
+        synchronized(frames) { frames.clear() }
+        bodyDropped = true
+    }
+
+    /** The `errors` its GraphQL response carried, whatever its HTTP status. */
     @Volatile var graphqlErrors: String? = null
 
     /** It failed: an error, an HTTP error status, or GraphQL errors. */
     val failed: Boolean get() = error != null || (status ?: 0) >= 400 || graphqlErrors != null
+
+    private companion object {
+        const val MAX_KEPT_VARIABLES = 1000
+    }
 }
 
 /**
@@ -327,10 +345,7 @@ class NetworkService(private val ctx: DocksideContext) {
                 if (keptChars.get() <= MAX_BODY_CHARS * 3 / 4) break
                 val before = old.keptChars()
                 if (before == 0L) continue
-                old.requestBody = null
-                old.responseBody = null
-                synchronized(old.frames) { old.frames.clear() }
-                old.bodyDropped = true
+                old.dropBody()
                 keptChars.addAndGet(-before)
             }
         }
@@ -343,10 +358,7 @@ class NetworkService(private val ctx: DocksideContext) {
         synchronized(order) {
             for (r in order) {
                 if (r.keptChars() == 0L) continue
-                r.requestBody = null
-                r.responseBody = null
-                synchronized(r.frames) { r.frames.clear() }
-                r.bodyDropped = true
+                r.dropBody()
             }
         }
         keptChars.set(0)

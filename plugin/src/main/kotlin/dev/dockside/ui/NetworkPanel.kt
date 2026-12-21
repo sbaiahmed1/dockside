@@ -192,7 +192,7 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
     private fun matches(request: NetworkRequest): Boolean {
         val text = search.text.trim()
         return text.isEmpty() || request.url.contains(text, ignoreCase = true) || request.method.equals(text, ignoreCase = true) ||
-            request.graphql.any { it.name?.contains(text, ignoreCase = true) == true }
+            request.name.contains(text, ignoreCase = true) || request.graphql.any { it.label.contains(text, ignoreCase = true) }
     }
 
     private fun reload() {
@@ -450,6 +450,7 @@ class NetworkPanel(private val project: Project, parent: Disposable) : SimpleToo
         return model.items.map { "${it.status ?: "-"} ${it.name}${if (it.failed) " (failed)" else ""}" }
     }
 
+    /** For tests: selects the last request whose URL contains [url] and shows the tab [tab]. */
     internal fun showForTest(url: String, tab: Int) {
         val index = model.items.indexOfLast { url in it.url }
         if (index >= 0) table.selectionModel.setSelectionInterval(index, index)
