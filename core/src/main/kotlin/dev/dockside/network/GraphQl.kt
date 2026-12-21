@@ -79,7 +79,8 @@ object GraphQl {
     }
 
     fun operations(url: String, body: String?): List<GraphQlOperation> {
-        val fromBody = body?.trim()?.takeIf { it.startsWith("{") || it.startsWith("[") }?.let { text ->
+        // Looked for in the text first: other JSON, which is most of it, is never parsed.
+        val fromBody = body?.takeIf { "\"query\"" in it || "\"persistedQuery\"" in it }?.trim()?.takeIf { it.startsWith("{") || it.startsWith("[") }?.let { text ->
             when (val parsed = runCatching { json.parseToJsonElement(text) }.getOrNull()) {
                 is JsonObject -> listOfNotNull(operation(parsed))
                 is JsonArray -> parsed.mapNotNull { (it as? JsonObject)?.let(::operation) }
