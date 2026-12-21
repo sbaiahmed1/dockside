@@ -17,7 +17,10 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
 - Kotlin: `plugin/src/main/kotlin/dev/dockside/mcp/DocksideMcpServer.kt` (`McpEndpoint`: Streamable HTTP answered
   with plain JSON, no sessions; `POST` only (405 with `Allow: POST`); `Origin` must be loopback (403); `Authorization:
   Bearer <token>` (401); methods `initialize` (versions `2024-11-05`, `2025-03-26`, `2025-06-18`; capability
-  `tools`; `serverInfo` `dockside`), `ping`, `tools/list`, `tools/call` (project from `X-Dockside-Project`, the
+  `tools`; `serverInfo` `dockside`; `instructions` from `DocksideTools.INSTRUCTIONS`), `ping`, `tools/list` (each tool
+  with `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) and, for the seven that
+  drive the device, `_meta` `anthropic/alwaysLoad`, from `DocksideTools.HINTS`; the IDE toolset carries the same hints
+  as `@McpToolHints`), `tools/call` (project from `X-Dockside-Project`, the
   innermost open project containing it, else the only one; image content as JPEG ≤ 1280 px, then text;
   `isError`); notifications answered 202. `McpHttp` on `127.0.0.1`, preferred port 47822 else any free port,
   path `/mcp`, 4 MiB request limit. `DocksideMcpServer` application service: 24-byte random token, instance file

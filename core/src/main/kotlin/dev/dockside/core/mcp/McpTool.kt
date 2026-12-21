@@ -24,13 +24,55 @@ class ToolParam(val name: String, val type: Type, val description: String?, val 
 /** What a tool returns: text, and for a screenshot the picture itself. */
 class ToolOutput(val text: String, val image: File? = null)
 
+/**
+ * What a client may assume about a tool, sent as MCP `annotations` (and [alwaysLoad] as Claude Code's
+ * `anthropic/alwaysLoad`). A null hint is left out, so the client keeps its own default: MCP assumes a
+ * tool may change things, destructively, and reach outside the machine.
+ */
+data class ToolHints(
+    /** Changes nothing: the device, the app and the project stay as they were. */
+    val readOnly: Boolean? = null,
+    /** May delete or overwrite data (storage, databases, source files, app state). */
+    val destructive: Boolean? = null,
+    /** Calling it again with the same arguments changes nothing more. */
+    val idempotent: Boolean? = null,
+    /** Reaches beyond the device and the project (the network, or code that may). */
+    val openWorld: Boolean? = null,
+    /** Offered to the agent up front instead of behind tool search. */
+    val alwaysLoad: Boolean = false,
+) {
+    /** The MCP `annotations` object, or null when no hint is set. */
+    fun annotations(): JsonObject? = buildJsonObject {
+        readOnly?.let { put("readOnlyHint", it) }
+        destructive?.let { put("destructiveHint", it) }
+        idempotent?.let { put("idempotentHint", it) }
+        openWorld?.let { put("openWorldHint", it) }
+    }.takeIf { it.isNotEmpty() }
+
+    /** The tool's `_meta`, or null when it has none. */
+    fun meta(): JsonObject? = if (alwaysLoad) buildJsonObject { put("anthropic/alwaysLoad", true) } else null
+}
+
 /** A tool, run in the project [P] it is called for (an IDE project in the plugin, a workspace in the daemon). */
 class McpTool<P>(
     val name: String,
     val description: String,
     val params: List<ToolParam>,
+    val hints: ToolHints = ToolHints(),
     val run: suspend (P, ToolArgs) -> ToolOutput,
 ) {
+    /** The same tool with [hints]. */
+    fun withHints(hints: ToolHints) = McpTool(name, description, params, hints, run)
+
+    /** How `tools/list` describes the tool. */
+    fun listing(): JsonObject = buildJsonObject {
+        put("name", name)
+        put("description", description)
+        put("inputSchema", inputSchema())
+        hints.annotations()?.let { put("annotations", it) }
+        hints.meta()?.let { put("_meta", it) }
+    }
+
     /** The tool's arguments as a JSON schema, as MCP lists them. */
     fun inputSchema(): JsonObject = buildJsonObject {
         put("type", "object")

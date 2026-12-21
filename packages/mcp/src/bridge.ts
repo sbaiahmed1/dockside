@@ -10,6 +10,8 @@ export interface Tool {
   name: string;
   description?: string;
   inputSchema: object;
+  annotations?: object;
+  _meta?: object;
 }
 
 export interface Deps {
@@ -22,6 +24,8 @@ export interface Deps {
   notify(message: object): void;
   /** The tools as this package was built with, for when the IDE is closed. */
   snapshot: Tool[];
+  /** What the plugin says about its tools as a whole (shipped with them in tools.json). */
+  instructions?: string;
   /** The tools as last read from the plugin. */
   cache: { read(): Tool[] | null; write(tools: Tool[]): void };
   version: string;
@@ -34,6 +38,7 @@ const STATUS_TOOL: Tool = {
   description:
     "Whether Dockside is reachable: the IDE and project this connects to, and the versions. Call it when the other tools say Dockside isn't running.",
   inputSchema: { type: "object", properties: {}, required: [] },
+  annotations: { readOnlyHint: true, openWorldHint: false },
 };
 
 const CALL_TIMEOUT = 20 * 60 * 1000;
@@ -70,6 +75,7 @@ export class Bridge {
           capabilities: { tools: { listChanged: true } },
           serverInfo: { name: "dockside", version: this.deps.version },
           instructions:
+            this.deps.instructions ??
             "Tools of Dockside, the React Native and Expo plugin for WebStorm and VS Code: see and drive the iOS simulator or Android emulator, run the app, read its logs and network traffic, inspect components. WebStorm or VS Code must be open with the project.",
         };
       case "ping":

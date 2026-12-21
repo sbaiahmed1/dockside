@@ -1,5 +1,6 @@
 {
     "protocol": 1,
+    "instructions": "Dockside shows and drives the iOS Simulator or Android emulator of a React Native or Expo app open in WebStorm or VS Code, and reads the running app: its logs, network traffic, components, state and storage. WebStorm or VS Code must be open with the project.\n- Pick a device with rn_list_devices and rn_select_device, then start the app with rn_run_app.\n- rn_screenshot returns the screen as a picture. rn_tap, rn_swipe, rn_type_text and rn_press_key drive the device; positions are fractions (0 to 1) of that picture, from its top left.\n- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, rn_component_tree, rn_state and rn_timeline read the app.\n- Some tools change the app's data or the project's files: rn_storage and rn_sqlite writes, rn_evaluate_js, rn_state_jump, rn_component_edit, rn_app_command and rn_translations with a value.",
     "tools": [
         {
             "name": "rn_list_devices",
@@ -8,6 +9,13 @@
                 "type": "object",
                 "properties": {},
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
+            },
+            "_meta": {
+                "anthropic/alwaysLoad": true
             }
         },
         {
@@ -24,6 +32,15 @@
                 "required": [
                     "id"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "_meta": {
+                "anthropic/alwaysLoad": true
             }
         },
         {
@@ -33,6 +50,13 @@
                 "type": "object",
                 "properties": {},
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
+            },
+            "_meta": {
+                "anthropic/alwaysLoad": true
             }
         },
         {
@@ -54,6 +78,14 @@
                     "x",
                     "y"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
+            },
+            "_meta": {
+                "anthropic/alwaysLoad": true
             }
         },
         {
@@ -86,6 +118,14 @@
                     "toX",
                     "toY"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
+            },
+            "_meta": {
+                "anthropic/alwaysLoad": true
             }
         },
         {
@@ -101,6 +141,14 @@
                 "required": [
                     "text"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
+            },
+            "_meta": {
+                "anthropic/alwaysLoad": true
             }
         },
         {
@@ -116,6 +164,14 @@
                 "required": [
                     "key"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
+            },
+            "_meta": {
+                "anthropic/alwaysLoad": true
             }
         },
         {
@@ -131,6 +187,11 @@
                 "required": [
                     "button"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
             }
         },
         {
@@ -151,6 +212,11 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
             }
         },
         {
@@ -166,6 +232,12 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -175,6 +247,11 @@
                 "type": "object",
                 "properties": {},
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
             }
         },
         {
@@ -195,6 +272,10 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -210,6 +291,10 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -225,6 +310,10 @@
                 "required": [
                     "id"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -244,6 +333,10 @@
                     "x",
                     "y"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -260,6 +353,12 @@
                 "required": [
                     "on"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -269,6 +368,10 @@
                 "type": "object",
                 "properties": {},
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -284,6 +387,12 @@
                 "required": [
                     "target"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -300,6 +409,12 @@
                 "required": [
                     "appearance"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -315,6 +430,11 @@
                 "required": [
                     "expression"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "openWorldHint": true
             }
         },
         {
@@ -335,6 +455,11 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
             }
         },
         {
@@ -350,6 +475,10 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -380,6 +509,11 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -395,6 +529,11 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
             }
         },
         {
@@ -404,6 +543,10 @@
                 "type": "object",
                 "properties": {},
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -430,6 +573,11 @@
                 "required": [
                     "id"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
             }
         },
         {
@@ -439,6 +587,12 @@
                 "type": "object",
                 "properties": {},
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -469,6 +623,10 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -485,6 +643,10 @@
                 "required": [
                     "id"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -516,6 +678,11 @@
                     "path",
                     "value"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -541,6 +708,10 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -562,6 +733,11 @@
                     "store",
                     "seq"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -592,6 +768,11 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -616,6 +797,11 @@
                     "database",
                     "sql"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -636,6 +822,10 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -656,6 +846,10 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -676,6 +870,12 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -691,6 +891,11 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -727,6 +932,11 @@
                 "required": [
                     "id"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": true
             }
         },
         {
@@ -748,6 +958,11 @@
                 "required": [
                     "id"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
             }
         },
         {
@@ -777,6 +992,11 @@
                 "required": [
                     "title"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
             }
         },
         {
@@ -793,6 +1013,11 @@
                 "required": [
                     "action"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
             }
         },
         {
@@ -812,6 +1037,11 @@
                     "setting",
                     "value"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -832,6 +1062,10 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -841,6 +1075,10 @@
                 "type": "object",
                 "properties": {},
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -862,6 +1100,11 @@
                 "required": [
                     "name"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "openWorldHint": true
             }
         },
         {
@@ -878,6 +1121,10 @@
                 "required": [
                     "name"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -908,6 +1155,10 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -933,6 +1184,10 @@
                     }
                 },
                 "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         },
         {
@@ -949,6 +1204,10 @@
                 "required": [
                     "action"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
             }
         }
     ]

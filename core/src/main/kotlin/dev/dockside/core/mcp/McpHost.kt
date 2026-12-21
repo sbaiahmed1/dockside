@@ -19,7 +19,7 @@ class McpHost(
 ) {
     private val log = docksideLog()
     val token: String = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-    private val http = McpHttp(McpEndpoint(token, version, { DocksideTools.all }, projects), port)
+    private val http = McpHttp(McpEndpoint(token, version, { DocksideTools.all }, projects, DocksideTools.INSTRUCTIONS), port)
     private val shutdownHook = Thread { instance.delete() }
 
     val port: Int get() = http.port

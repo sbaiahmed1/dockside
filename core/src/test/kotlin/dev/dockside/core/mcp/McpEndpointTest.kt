@@ -26,11 +26,11 @@ class McpEndpointTest {
         McpTool<String>("echo", "Says which project and what text.", listOf(ToolParam("text", ToolParam.Type.STRING, "Text", null), ToolParam("times", ToolParam.Type.INTEGER, null, 1))) { p, args ->
             ToolOutput("$p: ${args.string("text").repeat(args.int("times"))}")
         },
-        McpTool<String>("oops", "Fails as a mistake.", emptyList()) { _, _ -> throw ToolError("Select a device first.") },
+        McpTool<String>("oops", "Fails as a mistake.", emptyList(), ToolHints(readOnly = true, openWorld = false, alwaysLoad = true)) { _, _ -> throw ToolError("Select a device first.") },
         McpTool<String>("crash", "Fails.", emptyList()) { _, _ -> error("boom") },
     )
     private var open = listOf(project("app", "/work/app"))
-    private val http = McpHttp(McpEndpoint("secret", "1.2.3", { tools }, { open }), 0)
+    private val http = McpHttp(McpEndpoint("secret", "1.2.3", { tools }, { open }, "Use echo."), 0)
     private val client = HttpClient.newHttpClient()
 
     @After
@@ -57,6 +57,7 @@ class McpEndpointTest {
         val init = Json.parseToJsonElement(post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}""").body()).jsonObject
         assertEquals("2025-03-26", init["result"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content)
         assertEquals("1.2.3", init["result"]!!.jsonObject["serverInfo"]!!.jsonObject["version"]!!.jsonPrimitive.content)
+        assertEquals("Use echo.", init["result"]!!.jsonObject["instructions"]!!.jsonPrimitive.content)
         // An unknown version is answered with the newest.
         val newer = Json.parseToJsonElement(post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2099-01-01"}}""").body()).jsonObject
         assertEquals(McpEndpoint.MCP_VERSIONS.last(), newer["result"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content)
@@ -66,6 +67,10 @@ class McpEndpointTest {
         val list = Json.parseToJsonElement(post("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""").body()).jsonObject["result"]!!.jsonObject["tools"] as JsonArray
         assertEquals(listOf("echo", "oops", "crash"), list.map { it.jsonObject["name"]!!.jsonPrimitive.content })
         assertEquals("""["text"]""", list[0].jsonObject["inputSchema"]!!.jsonObject["required"].toString())
+        // Hints only when the tool has them.
+        assertEquals(null, list[0].jsonObject["annotations"])
+        assertEquals("""{"readOnlyHint":true,"openWorldHint":false}""", list[1].jsonObject["annotations"].toString())
+        assertEquals("""{"anthropic/alwaysLoad":true}""", list[1].jsonObject["_meta"].toString())
 
         val echo = call("echo", """{"text":"hi","times":2}""")
         assertFalse(echo.isError())

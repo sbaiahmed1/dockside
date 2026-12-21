@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -39,6 +40,8 @@ class McpEndpoint<P>(
     private val version: String,
     private val tools: () -> List<McpTool<P>>,
     private val projects: () -> List<McpProject<P>>,
+    /** What `initialize` tells the agent about the tools as a whole (VS Code chat reads it here). */
+    private val instructions: String? = null,
 ) {
     private val log = docksideLog()
 
@@ -66,15 +69,12 @@ class McpEndpoint<P>(
                     put("name", "dockside")
                     put("version", version)
                 }
+                instructions?.let { put("instructions", it) }
             }
             "ping" -> JsonObject(emptyMap())
             "tools/list" -> buildJsonObject {
                 putJsonArray("tools") {
-                    for (t in tools()) addJsonObject {
-                        put("name", t.name)
-                        put("description", t.description)
-                        put("inputSchema", t.inputSchema())
-                    }
+                    for (t in tools()) add(t.listing())
                 }
             }
             "tools/call" -> call(params, headers("X-Dockside-Project"))
