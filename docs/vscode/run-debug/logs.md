@@ -55,8 +55,8 @@ with `OpenFileHyperlinkInfo` becomes a webview list (JS logs) and pseudoterminal
 - An error row has *Copy Error* and *Fix in Chat* on hover (`dockside.copyError`, `dockside.fixInChat`; from the
   Command Palette they take the latest error). Both give the message, the project's frames (paths from the app
   folder, 1-based columns) and the current route. *Fix in Chat* opens VS Code's chat with
-  `workbench.action.chat.open { query, isPartialQuery: true, attachFiles }`, attaching the file that threw, and
-  leaves sending to the person. The request also goes on the clipboard, because the chat command can return
+  `workbench.action.chat.open { query, isPartialQuery: true, attachFiles }`, attaching the line that threw when the
+  stack has a frame of the project (nothing otherwise), and leaves sending to the person. The request also goes on the clipboard, because the chat command can return
   without opening a chat and without an error. WebStorm's Logs panel has the
   same two as links after each error and as toolbar actions for the latest one, from `core`'s `logs/ErrorReport.kt`.
   The JetBrains AI chat has no public way to fill in a request, so its Fix in Chat puts the request on the

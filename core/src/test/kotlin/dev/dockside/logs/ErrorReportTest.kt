@@ -38,6 +38,16 @@ class ErrorReportTest {
     }
 
     @Test
+    fun testSaysHowManyProjectFramesTheLimitLeftOut() {
+        fun ours(count: Int) = (1..count).map { StackFrame("f$it", "/work/shop/src/a.ts", it, 0) }
+        val long = ErrorReport.text(entry.copy(stack = ours(11) + entry.stack[1]), root).lines()
+        assertEquals("    at f8 (src/a.ts:8:1)", long[ErrorReport.MAX_FRAMES])
+        assertEquals("    (3 more of the project's frames and 1 frame in libraries and React Native left out)", long.last())
+        assertEquals("    (1 more of the project's frames left out)", ErrorReport.text(entry.copy(stack = ours(9)), root).lines().last())
+        assertEquals("    at f8 (src/a.ts:8:1)", ErrorReport.text(entry.copy(stack = ours(8)), root).lines().last())
+    }
+
+    @Test
     fun testAsksToFixItWhereTheProjectThrewIt() {
         val prompt = ErrorReport.fixPrompt(entry, root)
         assertEquals("My React Native app threw this error at src/cart/Total.tsx:12. Find the cause and fix it.", prompt.lines().first())

@@ -120,6 +120,7 @@ a.log-source { color: var(--vscode-textLink-foreground); text-decoration: none; 
 .log-actions { flex: none; margin-left: auto; display: flex; gap: 2px; opacity: 0; }
 .log-entry:hover .log-actions, .log-actions:focus-within { opacity: 1; }
 .log-actions .toolbar-button { padding: 0 3px; }
+.log-entry .log-actions .codicon { color: var(--vscode-icon-foreground); } /* Not the level's colour. */
 a.log-source:hover { text-decoration: underline; color: var(--vscode-textLink-activeForeground); }
 .level-warn { background: var(--vscode-inputValidation-warningBackground, transparent); }
 .level-warn .codicon { color: var(--vscode-editorWarning-foreground); }

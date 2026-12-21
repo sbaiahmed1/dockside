@@ -26,9 +26,13 @@ export function projectFrames(entry: LogLine): Frame[] {
 /** The error as it would be pasted into an issue. */
 export function errorReport(entry: LogLine, options: { root?: string; route?: string } = {}): string {
   const frames = projectFrames(entry);
-  const others = entry.stack.length - entry.stack.filter((f) => f.projectSource).length;
+  const ours = entry.stack.filter((f) => f.projectSource).length;
+  const others = entry.stack.length - ours;
   const lines = [entry.text.trimEnd(), ...frames.map((f) => frameText(f, options.root))];
-  if (others > 0) lines.push(`    (${others} frame${others === 1 ? '' : 's'} in libraries and React Native left out)`);
+  const left: string[] = [];
+  if (ours > MAX_FRAMES) left.push(`${ours - MAX_FRAMES} more of the project's frames`);
+  if (others > 0) left.push(`${others} frame${others === 1 ? '' : 's'} in libraries and React Native`);
+  if (left.length) lines.push(`    (${left.join(' and ')} left out)`);
   if (options.route) lines.push('', `Screen: ${options.route}`);
   return lines.join('\n');
 }
