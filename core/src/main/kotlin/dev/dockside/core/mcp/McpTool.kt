@@ -92,7 +92,7 @@ class McpTool<P>(
 }
 
 /** A call's arguments, read by the tool's own parameters (their types and defaults). */
-class ToolArgs(private val values: JsonObject, private val params: List<ToolParam>) {
+class ToolArgs(internal val values: JsonObject, private val params: List<ToolParam>) {
     private fun raw(name: String): JsonPrimitive? = (values[name] as? JsonPrimitive)?.takeUnless { it is JsonNull }
 
     private fun default(name: String): Any =

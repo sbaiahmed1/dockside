@@ -292,21 +292,33 @@ internal object DebugTools {
             }.trimEnd()
         },
 
-        tool("rn_native_logs", "Recent native log lines of the app launched by Dockside (iOS unified log, Android logcat), newest last. filter keeps lines containing it (case-insensitive).",
+        tool("rn_native_logs", "Recent native log lines of the app launched by Dockside (iOS unified log, Android logcat), newest last. filter keeps lines containing it (case-insensitive). " +
+            "The last line gives a cursor: pass it as after to get only the lines logged since.",
             str("filter", "Text the lines must contain", ""),
-            int("limit", "Maximum number of lines", 200)) { ctx, args ->
+            int("limit", "Maximum number of lines", 200),
+            int("after", "Cursor from an earlier call: only lines logged after it; 0 for the latest lines", 0)) { ctx, args ->
             val service = NativeLogService.getInstance(ctx)
             service.note.value?.let { return@tool it }
             val filter = args.string("filter").lowercase()
-            service.recentLines().filter { filter.isEmpty() || filter in it.lowercase() }
-                .takeLast(args.int("limit").coerceIn(1, 5000)).joinToString("\n")
-                .ifEmpty {
-                    when {
-                        service.process.value != null -> "No matching lines."
-                        dev.dockside.project.AppRunner.getInstance(ctx).state.value is dev.dockside.project.RunState.Launched -> "The native log is starting: try again in a few seconds."
-                        else -> "No native log yet: run the app with rn_run_app."
-                    }
+            val after = args.int("after").toLong().coerceAtLeast(0)
+            val page = service.linesAfter(after)
+            val matching = page.lines.filter { filter.isEmpty() || filter in it.lowercase() }
+            val limit = args.int("limit").coerceIn(1, 5000)
+            val shown = matching.takeLast(limit)
+            val body = shown.joinToString("\n").ifEmpty {
+                when {
+                    after > 0 && service.process.value != null -> "No new matching lines."
+                    service.process.value != null -> "No matching lines."
+                    dev.dockside.project.AppRunner.getInstance(ctx).state.value is dev.dockside.project.RunState.Launched -> "The native log is starting: try again in a few seconds."
+                    else -> "No native log yet: run the app with rn_run_app."
                 }
+            }
+            buildString {
+                if (after > 0 && page.missed > 0) append("(${page.missed} lines after cursor $after were dropped before this call: only the last ${NativeLogService.MAX_LINES} are kept.)\n")
+                if (matching.size > shown.size) append("(${matching.size - shown.size} earlier lines left out: raise limit to see them.)\n")
+                append(body)
+                if (page.last > 0) append("\n[cursor ${page.last}: pass after=${page.last} for newer lines]")
+            }
         },
 
         tool("rn_network_conditions", "Throttles the app's network or takes it offline (requests from fetch / XMLHttpRequest), and drops a share of requests. Without arguments, tells the current setting.",

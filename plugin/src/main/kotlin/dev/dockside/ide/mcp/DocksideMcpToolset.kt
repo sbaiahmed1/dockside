@@ -284,11 +284,12 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_native_logs")
     @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Recent native log lines of the app launched by Dockside (iOS unified log, Android logcat), newest last. filter keeps lines containing it (case-insensitive).")
+    @McpDescription("Recent native log lines of the app launched by Dockside (iOS unified log, Android logcat), newest last. filter keeps lines containing it (case-insensitive). The last line gives a cursor: pass it as after to get only the lines logged since.")
     suspend fun nativeLogs(
         @McpDescription("Text the lines must contain") filter: String = "",
         @McpDescription("Maximum number of lines") limit: Int = 200,
-    ): String = run("rn_native_logs", "filter" to filter, "limit" to limit)
+        @McpDescription("Cursor from an earlier call: only lines logged after it; 0 for the latest lines") after: Int = 0,
+    ): String = run("rn_native_logs", "filter" to filter, "limit" to limit, "after" to after)
 
     @McpTool(name = "rn_network_conditions")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, idempotentHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)

@@ -38,6 +38,14 @@ Set `DOCKSIDE_PROJECT` to choose another.
 While the editor is closed the tools are still listed, and calling one says to open the project. The
 `dockside_status` tool shows what it is connected to.
 
+## What an agent called
+
+Dockside writes every tool call to `dockside-mcp-calls.log`: the time, the project, the tool, how long it took,
+whether it worked and its arguments. Typed text and stored values appear only as their length. In WebStorm the
+file is in the IDE's log folder (**Help › Show Log in Finder**). In VS Code it is in the extension's log folder
+(**Developer: Open Extension Logs Folder**, then `sbaiahmed1.dockside-rn`). Past 1 MiB, the older lines move to
+`dockside-mcp-calls.log.1`.
+
 ## Requirements
 
 Node.js 18.17 or later. Dockside and this package check each other's version and say which one to update when
