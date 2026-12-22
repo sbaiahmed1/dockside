@@ -11,12 +11,13 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class SequenceToolTest {
-    private fun run(steps: String, screenshot: Boolean = false): String {
-        val ctx = testContext("sequence")
+    private fun run(steps: String, screenshot: Boolean = false, screen: Boolean = false, prepare: (dev.dockside.core.host.DocksideContext) -> Unit = {}): String {
+        val ctx = testContext("sequence").also(prepare)
         return runBlocking {
             DocksideTools.call(ctx, "rn_sequence", buildJsonObject {
                 put("steps", JsonPrimitive(steps))
                 put("screenshot", JsonPrimitive(screenshot))
+                put("screen", JsonPrimitive(screen))
             }).text
         }
     }
@@ -77,6 +78,50 @@ class SequenceToolTest {
         assertEquals("steps is empty.", error("[]"))
         assertTrue(error("tap then type").startsWith("steps must be a JSON array"))
         assertEquals("At most 50 steps in one sequence.", error((1..51).joinToString(",", "[", "]") { """{"tool":"rn_logs"}""" }))
+    }
+
+    private fun showing(vararg labels: String): (dev.dockside.core.host.DocksideContext) -> Unit = { ctx ->
+        val left = ArrayDeque(labels.toList())
+        dev.dockside.screen.ScreenReader.getInstance(ctx).source = {
+            val label = if (left.size > 1) left.removeFirst() else left.first()
+            listOf(dev.dockside.a11y.NativeElement("button", label, "", dev.dockside.inspector.NormalizedRect(0.1, 0.1, 0.2, 0.04), 80.0, 32.0, interactive = true, selected = false))
+        }
+    }
+
+    @Test
+    fun `answers with the screen at the end, unless every step only reads`() {
+        // rn_flavors may change something, so the sequence shows where it left the screen.
+        val text = run("""[{"tool":"rn_logs"},{"tool":"rn_flavors"}]""", screen = true, prepare = showing("Home"))
+        assertTrue(text, text.lines().last() == """button "Home" at 0.200,0.120 size 0.200x0.040""")
+        assertTrue(!run("""[{"tool":"rn_logs"},{"tool":"rn_crashes"}]""", screen = true, prepare = showing("Home")).contains("Screen"))
+        // Also when it stops half way: that is where the agent goes on from.
+        try {
+            run("""[{"tool":"rn_logs"},{"tool":"rn_tap","args":{"x":0.5,"y":0.5}},{"tool":"rn_logs"}]""", screen = true, prepare = showing("Login"))
+            fail("expected an error")
+        } catch (e: ToolError) {
+            val lines = e.message!!.lines()
+            assertEquals("Stopped: step 3 did not run.", lines[2])
+            assertTrue(e.message!!, lines.last().startsWith("button \"Login\""))
+        }
+    }
+
+    @Test
+    fun `the next step waits for the screen to settle, not a fixed time`() {
+        fun time(steps: String, prepare: (dev.dockside.core.host.DocksideContext) -> Unit): Long {
+            val start = System.nanoTime()
+            run(steps, prepare = prepare)
+            return (System.nanoTime() - start) / 1_000_000
+        }
+        // Still at once, but never less than the 300 ms an app needs to take in typed text.
+        val still = time("""[{"tool":"rn_flavors"},{"tool":"rn_flavors"}]""", showing("a"))
+        assertTrue("$still", still in 300..900)
+        // Moving for eight reads, 80 ms apart: longer than that.
+        val moving = time("""[{"tool":"rn_flavors"},{"tool":"rn_flavors"}]""", showing("a", "b", "c", "d", "e", "f", "g", "h"))
+        assertTrue("$moving", moving in 560..1_500)
+        // Steps that only read are not waited for, and a pause that was asked for is kept.
+        val reads = time("""[{"tool":"rn_logs"},{"tool":"rn_logs"},{"tool":"rn_logs"}]""", showing("a"))
+        assertTrue("$reads", reads < 300)
+        assertTrue(time("""[{"tool":"rn_flavors","wait_ms":700}]""", showing("a")) >= 700)
     }
 
     @Test

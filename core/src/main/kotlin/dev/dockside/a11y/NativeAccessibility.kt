@@ -9,6 +9,7 @@ import dev.dockside.inspector.NormalizedRect
 import dev.dockside.util.Cli
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -30,6 +31,9 @@ data class NativeElement(
     val selected: Boolean,
     /** Android: whether keyboard, D-pad and Switch Access focus can land on it (null: not known). */
     val focusable: Boolean? = null,
+    /** The app's own name for it (React Native's testID), when it has one. */
+    val identifier: String = "",
+    val enabled: Boolean = true,
 )
 
 enum class NativeStatus(val text: String) {
@@ -59,8 +63,8 @@ object NativeAccessibility {
     /** React Native's LogBox notifications are development tools, not part of the app. */
     private fun isDevOverlay(label: String) = label.startsWith("!, ")
 
-    /** The sim-helper `--accessibility` output. */
-    fun parseIos(json: String): List<NativeElement> {
+    /** The sim-helper `--accessibility` output. [overlays]: with LogBox notifications, which cover what is under them. */
+    fun parseIos(json: String, overlays: Boolean = false): List<NativeElement> {
         val elements = CdpClient.json.parseToJsonElement(json).jsonObject["elements"]?.jsonArray ?: return emptyList()
         val items = elements.map { it.jsonObject }
         val app = items.firstOrNull { it.str("role") == "AXApplication" }?.frame() ?: return emptyList()
@@ -82,10 +86,12 @@ object NativeAccessibility {
                 widthPt = f.width,
                 heightPt = f.height,
                 interactive = role in IOS_INTERACTIVE,
-                selected = role == "AXRadioButton" && item.str("value") == "1",
+                selected = (role == "AXRadioButton" && item.str("value") == "1") || item["selected"]?.jsonPrimitive?.booleanOrNull == true,
+                identifier = item.str("identifier"),
+                enabled = item["enabled"]?.jsonPrimitive?.booleanOrNull != false,
             )
         }
-        return withoutDevOverlays(out)
+        return if (overlays) out else withoutDevOverlays(out)
     }
 
     private data class Box(val x: Double, val y: Double, val width: Double, val height: Double)
@@ -116,10 +122,11 @@ object NativeAccessibility {
         val important: Boolean,
         val focusable: Boolean? = null,
         val enabled: Boolean = true,
+        val resourceId: String = "",
     )
 
     /** A `uiautomator dump --compressed` (nodes important for accessibility), with the screen density. */
-    fun parseAndroid(xml: String, density: Int): List<NativeElement> {
+    fun parseAndroid(xml: String, density: Int, overlays: Boolean = false): List<NativeElement> {
         val nodes = NODE.findAll(xml).mapNotNull { m ->
             val a = ATTRIBUTE.findAll(m.groupValues[1]).associate { it.groupValues[1] to unescape(it.groupValues[2]) }
             AndroidNode(
@@ -127,13 +134,14 @@ object NativeAccessibility {
                 clickable = a["clickable"] == "true" || a["long-clickable"] == "true", checkable = a["checkable"] == "true",
                 checked = a["checked"] == "true", selected = a["selected"] == "true", heading = false, important = true,
                 focusable = a["focusable"]?.let { it == "true" }, enabled = a["enabled"] != "false",
+                resourceId = a["resource-id"].orEmpty(),
             )
         }.toList()
-        return fromAndroidNodes(nodes, density)
+        return fromAndroidNodes(nodes, density, overlays)
     }
 
     /** The output of Dockside's Android dumper (`android-helper`, run with app_process). */
-    fun parseAndroidJson(json: String): List<NativeElement> {
+    fun parseAndroidJson(json: String, overlays: Boolean = false): List<NativeElement> {
         val root = CdpClient.json.parseToJsonElement(json).jsonObject
         val density = root["density"]?.jsonPrimitive?.int ?: 160
         fun JsonObject.flag(k: String) = this[k]?.jsonPrimitive?.boolean == true
@@ -147,13 +155,13 @@ object NativeAccessibility {
                 checked = n.flag("checked"), selected = n.flag("selected"), heading = n.flag("heading"),
                 important = n.flag("important") || n.flag("clickable") || n.flag("focusable") || n.flag("screenReaderFocusable"),
                 // The dumper writes true flags only.
-                focusable = n.flag("focusable"), enabled = n.flag("enabled"),
+                focusable = n.flag("focusable"), enabled = n.flag("enabled"), resourceId = n.str("resourceId"),
             )
         }
-        return fromAndroidNodes(nodes, density)
+        return fromAndroidNodes(nodes, density, overlays)
     }
 
-    private fun fromAndroidNodes(nodes: List<AndroidNode>, density: Int): List<NativeElement> {
+    private fun fromAndroidNodes(nodes: List<AndroidNode>, density: Int, overlays: Boolean): List<NativeElement> {
         val scale = density / 160.0
         val screen = nodes.firstOrNull()?.bounds ?: return emptyList()
         val (sw, sh) = screen.width to screen.height
@@ -176,13 +184,16 @@ object NativeAccessibility {
                 interactive = (clickable && n.enabled) || (selected && n.className.contains("Layout")),
                 selected = selected,
                 focusable = n.focusable,
+                // React Native's testID is the whole resource id; a native view's follows its package.
+                identifier = n.resourceId.substringAfter(":id/"),
+                enabled = n.enabled,
             )
         }
         // Text inside an actionable element with a name is read as part of it (TalkBack groups it).
         val grouped = parsed.filter { el ->
             !el.interactive && parsed.any { other -> other !== el && other.interactive && other.label.isNotBlank() && contains(other.frame, center(el.frame)) }
         }.toSet()
-        return withoutDevOverlays(parsed.filter { it !in grouped })
+        return parsed.filter { it !in grouped }.let { if (overlays) it else withoutDevOverlays(it) }
     }
 
     private fun bounds(text: String): Box? {
@@ -251,17 +262,17 @@ object NativeAccessibility {
         A11yIssue(rule, severity, message, id = 0, owners = emptyList(), element = "Native ${n.role}", frame = n.frame, site = null)
 
     /** Reads the native tree of the device's frontmost app; null when it cannot be read. */
-    suspend fun read(device: DeviceDescriptor, adb: Adb?): List<NativeElement>? = when (device.platform) {
+    suspend fun read(device: DeviceDescriptor, adb: Adb?, overlays: Boolean = false): List<NativeElement>? = when (device.platform) {
         DevicePlatform.IOS -> {
             val helper = SimHelper.locate()
             if (helper == null) {
                 null
             } else {
                 val result = Cli.run(listOf(helper.path, "--udid", device.id, "--accessibility"), timeout = 30.seconds)
-                if (result.exitCode == 0) parseIos(result.stdout) else null
+                if (result.exitCode == 0) parseIos(result.stdout, overlays) else null
             }
         }
-        DevicePlatform.ANDROID -> if (adb == null) null else readAndroid(adb)
+        DevicePlatform.ANDROID -> if (adb == null) null else readAndroid(adb, overlays)
     }
 
     private const val DUMPER = "/data/local/tmp/dockside-a11y.jar"
@@ -288,11 +299,11 @@ object NativeAccessibility {
         return runCatching { CdpClient.json.parseToJsonElement(json).jsonObject["nodes"]?.jsonArray?.firstOrNull()?.jsonObject }.getOrNull()
     }
 
-    private suspend fun readAndroid(adb: Adb): List<NativeElement>? {
+    private suspend fun readAndroid(adb: Adb, overlays: Boolean): List<NativeElement>? {
         if (ensureDumper(adb)) {
             val result = adb.shell("CLASSPATH=$DUMPER", "app_process", "/system/bin", "dev.dockside.a11y.Dump", timeout = 30.seconds)
             val json = result.stdout.lineSequence().firstOrNull { it.startsWith("{") }
-            if (json != null) return runCatching { parseAndroidJson(json) }.getOrNull()
+            if (json != null) return runCatching { parseAndroidJson(json, overlays) }.getOrNull()
         }
         val path = "/data/local/tmp/dockside-accessibility.xml"
         adb.shell("rm", "-f", path)
@@ -300,6 +311,6 @@ object NativeAccessibility {
         if ("dumped to" !in dump.stdout) return null
         val xml = adb.shell("cat", path).stdout
         val density = Regex("(\\d+)").findAll(adb.shell("wm", "density").stdout).lastOrNull()?.value?.toIntOrNull() ?: 160
-        return if ("<node" in xml) parseAndroid(xml, density) else null
+        return if ("<node" in xml) parseAndroid(xml, density, overlays) else null
     }
 }

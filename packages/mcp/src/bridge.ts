@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { choose, editorName, NOT_RUNNING, type Choice, type Instance } from "./instances.js";
 
 /** Version of what this package and the Dockside plugin say to each other (DocksideTools.PROTOCOL). */
@@ -50,6 +51,8 @@ const CALL_TIMEOUT = 20 * 60 * 1000;
  */
 export class Bridge {
   private nextId = 1;
+  /** Names this agent to Dockside, which then sends it only what changed since the screen it last sent it. */
+  private readonly session = randomUUID();
   private listed: string | null = null;
   private connection: string | null = null;
 
@@ -116,6 +119,7 @@ export class Bridge {
         Accept: "application/json",
         Authorization: `Bearer ${instance.token}`,
         "X-Dockside-Project": project,
+        "Mcp-Session-Id": this.session,
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: this.nextId++, method, params }),
       signal: AbortSignal.timeout(CALL_TIMEOUT),

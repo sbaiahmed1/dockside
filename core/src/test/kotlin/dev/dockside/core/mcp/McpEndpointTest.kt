@@ -28,6 +28,7 @@ class McpEndpointTest {
         },
         McpTool<String>("oops", "Fails as a mistake.", emptyList(), ToolHints(readOnly = true, openWorld = false, alwaysLoad = true)) { _, _ -> throw ToolError("Select a device first.") },
         McpTool<String>("crash", "Fails.", emptyList()) { _, _ -> error("boom") },
+        McpTool<String>("who", "Says whose call it is.", emptyList()) { _, _ -> ToolOutput("${kotlinx.coroutines.currentCoroutineContext()[McpSession]?.id}") },
     )
     private var open = listOf(project("app", "/work/app"))
     private val http = McpHttp(McpEndpoint("secret", "1.2.3", { tools }, { open }, "Use echo."), 0)
@@ -65,7 +66,7 @@ class McpEndpointTest {
         assertEquals(202, post("""{"jsonrpc":"2.0","method":"notifications/initialized"}""").statusCode())
 
         val list = Json.parseToJsonElement(post("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""").body()).jsonObject["result"]!!.jsonObject["tools"] as JsonArray
-        assertEquals(listOf("echo", "oops", "crash"), list.map { it.jsonObject["name"]!!.jsonPrimitive.content })
+        assertEquals(listOf("echo", "oops", "crash", "who"), list.map { it.jsonObject["name"]!!.jsonPrimitive.content })
         assertEquals("""["text"]""", list[0].jsonObject["inputSchema"]!!.jsonObject["required"].toString())
         // Hints only when the tool has them.
         assertEquals(null, list[0].jsonObject["annotations"])
@@ -76,6 +77,18 @@ class McpEndpointTest {
         assertFalse(echo.isError())
         assertEquals("app: hihi", echo.text())
         assertEquals("app: hi", call("echo", """{"text":"hi"}""").text())
+    }
+
+    @Test
+    fun `a client is named by initialize, or names itself`() {
+        fun init() = post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}""").headers().firstValue(McpEndpoint.SESSION).get()
+        val session = init()
+        assertTrue(session.isNotBlank() && session != init())
+        assertFalse(post("""{"jsonrpc":"2.0","id":1,"method":"ping"}""").headers().firstValue(McpEndpoint.SESSION).isPresent)
+        assertEquals(session, call("who", "{}", McpEndpoint.SESSION, session).text())
+        assertEquals("mine", call("who", "{}", McpEndpoint.SESSION, "mine").text())
+        // None is needed.
+        assertEquals("null", call("who").text())
     }
 
     @Test

@@ -1,0 +1,86 @@
+package dev.dockside.screen
+
+import dev.dockside.a11y.NativeAccessibility
+import dev.dockside.a11y.NativeElement
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
+import dev.dockside.core.host.docksideLog
+import dev.dockside.core.mcp.McpSession
+import dev.dockside.device.DeviceManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** What the device shows, as [ScreenText] lines; [settled] when two reads in a row gave the same. */
+class Screen(val elements: List<NativeElement>, val settled: Boolean) {
+    val lines: List<String> = ScreenText.lines(elements)
+}
+
+/**
+ * Reads what is on the selected device's screen for agents: the platform's own accessibility tree, so it covers
+ * any app, native views and system alerts, and needs no connection to the app's JavaScript.
+ */
+class ScreenReader(private val ctx: DocksideContext) {
+    /** One read of the device's tree, null when it cannot be read; replaced in tests. */
+    internal var source: suspend () -> List<NativeElement>? = {
+        val devices = DeviceManager.getInstance(ctx)
+        devices.session.value?.device?.let { NativeAccessibility.read(it, devices.android.adbFor(it), overlays = true) }
+    }
+
+    private val memory = ScreenMemory()
+
+    suspend fun read(): List<NativeElement>? = try {
+        source()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        docksideLog().info("Could not read the screen", e)
+        null
+    }
+
+    /** The lines last found settled: what an action started from. */
+    @Volatile private var before: List<String>? = null
+
+    /**
+     * Reads until two reads in a row are the same, for about [withinMs]: the screen has taken in an action. One
+     * that never stops moving is returned as last read. A screen still as it was before the action may not have
+     * started to change (a button that asks a server, the way to the home screen), so it counts as settled only
+     * after [LATE_MS]; [atLeastMs] says so of any screen, for an action that goes through stages. Null when it
+     * cannot be read.
+     */
+    suspend fun settled(withinMs: Long = SETTLE_MS, atLeastMs: Long = 0): Screen? {
+        val start = System.nanoTime()
+        val end = start + withinMs * 1_000_000
+        val earlier = before
+        var last = Screen(read() ?: return null, settled = false)
+        while (System.nanoTime() < end) {
+            delay(BETWEEN_READS_MS)
+            // A read that outlasts the time left is not waited for: the one before it is the answer.
+            val left = (end - System.nanoTime()) / 1_000_000
+            val next = withTimeoutOrNull(left.coerceAtLeast(1)) { read()?.let { Screen(it, settled = false) } } ?: return last
+            // Nothing at all is what a closing alert or a starting app shows for a moment: read on.
+            if (next.lines == last.lines && next.lines.isNotEmpty() &&
+                (System.nanoTime() - start) / 1_000_000 >= (if (next.lines == earlier) maxOf(LATE_MS, atLeastMs) else atLeastMs)) {
+                before = next.lines
+                return Screen(next.elements, settled = true)
+            }
+            last = next
+        }
+        return last
+    }
+
+    /** The settled screen for the agent that is calling: whole, or only what changed since what it was last sent. */
+    suspend fun describe(whole: Boolean = false, atLeastMs: Long = 0): String {
+        val screen = settled(atLeastMs = atLeastMs) ?: return "Screen: could not be read. Use rn_screenshot."
+        val device = DeviceManager.getInstance(ctx).session.value?.device?.id.orEmpty()
+        return memory.answer(currentCoroutineContext()[McpSession]?.id, device, screen, whole)
+    }
+
+    companion object : ServiceKey<ScreenReader>(::ScreenReader) {
+        const val SETTLE_MS = 2_500L
+        /** How long a change may take to start. */
+        const val LATE_MS = 800L
+        private const val BETWEEN_READS_MS = 80L
+    }
+}

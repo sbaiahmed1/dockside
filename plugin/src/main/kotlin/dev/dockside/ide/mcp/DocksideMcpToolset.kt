@@ -7,10 +7,14 @@ import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
 import com.intellij.mcpserver.annotations.McpToolHintValue
 import com.intellij.mcpserver.annotations.McpToolHints
+import com.intellij.mcpserver.mcpCallInfoOrNull
 import com.intellij.mcpserver.project
+import dev.dockside.core.mcp.McpSession
 import dev.dockside.host.dockside
 import dev.dockside.mcp.DocksideTools
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 
@@ -22,6 +26,9 @@ import kotlinx.serialization.json.buildJsonObject
 class DocksideMcpToolset : McpToolset {
     override fun isExperimental(): Boolean = false
 
+    /** Which agent is calling, so that each is told what changed since what it was sent itself. */
+    private suspend fun session(): String? = currentCoroutineContext().mcpCallInfoOrNull?.sessionId?.takeIf { it.isNotBlank() }
+
     private suspend fun run(name: String, vararg args: Pair<String, Any>): String {
         val project = currentCoroutineContext().project
         val json = buildJsonObject {
@@ -32,7 +39,7 @@ class DocksideMcpToolset : McpToolset {
             })
         }
         return try {
-            DocksideTools.call(project.dockside, name, json).text
+            withContext(session()?.let(::McpSession) ?: EmptyCoroutineContext) { DocksideTools.call(project.dockside, name, json).text }
         } catch (e: ToolError) {
             throw McpExpectedError(e.message ?: name)
         }
@@ -49,6 +56,11 @@ class DocksideMcpToolset : McpToolset {
     suspend fun selectDevice(@McpDescription("Device id from rn_list_devices (simulator UDID or AVD name)") id: String): String =
         run("rn_select_device", "id" to id)
 
+    @McpTool(name = "rn_screen")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
+    @McpDescription("Lists what is on the device's screen, one element a line: its role, label, test ID (#id), value and state, the point to tap (\"at x,y\", fractions of the screen) and its size. Covers any app, native views and system alerts. The tools that drive the device answer with this themselves.")
+    suspend fun screen(): String = run("rn_screen")
+
     @McpTool(name = "rn_screenshot")
     @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Saves a PNG screenshot of the device screen and returns its path (open the file to see it).")
@@ -56,44 +68,45 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_tap")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Taps the device screen at a point given as fractions of its width and height.")
-    suspend fun tap(@McpDescription("0 = left edge, 1 = right edge") x: Double, @McpDescription("0 = top edge, 1 = bottom edge") y: Double): String =
-        run("rn_tap", "x" to x, "y" to y)
+    @McpDescription("Taps the device screen at a point given as fractions of its width and height. Answers with what is on the screen once it settles.")
+    suspend fun tap(@McpDescription("0 = left edge, 1 = right edge") x: Double, @McpDescription("0 = top edge, 1 = bottom edge") y: Double, @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String =
+        run("rn_tap", "x" to x, "y" to y, "screen" to screen)
 
     @McpTool(name = "rn_swipe")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Swipes between two points (fractions of the screen). Swipe up (fromY > toY) to scroll content down.")
-    suspend fun swipe(fromX: Double, fromY: Double, toX: Double, toY: Double, @McpDescription("Duration in milliseconds") durationMs: Int = 300): String =
-        run("rn_swipe", "fromX" to fromX, "fromY" to fromY, "toX" to toX, "toY" to toY, "durationMs" to durationMs)
+    @McpDescription("Swipes between two points (fractions of the screen). Swipe up (fromY > toY) to scroll content down. Answers with what is on the screen once it settles.")
+    suspend fun swipe(fromX: Double, fromY: Double, toX: Double, toY: Double, @McpDescription("Duration in milliseconds") durationMs: Int = 300, @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String =
+        run("rn_swipe", "fromX" to fromX, "fromY" to fromY, "toX" to toX, "toY" to toY, "durationMs" to durationMs, "screen" to screen)
 
     @McpTool(name = "rn_type_text")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows.")
-    suspend fun typeText(text: String): String = run("rn_type_text", "text" to text)
+    @McpDescription("Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows. Answers with what is on the screen once it settles.")
+    suspend fun typeText(text: String, @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String = run("rn_type_text", "text" to text, "screen" to screen)
 
     @McpTool(name = "rn_press_key")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Presses a special key: Enter, Escape, Backspace, Tab, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight.")
-    suspend fun pressKey(key: String): String = run("rn_press_key", "key" to key)
+    @McpDescription("Presses a special key: Enter, Escape, Backspace, Tab, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight. Answers with what is on the screen once it settles.")
+    suspend fun pressKey(key: String, @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String = run("rn_press_key", "key" to key, "screen" to screen)
 
     @McpTool(name = "rn_press_button")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Presses a hardware button: home, back (Android), app_switch (Android), lock, volume_up, volume_down.")
-    suspend fun pressButton(button: String): String = run("rn_press_button", "button" to button)
+    @McpDescription("Presses a hardware button: home, back (Android), app_switch (Android), lock, volume_up, volume_down. Answers with what is on the screen once it settles.")
+    suspend fun pressButton(button: String, @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String = run("rn_press_button", "button" to button, "screen" to screen)
 
     @McpTool(name = "rn_rotate")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Rotates the device: to portrait, landscape_left, landscape_right or portrait_upside_down, or a quarter turn clockwise from where it is when orientation is empty. Returns the orientation it is in now.")
-    suspend fun rotate(@McpDescription("portrait, landscape_left, landscape_right or portrait_upside_down; empty for a quarter turn") orientation: String = ""): String =
-        run("rn_rotate", "orientation" to orientation)
+    @McpDescription("Rotates the device: to portrait, landscape_left, landscape_right or portrait_upside_down, or a quarter turn clockwise from where it is when orientation is empty. Returns the orientation it is in now. Answers with what is on the screen once it settles.")
+    suspend fun rotate(@McpDescription("portrait, landscape_left, landscape_right or portrait_upside_down; empty for a quarter turn") orientation: String = "", @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String =
+        run("rn_rotate", "orientation" to orientation, "screen" to screen)
 
     @McpTool(name = "rn_sequence")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.TRUE)
-    @McpDescription("Runs several tools in one call, in order, for steps known in advance (tap, type, press Enter, swipe to scroll). Stops at the first step that fails and says which; the steps after it do not run. Returns each step's result and, unless screenshot is false, a screenshot taken after the last step.")
+    @McpDescription("Runs several tools in one call, in order, for steps known in advance (tap, type, press Enter, swipe to scroll). Stops at the first step that fails and says which; the steps after it do not run. Returns each step's result and what is on the screen at the end.")
     suspend fun sequence(
-        @McpDescription("JSON array of steps, each {\"tool\": \"rn_tap\", \"args\": {\"x\": 0.5, \"y\": 0.4}, \"wait_ms\": 300}; args is optional; wait_ms is the pause after the step, 300 by default so the app takes in each step before the next, 0 to 10000") steps: String,
-        @McpDescription("Take a screenshot after the last step") screenshot: Boolean = true,
-    ): String = run("rn_sequence", "steps" to steps, "screenshot" to screenshot)
+        @McpDescription("JSON array of steps, each {\"tool\": \"rn_tap\", \"args\": {\"x\": 0.5, \"y\": 0.4}, \"wait_ms\": 500}; args is optional; wait_ms is a fixed pause after the step, 0 to 10000. Without it the next step runs once the screen settles, within about a second; two taps at the same point make a double tap") steps: String,
+        @McpDescription("Also take a screenshot after the last step") screenshot: Boolean = false,
+        @McpDescription("Answer with the screen at the end (see rn_screen)") screen: Boolean = true,
+    ): String = run("rn_sequence", "steps" to steps, "screenshot" to screenshot, "screen" to screen)
 
     @McpTool(name = "rn_run_app")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
@@ -150,8 +163,8 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_navigate")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, idempotentHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Navigates the app: a path like /settings (Expo Router), route names separated by /, or a full deep link URL.")
-    suspend fun navigate(target: String): String = run("rn_navigate", "target" to target)
+    @McpDescription("Navigates the app: a path like /settings (Expo Router), route names separated by /, or a full deep link URL. Answers with what is on the screen once it settles.")
+    suspend fun navigate(target: String, @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String = run("rn_navigate", "target" to target, "screen" to screen)
 
     @McpTool(name = "rn_set_appearance")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, idempotentHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)

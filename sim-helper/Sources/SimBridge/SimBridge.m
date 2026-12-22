@@ -374,6 +374,7 @@ static void TNDWriteUInt32(uint8_t *buffer, size_t offset, uint32_t value) {
 - (NSString *)accessibilityHelp;
 - (NSString *)accessibilityIdentifier;
 - (BOOL)isAccessibilityEnabled;
+- (BOOL)isAccessibilitySelected;
 - (NSArray *)accessibilityChildren;
 - (NSArray *)accessibilityCustomActions;
 - (NSString *)name;
@@ -457,6 +458,7 @@ static NSString *TNDString(id value) {
                 @"help": TNDString([element accessibilityHelp]),
                 @"identifier": TNDString([element accessibilityIdentifier]),
                 @"enabled": @([element isAccessibilityEnabled]),
+                @"selected": @((BOOL)([element respondsToSelector:@selector(isAccessibilitySelected)] && [element isAccessibilitySelected])),
                 @"depth": @(depth),
                 @"actions": actions,
                 @"frame": @{@"x": @(frame.origin.x), @"y": @(frame.origin.y), @"width": @(frame.size.width), @"height": @(frame.size.height)},

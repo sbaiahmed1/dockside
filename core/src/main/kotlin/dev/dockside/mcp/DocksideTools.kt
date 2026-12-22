@@ -26,6 +26,7 @@ import dev.dockside.network.initiatorText
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RunState
 import dev.dockside.recording.RecordingService
+import dev.dockside.screen.ScreenReader
 import dev.dockside.router.RouterService
 import dev.dockside.runtime.RuntimeBridge
 import dev.dockside.settings.Appearance
@@ -66,8 +67,11 @@ object DocksideTools {
         "open in WebStorm or VS Code, and reads the running app: its logs, network traffic, components, state and storage. " +
         "WebStorm or VS Code must be open with the project.\n" +
         "- Pick a device with rn_list_devices and rn_select_device, then start the app with rn_run_app.\n" +
-        "- rn_screenshot returns the screen as a picture. rn_tap, rn_swipe, rn_type_text and rn_press_key drive the device; " +
-        "positions are fractions (0 to 1) of that picture, from its top left.\n" +
+        "- rn_screen lists what is on the screen: each element with its label, its test ID (#id) and the point to tap. " +
+        "rn_tap, rn_swipe, rn_type_text, rn_press_key, rn_press_button, rn_rotate and rn_navigate drive the device, wait for the screen to settle " +
+        "and answer with what is on it, or only what changed since the screen you were last sent, so there is no need to look again after them. " +
+        "Tap the point given, not one read off a picture. Positions are fractions (0 to 1) of the screen, from its top left.\n" +
+        "- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n" +
         "- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, " +
         "rn_component_tree, rn_state and rn_timeline read the app.\n" +
         "- Some tools change the app's data or the project's files: rn_storage and rn_sqlite writes, rn_evaluate_js, " +
@@ -82,7 +86,7 @@ object DocksideTools {
     private val HINTS: Map<String, ToolHints> = buildMap {
         val readOnly = ToolHints(readOnly = true, openWorld = false)
         listOf(
-            "rn_list_devices", "rn_screenshot", "rn_logs", "rn_network_requests", "rn_network_request_details",
+            "rn_list_devices", "rn_screen", "rn_screenshot", "rn_logs", "rn_network_requests", "rn_network_request_details",
             "rn_inspect_at", "rn_current_route", "rn_previews", "rn_component_tree", "rn_component_details",
             "rn_state", "rn_crashes", "rn_native_logs", "rn_app_tools", "rn_app_panel", "rn_timeline",
             "rn_cpu_profile", "rn_performance", "rn_memory", "rn_release_checks", "rn_device_clipboard",
@@ -112,7 +116,7 @@ object DocksideTools {
     }
 
     /** Offered up front, the way an agent sees and drives the device; the rest are found through tool search. */
-    private val ALWAYS_LOAD = setOf("rn_list_devices", "rn_select_device", "rn_screenshot", "rn_tap", "rn_swipe", "rn_type_text", "rn_press_key")
+    private val ALWAYS_LOAD = setOf("rn_list_devices", "rn_select_device", "rn_screen", "rn_screenshot", "rn_tap", "rn_swipe", "rn_type_text", "rn_press_key")
 
     private fun hinted(tool: DocksideTool): DocksideTool {
         val hints = HINTS[tool.name] ?: return tool
@@ -128,10 +132,15 @@ object DocksideTools {
 
     const val SEQUENCE_MAX_STEPS = 50
     const val SEQUENCE_MAX_WAIT_MS = 10_000
-    /** The pause after a step that sets no wait_ms: with less, iOS Safari took an Enter sent 100 ms after typing before the text. */
-    const val SEQUENCE_DEFAULT_WAIT_MS = 300
+    /** How long a step that sets no wait_ms may take to settle before the next one runs. */
+    const val SEQUENCE_SETTLE_MS = 1_000L
+    /** The least time before the next step, also when the screen cannot be read: iOS Safari took an Enter sent 100 ms after typing before the text. */
+    const val SEQUENCE_MIN_WAIT_MS = 300L
+    /** Between two taps at the same point, so that they make a double tap. */
+    private const val SEQUENCE_DOUBLE_TAP_MS = 80L
 
-    private class Step(val tool: String, val args: JsonObject, val waitMs: Long)
+    /** [waitMs]: the pause asked for after it, null to wait until the screen settles. */
+    private class Step(val tool: String, val args: JsonObject, val waitMs: Long?)
 
     private fun parseSteps(json: String): List<Step> {
         val array = runCatching { Json.parseToJsonElement(json) }.getOrNull() as? kotlinx.serialization.json.JsonArray
@@ -158,7 +167,7 @@ object DocksideTools {
                 throw ToolError("Step $n: $tool: ${e.message}")
             }
             val wait = when (val w = step["wait_ms"]) {
-                null, is JsonNull -> SEQUENCE_DEFAULT_WAIT_MS.toLong()
+                null, is JsonNull -> null
                 // In range before it is made whole: -0.5 or 10000.5 is outside it, not 0 or 10000.
                 is JsonPrimitive -> w.content.toDoubleOrNull()?.takeIf { it.isFinite() && it in 0.0..SEQUENCE_MAX_WAIT_MS.toDouble() }?.toLong()
                     ?: throw ToolError("Step $n: wait_ms must be a number from 0 to $SEQUENCE_MAX_WAIT_MS.")
@@ -169,25 +178,29 @@ object DocksideTools {
     }
 
     /** Checks every step before running any, so a typo in step 5 does not leave steps 1 to 4 done. */
-    private suspend fun runSequence(ctx: DocksideContext, json: String, screenshot: Boolean): ToolOutput {
+    private suspend fun runSequence(ctx: DocksideContext, json: String, screenshot: Boolean, screen: Boolean): ToolOutput {
         val steps = parseSteps(json)
         val lines = mutableListOf<String>()
         var image: java.io.File? = null
+        val drives = steps.any { HINTS[it.tool]?.readOnly != true }
         for ((i, step) in steps.withIndex()) {
             val output = try {
-                call(ctx, step.tool, step.args)
+                call(ctx, step.tool, withoutScreen(step))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 lines += "${i + 1}. ${step.tool} failed: ${(e as? ToolError)?.message ?: e.message ?: e.javaClass.simpleName}"
                 val left = steps.size - i - 1
                 if (left > 0) lines += "Stopped: step${if (left > 1) "s ${i + 2} to ${steps.size}" else " ${steps.size}"} did not run."
+                // Where it stopped is what the agent needs to go on.
+                if (screen && drives) lines += ScreenReader.getInstance(ctx).describe()
                 throw ToolError(lines.joinToString("\n"))
             }
             lines += "${i + 1}. ${step.tool}: ${output.text}"
             output.image?.let { image = it }
-            if (step.waitMs > 0) delay(step.waitMs)
+            pause(ctx, step, steps.getOrNull(i + 1))
         }
+        if (screen && drives) lines += ScreenReader.getInstance(ctx).describe(atLeastMs = atLeastMs(steps.last().tool))
         if (screenshot) {
             try {
                 val shot = call(ctx, "rn_screenshot", JsonObject(emptyMap()))
@@ -201,6 +214,40 @@ object DocksideTools {
             }
         }
         return ToolOutput(lines.joinToString("\n"), image)
+    }
+
+    /** A step's arguments, without the screen after it unless it asks: the sequence tells it once, at its end. */
+    private fun withoutScreen(step: Step): JsonObject =
+        if (step.tool !in SHOWS_SCREEN || "screen" in step.args) step.args else JsonObject(step.args + ("screen" to JsonPrimitive(false)))
+
+    /** Between [step] and [next]: the pause asked for, else until the screen has taken in what the step did. */
+    private suspend fun pause(ctx: DocksideContext, step: Step, next: Step?) {
+        when {
+            step.waitMs != null -> delay(step.waitMs)
+            // The screen told at the end waits for it to settle.
+            next == null || HINTS[step.tool]?.readOnly == true -> {}
+            step.tool == "rn_tap" && next.tool == "rn_tap" && listOf("x", "y").all { step.args[it] == next.args[it] } -> delay(SEQUENCE_DOUBLE_TAP_MS)
+            else -> {
+                val start = System.nanoTime()
+                ScreenReader.getInstance(ctx).settled(SEQUENCE_SETTLE_MS, atLeastMs(step.tool))
+                delay(SEQUENCE_MIN_WAIT_MS - (System.nanoTime() - start) / 1_000_000)
+            }
+        }
+    }
+
+    /** The tools that drive the device and answer with what is on its screen afterwards. */
+    private val SHOWS_SCREEN = setOf("rn_tap", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_rotate", "rn_navigate")
+
+    /** Leaving an app or turning the device goes through screens that stand still for a moment. */
+    private fun atLeastMs(tool: String): Long = if (tool == "rn_press_button" || tool == "rn_rotate") 800 else 0
+
+    /** [tool] answering with the screen as well, unless `screen` is false. The action was done, so a screen that cannot be read is no failure. */
+    private fun showingScreen(tool: DocksideTool): DocksideTool = if (tool.name !in SHOWS_SCREEN) tool else DocksideTool(
+        tool.name, tool.description + " Answers with what is on the screen once it settles.",
+        tool.params + bool("screen", "Answer with the screen afterwards (see rn_screen)", true),
+    ) { ctx, args ->
+        val output = tool.run(ctx, args)
+        if (!args.boolean("screen")) output else ToolOutput(output.text + "\n" + ScreenReader.getInstance(ctx).describe(atLeastMs = atLeastMs(tool.name)), output.image)
     }
 
     /** Where every call is written, in the IDE's log folder (WebStorm) or the extension's (VS Code). */
@@ -246,6 +293,11 @@ object DocksideTools {
         DeviceManager.getInstance(ctx).session.value?.takeIf { it.status.value is SessionStatus.Streaming }
             ?: throw ToolError("No device is streaming. Select a device in the Dockside view or call rn_select_device.")
 
+    /** The session of a device that takes input: one shown without its helper is only looked at, and would swallow a tap. */
+    internal fun requireInput(ctx: DocksideContext) = requireSession(ctx).also {
+        if (!it.capabilities.interactive) throw ToolError("${it.device.name} is shown view only: Dockside cannot tap or type on it.")
+    }
+
     internal fun requireApp(ctx: DocksideContext) {
         if (RuntimeBridge.getInstance(ctx).client == null) throw ToolError("The app is not connected. Run it first.")
     }
@@ -285,6 +337,12 @@ object DocksideTools {
             if (streaming) "Selected ${device.label}." else "Selected ${device.label}, but it is not streaming yet."
         },
 
+        tool("rn_screen", "Lists what is on the device's screen, one element a line: its role, label, test ID (#id), value and state, the point to tap (\"at x,y\", fractions of the screen) and its size. " +
+            "Covers any app, native views and system alerts. The tools that drive the device answer with this themselves.") { ctx, _ ->
+            requireSession(ctx)
+            ScreenReader.getInstance(ctx).describe(whole = true)
+        },
+
         DocksideTool("rn_screenshot", "Saves a PNG screenshot of the device screen and returns its path (open the file to see it).", emptyList()) { ctx, _ ->
             requireSession(ctx)
             val file = RecordingService.getInstance(ctx).screenshot()
@@ -296,7 +354,7 @@ object DocksideTools {
             num("x", "0 = left edge, 1 = right edge"), num("y", "0 = top edge, 1 = bottom edge")) { ctx, args ->
             val x = fraction(args, "x")
             val y = fraction(args, "y")
-            val session = requireSession(ctx)
+            val session = requireInput(ctx)
             val point = TouchPoint(x, y)
             val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
             TouchEvent(TouchPhase.DOWN, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
@@ -309,7 +367,7 @@ object DocksideTools {
             num("fromX"), num("fromY"), num("toX"), num("toY"), int("durationMs", "Duration in milliseconds", 300)) { ctx, args ->
             val fromX = fraction(args, "fromX"); val fromY = fraction(args, "fromY")
             val toX = fraction(args, "toX"); val toY = fraction(args, "toY")
-            val session = requireSession(ctx)
+            val session = requireInput(ctx)
             val steps = (args.int("durationMs") / 16).coerceIn(4, 120)
             val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
             TouchEvent(TouchPhase.DOWN, listOf(TouchPoint(fromX, fromY))).also { session.touch(it); timeline.onTouch(it, "agent") }
@@ -324,7 +382,7 @@ object DocksideTools {
 
         tool("rn_type_text", "Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows.", str("text")) { ctx, args ->
             val text = args.string("text")
-            requireSession(ctx).key(KeyInput.Text(text))
+            requireInput(ctx).key(KeyInput.Text(text))
             dev.dockside.timeline.TimelineService.getInstance(ctx).onKey(KeyInput.Text(text), "agent")
             "Typed ${text.length} characters."
         },
@@ -332,7 +390,7 @@ object DocksideTools {
         tool("rn_press_key", "Presses a special key: Enter, Escape, Backspace, Tab, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight.", str("key")) { ctx, args ->
             val key = args.string("key")
             val special = SpecialKey.entries.firstOrNull { it.domKey.equals(key, ignoreCase = true) } ?: throw ToolError("Unknown key $key")
-            requireSession(ctx).key(KeyInput.Special(special))
+            requireInput(ctx).key(KeyInput.Special(special))
             dev.dockside.timeline.TimelineService.getInstance(ctx).onKey(KeyInput.Special(special), "agent")
             "Pressed $key."
         },
@@ -371,11 +429,12 @@ object DocksideTools {
         },
 
         DocksideTool("rn_sequence", "Runs several tools in one call, in order, for steps known in advance (tap, type, press Enter, swipe to scroll). " +
-            "Stops at the first step that fails and says which; the steps after it do not run. Returns each step's result and, unless screenshot is false, a screenshot taken after the last step.",
+            "Stops at the first step that fails and says which; the steps after it do not run. Returns each step's result and what is on the screen at the end.",
             listOf(
-                str("steps", "JSON array of steps, each {\"tool\": \"rn_tap\", \"args\": {\"x\": 0.5, \"y\": 0.4}, \"wait_ms\": 300}; args is optional; wait_ms is the pause after the step, $SEQUENCE_DEFAULT_WAIT_MS by default so the app takes in each step before the next, 0 to $SEQUENCE_MAX_WAIT_MS"),
-                bool("screenshot", "Take a screenshot after the last step", true),
-            )) { ctx, args -> runSequence(ctx, args.string("steps"), args.boolean("screenshot")) },
+                str("steps", "JSON array of steps, each {\"tool\": \"rn_tap\", \"args\": {\"x\": 0.5, \"y\": 0.4}, \"wait_ms\": 500}; args is optional; wait_ms is a fixed pause after the step, 0 to $SEQUENCE_MAX_WAIT_MS. Without it the next step runs once the screen settles, within about a second; two taps at the same point make a double tap"),
+                bool("screenshot", "Also take a screenshot after the last step", false),
+                bool("screen", "Answer with the screen at the end (see rn_screen)", true),
+            )) { ctx, args -> runSequence(ctx, args.string("steps"), args.boolean("screenshot"), args.boolean("screen")) },
 
         tool("rn_run_app", "Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.",
             bool("rebuild", "Force a native rebuild", false),
@@ -604,5 +663,5 @@ object DocksideTools {
             r.notes.forEach { out.append("\nNote: $it") }
             out.toString()
         },
-    ) + DebugTools.all).map(::logged).map(::hinted) }
+    ) + DebugTools.all).map(::showingScreen).map(::logged).map(::hinted) }
 }
