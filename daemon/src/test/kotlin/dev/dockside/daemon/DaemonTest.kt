@@ -901,9 +901,10 @@ class DaemonTest {
     fun `store checks answer that there is no app, then read an Expo project in display order`() {
         hello(1)
         reply(1)
-        client.write("""{"jsonrpc":"2.0","id":2,"method":"release.storeChecks","params":{}}""")
+        // One at a time: two answers come in any order, and [reply] drops those it does not look for.
         client.write("""{"jsonrpc":"2.0","id":20,"method":"release.getStoreChecks","params":{}}""")
         assertEquals("", reply(20)["result"]!!.jsonObject["summary"]!!.jsonPrimitive.content)
+        client.write("""{"jsonrpc":"2.0","id":2,"method":"release.storeChecks","params":{}}""")
         assertEquals("No React Native app in this project.", reply(2)["result"]!!.jsonObject["error"]!!.jsonPrimitive.content)
 
         File(root, "package.json").writeText("""{"name":"shop","dependencies":{"expo":"~54.0.0","react-native":"0.81.0"}}""")
