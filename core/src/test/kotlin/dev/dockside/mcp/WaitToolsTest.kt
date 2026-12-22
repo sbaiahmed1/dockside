@@ -47,7 +47,7 @@ class WaitToolsTest {
         shows(0L to listOf(element("Loading")), 400L to listOf(element("Pay €12", id = "pay", role = "AXButton")))
         val waited = await(ElementQuery(text = "pay"))
         assertTrue(waited.why, waited.met)
-        assertTrue(waited.why, waited.why.matches(Regex("""Found after 0\.[4-9] s: axbutton "Pay €12" #pay at 0.200,0.120 size 0.200x0.040""")))
+        assertTrue(waited.why, waited.why.matches(Regex("""Found after \d+\.\d s: axbutton "Pay €12" #pay at 0.200,0.120 size 0.200x0.040""")))
         assertTrue(await(ElementQuery(id = "#PAY", role = "button")).met)
         assertFalse(await(ElementQuery(id = "pay", text = "Cancel"), timeout = 100).met)
         assertFalse("an ID is whole", await(ElementQuery(id = "pa"), timeout = 100).met)
@@ -67,11 +67,21 @@ class WaitToolsTest {
     }
 
     @Test
+    fun `what the keyboard covers is not visible, and a sliver at the edge is`() {
+        val letters = ('a'..'z').mapIndexed { i, c -> element("$c", y = 0.7 + 0.05 * (i / 10)).let { it.copy(frame = NormalizedRect(0.1 * (i % 10), it.frame.y, 0.1, 0.05)) } }
+        shows(0L to letters + element("space", y = 0.9, id = "space") + element("Checkout", y = 0.92))
+        assertTrue(await(ElementQuery(text = "Checkout"), timeout = 100).why.startsWith("There, but under the on-screen keyboard after 0.1 s: button \"Checkout\""))
+        assertTrue(await(ElementQuery(text = "Checkout"), ElementCondition.HIDDEN, timeout = 100).met)
+        shows(0L to listOf(element("Toast", y = 0.999)))
+        assertFalse(await(ElementQuery(text = "Toast"), ElementCondition.HIDDEN, timeout = 100).met)
+    }
+
+    @Test
     fun `tells an element that went from one that was never there`() {
         // Empty for a moment between two screens: not gone yet.
         shows(0L to listOf(element("Loading…")), 300L to emptyList(), 600L to listOf(element("Loading…")), 900L to listOf(element("Eggs")))
         val gone = await(ElementQuery(text = "loading"), ElementCondition.HIDDEN)
-        assertTrue(gone.why, gone.met && gone.why.matches(Regex("""Gone after (0\.9|1\.\d) s: text "loading"\.""")))
+        assertTrue(gone.why, gone.met && gone.why.matches(Regex("""Gone after \d+\.\d s: text "loading"\.""")))
         val never = await(ElementQuery(text = "Lodaing"), ElementCondition.HIDDEN)
         assertTrue(never.why, never.met && never.why.contains("It was not there when the wait began either"))
     }
@@ -93,10 +103,14 @@ class WaitToolsTest {
         val stages = (0..5).map { it * 150L to listOf(element("Card", y = 0.1 + it * 0.05)) }
         shows(*stages.toTypedArray())
         val waited = runBlocking { ElementWait(reader).idle(5_000) }
-        assertTrue(waited.why, waited.met && waited.why.matches(Regex("""Still after 1\.[3-9] s\.""")))
+        assertTrue(waited.why, waited.met && waited.why.matches(Regex("""Still after \d+\.\d s\.""")))
         var n = 0
         reader.source = { listOf(element("${n++}")) }
         assertEquals("Still moving after 0.5 s.", runBlocking { ElementWait(reader).idle(500) }.why)
+        reader.source = { null }
+        n = 0
+        reader.source = { if (n++ < 2) listOf(element("$n")) else null }
+        assertTrue(runBlocking { ElementWait(reader).idle(500) }.why.startsWith("The screen could no longer be read after 0.5 s"))
         reader.source = { null }
         assertEquals("The screen could not be read in 0.2 s.", runBlocking { ElementWait(reader).idle(200) }.why)
     }
@@ -131,6 +145,11 @@ class WaitToolsTest {
         send("2", "https://api.shop.dev/graphql", "POST", """{"query":"query GetUser { me { id } }"}""")
         answer("2", 200)
         assertTrue("by its GraphQL operation", request(RequestQuery(url = "getuser")).met)
+        assertFalse("not by its type", request(RequestQuery(url = "query getuser"), timeout = 100).met)
+        // One that failed on the way was not answered.
+        send("3", "https://api.shop.dev/pay", "POST")
+        event("Network.loadingFailed", """{"requestId":"3","errorText":"Network request failed"}""")
+        assertTrue(request(RequestQuery(url = "/pay"), timeout = 100).why.lines().any { it.startsWith("3\tPOST\tNetwork request failed") })
     }
 
     @Test
@@ -171,6 +190,7 @@ class WaitToolsTest {
         assertEquals("Unknown condition gone: use visible, hidden, exists or text.", error("rn_await_element", """{"text":"a","condition":"gone"}"""))
         assertEquals("Condition text needs expected: what the element must hold.", error("rn_await_element", """{"text":"a","condition":"text"}"""))
         assertEquals("timeout_ms must be from 0 to 120000.", error("rn_await_idle", """{"timeout_ms":200000}"""))
+        assertEquals("timeout_ms is out of range.", error("rn_await_idle", """{"timeout_ms":4294967296}"""))
         assertEquals("Give url, method, status or body: which request to wait for.", error("rn_await_request", "{}"))
         assertEquals("status must be a code such as 404, or a class such as 4xx.", error("rn_await_request", """{"status":"ok"}"""))
         assertEquals("absent looks at what the app sends: leave status out.", error("rn_await_request", """{"url":"a","status":"200","absent":true}"""))

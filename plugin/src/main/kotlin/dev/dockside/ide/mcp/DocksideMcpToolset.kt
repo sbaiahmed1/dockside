@@ -123,7 +123,7 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_await_idle")
     @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Waits until the device's screen stands still: nothing on it was added, removed or moved for 600 ms. For the end of an animation or a transition. A spinner whose label stays the same does not count as moving. Answers with what is on the screen once it settles.")
+    @McpDescription("Waits until the device's screen stands still: nothing on it moved or changed, texts included, for 600 ms. For the end of an animation or a transition. A spinner whose label stays the same does not count as moving. Answers with what is on the screen once it settles.")
     suspend fun awaitIdle(
         @McpDescription("How long to wait, 0 to 120000") timeout_ms: Int = 5_000,
         @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true,

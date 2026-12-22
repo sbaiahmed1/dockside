@@ -184,7 +184,7 @@ object DocksideTools {
         val steps = parseSteps(json)
         val lines = mutableListOf<String>()
         var image: java.io.File? = null
-        val drives = steps.any { HINTS[it.tool]?.readOnly != true }
+        val drives = steps.any { HINTS[it.tool]?.readOnly != true || it.tool in WAITS }
         for ((i, step) in steps.withIndex()) {
             val output = try {
                 call(ctx, step.tool, withoutScreen(step))
@@ -257,7 +257,8 @@ object DocksideTools {
         } catch (e: WaitTools.NotMet) {
             throw if (args.boolean("screen")) ToolError(e.message + "\n" + ScreenReader.getInstance(ctx).describe(acted = false)) else e
         }
-        if (!args.boolean("screen")) output else ToolOutput(output.text + "\n" + ScreenReader.getInstance(ctx).describe(atLeastMs = atLeastMs(tool.name), acted = HINTS[tool.name]?.readOnly != true), output.image)
+        val reads = HINTS[tool.name]?.readOnly == true
+        if (!args.boolean("screen")) output.also { if (!reads) ScreenReader.getInstance(ctx).actedWithoutLooking() } else ToolOutput(output.text + "\n" + ScreenReader.getInstance(ctx).describe(atLeastMs = atLeastMs(tool.name), acted = !reads), output.image)
     }
 
     /** Where every call is written, in the IDE's log folder (WebStorm) or the extension's (VS Code). */

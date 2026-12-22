@@ -6,12 +6,14 @@ data class RequestQuery(val url: String = "", val method: String = "", val statu
 
     /** Whether it is the one asked for, as far as what was sent tells. */
     fun matchesSent(r: NetworkRequest): Boolean =
-        (url.isBlank() || r.url.contains(url.trim(), ignoreCase = true) || r.graphql.any { it.label.contains(url.trim(), ignoreCase = true) }) &&
+        (url.isBlank() || r.url.contains(url.trim(), ignoreCase = true) || r.graphql.any { it.name?.contains(url.trim(), ignoreCase = true) == true }) &&
             (method.isBlank() || r.method.equals(method.trim(), ignoreCase = true))
 
-    /** Whether it was also answered as asked. */
-    fun matches(r: NetworkRequest): Boolean = matchesSent(r) && r.finished && matchesStatus(r.status) &&
-        (body.isBlank() || r.requestBody?.contains(body, ignoreCase = true) == true || r.responseBody?.contains(body, ignoreCase = true) == true)
+    /** Whether it was also answered as asked, its body aside: one that failed on the way was not answered. */
+    fun matchesAnswer(r: NetworkRequest): Boolean = matchesSent(r) && r.finished && r.error == null && r.status != null && matchesStatus(r.status)
+
+    /** Whether [text], a request's or a response's body, holds what is asked. */
+    fun matchesBody(text: String?): Boolean = body.isBlank() || text?.contains(body, ignoreCase = true) == true
 
     /** [status] as a number, or a class such as 4xx. */
     private fun matchesStatus(actual: Int?): Boolean {
