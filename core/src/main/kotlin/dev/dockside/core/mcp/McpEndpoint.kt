@@ -79,17 +79,35 @@ class McpEndpoint<P>(
                     for (t in tools()) add(t.listing())
                 }
             }
-            "tools/call" -> call(params, headers("X-Dockside-Project"), headers(SESSION)?.takeIf { it.isNotBlank() && it.length <= MAX_SESSION })
+            "tools/call" -> call(params, headers("X-Dockside-Project"), session(headers))
             else -> return Reply(200, error(id, -32601, "Unknown method $name."))
         }
         return Reply(200, buildJsonObject {
             put("jsonrpc", "2.0")
             put("id", id)
             put("result", result)
-        }.toString(), if (name == "initialize") mapOf(SESSION to java.util.UUID.randomUUID().toString()) else emptyMap())
+        }.toString(), if (name == "initialize") mapOf(SESSION to newSession(params)) else emptyMap())
     }
 
-    private fun call(params: JsonObject, projectPath: String?, session: String?): JsonObject {
+    /** The names of the programs that connected, by the session given to them. */
+    private val clients = object : LinkedHashMap<String, String>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > MAX_CLIENTS
+    }
+
+    private fun session(headers: (String) -> String?): McpSession? {
+        val id = headers(SESSION)?.takeIf { it.isNotBlank() && it.length <= MAX_SESSION } ?: return null
+        return McpSession(id, headers(CLIENT) ?: synchronized(clients) { clients[id] })
+    }
+
+    /** A new session for a client that says who it is in [params]. */
+    private fun newSession(params: JsonObject): String {
+        val id = java.util.UUID.randomUUID().toString()
+        val name = ((params["clientInfo"] as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull
+        if (name != null) synchronized(clients) { clients[id] = name.take(MAX_SESSION) }
+        return id
+    }
+
+    private fun call(params: JsonObject, projectPath: String?, session: McpSession?): JsonObject {
         val name = (params["name"] as? JsonPrimitive)?.contentOrNull ?: return failure("No tool named.")
         val arguments = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())
         val project = when (val chosen = chooseProject(projectPath)) {
@@ -98,7 +116,7 @@ class McpEndpoint<P>(
         }
         val tool = tools().firstOrNull { it.name == name } ?: return failure("Unknown tool $name.")
         return try {
-            val output = runBlocking(session?.let(::McpSession) ?: EmptyCoroutineContext) { tool.call(project, arguments) }
+            val output = runBlocking(session ?: EmptyCoroutineContext) { tool.call(project, arguments) }
             buildJsonObject {
                 putJsonArray("content") {
                     output.image?.let { file -> image(file)?.let { data -> addJsonObject { put("type", "image"); put("data", data); put("mimeType", "image/jpeg") } } }
@@ -149,6 +167,9 @@ class McpEndpoint<P>(
 
         /** MCP's own header for the session: `initialize` answers with one, and clients send it back. */
         const val SESSION = "Mcp-Session-Id"
+        /** The program that a client passes calls on for (`dockside-mcp`), as it named itself. */
+        const val CLIENT = "X-Dockside-Client"
+        private const val MAX_CLIENTS = 64
         /** A longer name is no name: cut, two clients could share one. */
         private const val MAX_SESSION = 256
 

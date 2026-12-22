@@ -59,6 +59,13 @@ What this does not cover:
 - **Short values.** Fewer than four characters are not hidden, and fewer than six only where they stand alone, as in `"pin":"4711"`.
 - **An agent that wants the value.** Code it runs in the app can read it and write it in another form.
 
+## Several agents
+
+One agent at a time drives a device. It has the device from its first tap, launch or other change until a minute after its
+last one, also across editors: WebStorm and VS Code share `~/.dockside/leases`. Another agent's tool fails, and says who
+has the device and for how long. Tools that only read, such as `rn_screen` and `rn_logs`, always work, and you are never
+held back in the editor. Subagents that share one connection count as one agent.
+
 ## What an agent called
 
 Dockside writes every tool call that reaches it to `dockside-mcp-calls.log`: the time, the project, the tool, how

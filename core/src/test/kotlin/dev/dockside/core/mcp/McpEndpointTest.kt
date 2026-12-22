@@ -28,7 +28,7 @@ class McpEndpointTest {
         },
         McpTool<String>("oops", "Fails as a mistake.", emptyList(), ToolHints(readOnly = true, openWorld = false, alwaysLoad = true)) { _, _ -> throw ToolError("Select a device first.") },
         McpTool<String>("crash", "Fails.", emptyList()) { _, _ -> error("boom") },
-        McpTool<String>("who", "Says whose call it is.", emptyList()) { _, _ -> ToolOutput("${kotlinx.coroutines.currentCoroutineContext()[McpSession]?.id}") },
+        McpTool<String>("who", "Says whose call it is.", emptyList()) { _, _ -> kotlinx.coroutines.currentCoroutineContext()[McpSession].let { ToolOutput("${it?.id}" + it?.client?.let { c -> " of $c" }.orEmpty()) } },
     )
     private var open = listOf(project("app", "/work/app"))
     private val http = McpHttp(McpEndpoint("secret", "1.2.3", { tools }, { open }, "Use echo."), 0)
@@ -89,6 +89,10 @@ class McpEndpointTest {
         assertEquals("mine", call("who", "{}", McpEndpoint.SESSION, "mine").text())
         // Two long names are not cut into the same one: they are no names.
         assertEquals("null", call("who", "{}", McpEndpoint.SESSION, "x".repeat(300) + "1").text())
+        // Its program's name, as told to initialize or passed on by dockside-mcp, in one plain line.
+        val named = post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"Visual Studio Code","version":"1"}}}""").headers().firstValue(McpEndpoint.SESSION).get()
+        assertEquals("$named of Visual Studio Code", call("who", "{}", McpEndpoint.SESSION, named).text())
+        assertEquals("mine of claude-code  v2", call("who", "{}", McpEndpoint.SESSION, "mine", McpEndpoint.CLIENT, "claude-code \"v2\"").text())
         // None is needed.
         assertEquals("null", call("who").text())
     }

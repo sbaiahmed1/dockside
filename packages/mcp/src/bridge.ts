@@ -53,6 +53,8 @@ export class Bridge {
   private nextId = 1;
   /** Names this agent to Dockside, which then sends it only what changed since the screen it last sent it. */
   private readonly session = randomUUID();
+  /** The program this runs for, as it named itself: told to another agent that wants the same device. */
+  private client: string | null = null;
   private listed: string | null = null;
   private connection: string | null = null;
 
@@ -73,6 +75,7 @@ export class Bridge {
   private async result(method: string, params: any): Promise<object> {
     switch (method) {
       case "initialize":
+        if (typeof params.clientInfo?.name === "string") this.client = params.clientInfo.name.replace(/[^\x20-\x7e]/g, " ").slice(0, 60);
         return {
           protocolVersion: MCP_VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : MCP_VERSIONS[MCP_VERSIONS.length - 1],
           capabilities: { tools: { listChanged: true } },
@@ -120,6 +123,7 @@ export class Bridge {
         Authorization: `Bearer ${instance.token}`,
         "X-Dockside-Project": project,
         "Mcp-Session-Id": this.session,
+        ...(this.client ? { "X-Dockside-Client": this.client } : {}),
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: this.nextId++, method, params }),
       signal: AbortSignal.timeout(CALL_TIMEOUT),
