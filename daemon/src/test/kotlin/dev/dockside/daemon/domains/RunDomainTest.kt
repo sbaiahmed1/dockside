@@ -40,9 +40,14 @@ class RunDomainTest {
     private fun JsonObject.method() = this["method"]!!.jsonPrimitive.content
     private fun JsonObject.param(name: String) = this["params"]!!.jsonObject[name]?.jsonPrimitive?.content
 
-    private fun waitFor(method: String) {
-        val deadline = System.currentTimeMillis() + 10_000
-        while (messages().none { it.method() == method } && System.currentTimeMillis() < deadline) Thread.sleep(20)
+    private fun waitFor(method: String) = waitUntil(method) { messages().any { it.method() == method } }
+
+    private fun waitUntil(what: String, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + 30_000
+        while (!condition()) {
+            assertTrue("no $what after 30 s", System.currentTimeMillis() < deadline)
+            Thread.sleep(20)
+        }
     }
 
     private fun sh(script: String) = ManagedProcess(listOf("sh", "-c", script))
@@ -71,7 +76,40 @@ class RunDomainTest {
         // got before it was shown: written after that, stdout and stderr are read apart and either may come first.
         assertEquals(1, Regex("oops\n").findAll(text).count())
         assertEquals((1..2000).joinToString("") { "$it\n" }, text.replace("oops\n", ""))
+    }
+
+    @Test
+    fun `output that comes in a burst goes out in few messages`() {
+        hub.subscribe(listOf("process/output"))
+        val flow = MutableStateFlow<ManagedProcess?>(null)
+        domain.follow(scope, hub, flow, ProcessKind.BUILD) { "/logs/build.log" }
+        // seq writes its lines in blocks. A shell loop writes them one by one, and a busy machine then sends each on its own.
+        val process = sh("seq 1 2000")
+        flow.value = process
+        waitFor("process/started")
+        process.start()
+        waitFor("process/exited")
+        val output = messages().filter { it.method() == "process/output" && it.param("stream") != "system" }
+        assertEquals((1..2000).joinToString("") { "$it\n" }, output.joinToString("") { it.param("text")!! })
         assertTrue("${output.size} messages for 2000 lines", output.size < 200)
+    }
+
+    @Test
+    fun `a process shown while it tells its listeners that it ended still sends its exit`() {
+        val flow = MutableStateFlow<ManagedProcess?>(null)
+        domain.follow(scope, hub, flow, ProcessKind.BUILD) { "/logs/build.log" }
+        val process = sh("exit 4")
+        process.addListener(object : ManagedProcess.Listener {
+            override fun onExit(exitCode: Int) {
+                // Shown now, it is too late for its listeners, and the process does not count as ended yet.
+                flow.value = process
+                waitFor("process/started")
+            }
+        })
+        process.start()
+        waitFor("process/exited")
+        assertEquals(listOf("process/started", "process/exited"), messages().map { it.method() })
+        assertEquals("4", messages().last().param("exitCode"))
     }
 
     @Test
@@ -79,13 +117,15 @@ class RunDomainTest {
         hub.subscribe(listOf("process/output"))
         val flow = MutableStateFlow<ManagedProcess?>(null)
         domain.follow(scope, hub, flow, ProcessKind.BUILD) { "/logs/build.log" }
-        val process = sh("sleep 0.3; echo out; sleep 0.1; echo err >&2")
+        val process = sh("echo out; echo err >&2")
         flow.value = process
-        Thread.sleep(100)
+        waitFor("process/started")
         process.start()
         waitFor("process/exited")
         val output = messages().filter { it.method() == "process/output" && it.param("stream") != "system" }
-        assertEquals(listOf("stdout" to "out\n", "stderr" to "err\n"), output.map { it.param("stream") to it.param("text") })
+        // Read apart, so either may come first.
+        assertEquals(setOf("stdout" to "out\n", "stderr" to "err\n"), output.map { it.param("stream") to it.param("text") }.toSet())
+        assertEquals(2, output.size)
     }
 
     @Test
@@ -93,7 +133,7 @@ class RunDomainTest {
         val flow = MutableStateFlow<ManagedProcess?>(null)
         domain.follow(scope, hub, flow, ProcessKind.METRO) { "/logs/metro.log" }
         val process = sh("exit 7").start()
-        process.waitFor(5_000)
+        assertEquals(7, process.waitFor(30_000))
         flow.value = process
         waitFor("process/exited")
         flow.value = null

@@ -101,15 +101,11 @@ class RunDomain(private val context: () -> DocksideContext) : Domain {
                 override fun onOutput(stream: ManagedProcess.Stream, text: String) {
                     pieces.trySend(Piece.Output(stream, text))
                 }
-
-                override fun onExit(exitCode: Int) {
-                    pieces.trySend(Piece.Exit(exitCode))
-                    pieces.close()
-                }
             })
-            // Ended before (or while) the listener was added: its exit may never reach the listener.
-            if (process.isTerminated) {
-                pieces.trySend(Piece.Exit(process.exitCode.get()))
+            // Not the listener's onExit: a process that is ending while the listener is added never calls it. This comes
+            // after all of the output, at once when the process has ended already.
+            process.exitCode.thenAccept {
+                pieces.trySend(Piece.Exit(it))
                 pieces.close()
             }
             alive[id] = started
