@@ -306,6 +306,12 @@ object DocksideTools {
 
     private val leases = DeviceLeases()
 
+    /** The device with [id], also when nobody listed the devices yet, or not since it was made. */
+    private suspend fun known(devices: DeviceManager, id: String): DeviceDescriptor? {
+        fun find() = devices.devices.value.firstOrNull { it.id == id }
+        return find() ?: run { devices.refresh().join(); find() }
+    }
+
     private fun inUse(device: DeviceDescriptor, lease: DeviceLeases.Lease) = ToolError(
         "${device.name} is being used by another agent (${lease.name}). " +
             (lease.secondsLeft(System.currentTimeMillis())?.let { "It is free in $it s if that agent does nothing more" } ?: "It is running a tool there now") +
@@ -326,7 +332,7 @@ object DocksideTools {
         val id = session?.id ?: "unnamed"
         val devices = DeviceManager.getInstance(ctx)
         val current = devices.selected.value
-        val target = if (tool.name != "rn_select_device") current else devices.devices.value.firstOrNull { it.id == args.string("id") }
+        val target = if (tool.name != "rn_select_device") current else known(devices, args.string("id"))
         // Both at once, so that nobody takes the old one while this one still shows it.
         val taken = listOfNotNull(target, current).distinctBy { it.id }
         val hold = try {
@@ -432,7 +438,7 @@ object DocksideTools {
             str("id", "Device id from rn_list_devices (simulator UDID or AVD name)")) { ctx, args ->
             val id = args.string("id")
             val manager = DeviceManager.getInstance(ctx)
-            val device = manager.devices.value.firstOrNull { it.id == id } ?: throw ToolError("Unknown device $id")
+            val device = known(manager, id) ?: throw ToolError("Unknown device $id")
             when (val status = manager.show(device, 5.minutes)) {
                 is SessionStatus.Streaming -> "Selected ${device.label}."
                 is SessionStatus.Failed -> throw ToolError("Could not show ${device.label}: ${status.message}")
