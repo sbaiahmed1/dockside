@@ -21,7 +21,7 @@ class StatusToolTest {
         val ctx = testContext("status")
         try {
             val text = runBlocking { DocksideTools.call(ctx, "rn_status", JsonObject(emptyMap())).text }
-            assertTrue(text, text.startsWith("App: no React Native or Expo app found in this project.\nDevice: none selected. Pick one with rn_list_devices"))
+            assertTrue(text, text.startsWith("App: no React Native or Expo app found in this project. Open the app's own folder in the editor.\nDevice: none selected. Pick one with rn_list_devices"))
             assertTrue(text, "Running app: not connected. Start it with rn_run_app." in text)
             assertTrue(text, "\nAndroid SDK: " in text)
         } finally {
@@ -59,8 +59,10 @@ class StatusToolTest {
         try {
             assertTrue(StatusTool.android(null).startsWith("Android SDK: not found."))
             assertEquals("Android SDK: $root, without adb. Install its Platform-Tools.", StatusTool.android(AndroidSdk(root)))
-            root.resolve("platform-tools").mkdir()
-            root.resolve("platform-tools/adb").apply { writeText(""); setExecutable(true) }
+            fun tool(path: String) = root.resolve(path).apply { parentFile.mkdirs(); writeText(""); setExecutable(true) }
+            tool("platform-tools/adb")
+            assertTrue(StatusTool.android(AndroidSdk(root)).startsWith("Android SDK: $root, without the emulator"))
+            tool("emulator/emulator")
             assertEquals("Android SDK: $root", StatusTool.android(AndroidSdk(root)))
         } finally {
             root.deleteRecursively()

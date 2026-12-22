@@ -24,7 +24,7 @@ internal object StatusTool {
         val runner = AppRunner.getInstance(ctx)
         val app = RnProjectDetector.detect(ctx)
         return listOfNotNull(
-            if (app == null) "App: no React Native or Expo app found in this project."
+            if (app == null) "App: no React Native or Expo app found in this project. Open the app's own folder in the editor."
             else "App: ${app.name}" + listOfNotNull(app.reactNativeVersion?.let { "React Native $it" }, app.expoVersion?.let { "Expo $it" }).joinToString().let { if (it.isEmpty()) "" else " ($it)" },
             device(devices.selected.value, devices.session.value?.status?.value),
             running(runner.state.value, RuntimeBridge.getInstance(ctx).state.value is BridgeState.Connected),
@@ -69,6 +69,8 @@ internal object StatusTool {
     internal fun android(sdk: AndroidSdk?): String = when {
         sdk == null -> "Android SDK: not found. Android devices need it: install it with Android Studio, or set ANDROID_HOME."
         !sdk.adb.canExecute() -> "Android SDK: ${sdk.root}, without adb. Install its Platform-Tools."
+        // Dockside lists no Android device without it, phones included.
+        !sdk.emulator.canExecute() -> "Android SDK: ${sdk.root}, without the emulator, which Dockside needs for any Android device. Install it with Android Studio's SDK Manager."
         else -> "Android SDK: ${sdk.root}"
     }
 }
