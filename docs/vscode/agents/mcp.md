@@ -19,7 +19,7 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
   of its own), only so that tools can tell agents apart; `POST` only (405 with `Allow: POST`); `Origin` must be loopback (403); `Authorization:
   Bearer <token>` (401); methods `initialize` (versions `2024-11-05`, `2025-03-26`, `2025-06-18`; capability
   `tools`; `serverInfo` `dockside`; `instructions` from `DocksideTools.INSTRUCTIONS`), `ping`, `tools/list` (each tool
-  with `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) and, for the eight that
+  with `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) and, for the nine that
   see and drive the device, `_meta` `anthropic/alwaysLoad`, from `DocksideTools.HINTS`; the IDE toolset carries the same hints
   as `@McpToolHints`), `tools/call` (project from `X-Dockside-Project`, the
   innermost open project containing it, else the only one; image content as JPEG ≤ 1280 px, then text;
@@ -67,6 +67,14 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
   after three such answers, five minutes, or on another device. A client without a session always gets it whole.
 - In `rn_sequence` the next step runs once the screen settles, within 1 s, instead of after a fixed 300 ms (`wait_ms` sets
   a fixed pause). Steps that only read are not waited for, and two taps at the same point are 80 ms apart, a double tap.
+- `core/…/mcp/WaitTools.kt` waits so that an agent does not take one screenshot after another. A wait that ends without
+  what it waited for is an error that says what was there instead; in `rn_sequence` it stops the steps after it.
+  - `rn_await_element` (`screen/ElementWait.kt`): by text, test ID or role; visible, hidden, exists (also outside the
+    screen) or holding a text. A `hidden` that was never visible says so, since a misspelt text is hidden too.
+  - `rn_await_idle`: nothing on the screen was added, removed or moved for 0.6 s.
+  - `rn_await_request` (`network/RequestWait.kt`): a request by URL or GraphQL operation, method, status (`201`, `4xx`) or
+    body, answered; or, with `absent`, that none is sent. Requests sent up to 3 s before the call count (`since_ms`), so
+    it can follow the tap that sends one. The app's first requests, before Dockside is connected, are not seen.
 - Input tools fail on a device that is shown view only, instead of answering "Tapped".
 
 ## Core work

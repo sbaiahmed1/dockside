@@ -25,15 +25,20 @@ object ScreenText {
         return if (letters.size >= MIN_LETTERS) letters.minOf { it.frame.y } else null
     }
 
+    /** The part of [e] on the screen, which is what can be tapped: left, top, right and bottom. */
+    private fun shown(e: NativeElement): List<Double> = listOf(e.frame.x, e.frame.y, e.frame.x + e.frame.width, e.frame.y + e.frame.height).map { it.coerceIn(0.0, 1.0) }
+
+    fun isVisible(e: NativeElement): Boolean = shown(e).let { (left, top, right, bottom) -> right - left >= MIN_SIZE && bottom - top >= MIN_SIZE }
+
+    /** [e] in one line, saying so when it lies outside the screen. */
+    fun describe(e: NativeElement): String = if (isVisible(e)) text(e) else text(e).substringBeforeLast(" at ") + " (outside the screen)"
+
     /** Null for an element that says nothing, or that lies outside the screen. */
-    private fun line(e: NativeElement): String? {
-        // Only the part on the screen can be tapped.
-        val left = e.frame.x.coerceIn(0.0, 1.0)
-        val top = e.frame.y.coerceIn(0.0, 1.0)
-        val right = (e.frame.x + e.frame.width).coerceIn(0.0, 1.0)
-        val bottom = (e.frame.y + e.frame.height).coerceIn(0.0, 1.0)
-        if (right - left < MIN_SIZE || bottom - top < MIN_SIZE) return null
-        if (e.label.isBlank() && e.value.isBlank() && e.identifier.isBlank() && !e.interactive) return null
+    private fun line(e: NativeElement): String? =
+        if (!isVisible(e) || (e.label.isBlank() && e.value.isBlank() && e.identifier.isBlank() && !e.interactive)) null else text(e)
+
+    private fun text(e: NativeElement): String {
+        val (left, top, right, bottom) = shown(e)
         return buildString {
             append(role(e.role))
             if (e.label.isNotBlank()) append(" ").append(quoted(e.label))
@@ -48,7 +53,7 @@ object ScreenText {
     }
 
     /** As the platform names it, in lower case; iOS calls what has no role a GenericElement. */
-    private fun role(name: String) = name.lowercase(Locale.ROOT).takeUnless { it.isBlank() || it == "genericelement" } ?: "element"
+    fun role(name: String) = name.lowercase(Locale.ROOT).takeUnless { it.isBlank() || it == "genericelement" } ?: "element"
 
     private fun quoted(text: String): String {
         val flat = text.trim().replace(Regex("\\s+"), " ")
