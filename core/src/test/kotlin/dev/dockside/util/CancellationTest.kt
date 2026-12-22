@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.TimeUnit
 import kotlin.time.Duration.Companion.seconds
 
 /** A cancelled coroutine blocked on a process ends at once, as the IDE waits for it before unloading the plugin. */
@@ -24,7 +25,8 @@ class CancellationTest {
         val started = System.nanoTime()
         withTimeout(5.seconds) { job.cancelAndJoin() }
         assertTrue("took ${(System.nanoTime() - started) / 1_000_000} ms", System.nanoTime() - started < 3_000_000_000L)
-        assertFalse(process.isAlive)
+        // The read ends when the process lets go of its output, a moment before the process itself is gone.
+        assertTrue("still running", process.waitFor(10, TimeUnit.SECONDS))
     }
 
     @Test
