@@ -220,10 +220,10 @@ internal object DebugTools {
             stores(ctx, args.string("store")).joinToString("\n\n") { s ->
                 buildString {
                     append("${s.name} (${s.kind}, id ${s.id})${if (s.canJump) ", time travel with rn_state_jump" else ""}\n")
-                    append("State: ").append(s.state.take(limit)).append(if (s.state.length > limit) "… (truncated)\n" else "\n")
+                    append("State: ").append(Secrets.of(ctx).hideAndCut(s.state, limit)).append(if (s.state.length > limit) "… (truncated)\n" else "\n")
                     s.history.takeLast(args.int("history").coerceIn(0, 500)).forEach { e ->
-                        append("  #${e.seq} ${e.label}${e.payload?.let { " payload ${it.toString().take(300)}" }.orEmpty()}\n")
-                        e.changes.take(8).forEach { c -> append("      ${c.kind} ${c.pathText}: ${c.before?.toString()?.take(120) ?: "-"} → ${c.after?.toString()?.take(120) ?: "-"}\n") }
+                        append("  #${e.seq} ${e.label}${e.payload?.let { " payload ${Secrets.of(ctx).hideAndCut(it.toString(), 300)}" }.orEmpty()}\n")
+                        e.changes.take(8).forEach { c -> append("      ${c.kind} ${c.pathText}: ${c.before?.toString()?.let { Secrets.of(ctx).hideAndCut(it, 120) } ?: "-"} → ${c.after?.toString()?.let { Secrets.of(ctx).hideAndCut(it, 120) } ?: "-"}\n") }
                         if (e.changeCount > 8) append("      … ${e.changeCount - 8} more changes\n")
                     }
                 }.trimEnd()
@@ -258,7 +258,7 @@ internal object DebugTools {
             buildString {
                 contents.stores.forEach { s ->
                     append("${s.label} (store ${s.kind}${s.id?.let { ":$it" }.orEmpty()}), ${s.entries.size} entries\n")
-                    s.entries.forEach { e -> append("  ${e.key}\t${e.value?.take(2000) ?: "(null)"}\n") }
+                    s.entries.forEach { e -> append("  ${e.key}\t${e.value?.let { Secrets.of(ctx).hideAndCut(it, 2000) } ?: "(null)"}\n") }
                 }
                 if (contents.databases.isNotEmpty()) append("SQLite databases (query with rn_sqlite): ${contents.databases.joinToString()}\n")
             }.trimEnd().ifEmpty { "No storage found." }
@@ -289,7 +289,7 @@ internal object DebugTools {
                     append("${c.time} ${c.platform} ${c.title}${c.reason?.let { ": $it" }.orEmpty()}\n")
                     c.frames.take(25).forEach { f -> append("  ${f.text}${f.file?.let { "  ($it:${f.line})" }.orEmpty()}\n") }
                 }
-                if (args.boolean("raw")) append("\nFull report:\n").append(crashes.first().raw.take(100_000))
+                if (args.boolean("raw")) append("\nFull report:\n").append(Secrets.of(ctx).hideAndCut(crashes.first().raw, 100_000))
             }.trimEnd()
         },
 
@@ -545,7 +545,7 @@ internal object DebugTools {
                 a.name to (dev.dockside.apptools.AppToolsService.value(a, raw.content) ?: throw ToolError("${a.name} must be a ${a.type}."))
             }.toMap()
             val answer = service.run(command, values)
-            if (answer.ok) answer.value.toString().take(100_000) else throw ToolError("${command.name} failed: ${answer.error}")
+            if (answer.ok) Secrets.of(ctx).hideAndCut(answer.value.toString(), 100_000) else throw ToolError("${command.name} failed: ${answer.error}")
         },
 
         tool("rn_app_panel", "Reads a panel the app registered (see rn_app_tools): its data now, as JSON.",
@@ -556,7 +556,7 @@ internal object DebugTools {
             val panel = tools.panels.firstOrNull { it.name.equals(args.string("name"), ignoreCase = true) }
                 ?: throw ToolError("No panel ${args.string("name")}. Panels: ${tools.panels.joinToString { it.name }.ifEmpty { "none" }}")
             val answer = service.read(panel)
-            if (answer.ok) answer.value.toString().take(100_000) else throw ToolError("${panel.name} could not be read: ${answer.error}")
+            if (answer.ok) Secrets.of(ctx).hideAndCut(answer.value.toString(), 100_000) else throw ToolError("${panel.name} could not be read: ${answer.error}")
         },
 
         tool("rn_timeline", "What happened in the app recently, on one time axis, oldest first: touches, keys and buttons (from the user or an agent), route changes, launches and reloads, console logs, network requests, state actions, slow frames, errors and crashes. Times are seconds before now. details adds each event's details; report also saves a bug report (one HTML file with the last 30 seconds of video and these events) and returns its path.",
@@ -568,21 +568,18 @@ internal object DebugTools {
             val seconds = args.int("seconds").coerceIn(1, 3600)
             val wanted = args.string("lanes").split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
             val now = System.currentTimeMillis()
-            val events = timeline.events(now - seconds * 1000L, now).filter { wanted.isEmpty() || it.lane.label.lowercase() in wanted || it.lane.name.lowercase() in wanted }
+            val events = timeline.events(now - seconds * 1000L, now, Secrets.of(ctx)::hide).filter { wanted.isEmpty() || it.lane.label.lowercase() in wanted || it.lane.name.lowercase() in wanted }
             val text = dev.dockside.timeline.TimelineService.describe(events, now, args.boolean("details"))
             if (!args.boolean("report")) return@tool text
-            val capture = timeline.capture(maxOf(seconds, 30))
+            // An agent can open the file: what is hidden in its answers is hidden in it, and in its name, before it goes into the page.
+            val secrets = Secrets.of(ctx)
+            val hidden = timeline.capture(maxOf(seconds, 30)).withTexts(secrets::hide)
             val dir = java.io.File(Dockside.host.systemDir, "dockside/bug-reports/${ctx.key}")
-            val file = java.io.File(dir, dev.dockside.timeline.BugReport.defaultName(capture))
+            val file = java.io.File(dir, dev.dockside.timeline.BugReport.defaultName(hidden))
             val network = dev.dockside.network.NetworkService.getInstance(ctx)
             val requests = network.all().associateBy { it.id }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                // An agent can open the file: what is hidden in its answers is hidden there too, before it goes into the page.
-                val secrets = Secrets.of(ctx)
-                val hidden = capture.withEvents { e ->
-                    e.copy(title = secrets.hide(e.title), detail = e.detail?.let(secrets::hide), location = e.location?.let { it.copy(functionName = secrets.hide(it.functionName), file = secrets.hide(it.file)) })
-                }
-                dev.dockside.timeline.BugReport.write(hidden, file) { id -> requests[id]?.let { secrets.hide(dev.dockside.timeline.BugReport.requestDetail(it, ctx.root)) } }
+                dev.dockside.timeline.BugReport.write(hidden, file) { id -> requests[id]?.let { secrets.hide(dev.dockside.timeline.BugReport.requestDetail(it, ctx.root, secrets::hide)) } }
             }
             "$text\n\nBug report saved: ${file.path}"
         },

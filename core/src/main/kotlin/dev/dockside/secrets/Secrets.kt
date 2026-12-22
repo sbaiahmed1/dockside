@@ -2,13 +2,16 @@ package dev.dockside.secrets
 
 import dev.dockside.core.host.Dockside
 import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.mcp.ToolError
 import dev.dockside.project.AppRunner
+import dev.dockside.project.RnProjectDetector
 import java.io.File
 import java.net.URLEncoder
 import java.util.Base64
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -19,7 +22,11 @@ import kotlinx.serialization.json.JsonPrimitive
  * This keeps values out of transcripts. It is no wall against an agent that wants one: code it runs in the app can
  * read what the app holds and write it in another form.
  */
-class Secrets internal constructor(private val values: Map<String, String>) {
+class Secrets internal constructor(
+    private val values: Map<String, String>,
+    /** Names and values that were defined before: no longer typed, still hidden in what was recorded then. */
+    private val earlier: List<Pair<String, String>> = emptyList(),
+) {
     val names: List<String> get() = values.keys.sorted()
 
     /** [text] with each `{{secret:NAME}}` replaced by its value. */
@@ -30,29 +37,39 @@ class Secrets internal constructor(private val values: Map<String, String>) {
                 "Ask the user to define $PREFIX$name in .env.local or $name in ~/.dockside/secrets.env, not to tell you the value.")
     }
 
-    /** What each value looks like where it may show, the longest first so that none is hidden in part. */
-    private val patterns: List<Pair<Regex, String>> by lazy {
-        values.filter { it.value.length >= MIN_LENGTH }
-            .flatMap { (name, value) -> forms(value).map { it to "{{secret:$name}}" } }
-            .distinctBy { it.first }.sortedByDescending { it.first.length }
-            .map { (form, placeholder) -> pattern(form) to placeholder }
+    /**
+     * One expression for all, so that what was put in is not searched again: a placeholder that is there already is
+     * its first choice and stays, then what each value looks like where it may show, the longest first so that none
+     * is hidden in part. Group n + 1 is the n-th of [shown].
+     */
+    private val shown: List<Pair<String, String>> by lazy {
+        (values.toList() + earlier).filter { it.second.length >= MIN_LENGTH }.flatMap { (name, value) ->
+            (forms(value).map { it to pattern(it) } + base64(value).map { it to "(?-i:${Regex.escape(it)})" }).map { (form, pattern) -> Triple(form, pattern, "{{secret:$name}}") }
+        }.distinctBy { it.first }.sortedByDescending { it.first.length }.map { it.second to it.third }
+    }
+    private val expression: Regex? by lazy {
+        if (shown.isEmpty()) null else Regex(shown.joinToString("|", prefix = PLACEHOLDER.pattern.replace("(", "(?:") + "|") { "(${it.first})" }, RegexOption.IGNORE_CASE)
     }
 
     /** [text] with every value put back to its name. */
-    fun hide(text: String): String = patterns.fold(text) { t, (pattern, placeholder) -> pattern.replace(t) { placeholder } }
+    fun hide(text: String): String = expression?.replace(text) { match ->
+        val group = (1 until match.groups.size).firstOrNull { match.groups[it] != null }
+        if (group == null) match.value else shown[group - 1].second
+    } ?: text
 
-    /** Every string in [element], at any depth. */
+    /** The first [length] characters of [text], hidden before it is cut: half a value would not be known as one. */
+    fun hideAndCut(text: String, length: Int): String = hide(text).take(length)
+
+    /** [element] with its keys, strings and numbers hidden, at any depth. */
     fun hide(element: JsonElement): JsonElement = when (element) {
-        is JsonObject -> JsonObject(element.mapValues { (_, value) -> hide(value) })
+        is JsonObject -> JsonObject(element.entries.associate { (key, value) -> hide(key) to hide(value) })
         is JsonArray -> JsonArray(element.map(::hide))
-        is JsonPrimitive -> if (element.isString) JsonPrimitive(hide(element.content)) else element
+        is JsonNull -> element
+        is JsonPrimitive -> hide(element.content).let { if (it == element.content) element else JsonPrimitive(it) }
     }
 
     /** A short value is only hidden where it stands alone: "1234" is also part of many a number. */
-    private fun pattern(form: String): Regex {
-        val exact = asTyped(form)
-        return Regex(if (form.length < LONG) "(?<![\\p{L}\\p{N}])$exact(?![\\p{L}\\p{N}])" else exact, RegexOption.IGNORE_CASE)
-    }
+    private fun pattern(form: String): String = asTyped(form).let { if (form.length < LONG) "(?<![\\p{L}\\p{N}])$it(?![\\p{L}\\p{N}])" else it }
 
     /**
      * A regex for [form] also as a phone's keyboard rewrites it in a plain text field: curly quotes, a long dash, an
@@ -67,7 +84,8 @@ class Secrets internal constructor(private val values: Map<String, String>) {
                 form.startsWith("--", i) -> 2 to "(?:--|[–—])"
                 form[i] == '"' -> 1 to "[\"“”„«»']"
                 form[i] == '\'' -> 1 to "['‘’‚ʼ]"
-                form[i].isWhitespace() -> 1 to """[\s\u00A0\u202F]+"""
+                // A run of spaces is one: two repeats in a row would try every way to share them.
+                form[i].isWhitespace() -> form.drop(i).takeWhile(Char::isWhitespace).length to """[\s\u00A0\u202F]+"""
                 else -> 1 to Regex.escape(form[i].toString())
             }
             out.append(step.second)
@@ -80,7 +98,8 @@ class Secrets internal constructor(private val values: Map<String, String>) {
         const val PREFIX = "DOCKSIDE_SECRET_"
         /** A shorter value cannot be told from ordinary text. */
         const val MIN_LENGTH = 4
-        private const val LONG = 6
+        /** A shorter value is hidden only where it stands alone. */
+        const val LONG = 6
         private val PLACEHOLDER = Regex("""\{\{\s*secret:([A-Za-z0-9_]+)\s*\}\}""")
 
         fun hasPlaceholder(text: String): Boolean = PLACEHOLDER.containsMatchIn(text)
@@ -92,8 +111,7 @@ class Secrets internal constructor(private val values: Map<String, String>) {
          * The secrets defined now, the first of these that has a name winning: `DOCKSIDE_SECRET_<NAME>` in the
          * shell's environment, in the project's `.env.local`, in its `.env`, and `<NAME>` in `~/.dockside/secrets.env`.
          */
-        fun of(ctx: DocksideContext): Secrets =
-            load(Dockside.host.shellEnvironment(), listOfNotNull(AppRunner.getInstance(ctx).app?.root, ctx.root).distinct(), userFile())
+        fun of(ctx: DocksideContext): Secrets = Project.getInstance(ctx).now()
 
         internal fun load(environment: Map<String, String>, roots: List<File>, userFile: File): Secrets {
             fun read(file: File) = if (file.isFile) runCatching { parse(file.readText()) }.getOrDefault(emptyMap()) else emptyMap()
@@ -127,7 +145,7 @@ class Secrets internal constructor(private val values: Map<String, String>) {
             val form = URLEncoder.encode(value, Charsets.UTF_8)
             // JavaScript's encodeURIComponent leaves these as they are.
             val component = form.replace("+", "%20").replace("%21", "!").replace("%27", "'").replace("%28", "(").replace("%29", ")").replace("%7E", "~")
-            return setOf(value, json(value), json(json(value)), json(value).replace("/", "\\/"), form, form.replace("+", "%20"), component) + base64(value)
+            return setOf(value, json(value), json(json(value)), json(value).replace("/", "\\/"), form, form.replace("+", "%20"), component)
         }
 
         /**
@@ -145,7 +163,39 @@ class Secrets internal constructor(private val values: Map<String, String>) {
             return (listOf(whole, whole.trimEnd('=')) + inside).flatMap { listOf(it, it.replace('+', '-').replace('/', '_')) }.toSet()
         }
 
-        /** A shorter piece could be part of anything. */
-        private const val MIN_BASE64 = 8
+        /** The shortest piece that a value of [LONG] characters leaves; a shorter one could be part of anything. */
+        private const val MIN_BASE64 = 7
+    }
+
+    /** A project's secrets: read again when asked, since the user edits the files, and the values they had before. */
+    private class Project(private val ctx: DocksideContext) {
+        private var values: Map<String, String> = emptyMap()
+        private val earlier = LinkedHashSet<Pair<String, String>>()
+        private var current = Secrets(emptyMap())
+        private var readAt = 0L
+        /** The app's folder before its first run, which may be inside the project's; looked for once. */
+        private val detected: File? by lazy { runCatching { RnProjectDetector.detect(ctx)?.root }.getOrNull() }
+
+        @Synchronized
+        fun now(): Secrets {
+            val time = System.nanoTime()
+            if (readAt != 0L && time - readAt < READ_EVERY_NS) return current
+            readAt = time
+            val app = AppRunner.getInstance(ctx).app?.root ?: detected
+            val read = load(Dockside.host.shellEnvironment(), listOfNotNull(app, ctx.root).distinct(), userFile()).values
+            if (read != values) {
+                values.toList().filter { (name, value) -> read[name] != value }.forEach { earlier += it }
+                while (earlier.size > MAX_EARLIER) earlier.remove(earlier.first())
+                values = read
+                current = Secrets(read, earlier.toList())
+            }
+            return current
+        }
+
+        companion object : ServiceKey<Project>(::Project) {
+            /** Several answers in one call share a read. */
+            private const val READ_EVERY_NS = 200_000_000L
+            private const val MAX_EARLIER = 50
+        }
     }
 }
