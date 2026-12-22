@@ -12,20 +12,26 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 
 /** Owns the device list, the selected device and its live session for one project. */
-class DeviceManager(private val ctx: DocksideContext) : AutoCloseable {
+class DeviceManager internal constructor(private val ctx: DocksideContext, only: List<DeviceProvider>?) : AutoCloseable {
+    constructor(ctx: DocksideContext) : this(ctx, null)
+
     val scope: CoroutineScope get() = ctx.scope
 
     val ios = IosDeviceProvider()
     val android = AndroidDeviceProvider()
-    private val providers: List<DeviceProvider> = listOf(ios, android)
+    /** The constructor's `only` replaces both platforms, for tests. */
+    private val providers: List<DeviceProvider> = only ?: listOf(ios, android)
 
     private val _devices = MutableStateFlow<List<DeviceDescriptor>>(emptyList())
     val devices: StateFlow<List<DeviceDescriptor>> = _devices.asStateFlow()
@@ -125,7 +131,7 @@ class DeviceManager(private val ctx: DocksideContext) : AutoCloseable {
     val activity: StateFlow<String?> = _activity.asStateFlow()
 
     private val selectionMutex = Mutex()
-    private var selectJob: Job? = null
+    @Volatile private var selectJob: Job? = null
 
     /** Input is applied strictly in order (a touch's down/move/up must not be reordered). */
     private val input = Channel<Pair<suspend (DeviceSession) -> Unit, Boolean>>(Channel.UNLIMITED)
@@ -216,6 +222,30 @@ class DeviceManager(private val ctx: DocksideContext) : AutoCloseable {
                     _activity.value = null
                 }
             }
+        }
+    }
+
+    /**
+     * Selects [device] and waits until it streams or cannot be shown, and returns that status; null when neither
+     * came within [timeout]. For the device that was already shown this is its new session's status, not that of
+     * the one [select] is about to close.
+     */
+    suspend fun show(device: DeviceDescriptor, timeout: Duration): SessionStatus? {
+        select(device)
+        return withTimeoutOrNull(timeout) {
+            // Until the selection is done, the session is still the previous one. Another selection may replace it meanwhile.
+            while (true) {
+                val selecting = selectJob
+                selecting?.join()
+                if (selecting === selectJob) break
+            }
+            var status: SessionStatus?
+            while (true) {
+                status = session.value?.takeIf { it.device.id == device.id }?.status?.value
+                if (status is SessionStatus.Streaming || status is SessionStatus.Failed) break
+                delay(100)
+            }
+            status
         }
     }
 
