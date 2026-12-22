@@ -579,7 +579,9 @@ internal object DebugTools {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 // An agent can open the file: what is hidden in its answers is hidden there too, before it goes into the page.
                 val secrets = Secrets.of(ctx)
-                val hidden = capture.withEvents { it.copy(title = secrets.hide(it.title), detail = it.detail?.let(secrets::hide)) }
+                val hidden = capture.withEvents { e ->
+                    e.copy(title = secrets.hide(e.title), detail = e.detail?.let(secrets::hide), location = e.location?.let { it.copy(functionName = secrets.hide(it.functionName), file = secrets.hide(it.file)) })
+                }
                 dev.dockside.timeline.BugReport.write(hidden, file) { id -> requests[id]?.let { secrets.hide(dev.dockside.timeline.BugReport.requestDetail(it, ctx.root)) } }
             }
             "$text\n\nBug report saved: ${file.path}"
