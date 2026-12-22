@@ -76,7 +76,7 @@ class ClaudeSetupTest {
         val log = File(dir, "calls.txt")
         val claude = executable("bin/claude", "#!/bin/sh\necho \"$@\" >> '${log.path}'\n")
         val launch = ClaudeSetup.Launch("/n/npx", listOf("-y", "dockside-mcp"), "/usr/bin:/bin")
-        val result = ClaudeSetup.addToClaudeCode(launch, claude)
+        val result = ClaudeSetup.addToClaudeCode(launch, claude, File(dir, "skill"))
         assertTrue(result.exceptionOrNull()?.toString(), result.isSuccess)
         assertEquals(
             listOf("mcp remove --scope user dockside", "mcp add --scope user dockside -- /n/npx -y dockside-mcp"),
@@ -84,9 +84,9 @@ class ClaudeSetupTest {
         )
 
         val failing = executable("bin/claude-failing", "#!/bin/sh\necho 'not logged in' >&2\nexit 1\n")
-        assertEquals("not logged in", ClaudeSetup.addToClaudeCode(launch, failing).exceptionOrNull()?.message)
+        assertEquals("not logged in", ClaudeSetup.addToClaudeCode(launch, failing, File(dir, "no-skill")).exceptionOrNull()?.message)
 
-        val missing = ClaudeSetup.addToClaudeCode(launch, null).exceptionOrNull()!!.message!!
+        val missing = ClaudeSetup.addToClaudeCode(launch, null, File(dir, "no-skill")).exceptionOrNull()!!.message!!
         assertTrue(missing, missing.contains("claude mcp add --scope user dockside -- /n/npx -y dockside-mcp"))
     }
 

@@ -60,8 +60,8 @@ object ClaudeSetup {
                 .map(::File).firstOrNull { it.canExecute() }
     }
 
-    /** Adds Dockside to Claude Code, replacing an earlier entry. Returns what to tell the user. */
-    fun addToClaudeCode(launch: Launch, cli: File? = claudeCli()): Result<String> = runCatching {
+    /** Adds Dockside to Claude Code, replacing an earlier entry, with its skill in [skill]. Returns what to tell the user. */
+    fun addToClaudeCode(launch: Launch, cli: File? = claudeCli(), skill: File = AgentSkill.claude()): Result<String> = runCatching {
         val claude = cli ?: error("Claude Code isn't installed (no claude command found). Run this in a terminal once it is:\n${claudeCodeCommand(launch).joinToString(" ")}")
         fun run(args: List<String>) = runBlocking {
             Cli.run(listOf(claude.path) + args, 60.seconds, env = Dockside.host.shellEnvironment() + ("PATH" to launch.path + File.pathSeparator + shellPath()))
@@ -69,7 +69,7 @@ object ClaudeSetup {
         run(listOf("mcp", "remove", "--scope", "user", SERVER_NAME))
         val added = run(claudeCodeCommand(launch).drop(1))
         if (added.exitCode != 0) error((added.stderr.ifBlank { added.stdout }).trim().ifEmpty { "claude mcp add failed (exit ${added.exitCode})." })
-        "Added to Claude Code for all your projects. Start a new Claude Code session to use it."
+        "Added to Claude Code for all your projects. Start a new Claude Code session to use it.\n" + AgentSkill.install(skill)
     }
 
     /** Claude Desktop's configuration file: in Application Support on macOS, `%APPDATA%\Claude` on Windows, `~/.config/Claude` elsewhere. */

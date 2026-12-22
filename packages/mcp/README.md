@@ -11,7 +11,13 @@ WebStorm or VS Code must be open with your project and Dockside installed. The e
 Command Palette. It adds Dockside to Claude Code, Claude Desktop, and to Cursor, Codex and GitHub Copilot (its CLI and its
 JetBrains plugin) when this Mac has them. Only how Dockside is started changes: other
 servers and what you set for Dockside stay, and a copy of the old file is kept beside it as `.bak`. For Claude Code its own
-`claude mcp` command does this: it replaces Dockside's entry, without a copy. Or by hand:
+`claude mcp` command does this: it replaces Dockside's entry, without a copy.
+
+For Claude Code, and for Cursor, Codex and GitHub Copilot CLI, it also puts one short skill in `~/.claude/skills/dockside`
+(under `CLAUDE_CONFIG_DIR` when you set it) or `~/.agents/skills/dockside`: how to combine the tools to check a change, find a bug or prepare a release. Adding Dockside
+again replaces it with the current version. It is in this package's `skills` folder too, to copy by hand.
+
+Or by hand:
 
 **Claude Code**
 
