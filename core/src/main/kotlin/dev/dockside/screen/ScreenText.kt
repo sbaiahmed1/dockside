@@ -41,6 +41,7 @@ object ScreenText {
             if (e.value.isNotBlank() && e.value != e.label) append(" value ").append(quoted(e.value))
             if (e.selected) append(" [selected]")
             if (!e.enabled) append(" [disabled]")
+            if (e.covered) append(" [covered by the notification below]")
             append(" at ").append(number((left + right) / 2)).append(',').append(number((top + bottom) / 2))
             append(" size ").append(number(right - left)).append('x').append(number(bottom - top))
         }

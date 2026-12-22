@@ -66,6 +66,18 @@ class ScreenTest {
         assertEquals(listOf("""edittext #search at 0.200,0.120 size 0.200x0.040""", """button "OK" #button1 [disabled] at 0.200,0.120 size 0.200x0.040"""), ScreenText.lines(android))
     }
 
+    @Test
+    fun `a LogBox notification hides what is under it, and marks what it partly covers`() {
+        fun item(label: String, y: Int, height: Int, x: Int = 0, width: Int = 400) =
+            """{"role":"AXButton","roleDescription":"button","label":"$label","value":"","identifier":"","enabled":true,"depth":1,"frame":{"x":$x,"y":$y,"width":$width,"height":$height}}"""
+        val elements = NativeAccessibility.parseIos("""{"elements":[
+            {"role":"AXApplication","roleDescription":"application","label":"app","value":"","identifier":"","enabled":true,"depth":0,"frame":{"x":0,"y":0,"width":400,"height":800}},
+            ${item("Pay", 710, 20)},${item("Shop", 690, 70)},${item("Search", 80, 32)},${item("!, payment declined", 700, 44)}]}""", overlays = true)
+        assertEquals(listOf("Shop", "Search", "!, payment declined"), elements.map { it.label })
+        assertEquals(listOf(true, false, false), elements.map { it.covered })
+        assertTrue(ScreenText.lines(elements).first().startsWith("button \"Shop\" [covered by the notification below] at "))
+    }
+
     private fun screen(vararg labels: String, settled: Boolean = true) = Screen(labels.map { element(it) }, settled)
 
     private fun line(label: String) = """button "$label" at 0.200,0.120 size 0.200x0.040"""
@@ -156,6 +168,13 @@ class ScreenTest {
             n = 0
             reader.source = { if (n++ > 0) delay(60_000); listOf(element("slow")) }
             assertEquals("slow", reader.settled(300)!!.elements.single().label)
+            // One that fails half way is tried again: the screen from before it is not the answer.
+            n = 0
+            reader.source = { when (n++) { 0 -> listOf(element("before")); 1 -> null; else -> listOf(element("after")) } }
+            assertEquals("after", reader.settled(5_000)!!.elements.single().label)
+            // The first read is not waited for longer than there is time.
+            reader.source = { delay(60_000); emptyList() }
+            assertNull(reader.settled(300))
             reader.source = { error("no helper") }
             assertNull(reader.settled(300))
             assertEquals("Screen: could not be read. Use rn_screenshot.", reader.describe())

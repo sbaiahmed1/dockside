@@ -87,6 +87,8 @@ class McpEndpointTest {
         assertFalse(post("""{"jsonrpc":"2.0","id":1,"method":"ping"}""").headers().firstValue(McpEndpoint.SESSION).isPresent)
         assertEquals(session, call("who", "{}", McpEndpoint.SESSION, session).text())
         assertEquals("mine", call("who", "{}", McpEndpoint.SESSION, "mine").text())
+        // Two long names are not cut into the same one: they are no names.
+        assertEquals("null", call("who", "{}", McpEndpoint.SESSION, "x".repeat(300) + "1").text())
         // None is needed.
         assertEquals("null", call("who").text())
     }
