@@ -35,7 +35,7 @@ class SecretsTest {
         assertEquals(
             mapOf("PLAIN" to "hunter2", "DOUBLE" to "a #1 'b' \"c\" \\d", "SINGLE" to "p\"w #\\x", "CUT" to "abc", "HASH" to "ab#cd", "EXPORTED" to "x=y", "EMPTY" to "", "ODD" to "abc\\q\\d"),
             Secrets.parse(listOf(
-                "# comment", "PLAIN=hunter2", """DOUBLE = "a #1 'b' \"c\" \\\\d" # note""", """SINGLE='p"w #\\x'""", "CUT=abc # note", "HASH=ab#cd", "export EXPORTED=x=y", "EMPTY=", """ODD="abc\\q\\d\"""", "not a line",
+                "# comment", "PLAIN=hunter2", """DOUBLE = "a #1 'b' \"c\" \\\\d" # note""", """SINGLE='p"w #\\x'""", "CUT=abc # note", "HASH=ab#cd", "export EXPORTED=x=y", "EMPTY=", "ODD=\"abc\\q\\d\"", "not a line",
             ).joinToString("\n").replace("\\\\", "\\")),
         )
     }
