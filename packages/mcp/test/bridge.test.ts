@@ -154,7 +154,19 @@ describe("the bridge", () => {
     const status = textOf((await ask("tools/call", { name: "dockside_status" })).result);
     expect(status).toContain("Connected to WebStorm 2026.3 (Dockside 0.2.0");
     expect(status).toContain("project /work/app");
-    expect(requests).toHaveLength(0);
+    // What the IDE knows of the device, the app and the build tools.
+    expect(requests[0].body.params).toEqual({ name: "rn_status", arguments: {} });
+    expect(status).toContain("did rn_status");
+  });
+
+  it("reports what it can when the IDE is too old, fails or does not answer", async () => {
+    const status = async (answer: () => any) => textOf((await setup({ answer }).ask("tools/call", { name: "dockside_status" })).result);
+    const failed = (said: string) => () => ({ content: [{ type: "text", text: said }], isError: true });
+    const old = await status(failed("Unknown tool rn_status."));
+    expect(old).toContain("Connected to WebStorm");
+    expect(old).not.toContain("rn_status");
+    expect(await status(failed("No project is open in the IDE."))).toContain("The setup could not be checked: No project is open in the IDE.");
+    expect(await status(() => new TypeError("fetch failed"))).toContain("Dockside did not answer (fetch failed). Restart WebStorm");
   });
 
   it("names VS Code when Dockside runs there", async () => {
