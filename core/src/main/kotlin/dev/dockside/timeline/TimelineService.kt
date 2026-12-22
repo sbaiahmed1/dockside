@@ -65,7 +65,10 @@ class TimelineCapture(
     val device: String,
     /** The CPU profile recorded during the capture, if one was: its calls are drawn under the lanes. */
     val cpu: dev.dockside.perf.CpuProfile? = null,
-)
+) {
+    /** The same capture with each event as [change] makes it. */
+    fun withEvents(change: (TimelineEvent) -> TimelineEvent) = TimelineCapture(capturedAt, start, end, frames, events.map(change), app, device, cpu)
+}
 
 /**
  * One time axis for what Dockside sees of the app: touches and keys, route changes, launches and

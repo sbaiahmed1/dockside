@@ -33,9 +33,9 @@ class SecretsTest {
     @Test
     fun `an env file keeps a password as it was written`() {
         assertEquals(
-            mapOf("PLAIN" to "hunter2", "DOUBLE" to "a #1 'b' \"c\" \\d", "SINGLE" to "p\"w #\\x", "CUT" to "abc", "HASH" to "ab#cd", "EXPORTED" to "x=y", "EMPTY" to ""),
+            mapOf("PLAIN" to "hunter2", "DOUBLE" to "a #1 'b' \"c\" \\d", "SINGLE" to "p\"w #\\x", "CUT" to "abc", "HASH" to "ab#cd", "EXPORTED" to "x=y", "EMPTY" to "", "ODD" to "abc\\q\\d"),
             Secrets.parse(listOf(
-                "# comment", "PLAIN=hunter2", """DOUBLE = "a #1 'b' \"c\" \\\\d" # note""", """SINGLE='p"w #\\x'""", "CUT=abc # note", "HASH=ab#cd", "export EXPORTED=x=y", "EMPTY=", "not a line",
+                "# comment", "PLAIN=hunter2", """DOUBLE = "a #1 'b' \"c\" \\\\d" # note""", """SINGLE='p"w #\\x'""", "CUT=abc # note", "HASH=ab#cd", "export EXPORTED=x=y", "EMPTY=", """ODD="abc\\q\\d\"""", "not a line",
             ).joinToString("\n").replace("\\\\", "\\")),
         )
     }
@@ -72,6 +72,17 @@ class SecretsTest {
             URLEncoder.encode(value, Charsets.UTF_8).lowercase(), Base64.getEncoder().encodeToString(value.toByteArray()))) {
             val hidden = secrets.hide("a=$form&b=1")
             assertTrue(hidden, "{{secret:PW}}" in hidden && "rd" !in hidden && hidden.startsWith("a=") && hidden.endsWith("&b=1"))
+        }
+        // For URLs, without its padding, and inside `user:password`, whatever comes before and after.
+        val ask = Secrets(mapOf("PW" to "password?>~"))
+        val plain = Base64.getEncoder()
+        for (seen in listOf(Base64.getUrlEncoder(), Base64.getUrlEncoder().withoutPadding(), plain.withoutPadding())) assertEquals("x={{secret:PW}}", ask.hide("x=" + seen.encodeToString("password?>~".toByteArray())))
+        for (user in listOf("", "a", "ab", "ada:", "admin:", "someone@shop.dev:")) for (after in listOf("", "x", "xy", "xyz")) {
+            val header = "Basic " + plain.encodeToString("${user}password?>~$after".toByteArray())
+            val hidden = ask.hide(header)
+            assertTrue("$header -> $hidden", "{{secret:PW}}" in hidden)
+            val rest = hidden.removePrefix("Basic ").replace("{{secret:PW}}", "")
+            assertTrue("no more than the user's name is left: $hidden", rest.trimEnd('=').length <= (user.length + after.length) * 4 / 3 + 4)
         }
         // iOS writes the first letter of a field as a capital.
         assertEquals("text field value \"{{secret:PW}}\"", Secrets(mapOf("PW" to "hunter2")).hide("text field value \"Hunter2\""))
@@ -121,6 +132,10 @@ class SecretsTest {
         val mark = "mark-${java.util.UUID.randomUUID()}"
         call(root, "rn_logs", """{"level":"$mark hunter2 & co"}""")
         assertTrue(log.readLines().single { mark in it }, "$mark {{secret:APP_PASSWORD}}" in log.readText())
+        // Also when it is refused, and deeper inside.
+        val refused = "mark-${java.util.UUID.randomUUID()}"
+        error { call(root, "rn_tap", """{"y":{"a":["$refused hunter2 & co"]}}""") }
+        assertTrue(log.readLines().single { refused in it }.let { "{{secret:APP_PASSWORD}}" in it && "hunter2" !in it })
         // In a mistake too.
         val mistake = error { call(root, "rn_press_key", """{"key":"hunter2 & co"}""") }
         assertEquals("Unknown key {{secret:APP_PASSWORD}}", mistake)

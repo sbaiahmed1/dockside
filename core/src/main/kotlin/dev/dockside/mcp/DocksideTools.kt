@@ -74,7 +74,7 @@ object DocksideTools {
         "Tap the point given, not one read off a picture. Positions are fractions (0 to 1) of the screen, from its top left.\n" +
         "- What takes longer than the screen settling, such as loading, is waited for with rn_await_element, rn_await_idle or rn_await_request, not by looking again.\n" +
         "- Never ask for a password or type one as it is: rn_type_text takes {{secret:NAME}}, whose value the user keeps in .env.local or ~/.dockside/secrets.env. " +
-        "Wherever that value shows in an answer you read its name, except in a picture.\n" +
+        "Wherever that value shows in an answer you read its name, except in a picture, or when it is shorter than ${Secrets.MIN_LENGTH} characters.\n" +
         "- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n" +
         "- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, " +
         "rn_component_tree, rn_state and rn_timeline read the app.\n" +
@@ -293,11 +293,10 @@ object DocksideTools {
     /** [tool] writing each call to [callLog], whichever MCP server called it. */
     private fun logged(tool: DocksideTool): DocksideTool = DocksideTool(
         tool.name, tool.description, tool.params,
-        refused = { ctx, arguments, e -> callLog.write(ctx.name, tool.name, arguments, 0, e.message) },
+        refused = { ctx, arguments, e -> callLog.write(ctx.name, tool.name, Secrets.of(ctx).hide(arguments) as JsonObject, 0, e.message) },
     ) { ctx, args ->
         val start = System.nanoTime()
-        val secrets = Secrets.of(ctx)
-        val given = JsonObject(args.values.mapValues { (_, v) -> if (v is JsonPrimitive && v.isString) JsonPrimitive(secrets.hide(v.content)) else v })
+        val given = Secrets.of(ctx).hide(args.values) as JsonObject
         fun log(error: String?) = callLog.write(ctx.name, tool.name, given, (System.nanoTime() - start) / 1_000_000, error)
         try {
             tool.run(ctx, args).also { log(null) }
@@ -419,7 +418,7 @@ object DocksideTools {
             "Swiped."
         },
 
-        tool("rn_type_text", "Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows. For a password or another secret write {{secret:NAME}}: Dockside types its value and shows you only the name; an unknown name answers with those there are.", str("text")) { ctx, args ->
+        tool("rn_type_text", "Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows. For a password or another secret write {{secret:NAME}}: Dockside types its value and shows you only the name (a value shorter than ${Secrets.MIN_LENGTH} characters may still show); an unknown name answers with those there are.", str("text")) { ctx, args ->
             val text = args.string("text")
             val session = requireInput(ctx)
             session.key(KeyInput.Text(Secrets.of(ctx).fill(text)))
