@@ -2,12 +2,15 @@ package dev.dockside.mcp
 
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.mcp.McpCallLog
+import dev.dockside.core.mcp.McpSession
 import dev.dockside.core.mcp.McpTool
 import dev.dockside.core.mcp.ToolArgs
 import dev.dockside.core.mcp.ToolError
 import dev.dockside.core.mcp.ToolOutput
 import dev.dockside.core.mcp.ToolParam
 import dev.dockside.core.mcp.ToolHints
+import dev.dockside.device.DeviceDescriptor
+import dev.dockside.device.DeviceLeases
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.HardwareButton
 import dev.dockside.device.KeyInput
@@ -32,6 +35,7 @@ import dev.dockside.router.RouterService
 import dev.dockside.runtime.RuntimeBridge
 import dev.dockside.settings.Appearance
 import dev.dockside.settings.DeviceSettingsService
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -75,6 +79,7 @@ object DocksideTools {
         "- What takes longer than the screen settling, such as loading, is waited for with rn_await_element, rn_await_idle or rn_await_request, not by looking again.\n" +
         "- Never ask for a password or type one as it is: rn_type_text takes {{secret:NAME}}, whose value the user keeps in .env.local or ~/.dockside/secrets.env. " +
         "Wherever that value shows in an answer you read its name, except in a picture, when it is shorter than ${Secrets.MIN_LENGTH} characters, or shorter than ${Secrets.LONG} and inside a longer word or number.\n" +
+        "- One agent at a time drives a device. When another has it, a tool fails and says for how long; looking still works.\n" +
         "- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n" +
         "- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, " +
         "rn_component_tree, rn_state and rn_timeline read the app.\n" +
@@ -277,6 +282,40 @@ object DocksideTools {
         }
     }
 
+    /** What changes nothing on the device or in the app, though it is not read-only: it edits the project's files. */
+    private val OFF_DEVICE = setOf("rn_translations")
+
+    private val leases = DeviceLeases()
+
+    private fun inUse(device: DeviceDescriptor, lease: DeviceLeases.Lease) = ToolError(
+        "${device.name} is being used by another agent (${lease.name}). " +
+            (lease.secondsLeft(System.currentTimeMillis())?.let { "It is free in $it s if that agent does nothing more" } ?: "It is running a tool there now") +
+            ". You can still look: rn_screen, rn_logs and the other tools that only read work.")
+
+    /**
+     * [tool] for one agent at a time on a device: it takes the selected device, or fails when another agent has it.
+     * Looking is free. `rn_select_device` takes the new device, and needs the old one to be free too, since it
+     * would take the picture away from whoever uses it.
+     */
+    private fun leased(tool: DocksideTool): DocksideTool = if (HINTS[tool.name]?.readOnly == true || tool.name in OFF_DEVICE) tool else DocksideTool(
+        tool.name, tool.description, tool.params,
+    ) { ctx, args ->
+        val session = currentCoroutineContext()[McpSession]
+        // Clients that do not say who they are cannot be told apart, so they share one name.
+        val id = session?.id ?: "unnamed"
+        val devices = DeviceManager.getInstance(ctx)
+        val current = devices.selected.value
+        val target = if (tool.name != "rn_select_device") current else devices.devices.value.firstOrNull { it.id == args.string("id") }
+        if (current != null && current.id != target?.id) leases.heldByOther(current.id, id)?.let { throw inUse(current, it) }
+        if (target == null) return@DocksideTool tool.run(ctx, args)
+        leases.begin(target.id, id, session?.client ?: "one that did not give its name")?.let { throw inUse(target, it) }
+        try {
+            tool.run(ctx, args).also { if (current != null && current.id != target.id) leases.release(current.id, id) }
+        } finally {
+            leases.end(target.id, id)
+        }
+    }
+
     /**
      * [tool] with the app's logs and requests being recorded from the first call on. The IDE makes what records
      * them when a panel shows it, and an agent that asks what an action sent would find that nobody had looked.
@@ -346,8 +385,10 @@ object DocksideTools {
             val manager = DeviceManager.getInstance(ctx)
             manager.refresh().join()
             val selected = manager.selected.value?.id
+            val me = currentCoroutineContext()[McpSession]?.id ?: "unnamed"
             val list = manager.devices.value.joinToString("\n") { d ->
-                "${d.id}\t${d.name}\t${d.osVersion}\t${if (d.running) "running" else "off"}${if (d.id == selected) "\tselected" else ""}"
+                val other = if (d.running) leases.heldByOther(d.id, me) else null
+                "${d.id}\t${d.name}\t${d.osVersion}\t${if (d.running) "running" else "off"}${if (d.id == selected) "\tselected" else ""}${other?.let { "\tused by another agent (${it.name})" }.orEmpty()}"
             }.ifEmpty { "No devices found." }
             // A platform that could not be listed says why (its devices are missing above).
             val problems = manager.problems.value
@@ -698,5 +739,5 @@ object DocksideTools {
             r.notes.forEach { out.append("\nNote: $it") }
             out.toString()
         },
-    ) + DebugTools.all + WaitTools.all).map(::recording).map(::showingScreen).map(::hidingSecrets).map(::logged).map(::hinted) }
+    ) + DebugTools.all + WaitTools.all).map(::recording).map(::showingScreen).map(::leased).map(::hidingSecrets).map(::logged).map(::hinted) }
 }

@@ -114,6 +114,11 @@ describe("the bridge", () => {
     const sessions = new Set(requests.map((r) => r.init.headers["Mcp-Session-Id"]));
     expect(sessions.size).toBe(1);
     expect([...sessions][0]).toMatch(/^[0-9a-f-]{36}$/);
+    // The program it runs for, once that said its name.
+    expect(requests[0].init.headers["X-Dockside-Client"]).toBeUndefined();
+    await ask("initialize", { protocolVersion: "2025-06-18", clientInfo: { name: "claude-code\n", version: "2" } });
+    await ask("tools/call", { name: "rn_tap", arguments: {} });
+    expect(requests[2].init.headers["X-Dockside-Client"]).toBe("claude-code ");
   });
 
   it("says what to do when Dockside isn't running or stopped answering", async () => {

@@ -27,7 +27,9 @@ class DocksideMcpToolset : McpToolset {
     override fun isExperimental(): Boolean = false
 
     /** Which agent is calling, so that each is told what changed since what it was sent itself. */
-    private suspend fun session(): String? = currentCoroutineContext().mcpCallInfoOrNull?.sessionId?.takeIf { it.isNotBlank() }
+    private suspend fun session(): McpSession? = currentCoroutineContext().mcpCallInfoOrNull?.let { info ->
+        info.sessionId?.takeIf { it.isNotBlank() }?.let { McpSession(it, info.clientInfo.name) }
+    }
 
     private suspend fun run(name: String, vararg args: Pair<String, Any>): String {
         val project = currentCoroutineContext().project
@@ -39,7 +41,7 @@ class DocksideMcpToolset : McpToolset {
             })
         }
         return try {
-            withContext(session()?.let(::McpSession) ?: EmptyCoroutineContext) { DocksideTools.call(project.dockside, name, json).text }
+            withContext(session() ?: EmptyCoroutineContext) { DocksideTools.call(project.dockside, name, json).text }
         } catch (e: ToolError) {
             throw McpExpectedError(e.message ?: name)
         }
