@@ -61,10 +61,12 @@ What this does not cover:
 
 ## Several agents
 
-One agent at a time drives a device. It has the device from its first tap, launch or other change until a minute after its
-last one, also across editors: WebStorm and VS Code share `~/.dockside/leases`. Another agent's tool that would change
-something on the device fails, and says who has it and for how long. Tools that only read, such as `rn_screen` and
-`rn_logs`, always work, as does `rn_translations`, which edits files. You are never held back in the editor. Subagents that share one connection count as one agent.
+One agent at a time drives a device. It has the device from its first tap, launch or other change until a minute after
+its last one, also across editors: WebStorm and VS Code share `~/.dockside/leases`. While that folder cannot be
+written, each editor only knows of its own agents. Another agent's tool that would change something on the device
+fails, and says who has it and for how long. Tools that only read, such as `rn_screen` and `rn_logs`, always work, as
+do a sequence of only such tools and `rn_translations`, which edits files. You are never held back in the editor.
+Subagents that share one connection count as one agent.
 
 ## What an agent called
 

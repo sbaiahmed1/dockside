@@ -286,6 +286,8 @@ object DocksideTools {
     /** What changes nothing on the device or in the app, though it is not read-only: it edits the project's files. */
     private val OFF_DEVICE = setOf("rn_translations")
 
+    private fun onlyLooks(tool: String) = HINTS[tool]?.readOnly == true || tool in OFF_DEVICE
+
     private val leases = DeviceLeases()
 
     private fun inUse(device: DeviceDescriptor, lease: DeviceLeases.Lease) = ToolError(
@@ -298,9 +300,11 @@ object DocksideTools {
      * Looking is free. `rn_select_device` takes the new device, and needs the old one to be free too, since it
      * would take the picture away from whoever uses it.
      */
-    private fun leased(tool: DocksideTool): DocksideTool = if (HINTS[tool.name]?.readOnly == true || tool.name in OFF_DEVICE) tool else DocksideTool(
+    private fun leased(tool: DocksideTool): DocksideTool = if (onlyLooks(tool.name)) tool else DocksideTool(
         tool.name, tool.description, tool.params,
     ) { ctx, args ->
+        // Steps that cannot be read are the sequence's to refuse.
+        if (tool.name == "rn_sequence" && runCatching { parseSteps(args.string("steps")) }.getOrNull()?.all { onlyLooks(it.tool) } == true) return@DocksideTool tool.run(ctx, args)
         val session = currentCoroutineContext()[McpSession]
         // Clients that do not say who they are cannot be told apart, so they share one name.
         val id = session?.id ?: "unnamed"
