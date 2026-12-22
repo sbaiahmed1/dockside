@@ -17,36 +17,45 @@ import kotlinx.serialization.json.Json
 class DeviceLeases internal constructor(
     private val dir: File = File(System.getProperty("user.home"), ".dockside/leases"),
     private val now: () -> Long = System::currentTimeMillis,
-    private val pid: Long = ProcessHandle.current().pid(),
-    private val alive: (Long) -> Boolean = { ProcessHandle.of(it).map(ProcessHandle::isAlive).orElse(false) },
+    private val program: Program = Program.of(ProcessHandle.current()),
+    private val alive: (Program) -> Boolean = { p -> ProcessHandle.of(p.pid).map { it.isAlive && Program.of(it) == p }.orElse(false) },
 ) {
-    /** [session] holds the device under [name] until [until], and for as long as [running] of its tools run in the program [pid]. */
+    /** A running program: its number is given to another once it ends, so when it [started] is part of it. */
     @Serializable
-    data class Lease(val session: String, val name: String, val pid: Long, val until: Long, val running: Int) {
+    data class Program(val pid: Long, val started: Long) {
+        companion object {
+            fun of(process: ProcessHandle) = Program(process.pid(), process.info().startInstant().map { it.toEpochMilli() }.orElse(0))
+        }
+    }
+
+    /** [session] holds the device under [name] until [until], and for as long as [running] of its tools run in [program]. */
+    @Serializable
+    data class Lease(val session: String, val name: String, val program: Program, val until: Long, val running: Int) {
         /** Seconds until it ends if its agent does nothing more; null while a tool runs. */
         fun secondsLeft(now: Long): Long? = if (running > 0) null else ((until - now + 999) / 1000).coerceAtLeast(1)
     }
 
-    /** Takes [device] for a tool of [session]. The lease of another agent that has it, or null when it was free and is now this one's. */
-    fun begin(device: String, session: String, name: String): Lease? = locked {
-        val held = read(device)
-        if (held != null && held.session != session) return@locked held
-        val running = if (held?.pid == pid) held.running else 0
-        write(device, Lease(session, name, pid, now() + IDLE_MS, running + 1))
+    /** The device that another agent has, and its lease. */
+    class Held(val device: String, val lease: Lease)
+
+    /** Takes all of [devices] for a tool of [session], or none: null, or the first that another agent has. */
+    fun begin(devices: List<String>, session: String, name: String): Held? = locked {
+        val held = devices.associateWith(::read)
+        held.forEach { (device, lease) -> if (lease != null && lease.session != session) return@locked Held(device, lease) }
+        held.forEach { (device, lease) ->
+            write(device, Lease(session, name, program, now() + IDLE_MS, (if (lease?.program == program) lease.running else 0) + 1))
+        }
         null
     }
 
-    /** A tool of [session] on [device] has ended. */
-    fun end(device: String, session: String) {
+    /** A tool of [session] on [device] has ended. Unless it is to [keep] it for its next one, the device is free once no other of its tools runs. */
+    fun end(device: String, session: String, keep: Boolean = true) {
         locked {
-            val held = read(device)?.takeIf { it.session == session && it.pid == pid }
-            if (held != null) write(device, held.copy(until = now() + IDLE_MS, running = (held.running - 1).coerceAtLeast(0)))
+            val held = read(device)?.takeIf { it.session == session && it.program == program } ?: return@locked null
+            val running = (held.running - 1).coerceAtLeast(0)
+            if (!keep && running == 0) file(device).delete()
+            else write(device, held.copy(until = now() + IDLE_MS, running = running))
         }
-    }
-
-    /** [session] is done with [device], such as when it went on to another. */
-    fun release(device: String, session: String) {
-        locked { if (read(device)?.session == session) file(device).delete() }
     }
 
     /** The agent that has [device] now, unless it is [session]. */
@@ -56,7 +65,7 @@ class DeviceLeases internal constructor(
 
     private fun read(device: String): Lease? {
         val lease = file(device).takeIf { it.isFile }?.let { runCatching { json.decodeFromString<Lease>(it.readText()) }.getOrNull() } ?: return null
-        return lease.takeIf { alive(it.pid) && (it.running > 0 || it.until > now()) }
+        return lease.takeIf { alive(it.program) && (it.running > 0 || it.until > now()) }
     }
 
     private fun write(device: String, lease: Lease) = McpInstanceFile.writePrivately(file(device), json.encodeToString(Lease.serializer(), lease))

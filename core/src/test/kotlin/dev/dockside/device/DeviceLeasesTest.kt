@@ -13,10 +13,12 @@ import org.junit.Test
 class DeviceLeasesTest {
     private val dir: File = Files.createTempDirectory("leases").toFile()
     private var now = 1_000_000L
-    private val dead = mutableSetOf<Long>()
+    private val dead = mutableSetOf<DeviceLeases.Program>()
 
     /** Dockside in the program [pid]: WebStorm and VS Code read the same folder. */
-    private fun dockside(pid: Long) = DeviceLeases(dir, { now }, pid) { it !in dead }
+    private fun dockside(pid: Long) = DeviceLeases(dir, { now }, DeviceLeases.Program(pid, 5)) { it !in dead }
+
+    private fun DeviceLeases.begin(device: String, session: String, name: String) = begin(listOf(device), session, name)?.lease
 
     private val webstorm = dockside(1)
     private val vscode = dockside(2)
@@ -64,23 +66,67 @@ class DeviceLeasesTest {
     fun `it holds in another editor too, and ends with the program`() {
         webstorm.begin("iPhone", "a", "claude-code")
         assertEquals("claude-code", vscode.begin("iPhone", "b", "cursor")!!.name)
-        dead += 1
+        dead += DeviceLeases.Program(1, 5)
         assertNull(vscode.begin("iPhone", "b", "cursor"))
         // The same agent in both editors is one agent.
         assertNull(dockside(3).begin("iPhone", "b", "cursor"))
     }
 
     @Test
-    fun `it can be given back, and only by its agent`() {
+    fun `going on to another device takes both, then frees the first`() {
         webstorm.begin("iPhone", "a", "claude-code")
-        webstorm.release("iPhone", "b")
-        assertNotNull(webstorm.begin("iPhone", "b", "cursor"))
-        webstorm.release("iPhone", "a")
-        assertNull(webstorm.begin("iPhone", "b", "cursor"))
+        webstorm.end("iPhone", "a")
+        assertNull(webstorm.begin(listOf("Pixel", "iPhone"), "a", "claude-code"))
+        assertNotNull("not free while the picture still shows it", vscode.begin("iPhone", "b", "cursor"))
+        webstorm.end("Pixel", "a")
+        webstorm.end("iPhone", "a", keep = false)
+        assertNull(vscode.begin("iPhone", "b", "cursor"))
+        assertNotNull(vscode.begin("Pixel", "b", "cursor"))
+        // One of them is another's: neither is taken.
+        assertEquals("iPhone", webstorm.begin(listOf("iPad", "iPhone"), "a", "claude-code")!!.device)
+        assertNull(vscode.begin("iPad", "b", "cursor"))
     }
 
     @Test
-    fun `of many agents at once, one gets it`() {
+    fun `it is not given back while another of its tools runs`() {
+        webstorm.begin("iPhone", "a", "claude-code")
+        webstorm.begin("iPhone", "a", "claude-code")
+        webstorm.end("iPhone", "a", keep = false)
+        assertEquals(1, vscode.begin("iPhone", "b", "cursor")!!.running)
+        webstorm.end("iPhone", "b", keep = false)
+        assertNotNull("only by its own agent", vscode.begin("iPhone", "b", "cursor"))
+        webstorm.end("iPhone", "a", keep = false)
+        assertNull(vscode.begin("iPhone", "b", "cursor"))
+    }
+
+    @Test
+    fun `a program that got the number of one that ended does not keep its lease`() {
+        val me = DeviceLeases.Program.of(ProcessHandle.current())
+        DeviceLeases(dir, { now }, me.copy(started = me.started - 60_000)).begin("iPhone", "a", "claude-code")
+        assertNull(DeviceLeases(dir, { now }).begin("iPhone", "b", "cursor"))
+        assertNotNull(DeviceLeases(dir, { now }).begin("iPhone", "a", "claude-code"))
+    }
+
+    @Test
+    fun `of many programs at once, one gets it`() {
+        val go = File(dir, "go")
+        val java = File(System.getProperty("java.home"), "bin/java").path
+        val racers = (1..5).map { i ->
+            ProcessBuilder(java, "-cp", System.getProperty("java.class.path"), LeaseRacer::class.java.name, dir.path, "agent-$i").redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        }
+        try {
+            val lines = racers.map { it.inputStream.bufferedReader() }
+            lines.forEach { assertEquals("ready", it.readLine()) }
+            go.writeText("")
+            // Each stays until it is told to end, so that the winner is alive while the others ask.
+            assertEquals(listOf("got", "held", "held", "held", "held"), lines.map { it.readLine() }.sorted())
+        } finally {
+            racers.forEach { it.destroyForcibly() }
+        }
+    }
+
+    @Test
+    fun `of many agents in one program, one gets it`() {
         val pool = Executors.newFixedThreadPool(16)
         val got = java.util.concurrent.atomic.AtomicInteger()
         repeat(64) { i -> pool.execute { if ((if (i % 2 == 0) webstorm else vscode).begin("iPhone", "agent-$i", "a") == null) got.incrementAndGet() } }
@@ -95,9 +141,21 @@ class DeviceLeasesTest {
         dir.listFiles()!!.single { it.name.endsWith(".json") }.writeText("{ half a fi")
         assertNull(webstorm.begin("iPhone", "b", "cursor"))
         val file = File(dir, "file").apply { writeText("not a folder") }
-        assertNull(DeviceLeases(File(file, "leases"), { now }, 1) { true }.begin("iPhone", "a", "x"))
+        assertNull(DeviceLeases(File(file, "leases"), { now }) { true }.begin("iPhone", "a", "x"))
         // A device's name is no path.
         assertNull(webstorm.begin("../../etc/x y", "a", "x"))
         assertTrue(dir.listFiles()!!.any { it.name == ".._.._etc_x_y.json" })
+    }
+}
+
+/** A program of its own that waits for the file `go`, asks for the device, and says whether it got it. */
+object LeaseRacer {
+    @JvmStatic
+    fun main(args: Array<String>) {
+        val leases = DeviceLeases(File(args[0]))
+        println("ready")
+        while (!File(args[0], "go").exists()) Thread.onSpinWait()
+        println(if (leases.begin(listOf("iPhone"), args[1], args[1]) == null) "got" else "held")
+        Thread.sleep(60_000)
     }
 }

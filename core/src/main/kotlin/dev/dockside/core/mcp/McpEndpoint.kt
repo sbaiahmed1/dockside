@@ -89,8 +89,8 @@ class McpEndpoint<P>(
         }.toString(), if (name == "initialize") mapOf(SESSION to newSession(params)) else emptyMap())
     }
 
-    /** The names of the programs that connected, by the session given to them. */
-    private val clients = object : LinkedHashMap<String, String>() {
+    /** The names of the programs that connected, by the session given to them; the ones not heard of for longest go first. */
+    private val clients = object : LinkedHashMap<String, String>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?) = size > MAX_CLIENTS
     }
 
@@ -169,7 +169,7 @@ class McpEndpoint<P>(
         const val SESSION = "Mcp-Session-Id"
         /** The program that a client passes calls on for (`dockside-mcp`), as it named itself. */
         const val CLIENT = "X-Dockside-Client"
-        private const val MAX_CLIENTS = 64
+        private const val MAX_CLIENTS = 256
         /** A longer name is no name: cut, two clients could share one. */
         private const val MAX_SESSION = 256
 

@@ -80,9 +80,9 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
   as they are, in JSON, in URLs and forms, in Base64, and as a phone's keyboard rewrites them (curly quotes, capitals).
   The files are read again on each call, so a new secret needs no restart.
 - `core/src/main/kotlin/dev/dockside/device/DeviceLeases.kt`: an agent holds the selected device while a tool that is not
-  read-only runs, and for 60 s after. The lease is a file per device in `~/.dockside/leases` under one lock, since both
-  editors can show the same device; one whose program has ended is over. `rn_select_device` takes the new device and needs
-  the old one to be free. Agents are told apart by their session, and named by `clientInfo` (`dockside-mcp` passes it on
+  read-only runs (`rn_translations` aside, which only edits files), and for 60 s after. The lease is a file per device in `~/.dockside/leases` under one lock, since both
+  editors can show the same device; one whose program has ended (its pid and start time) is over. `rn_select_device` takes
+  the old and the new device in one step, and frees the old one once the new one shows. Agents are told apart by their session, and named by `clientInfo` (`dockside-mcp` passes it on
   in `X-Dockside-Client`); those without a session count as one.
 - The app's logs and requests are recorded from an agent's first call on, also when no panel shows them yet.
 - Input tools fail on a device that is shown view only, instead of answering "Tapped".
