@@ -42,12 +42,14 @@ type Message = { jsonrpc?: string; id?: string | number | null; method?: string;
 const STATUS_TOOL: Tool = {
   name: "dockside_status",
   description:
-    "Whether Dockside is reachable: the IDE and project this connects to, and the versions. Call it when the other tools say Dockside isn't running.",
+    "Checks the setup: the IDE and project this connects to and the versions, then whether a device is shown, the app runs, and Xcode and the Android SDK are found. Call it when other tools fail or say Dockside isn't running.",
   inputSchema: { type: "object", properties: {}, required: [] },
   annotations: { readOnlyHint: true, openWorldHint: false },
 };
 
 const CALL_TIMEOUT = 20 * 60 * 1000;
+/** The status is asked for when something is wrong, so it does not wait for an IDE that hangs. */
+const STATUS_TIMEOUT = 20 * 1000;
 
 /**
  * An MCP server for agents such as Claude, standing in for the Dockside plugin: it finds the
@@ -128,7 +130,7 @@ export class Bridge {
     return [...(await this.post(choice.instance, choice.project.path, "tools/list", { all: true })).tools, STATUS_TOOL];
   }
 
-  private async post(instance: Instance, project: string, method: string, params: object): Promise<any> {
+  private async post(instance: Instance, project: string, method: string, params: object, timeout = CALL_TIMEOUT): Promise<any> {
     const response = await this.deps.fetch(`http://127.0.0.1:${instance.port}/mcp`, {
       method: "POST",
       headers: {
@@ -140,7 +142,7 @@ export class Bridge {
         ...(this.client ? { "X-Dockside-Client": this.client } : {}),
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: this.nextId++, method, params }),
-      signal: AbortSignal.timeout(CALL_TIMEOUT),
+      signal: AbortSignal.timeout(timeout),
     });
     if (!response.ok) throw new Error(`Dockside answered ${response.status}.`);
     const body = (await response.json()) as any;
@@ -165,7 +167,7 @@ export class Bridge {
   }
 
   async call(name: string, args: object): Promise<ToolResult> {
-    if (name === STATUS_TOOL.name) return text(this.status());
+    if (name === STATUS_TOOL.name) return text(await this.status());
     const choice = this.choice();
     if ("error" in choice) return failure(choice.error);
     const mismatch = this.mismatch(choice.instance);
@@ -178,7 +180,7 @@ export class Bridge {
     }
   }
 
-  private status(): string {
+  private async status(): Promise<string> {
     const instances = this.deps.instances();
     const choice = choose(instances, this.deps.wanted);
     const lines = [`dockside-mcp ${this.deps.version} (protocol ${PROTOCOL}), for ${this.deps.wanted}`];
@@ -186,12 +188,24 @@ export class Bridge {
     else {
       lines.push(`Connected to ${choice.instance.ide === "vscode" ? "VS Code" : choice.instance.ide ?? "the IDE"} (Dockside ${choice.instance.version}, protocol ${choice.instance.protocol}), project ${choice.project.path}.`);
       const mismatch = this.mismatch(choice.instance);
-      if (mismatch) lines.push(mismatch);
+      lines.push(...(mismatch ? [mismatch] : await this.setup(choice)));
     }
     if (instances.length > 0) {
       lines.push("Open projects: " + instances.flatMap((i) => i.projects.map((p) => p.path)).join(", "));
     }
     return lines.join("\n");
+  }
+
+  /** What Dockside says of the device, the app and the build tools; nothing from one too old to have `rn_status`. */
+  private async setup(choice: { instance: Instance; project: { path: string } }): Promise<string[]> {
+    try {
+      const result: ToolResult = await this.post(choice.instance, choice.project.path, "tools/call", { name: "rn_status", arguments: {} }, STATUS_TIMEOUT);
+      const said = result.content.map((c) => c.text ?? "").join("\n");
+      if (!result.isError) return [said];
+      return said.startsWith("Unknown tool") ? [] : [`The setup could not be checked: ${said}`];
+    } catch (e) {
+      return [`Dockside did not answer (${(e as Error).message}). Restart ${editorName(choice.instance.ide)} if that lasts.`];
+    }
   }
 
   /**

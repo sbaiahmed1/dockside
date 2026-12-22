@@ -84,7 +84,7 @@ object DocksideTools {
         "- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n" +
         "- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, " +
         "rn_component_tree, rn_state and rn_timeline read the app.\n" +
-        "- rn_more_tools describes the tools that are not listed: translations, app size, release checks, memory, push notifications and state history.\n" +
+        "- rn_more_tools describes the tools that are not listed: translations, app size, release checks, memory, push notifications, state history and whether the setup works.\n" +
         "- Some tools change the app's data or the project's files: rn_storage and rn_sqlite writes, rn_evaluate_js, " +
         "rn_state_jump, rn_component_edit, rn_app_command and rn_translations with a value."
 
@@ -101,7 +101,7 @@ object DocksideTools {
             "rn_inspect_at", "rn_current_route", "rn_previews", "rn_component_tree", "rn_component_details",
             "rn_state", "rn_crashes", "rn_native_logs", "rn_app_tools", "rn_app_panel", "rn_timeline",
             "rn_cpu_profile", "rn_performance", "rn_memory", "rn_release_checks", "rn_device_clipboard",
-            "rn_await_element", "rn_await_idle", "rn_await_request", "rn_more_tools",
+            "rn_await_element", "rn_await_idle", "rn_await_request", "rn_more_tools", "rn_status",
         ).forEach { put(it, readOnly) }
         // Change the device or the app's screen, not data: safe, and the same call twice lands in the same place.
         val settles = ToolHints(readOnly = false, destructive = false, idempotent = true, openWorld = false)
@@ -134,7 +134,7 @@ object DocksideTools {
      * Seldom needed while working on an app, so left out of the list that every agent reads: `rn_more_tools`
      * describes them, `rn_sequence` runs them, and `dockside-mcp call` does for scripts.
      */
-    private val UNLISTED = setOf("rn_translations", "rn_app_size", "rn_release_checks", "rn_memory", "rn_send_push", "rn_state_jump", "rn_inspect_mode")
+    private val UNLISTED = setOf("rn_translations", "rn_app_size", "rn_release_checks", "rn_memory", "rn_send_push", "rn_state_jump", "rn_inspect_mode", "rn_status")
 
     private fun hinted(tool: DocksideTool): DocksideTool {
         val hints = HINTS[tool.name] ?: return tool
@@ -572,7 +572,7 @@ object DocksideTools {
             }
         },
 
-        tool("rn_more_tools", "Describes the tools that are not listed, with their arguments: the app's translations, the size of a build, checks before a store release, memory, push notifications, going back in the state's history, and Inspect Element.") { _, _ -> moreTools() },
+        tool("rn_more_tools", "Describes the tools that are not listed, with their arguments: the app's translations, the size of a build, checks before a store release, memory, push notifications, going back in the state's history, Inspect Element, and whether the setup works.") { _, _ -> moreTools() },
 
         tool("rn_flavors", "The app's flavours (environments such as int / qua / prd, declared in app.config.ts through process.env, package.json scripts, .env.<name> files or eas.json profiles): each with its variables, the default and the one Run App uses. Give select to choose the flavour for the next runs.",
             str("select", "Flavour to choose for the next runs; empty to only list them", "")) { ctx, args ->
@@ -767,5 +767,5 @@ object DocksideTools {
             r.notes.forEach { out.append("\nNote: $it") }
             out.toString()
         },
-    ) + DebugTools.all + WaitTools.all).map(::recording).map(::showingScreen).map(::leased).map(::hidingSecrets).map(::logged).map(::hinted) }
+    ) + DebugTools.all + WaitTools.all + StatusTool.tool).map(::recording).map(::showingScreen).map(::leased).map(::hidingSecrets).map(::logged).map(::hinted) }
 }

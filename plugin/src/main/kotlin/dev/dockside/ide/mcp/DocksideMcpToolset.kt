@@ -58,6 +58,11 @@ class DocksideMcpToolset : McpToolset {
     suspend fun selectDevice(@McpDescription("Device id from rn_list_devices (simulator UDID or AVD name)") id: String): String =
         run("rn_select_device", "id" to id)
 
+    @McpTool(name = "rn_status")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
+    @McpDescription("What the other tools need and whether it is there: the app in the project, the selected device, the running app, Xcode and the Android SDK.")
+    suspend fun status(): String = run("rn_status")
+
     @McpTool(name = "rn_screen")
     @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Lists what is on the device's screen, one element a line: its role, label, test ID (#id), value and state, the point to tap (\"at x,y\", fractions of the screen) and its size. Covers any app, native views and system alerts. The tools that drive the device answer with this themselves.")

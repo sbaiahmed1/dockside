@@ -36,12 +36,15 @@ call, so it keeps working when the editor restarts, and it picks the project fro
 Set `DOCKSIDE_PROJECT` to choose another.
 
 While the editor is closed the tools are still listed, and calling one says to open the project. The
-`dockside_status` tool shows what it is connected to.
+`dockside_status` tool shows what it is connected to, and whether the rest is in place: the app, the selected device,
+the running app, Xcode and the Android SDK, each with what to do when it is missing. In a terminal:
+`npx -y dockside-mcp call dockside_status`.
 
 ## Tools that are not listed, and scripts
 
 Every tool in an agent's list takes up some of its context, so the ones seldom needed are left out: `rn_translations`,
-`rn_app_size`, `rn_release_checks`, `rn_memory`, `rn_send_push`, `rn_state_jump` and `rn_inspect_mode`. An agent reads
+`rn_app_size`, `rn_release_checks`, `rn_memory`, `rn_send_push`, `rn_state_jump`, `rn_inspect_mode` and
+`rn_status` (part of `dockside_status`). An agent reads
 about them with `rn_more_tools` and runs them as a step of `rn_sequence`. The IDE's own MCP server still lists them all.
 
 A script can run any tool, while the editor is open with the project:
@@ -89,8 +92,8 @@ Subagents that share one connection count as one agent.
 ## What an agent called
 
 Dockside writes every tool call that reaches it to `dockside-mcp-calls.log`: the time, the project, the tool, how
-long it took, whether it worked and its arguments. `dockside_status`, and calls made while the editor is closed, are
-answered before they reach Dockside and are not in the log. Neither are calls refused before a tool is found: an
+long it took, whether it worked and its arguments. `dockside_status` is there as the `rn_status` it asks for. Calls made while the editor is closed
+never reach Dockside and are not in the log. Neither are calls refused before a tool is found: an
 unknown tool, or no single open project to run it in.
 
 Only the arguments named `text` and `value` (typed text, stored values) are hidden: the log gives their length, and
