@@ -6,6 +6,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
@@ -79,7 +80,7 @@ class DeviceManagerTest {
         // The first session never streams; selecting again opens one that does.
         onStart = {}
         val shown = async { manager.show(phone, 20.seconds) }
-        while (opened.isEmpty()) delay(10)
+        withTimeout(20.seconds) { while (opened.isEmpty()) delay(10) }
         delay(300)
         onStart = { it.stream() }
         manager.select(phone)
