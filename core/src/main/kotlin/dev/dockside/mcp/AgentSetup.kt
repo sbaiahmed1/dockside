@@ -87,46 +87,86 @@ object AgentSetup {
             runCatching { Json.parseToJsonElement(it).jsonObject }.getOrElse { throw IllegalStateException("$owner's configuration isn't valid JSON; fix it first.") }
         } ?: JsonObject(emptyMap())
         val servers = root[key]?.let { it as? JsonObject ?: throw IllegalStateException("$owner's configuration has a \"$key\" that isn't an object; fix it first.") } ?: JsonObject(emptyMap())
-        val updated = JsonObject(root + (key to JsonObject(servers + (ClaudeSetup.SERVER_NAME to entry))))
+        val updated = JsonObject(root + (key to JsonObject(servers + (ClaudeSetup.SERVER_NAME to merged(servers[ClaudeSetup.SERVER_NAME] as? JsonObject, entry)))))
         return Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), updated) + "\n"
     }
+}
+
+/** What says how a server is started or reached: ours to write. The rest of an entry, such as the tools allowed, is the user's. */
+private val STARTS = setOf("type", "command", "args", "url", "headers")
+
+/** [old] with the start of [entry]: what the user set beside it stays. */
+private fun merged(old: JsonObject?, entry: JsonObject): JsonObject {
+    val mine = old.orEmpty().filterKeys { it !in STARTS && it != "env" }
+    val env = JsonObject((old?.get("env") as? JsonObject).orEmpty() + (entry["env"] as? JsonObject).orEmpty())
+    return JsonObject(entry + mine + ("env" to env))
 }
 
 /** Codex's `config.toml`, changed as text so that comments and layout stay. */
 internal object CodexConfig {
     private const val NAME = ClaudeSetup.SERVER_NAME
     private fun key(name: String) = """\s*(?:$name|"$name"|'$name')\s*"""
+    private fun table(vararg names: String) = Regex("""^\s*\[${names.joinToString("\\.") { key(it) }}]\s*(?:#.*)?$""")
     private val HEADER = Regex("""^\s*\[.*""")
-    /** `[mcp_servers.dockside]` and its `env`, which are written again; approvals under `tools` stay. */
-    private val OURS = Regex("""^\s*\[${key("mcp_servers")}\.${key(NAME)}(?:\.${key("env")})?\]\s*(?:#.*)?$""")
-    private val SERVERS = Regex("""^\s*\[${key("mcp_servers")}\]\s*(?:#.*)?$""")
-    /** Dockside, or all servers, written without a table of their own: a table added beside them would make the file invalid. */
+    private val SERVER = table("mcp_servers", NAME)
+    private val ENV = table("mcp_servers", NAME, "env")
+    private val SERVERS = table("mcp_servers")
+
+    /** What says how the server is started or reached: ours to write. Approvals, allowed tools and the like are the user's. */
+    private val STARTS = setOf("command", "args", "url", "bearer_token_env_var", "http_headers", "env_http_headers")
+    /** The first start may download the package, and a native build takes minutes: Codex gives them 10 s and 60 s. */
+    private val TIMEOUTS = listOf("startup_timeout_sec" to 60, "tool_timeout_sec" to 1200)
+
+    /** Dockside, all servers or its environment written without a table of their own: a table added beside them would make the file invalid. */
     private val INLINE = Regex("""^${key("mcp_servers")}(?:=|\.${key(NAME)}[.=]).*""")
     private val INLINE_IN_SERVERS = Regex("""^${key(NAME)}[.=].*""")
+    private val INLINE_ENV = Regex("""^${key("env")}[.=].*""")
+
+    /** A table: its [header] line (null before the first) and the lines under it. */
+    private class Table(val header: String?, val lines: MutableList<String> = mutableListOf()) {
+        fun isA(pattern: Regex) = header != null && pattern.matches(header)
+    }
 
     fun withDockside(config: String, launch: ClaudeSetup.Launch): String {
-        val kept = mutableListOf<String>()
-        var header: String? = null
-        for (line in config.lines()) {
-            if (HEADER.matches(line)) header = line
-            if (header == null && INLINE.matches(line) || header != null && SERVERS.matches(header) && INLINE_IN_SERVERS.matches(line)) {
-                throw IllegalStateException("Codex's configuration sets its servers on one line, which Dockside does not change. Remove dockside from it, or add it yourself with:\ncodex mcp add $NAME -- ${launch.display()}")
-            }
-            if (header == null || !OURS.matches(header)) kept += line
+        val tables = mutableListOf(Table(null))
+        for (line in config.trimEnd().lines()) if (HEADER.matches(line)) tables += Table(line) else tables.last().lines += line
+        val inline = tables.any { t ->
+            val pattern = when { t.header == null -> INLINE; t.isA(SERVERS) -> INLINE_IN_SERVERS; t.isA(SERVER) -> INLINE_ENV; else -> return@any false }
+            t.lines.any(pattern::matches)
         }
-        val table = listOf(
-            "[mcp_servers.$NAME]",
-            "command = ${string(launch.command)}",
-            "args = [${launch.args.joinToString(", ", transform = ::string)}]",
-            // The first start may download the package, and a native build takes minutes: Codex gives them 10 s and 60 s.
-            "startup_timeout_sec = 60",
-            "tool_timeout_sec = 1200",
-            "",
-            "[mcp_servers.$NAME.env]",
-            "PATH = ${string(launch.path)}",
-        )
-        val before = kept.joinToString("\n").trimEnd()
-        return (if (before.isEmpty()) "" else before + "\n\n") + table.joinToString("\n") + "\n"
+        if (inline) throw IllegalStateException("Codex's configuration sets dockside, or all its servers, in a way Dockside does not change. Remove dockside from it, or add it yourself with:\ncodex mcp add $NAME -- ${launch.display()}")
+
+        val server = tables.firstOrNull { it.isA(SERVER) } ?: Table("[mcp_servers.$NAME]").also { added(tables, it) }
+        for (key in STARTS) server.remove(key)
+        server.lines.addAll(0, listOf("command = ${string(launch.command)}", "args = [${launch.args.joinToString(", ", transform = ::string)}]") +
+            TIMEOUTS.filter { (key, _) -> server.lines.none { assigns(it, key) } }.map { (key, value) -> "$key = $value" })
+        val env = tables.firstOrNull { it.isA(ENV) } ?: Table("[mcp_servers.$NAME.env]").also { added(tables, it) }
+        env.remove("PATH")
+        env.lines.add(0, "PATH = ${string(launch.path)}")
+        return tables.flatMap { listOfNotNull(it.header) + it.lines }.joinToString("\n").trim('\n') + "\n"
+    }
+
+    /** Puts [table] at the end, after an empty line. */
+    private fun added(tables: MutableList<Table>, table: Table) {
+        val last = tables.last()
+        if ((last.header != null || last.lines.any { it.isNotBlank() }) && last.lines.lastOrNull()?.isBlank() != true) last.lines += ""
+        tables += table
+    }
+
+    private fun assigns(line: String, key: String) = Regex("""^${key(key)}=.*""").matches(line)
+
+    /** Takes out [key] and its value, which may be an array over several lines. */
+    private fun Table.remove(key: String) {
+        val at = lines.indexOfFirst { assigns(it, key) }
+        if (at < 0) return
+        var open = 0
+        do open += brackets(lines.removeAt(at)) while (open > 0 && at < lines.size)
+    }
+
+    /** How many more brackets [line] opens than it closes, outside its strings and comment. */
+    private fun brackets(line: String): Int {
+        val code = Regex(""""(?:[^"\\]|\\.)*"|'[^']*'|#.*""").replace(line, "")
+        return code.count { it in "[{" } - code.count { it in "]}" }
     }
 
     private fun string(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""

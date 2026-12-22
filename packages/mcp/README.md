@@ -9,8 +9,9 @@ network traffic, inspect components, and audit accessibility.
 WebStorm or VS Code must be open with your project and Dockside installed. The easiest way is
 **Tools | Connect an AI Agent to Dockside…** in WebStorm, or **Dockside: Connect an AI Agent to Dockside…** in VS Code's
 Command Palette. It adds Dockside to Claude Code, Claude Desktop, and to Cursor, Codex and GitHub Copilot (its CLI and its
-JetBrains plugin) when this Mac has them. The rest of their configuration stays, and a copy of the old file is kept beside
-it as `.bak`. Or by hand:
+JetBrains plugin) when this Mac has them. Only how Dockside is started changes: other
+servers and what you set for Dockside stay, and a copy of the old file is kept beside it as `.bak`. For Claude Code its own
+`claude mcp` command does this: it replaces Dockside's entry, without a copy. Or by hand:
 
 **Claude Code**
 
