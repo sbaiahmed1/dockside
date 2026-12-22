@@ -172,6 +172,8 @@ internal object CodexConfig {
             when {
                 inside != null -> when {
                     c == '\\' && inside[0] == '"' -> i++
+                    // Only one in three quotes goes on over lines.
+                    c == '\n' && inside.length == 1 -> throw invalid()
                     config.startsWith(inside, i) -> {
                         i += inside.length - 1
                         // Up to two more quotes at the end belong to the text.
@@ -194,9 +196,11 @@ internal object CodexConfig {
             }
             i++
         }
-        if (quote != null || open > 0) throw IllegalStateException("Codex's configuration isn't valid TOML; fix it first.")
+        if (quote != null || open > 0) throw invalid()
         return found + config.substring(start)
     }
+
+    private fun invalid() = IllegalStateException("Codex's configuration isn't valid TOML; fix it first.")
 
     private fun string(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 }
