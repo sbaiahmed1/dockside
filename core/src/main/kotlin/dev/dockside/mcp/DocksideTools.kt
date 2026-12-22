@@ -417,20 +417,11 @@ object DocksideTools {
             val id = args.string("id")
             val manager = DeviceManager.getInstance(ctx)
             val device = manager.devices.value.firstOrNull { it.id == id } ?: throw ToolError("Unknown device $id")
-            manager.select(device)
-            // Until the device's own session opens, the session is still the previous device's.
-            var failure: String? = null
-            var streaming = false
-            withTimeoutOrNull(5.minutes) {
-                while (true) {
-                    val status = manager.session.value?.takeIf { it.device.id == device.id }?.status?.value
-                    if (status is SessionStatus.Streaming) { streaming = true; break }
-                    if (status is SessionStatus.Failed) { failure = status.message; break }
-                    delay(300)
-                }
+            when (val status = manager.show(device, 5.minutes)) {
+                is SessionStatus.Streaming -> "Selected ${device.label}."
+                is SessionStatus.Failed -> throw ToolError("Could not show ${device.label}: ${status.message}")
+                else -> "Selected ${device.label}, but it is not streaming yet."
             }
-            failure?.let { throw ToolError("Could not show ${device.label}: $it") }
-            if (streaming) "Selected ${device.label}." else "Selected ${device.label}, but it is not streaming yet."
         },
 
         tool("rn_screen", "Lists what is on the device's screen, one element a line: its role, label, test ID (#id), value and state, the point to tap (\"at x,y\", fractions of the screen) and its size. " +
