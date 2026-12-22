@@ -8,7 +8,7 @@ class McpSession(val id: String, client: String? = null) : AbstractCoroutineCont
     companion object Key : CoroutineContext.Key<McpSession>
 
     /** Told to other agents and in the IDE, so kept to one short line. */
-    val client: String? = client?.replace(Regex("[^\\p{L}\\p{N} ._/()-]"), " ")?.trim()?.take(60)?.ifEmpty { null }
+    val client: String? = client?.replace(Regex("[^\\p{L}\\p{N} ._/()-]"), " ")?.trim()?.take(60)?.dropLastWhile(Char::isHighSurrogate)?.ifEmpty { null }
 
     override fun toString() = "McpSession($id)"
 }

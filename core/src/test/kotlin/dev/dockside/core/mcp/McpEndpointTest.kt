@@ -93,6 +93,7 @@ class McpEndpointTest {
         val named = post("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"clientInfo":{"name":"Visual Studio Code","version":"1"}}}""").headers().firstValue(McpEndpoint.SESSION).get()
         assertEquals("$named of Visual Studio Code", call("who", "{}", McpEndpoint.SESSION, named).text())
         assertEquals("mine of claude-code  v2", call("who", "{}", McpEndpoint.SESSION, "mine", McpEndpoint.CLIENT, "claude-code \"v2\"").text())
+        assertEquals("cut before half a character", 59, McpSession("x", "a".repeat(59) + "𝒜b").client!!.length)
         // None is needed.
         assertEquals("null", call("who").text())
     }

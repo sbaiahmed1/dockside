@@ -306,13 +306,16 @@ object DocksideTools {
         val devices = DeviceManager.getInstance(ctx)
         val current = devices.selected.value
         val target = if (tool.name != "rn_select_device") current else devices.devices.value.firstOrNull { it.id == args.string("id") }
-        if (current != null && current.id != target?.id) leases.heldByOther(current.id, id)?.let { throw inUse(current, it) }
-        if (target == null) return@DocksideTool tool.run(ctx, args)
-        leases.begin(target.id, id, session?.client ?: "one that did not give its name")?.let { throw inUse(target, it) }
+        // Both at once, so that nobody takes the old one while this one still shows it.
+        val taken = listOfNotNull(target, current).distinctBy { it.id }
+        leases.begin(taken.map { it.id }, id, session?.client ?: "one that did not give its name")
+            ?.let { held -> throw inUse(taken.first { it.id == held.device }, held.lease) }
+        var moved = false
         try {
-            tool.run(ctx, args).also { if (current != null && current.id != target.id) leases.release(current.id, id) }
+            tool.run(ctx, args).also { moved = true }
         } finally {
-            leases.end(target.id, id)
+            // Gone on to another device: the old one is free. Not when that failed.
+            for (device in taken) leases.end(device.id, id, keep = device.id == target?.id || !moved)
         }
     }
 
