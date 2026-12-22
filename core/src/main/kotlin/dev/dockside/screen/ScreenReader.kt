@@ -42,6 +42,11 @@ class ScreenReader(private val ctx: DocksideContext) {
     /** The lines last found settled: what an action started from. */
     @Volatile private var before: List<String>? = null
 
+    /** Something was done whose effect was not looked at yet, so the next look allows for a change that starts late. */
+    @Volatile private var pending = false
+
+    fun actedWithoutLooking() { pending = true }
+
     /**
      * Reads until two reads in a row are the same, for about [withinMs]: the screen has taken in an action. One
      * that never stops moving is returned as last read. A screen still as it was before the action may not have
@@ -53,6 +58,8 @@ class ScreenReader(private val ctx: DocksideContext) {
         val start = System.nanoTime()
         val end = start + withinMs * 1_000_000
         val earlier = before
+        val late = acted || pending
+        pending = false
         var last = Screen(withTimeoutOrNull(firstMs) { read() } ?: return null, settled = false)
         while (System.nanoTime() < end) {
             delay(BETWEEN_READS_MS)
@@ -61,7 +68,7 @@ class ScreenReader(private val ctx: DocksideContext) {
             val next = (withTimeoutOrNull(left.coerceAtLeast(1)) { Read(read()) } ?: return last).elements?.let { Screen(it, settled = false) } ?: continue
             // Nothing at all is what a closing alert or a starting app shows for a moment: read on.
             if (next.lines == last.lines && next.lines.isNotEmpty() &&
-                (System.nanoTime() - start) / 1_000_000 >= (if (acted && next.lines == earlier) maxOf(LATE_MS, atLeastMs) else atLeastMs)) {
+                (System.nanoTime() - start) / 1_000_000 >= (if (late && next.lines == earlier) maxOf(LATE_MS, atLeastMs) else atLeastMs)) {
                 before = next.lines
                 return Screen(next.elements, settled = true)
             }

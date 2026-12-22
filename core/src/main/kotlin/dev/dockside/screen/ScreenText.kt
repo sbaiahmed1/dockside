@@ -10,7 +10,7 @@ object ScreenText {
 
     fun lines(elements: List<NativeElement>): List<String> {
         val keys = keyboardTop(elements)
-        val lines = elements.filter { keys == null || it.frame.y + it.frame.height / 2 < keys }.mapNotNull(::line) +
+        val lines = elements.filterNot { underKeyboard(it, keys) }.mapNotNull(::line) +
             listOfNotNull(keys?.let { "keyboard from ${number(it)} down, over what is under it: use rn_type_text and rn_press_key" })
         return if (lines.size <= MAX_LINES) lines else lines.take(MAX_LINES) + "(${lines.size - MAX_LINES} more elements left out)"
     }
@@ -25,17 +25,26 @@ object ScreenText {
         return if (letters.size >= MIN_LETTERS) letters.minOf { it.frame.y } else null
     }
 
+    private fun underKeyboard(e: NativeElement, keys: Double?) = keys != null && e.frame.y + e.frame.height / 2 >= keys
+
+    /** Those of [elements] that a person sees some of: on the screen, and not under the on-screen keyboard. */
+    fun visible(elements: List<NativeElement>): List<NativeElement> {
+        val keys = keyboardTop(elements)
+        return elements.filter { onScreen(it) && !underKeyboard(it, keys) }
+    }
+
     /** The part of [e] on the screen, which is what can be tapped: left, top, right and bottom. */
     private fun shown(e: NativeElement): List<Double> = listOf(e.frame.x, e.frame.y, e.frame.x + e.frame.width, e.frame.y + e.frame.height).map { it.coerceIn(0.0, 1.0) }
 
-    fun isVisible(e: NativeElement): Boolean = shown(e).let { (left, top, right, bottom) -> right - left >= MIN_SIZE && bottom - top >= MIN_SIZE }
+    fun onScreen(e: NativeElement, least: Double = 0.0): Boolean =
+        shown(e).let { (left, top, right, bottom) -> right > left && bottom > top && right - left >= least && bottom - top >= least }
 
     /** [e] in one line, saying so when it lies outside the screen. */
-    fun describe(e: NativeElement): String = if (isVisible(e)) text(e) else text(e).substringBeforeLast(" at ") + " (outside the screen)"
+    fun describe(e: NativeElement): String = if (onScreen(e)) text(e) else text(e).substringBeforeLast(" at ") + " (outside the screen)"
 
-    /** Null for an element that says nothing, or that lies outside the screen. */
+    /** Null for an element that says nothing, or that shows too little of itself to tap. */
     private fun line(e: NativeElement): String? =
-        if (!isVisible(e) || (e.label.isBlank() && e.value.isBlank() && e.identifier.isBlank() && !e.interactive)) null else text(e)
+        if (!onScreen(e, MIN_SIZE) || (e.label.isBlank() && e.value.isBlank() && e.identifier.isBlank() && !e.interactive)) null else text(e)
 
     private fun text(e: NativeElement): String {
         val (left, top, right, bottom) = shown(e)

@@ -158,6 +158,15 @@ class ScreenTest {
             from = System.nanoTime()
             reader.source = { listOf(element(if (since() < 400) "App without its keyboard" else "Springboard")) }
             assertEquals("Springboard", reader.settled(5_000, atLeastMs = 800)!!.elements.single().label)
+            reader.source = { listOf(element("Springboard")) }
+            // Only looked at, there is nothing to wait for, unless something was done before without looking.
+            from = System.nanoTime()
+            reader.settled(5_000, acted = false)
+            assertTrue("${since()}", since() < ScreenReader.LATE_MS)
+            reader.actedWithoutLooking()
+            from = System.nanoTime()
+            reader.settled(5_000, acted = false)
+            assertTrue("${since()}", since() >= ScreenReader.LATE_MS)
             // One that keeps moving is given up on in time, with what was read last.
             var n = 0
             reader.source = { listOf(element("${n++}")) }

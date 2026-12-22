@@ -44,7 +44,7 @@ class ElementWait(private val reader: ScreenReader) {
             if (elements != null) {
                 reads++
                 val all = elements.filter(query::matches)
-                val visible = all.filter(ScreenText::isVisible)
+                val visible = ScreenText.visible(elements).filter(query::matches)
                 seen = seen || visible.isNotEmpty()
                 found = visible.ifEmpty { all }
                 val hit = when (condition) {
@@ -68,7 +68,9 @@ class ElementWait(private val reader: ScreenReader) {
             reads == 0 -> "The screen could not be read in $after, so nothing is known about $query."
             condition == ElementCondition.HIDDEN -> "Still on the screen after $after: ${first?.let(ScreenText::describe) ?: query}"
             condition == ElementCondition.TEXT && first != null -> "Does not hold \"$expected\" after $after: ${ScreenText.describe(first)}"
-            condition == ElementCondition.VISIBLE && first != null -> "There, but outside the screen after $after: ${ScreenText.describe(first)}. Scroll to it."
+            condition == ElementCondition.VISIBLE && first != null ->
+                if (ScreenText.onScreen(first)) "There, but under the on-screen keyboard after $after: ${ScreenText.describe(first)}. Close the keyboard or scroll."
+                else "There, but outside the screen after $after: ${ScreenText.describe(first)}. Scroll to it."
             else -> "Not found in $after: $query."
         })
     }
@@ -79,18 +81,22 @@ class ElementWait(private val reader: ScreenReader) {
         fun ms() = (System.nanoTime() - start) / 1_000_000
         var last: List<String>? = null
         var since = 0L
-        var read = false
+        var ever = false
         while (true) {
             val at = ms()
-            val lines = read(first = !read, timeoutMs - at)?.let(ScreenText::lines)
-            read = read || lines != null
+            val lines = read(first = !ever, timeoutMs - at)?.let(ScreenText::lines)
+            ever = ever || lines != null
             if (lines.isNullOrEmpty() || lines != last) {
                 last = lines
                 since = at
             } else if (ms() - since >= QUIET_MS) {
                 return Waited(true, "Still after ${seconds(ms())}.")
             }
-            if (ms() >= timeoutMs) return Waited(false, if (read) "Still moving after ${seconds(timeoutMs)}." else "The screen could not be read in ${seconds(timeoutMs)}.")
+            if (ms() >= timeoutMs) return Waited(false, when {
+                !ever -> "The screen could not be read in ${seconds(timeoutMs)}."
+                lines == null -> "The screen could no longer be read after ${seconds(timeoutMs)}, so whether it stands still is not known."
+                else -> "Still moving after ${seconds(timeoutMs)}."
+            })
             delay(EVERY_MS)
         }
     }

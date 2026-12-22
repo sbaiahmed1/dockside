@@ -117,7 +117,9 @@ class ToolArgs(internal val values: JsonObject, private val params: List<ToolPar
     fun double(name: String): Double = raw(name)?.let { it.doubleOrNull ?: it.content.toDoubleOrNull() ?: throw ToolError("$name must be a number.") }
         ?: (default(name) as Number).toDouble()
 
-    fun int(name: String): Int = raw(name)?.let { (it.longOrNull ?: it.content.toDoubleOrNull()?.toLong())?.toInt() ?: throw ToolError("$name must be a whole number.") }
+    fun int(name: String): Int = raw(name)?.let { (it.longOrNull ?: it.content.toDoubleOrNull()?.toLong())
+        // Not wrapped into another number that would pass a check of its range.
+        ?.let { n -> if (n in Int.MIN_VALUE..Int.MAX_VALUE) n.toInt() else throw ToolError("$name is out of range.") } ?: throw ToolError("$name must be a whole number.") }
         ?: (default(name) as Number).toInt()
 
     /** A whole number that may pass 2^31, such as a cursor. */

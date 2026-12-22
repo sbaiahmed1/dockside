@@ -1384,7 +1384,7 @@
         },
         {
             "name": "rn_await_idle",
-            "description": "Waits until the device's screen stands still: nothing on it was added, removed or moved for 600 ms. For the end of an animation or a transition. A spinner whose label stays the same does not count as moving. Answers with what is on the screen once it settles.",
+            "description": "Waits until the device's screen stands still: nothing on it moved or changed, texts included, for 600 ms. For the end of an animation or a transition. A spinner whose label stays the same does not count as moving. Answers with what is on the screen once it settles.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

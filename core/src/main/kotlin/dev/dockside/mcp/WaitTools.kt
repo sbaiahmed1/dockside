@@ -6,6 +6,7 @@ import dev.dockside.mcp.DocksideTools.bool
 import dev.dockside.mcp.DocksideTools.int
 import dev.dockside.mcp.DocksideTools.str
 import dev.dockside.mcp.DocksideTools.tool
+import dev.dockside.network.NetworkRequest
 import dev.dockside.network.NetworkService
 import dev.dockside.network.RequestQuery
 import dev.dockside.network.line
@@ -52,7 +53,7 @@ object WaitTools {
             ElementWait(ScreenReader.getInstance(ctx)).element(query, condition, expected, timeout).orFail()
         },
 
-        tool("rn_await_idle", "Waits until the device's screen stands still: nothing on it was added, removed or moved for ${ElementWait.QUIET_MS} ms. For the end of an animation or a transition. A spinner whose label stays the same does not count as moving.",
+        tool("rn_await_idle", "Waits until the device's screen stands still: nothing on it moved or changed, texts included, for ${ElementWait.QUIET_MS} ms. For the end of an animation or a transition. A spinner whose label stays the same does not count as moving.",
             int("timeout_ms", "How long to wait, 0 to $MAX_TIMEOUT_MS", 5_000)) { ctx, args ->
             val timeout = timeout(args)
             DocksideTools.requireSession(ctx)
@@ -83,13 +84,17 @@ object WaitTools {
         val started = System.currentTimeMillis()
         fun recent() = service.all().filter { !it.isWebSocket && it.wallTimeMillis >= started - sinceMs }
         val window = seconds(sinceMs + timeoutMs)
+        // The response body of a request seen over the DevTools protocol is asked for, once.
+        val loaded = mutableMapOf<String, String?>()
+        suspend fun holds(r: NetworkRequest) = query.matchesBody(r.requestBody) || query.matchesBody(r.responseBody) ||
+            (r.bodyFromCdp && query.matchesBody(loaded.getOrPut(r.id) { service.loadBody(r) }))
         while (true) {
             val requests = recent()
             if (absent) {
-                requests.firstOrNull { query.matchesSent(it) && (query.body.isBlank() || it.requestBody?.contains(query.body, ignoreCase = true) == true) }
+                requests.firstOrNull { query.matchesSent(it) && query.matchesBody(it.requestBody) }
                     ?.let { return Waited(false, "It was sent: ${it.line(root)}") }
             } else {
-                requests.firstOrNull(query::matches)?.let { return Waited(true, "${if (it.status != null) "Answered" else "Failed"}: ${it.line(root)}") }
+                requests.firstOrNull { query.matchesAnswer(it) && holds(it) }?.let { return Waited(true, "Answered: ${it.line(root)}") }
             }
             val waited = System.currentTimeMillis() - started
             if (waited >= timeoutMs) break
