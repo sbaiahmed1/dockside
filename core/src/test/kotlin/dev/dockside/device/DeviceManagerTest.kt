@@ -2,6 +2,7 @@ package dev.dockside.device
 
 import dev.dockside.core.testContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -69,6 +70,21 @@ class DeviceManagerTest {
         val both = shown.map { launch { manager.show(phone, 20.seconds); it += manager.session.value } }
         both.forEach { it.join() }
         assertSame(shown[0].single(), shown[1].single())
+        assertSame(opened.last(), manager.session.value)
+        assertEquals(SessionStatus.Streaming, manager.session.value!!.status.value)
+    }
+
+    @Test
+    fun `a selection made while waiting for the first frame is waited for too`() = runBlocking {
+        // The first session never streams; selecting again opens one that does.
+        onStart = {}
+        val shown = async { manager.show(phone, 20.seconds) }
+        while (opened.isEmpty()) delay(10)
+        delay(300)
+        onStart = { it.stream() }
+        manager.select(phone)
+        assertEquals(SessionStatus.Streaming, shown.await())
+        assertEquals(2, opened.size)
         assertSame(opened.last(), manager.session.value)
         assertEquals(SessionStatus.Streaming, manager.session.value!!.status.value)
     }

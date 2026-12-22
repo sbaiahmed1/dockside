@@ -233,19 +233,17 @@ class DeviceManager internal constructor(private val ctx: DocksideContext, only:
     suspend fun show(device: DeviceDescriptor, timeout: Duration): SessionStatus? {
         select(device)
         return withTimeoutOrNull(timeout) {
-            // Until the selection is done, the session is still the previous one. Another selection may replace it meanwhile.
-            while (true) {
+            var shown: SessionStatus? = null
+            while (shown == null) {
+                // Until the selection is done, the session is still the previous one.
                 val selecting = selectJob
                 selecting?.join()
-                if (selecting === selectJob) break
+                val status = session.value?.takeIf { it.device.id == device.id }?.status?.value
+                // Another selection meanwhile: what was read may be the session it is about to close.
+                if (selecting !== selectJob) continue
+                if (status is SessionStatus.Streaming || status is SessionStatus.Failed) shown = status else delay(100)
             }
-            var status: SessionStatus?
-            while (true) {
-                status = session.value?.takeIf { it.device.id == device.id }?.status?.value
-                if (status is SessionStatus.Streaming || status is SessionStatus.Failed) break
-                delay(100)
-            }
-            status
+            shown
         }
     }
 
