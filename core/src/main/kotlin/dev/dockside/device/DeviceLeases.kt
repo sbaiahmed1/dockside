@@ -42,8 +42,16 @@ class DeviceLeases internal constructor(
     fun begin(devices: List<String>, session: String, name: String): Held? = locked {
         val held = devices.associateWith(::read)
         held.forEach { (device, lease) -> if (lease != null && lease.session != session) return@locked Held(device, lease) }
-        held.forEach { (device, lease) ->
-            write(device, Lease(session, name, program, now() + IDLE_MS, (if (lease?.program == program) lease.running else 0) + 1))
+        val written = mutableListOf<String>()
+        try {
+            held.forEach { (device, lease) ->
+                write(device, Lease(session, name, program, now() + IDLE_MS, (if (lease?.program == program) lease.running else 0) + 1))
+                written += device
+            }
+        } catch (e: java.io.IOException) {
+            // All or none, also when the disk is full half way.
+            for (device in written) runCatching { held[device]?.let { write(device, it) } ?: file(device).delete() }
+            throw e
         }
         null
     }
