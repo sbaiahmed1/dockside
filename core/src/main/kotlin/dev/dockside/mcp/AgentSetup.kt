@@ -40,6 +40,8 @@ object AgentSetup {
         },
         COPILOT_JETBRAINS("copilot-jetbrains", "GitHub Copilot in JetBrains IDEs", "Open Copilot Chat in agent mode to use it.") {
             override fun config(places: Places) = File(places.home, ".config/github-copilot/intellij/mcp.json")
+            // GitHub documents that folder for its CLI only.
+            override val skills get() = false
             override fun with(config: String?, launch: ClaudeSetup.Launch) = withServer(config, "servers", entry(launch, "stdio"), label)
         };
 
@@ -52,10 +54,13 @@ object AgentSetup {
         /** Whether this Mac has it: its folder is there. */
         open fun found(places: Places = Places()): Boolean = config(places).parentFile.isDirectory
 
+        /** Whether it reads the skills in `~/.agents/skills`. */
+        open val skills: Boolean get() = true
+
         /** Adds Dockside for all projects, keeping a copy of the previous file. Returns what to tell the user. */
         fun add(launch: ClaudeSetup.Launch, places: Places = Places()): Result<String> = runCatching {
             write(config(places)) { with(it, launch) }
-            "Added to $label for all your projects. $after"
+            "Added to $label for all your projects. $after" + if (skills) "\n" + AgentSkill.install(AgentSkill.shared(places.home)) else ""
         }
     }
 

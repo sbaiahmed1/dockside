@@ -1,0 +1,12 @@
+# Requests that fail or never end
+
+1. `rn_network_requests`, then `rn_network_request_details` with its id: status, headers, both bodies and the code that sent it.
+   GraphQL errors come with status 200, and are listed with the request.
+2. Not in the list: it was never sent. Look for the condition before it in the code, then repeat the action and wait with
+   `rn_await_request`, which lists what the app sent instead.
+3. Is it the server or the app? `rn_network_resend` sends it again, changed if you like. The app keeps its cookies.
+4. Try the other cases with `rn_network_mocks`: an error status, an empty list, a slow answer (`delayMs`), a request paused
+   until `rn_network_release`. `rn_network_conditions` takes the app offline or slows it down.
+5. Remove the rules (`rules` as `[]`) and restore the network when you are done, or the next run is misleading.
+
+To check that nothing is sent, such as analytics without consent, use `rn_await_request` for its absence.

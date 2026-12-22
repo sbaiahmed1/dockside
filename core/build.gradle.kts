@@ -61,6 +61,8 @@ val buildRuntimeJs = tasks.register<Exec>("buildRuntimeJs") {
 }
 tasks.processResources {
     from(buildRuntimeJs) { into("runtime") }
+    // The skill that the setup gives to agents (AgentSkill).
+    from(rootProject.layout.projectDirectory.dir("packages/mcp/skills")) { into("skills") }
 }
 
 // Device tests run on real simulators and emulators when DOCKSIDE_DEVICE_TESTS=1, as in the plugin.
