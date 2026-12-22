@@ -577,10 +577,10 @@ internal object DebugTools {
             val network = dev.dockside.network.NetworkService.getInstance(ctx)
             val requests = network.all().associateBy { it.id }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                dev.dockside.timeline.BugReport.write(capture, file) { id -> requests[id]?.let { dev.dockside.timeline.BugReport.requestDetail(it, ctx.root) } }
-                // An agent can open the file: what it hides in its answers is hidden there too.
-                val written = file.readText()
-                Secrets.of(ctx).hide(written).takeIf { it != written }?.let(file::writeText)
+                // An agent can open the file: what is hidden in its answers is hidden there too, before it goes into the page.
+                val secrets = Secrets.of(ctx)
+                val hidden = capture.withEvents { it.copy(title = secrets.hide(it.title), detail = it.detail?.let(secrets::hide)) }
+                dev.dockside.timeline.BugReport.write(hidden, file) { id -> requests[id]?.let { secrets.hide(dev.dockside.timeline.BugReport.requestDetail(it, ctx.root)) } }
             }
             "$text\n\nBug report saved: ${file.path}"
         },

@@ -50,7 +50,8 @@ Define the value in one of these; the first that has the name wins:
 2. `DOCKSIDE_SECRET_APP_PASSWORD=…` in the app's `.env.local`, then in its `.env`
 3. `APP_PASSWORD=…` in `~/.dockside/secrets.env`, for every project
 
-Put quotes around a value with spaces or a `#`. Keep `.env.local` out of git, as Expo's template does.
+Put quotes around a value with spaces or a `#`. Keep the file you choose out of git: Expo's template ignores `.env.local`,
+but not `.env`, which many projects commit.
 
 What this does not cover:
 
