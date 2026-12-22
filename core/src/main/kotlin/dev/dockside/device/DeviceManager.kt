@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 
@@ -164,7 +165,23 @@ class DeviceManager internal constructor(private val ctx: DocksideContext, only:
 
     fun providerFor(platform: DevicePlatform): DeviceProvider = providers.first { it.platform == platform }
 
+    /** Lists the devices again; with none selected, selects the one used last if it is running. */
     fun refresh(): Job = scope.launch(Dispatchers.IO) {
+        val all = list()
+        val current = _selected.value
+        if (current == null) {
+            val remembered = ctx.kv.get(LAST_DEVICE_KEY)
+            all.firstOrNull { it.id == remembered && it.running }?.let { select(it) }
+        } else {
+            all.firstOrNull { it.id == current.id }?.let { _selected.value = it }
+        }
+    }
+
+    /** The device with [id], listing them again when it isn't known. Selects nothing, unlike [refresh]. */
+    suspend fun find(id: String): DeviceDescriptor? =
+        _devices.value.firstOrNull { it.id == id } ?: withContext(Dispatchers.IO) { list() }.firstOrNull { it.id == id }
+
+    private suspend fun list(): List<DeviceDescriptor> {
         val problems = mutableListOf<String>()
         val all = providers.flatMap { provider ->
             val reason = runCatching { provider.unavailableReason() }.getOrElse { "${provider.platform.displayName}: ${it.message ?: it}" }
@@ -184,13 +201,7 @@ class DeviceManager internal constructor(private val ctx: DocksideContext, only:
         }
         _devices.value = all
         _problems.value = problems
-        val current = _selected.value
-        if (current == null) {
-            val remembered = ctx.kv.get(LAST_DEVICE_KEY)
-            all.firstOrNull { it.id == remembered && it.running }?.let { select(it) }
-        } else {
-            all.firstOrNull { it.id == current.id }?.let { _selected.value = it }
-        }
+        return all
     }
 
     /** Selects a device: boots it if needed and opens a streaming session. */
