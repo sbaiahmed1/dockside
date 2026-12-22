@@ -84,36 +84,75 @@ class AgentSetupTest {
     """.trimIndent() + "\n"
 
     @Test
-    fun `adds a table to Codex's configuration, and replaces only its own`() {
+    fun `adds a table to Codex's configuration after the others`() {
         assertEquals(table, CodexConfig.withDockside("", launch))
-        val others = """
-            model = "x" # mine
-
-            [mcp_servers.dockside-other]
-            command = "a"
-        """.trimIndent()
-        val old = """
-
-            [mcp_servers."dockside"] # old
-            command = "old"
-            args = [
-              "a",
-            ]
-
-            [mcp_servers.dockside.env]
-            PATH = "/old"
-
-        """.trimIndent()
-        val approvals = "[mcp_servers.dockside.tools.rn_tap]\napproval_mode = \"approve\""
-        val once = CodexConfig.withDockside("$others\n$old\n$approvals\n", launch)
-        assertEquals("$others\n\n$approvals\n\n$table", once)
-        assertEquals("$others\n\n$approvals\n\n$table", CodexConfig.withDockside(once, launch))
+        val others = "model = \"x\" # mine\n\n[mcp_servers.dockside-other]\ncommand = \"a\""
+        val once = CodexConfig.withDockside(others, launch)
+        assertEquals("$others\n\n$table", once)
+        assertEquals(once, CodexConfig.withDockside(once, launch))
         assertEquals("command = \"/a \\\"b\\\"\\\\c\"", CodexConfig.withDockside("", launch.copy(command = "/a \"b\"\\c")).lines()[1])
     }
 
     @Test
+    fun `changes in Codex's entry only how Dockside is started`() {
+        val old = """
+            [mcp_servers."dockside"] # ours
+            # only looking
+            command = "old"
+            enabled_tools = ["rn_screen"]
+            args = [
+              "a]", # one
+              "b",
+            ]
+            tool_timeout_sec = 30
+
+            [mcp_servers.dockside.tools.rn_tap]
+            approval_mode = "approve"
+
+            [mcp_servers.dockside.env]
+            # for the tests
+            DOCKSIDE_PROJECT = "/w"
+            PATH = "/old"
+
+            [other]
+            command = "kept"
+        """.trimIndent()
+        val expected = """
+            [mcp_servers."dockside"] # ours
+            command = "/n/npx"
+            args = ["-y", "dockside-mcp"]
+            startup_timeout_sec = 60
+            # only looking
+            enabled_tools = ["rn_screen"]
+            tool_timeout_sec = 30
+
+            [mcp_servers.dockside.tools.rn_tap]
+            approval_mode = "approve"
+
+            [mcp_servers.dockside.env]
+            PATH = "/n:/usr/bin"
+            # for the tests
+            DOCKSIDE_PROJECT = "/w"
+
+            [other]
+            command = "kept"
+        """.trimIndent() + "\n"
+        assertEquals(expected, CodexConfig.withDockside(old, launch))
+        assertEquals(expected, CodexConfig.withDockside(expected, launch))
+    }
+
+    @Test
+    fun `changes in a JSON entry only how Dockside is started`() {
+        val file = Agent.COPILOT_CLI.config(places).apply { parentFile.mkdirs() }
+        file.writeText("""{"mcpServers":{"dockside":{"type":"http","url":"http://x","headers":{},"tools":["rn_screen"],"timeout":9,"env":{"DOCKSIDE_PROJECT":"/w","PATH":"/old"}}}}""")
+        Agent.COPILOT_CLI.add(launch, places).getOrThrow()
+        assertEquals("""{"type":"local","command":"/n/npx","args":["-y","dockside-mcp"],"env":{"DOCKSIDE_PROJECT":"/w","PATH":"/n:/usr/bin"},"tools":["rn_screen"],"timeout":9}""",
+            json(file)["mcpServers"]!!.jsonObject["dockside"].toString())
+    }
+
+    @Test
     fun `refuses a Codex configuration that a table would make invalid`() {
-        for (text in listOf("mcp_servers = { a = { command = \"x\" } }", "mcp_servers.dockside.command = \"x\"", "[mcp_servers]\ndockside = { command = \"x\" }")) {
+        for (text in listOf("mcp_servers = { a = { command = \"x\" } }", "mcp_servers.dockside.command = \"x\"", "[mcp_servers]\ndockside = { command = \"x\" }", "[mcp_servers.dockside]\nenv = { A = \"b\" }")) {
             val e = runCatching { CodexConfig.withDockside(text, launch) }.exceptionOrNull()
             assertTrue(text, e!!.message!!.endsWith("codex mcp add dockside -- /n/npx -y dockside-mcp"))
         }
