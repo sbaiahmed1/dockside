@@ -330,7 +330,9 @@ exports.run = async function () {
     });
     assert.strictEqual(response.status, 200);
     const tools = (await response.json()).result.tools.map((t) => t.name);
-    assert.ok(tools.includes('rn_screenshot') && tools.includes('rn_send_push'), tools.join(', '));
+    assert.ok(tools.includes('rn_screenshot') && tools.includes('rn_more_tools'), tools.join(', '));
+    // Seldom needed: rn_more_tools describes it.
+    assert.ok(!tools.includes('rn_send_push'), tools.join(', '));
   });
 
   // docs/vscode/ship/expo-health-upgrade.md, acceptance 2 and 3 (on a throwaway app, never on the example), and the
