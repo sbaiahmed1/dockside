@@ -978,7 +978,7 @@
       },
       {
         "command": "dockside.connectClaude",
-        "title": "Connect Claude to Dockside…",
+        "title": "Connect an AI Agent to Dockside…",
         "category": "Dockside"
       }
     ],

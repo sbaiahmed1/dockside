@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CHOICES, connect, definitionHeaders, definitionVersion, type ConnectDeps } from '../../src/mcp/mcp';
+import { choices, connect, definitionHeaders, definitionVersion, type ConnectDeps } from '../../src/mcp/mcp';
 
 const launch = { command: '/n/node', args: ['/g/dockside-mcp'], path: '/n', display: '/n/node /g/dockside-mcp', claudeCode: 'claude mcp add --scope user dockside -- /n/node /g/dockside-mcp' };
 
@@ -8,14 +8,21 @@ function deps(over: Partial<ConnectDeps> = {}): ConnectDeps {
     launch: vi.fn(async () => launch),
     addToClaudeCode: vi.fn(async () => ({ ok: true, message: 'Added to Claude Code for all your projects.' })),
     addToClaudeDesktop: vi.fn(async () => ({ ok: false, message: "Claude Desktop's configuration isn't valid JSON; fix it first." })),
+    addToAgent: vi.fn(async (id: string) => ({ ok: true, message: `Added to ${id}.` })),
     copy: vi.fn(async () => undefined),
     ...over,
   };
 }
 
-describe('Connect Claude to Dockside', () => {
-  it('offers Claude Code, Claude Desktop and the command to copy, in that order', () => {
-    expect(CHOICES.map((c) => c.label)).toEqual(['Add to Claude Code', 'Add to Claude Desktop', 'Copy the Claude Code command']);
+describe('Connect an AI Agent to Dockside', () => {
+  it('offers Claude, then the other agents this Mac has, then the command to copy', async () => {
+    expect(choices([]).map((c) => c.label)).toEqual(['Add to Claude Code', 'Add to Claude Desktop', 'Copy the Claude Code command']);
+    const codex = choices([{ id: 'codex', label: 'Codex', config: '/h/.codex/config.toml' }])[2];
+    expect(codex.label).toBe('Add to Codex');
+    expect(codex.detail).toContain('/h/.codex/config.toml');
+    const d = deps();
+    expect(await connect(codex.id, d)).toEqual({ ok: true, message: 'Added to codex.' });
+    expect(d.addToAgent).toHaveBeenCalledWith('codex');
   });
 
   it("passes on the daemon's answer, failures included", async () => {

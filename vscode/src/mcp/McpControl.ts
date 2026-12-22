@@ -1,10 +1,10 @@
-// Agents in VS Code (docs/vscode/agents/mcp.md; the plugin's ConnectClaudeAction and DocksideMcpToolset): Connect
-// Claude to Dockside, and Dockside's tools in VS Code's own chat through an MCP server definition pointing at the
+// Agents in VS Code (docs/vscode/agents/mcp.md; the plugin's ConnectClaudeAction and DocksideMcpToolset): Connect an
+// Agent to Dockside, and Dockside's tools in VS Code's own chat through an MCP server definition pointing at the
 // daemon's endpoint.
 import * as vscode from 'vscode';
 import type { DaemonClient, DaemonState } from '../daemon/DaemonClient';
 import type { McpInfo } from '../protocol/generated';
-import { CHOICES, connect, definitionHeaders, definitionVersion } from './mcp';
+import { choices, connect, definitionHeaders, definitionVersion } from './mcp';
 
 const PROVIDER = 'dockside.mcp';
 const LABEL = 'Dockside';
@@ -86,18 +86,20 @@ export class McpControl implements vscode.Disposable {
   private async connectClaude(): Promise<void> {
     const client = this.daemon();
     if (client?.state.kind !== 'running') {
-      void vscode.window.showErrorMessage('Connect Claude needs the Dockside daemon: open a React Native app and wait for Dockside to start.');
+      void vscode.window.showErrorMessage('Connecting an agent needs the Dockside daemon: open a React Native app and wait for Dockside to start.');
       return;
     }
-    const picked = await vscode.window.showQuickPick(CHOICES.map((c) => ({ ...c })), { title: 'Connect Claude to Dockside', placeHolder: 'Claude starts dockside-mcp, which finds Dockside in WebStorm or VS Code' });
-    if (!picked) return;
     const connection = client.state.connection;
+    const { agents } = await connection.request('mcp.agents', {}).catch(() => ({ agents: [] }));
+    const picked = await vscode.window.showQuickPick(choices(agents), { title: 'Connect an AI Agent to Dockside', placeHolder: 'The agent starts dockside-mcp, which finds Dockside in WebStorm or VS Code' });
+    if (!picked) return;
     const result = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: picked.label },
       () => connect(picked.id, {
         launch: () => connection.request('mcp.launch', {}),
         addToClaudeCode: () => connection.request('mcp.addToClaudeCode', {}),
         addToClaudeDesktop: () => connection.request('mcp.addToClaudeDesktop', {}),
+        addToAgent: (id) => connection.request('mcp.addToAgent', { id }),
         copy: async (text) => { await vscode.env.clipboard.writeText(text); },
       }),
     );

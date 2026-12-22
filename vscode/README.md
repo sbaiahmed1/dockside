@@ -96,7 +96,8 @@ Agents get the same tools: they can see what is on the screen, tap, type, read l
 After each action on the device they are told what is on the screen now, or only what changed. They can wait for an element, a still screen or a network request instead of looking again.
 
 - VS Code's chat in agent mode gets them as an MCP server. Turn this off with `dockside.mcp.provideToVsCodeChat`.
-- For Claude Code or Claude Desktop, run **Dockside: Connect Claude to Dockside…**, or:
+- For Claude Code, Claude Desktop, Cursor, Codex or GitHub Copilot CLI, run **Dockside: Connect an AI Agent to Dockside…**.
+  For Claude Code you can also run:
 
   ```sh
   claude mcp add --scope user dockside -- npx -y dockside-mcp

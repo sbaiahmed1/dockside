@@ -7,14 +7,6 @@ import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.Dockside
 import dev.dockside.project.NodeCommands
 import dev.dockside.project.RnProjectDetector
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
 import java.io.File
 
 /**
@@ -92,27 +84,12 @@ object ClaudeSetup {
     }
 
     /** [config] (Claude Desktop's configuration, or null when there is none) with Dockside added; the rest is kept. */
-    fun withDockside(config: String?, launch: Launch): String {
-        val root = config?.takeIf { it.isNotBlank() }?.let {
-            runCatching { Json.parseToJsonElement(it).jsonObject }.getOrElse { throw IllegalStateException("Claude Desktop's configuration isn't valid JSON; fix it first.") }
-        } ?: JsonObject(emptyMap())
-        val servers = (root["mcpServers"] as? JsonObject) ?: JsonObject(emptyMap())
-        val entry = buildJsonObject {
-            put("command", launch.command)
-            putJsonArray("args") { launch.args.forEach { add(JsonPrimitive(it)) } }
-            putJsonObject("env") { put("PATH", launch.path) }
-        }
-        val updated = JsonObject(root + ("mcpServers" to JsonObject(servers + (SERVER_NAME to entry))))
-        return Json { prettyPrint = true }.encodeToString(JsonObject.serializer(), updated) + "\n"
-    }
+    fun withDockside(config: String?, launch: Launch): String =
+        AgentSetup.withServer(config, "mcpServers", AgentSetup.entry(launch), "Claude Desktop")
 
     /** Adds Dockside to Claude Desktop's configuration (keeping a copy of the previous one). */
     fun addToClaudeDesktop(launch: Launch, file: File = claudeDesktopConfig()): Result<String> = runCatching {
-        val old = file.takeIf { it.isFile }?.readText()
-        val text = withDockside(old, launch)
-        file.parentFile.mkdirs()
-        if (old != null) File(file.path + ".bak").writeText(old)
-        file.writeText(text)
+        AgentSetup.write(file) { withDockside(it, launch) }
         "Added to Claude Desktop. Quit and reopen Claude Desktop to use it."
     }
 }

@@ -7,7 +7,7 @@
 Agents outside the editor (Claude Code, Claude Desktop, any MCP client) use Dockside's tools while the project
 is open in VS Code exactly as they do with WebStorm: `dockside-mcp` (`packages/mcp`) finds the running Dockside
 through `~/.dockside/instances/<pid>.json` and calls its loopback MCP endpoint, with no change to the package's
-protocol. The daemon hosts that endpoint and writes the instance file with `ide: "vscode"`. A **Connect Claude to
+protocol. The daemon hosts that endpoint and writes the instance file with `ide: "vscode"`. A **Connect an AI Agent to
 Dockside** command adds `dockside-mcp` to Claude Code or Claude Desktop, as the JetBrains settings page does.
 In addition, VS Code's own chat (agent mode) gets the same tools through an MCP server definition provider
 pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpToolset` integration.
@@ -112,6 +112,8 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
 | `mcp.launch` | request | `{}` → `{ command, args: string[], path, display, claudeCode }` (the `dockside-mcp` launch line and the `claude mcp add …` command) |
 | `mcp.addToClaudeCode` | request | `{}` → `{ ok: boolean, message }` (message includes the manual command when `claude` is not found) |
 | `mcp.addToClaudeDesktop` | request | `{}` → `{ ok: boolean, message }` |
+| `mcp.agents` | request | `{}` → `{ agents: [{ id, label, config }] }` (the other agents this Mac has, and the file each reads) |
+| `mcp.addToAgent` | request | `{ id }` → `{ ok: boolean, message }` |
 
 Instance file written by the daemon (unchanged schema, so `readInstances` accepts it):
 
@@ -122,8 +124,8 @@ Instance file written by the daemon (unchanged schema, so `readInstances` accept
 
 ## VS Code surface
 
-- Command `dockside.connectClaude` ("Connect Claude to Dockside…"): QuickPick with "Add to Claude Code", "Add to
-  Claude Desktop", "Copy the Claude Code command"; result shown with `showInformationMessage` /
+- Command `dockside.connectClaude` ("Connect an AI Agent to Dockside…"): QuickPick with "Add to Claude Code", "Add to
+  Claude Desktop", the agents `mcp.agents` finds on this Mac (Cursor, Codex, GitHub Copilot), "Copy the Claude Code command"; result shown with `showInformationMessage` /
   `showErrorMessage`.
 - MCP server definition provider: `contributes.mcpServerDefinitionProviders: [{ "id": "dockside.mcp", "label":
   "Dockside" }]` and `vscode.lm.registerMcpServerDefinitionProvider("dockside.mcp", provider)` at activation.
@@ -168,7 +170,7 @@ Instance file written by the daemon (unchanged schema, so `readInstances` accept
     `packages/mcp/src/instances.ts`, the server instructions and update hints in `packages/mcp/src/bridge.ts`,
     `packages/mcp/README.md`) released as a `fix(mcp)` commit; `tools.json` regenerated if descriptions change
     (protocol stays 1).
-- [x] **Connect Claude to Dockside** (done: `dockside.connectClaude`; Desktop config path for macOS, Windows, Linux): add to Claude Code and Claude Desktop.
+- [x] **Connect an AI Agent to Dockside** (done: `dockside.connectClaude`; Desktop config path for macOS, Windows, Linux): add to Claude Code and Claude Desktop.
   - core: `ClaudeSetup` (Node from the project, installed `dockside-mcp` or `npx -y dockside-mcp`, `claude`
     lookup, remove-then-add, Desktop config merge with `.bak`).
   - protocol: `mcp.launch`, `mcp.addToClaudeCode`, `mcp.addToClaudeDesktop`.
@@ -201,7 +203,7 @@ Instance file written by the daemon (unchanged schema, so `readInstances` accept
 With `examples/expo-app` open in VS Code, the app running on the iOS simulator, then on the Android emulator:
 
 1. `~/.dockside/instances/<daemon pid>.json` exists, mode 600, with `"ide": "vscode"` and the project path.
-2. Run **Connect Claude to Dockside… → Add to Claude Code**. In a terminal in `examples/expo-app`, start Claude
+2. Run **Connect an AI Agent to Dockside… → Add to Claude Code**. In a terminal in `examples/expo-app`, start Claude
    Code and ask for a screenshot: `rn_screenshot` returns the device picture. `dockside_status` names vscode.
 3. Ask Claude to tap a tab and read the logs: `rn_tap`, `rn_logs` work.
 4. With WebStorm also open on another project, the agent in `examples/expo-app` still reaches VS Code (the

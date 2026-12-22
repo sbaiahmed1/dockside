@@ -6,7 +6,7 @@ import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.project.DumbAwareAction
 import dev.dockside.ide.settings.DocksideConfigurable
 
-/** Tools | Connect Claude to Dockside: opens the settings with the buttons that do it. */
+/** Tools | Connect an AI Agent to Dockside: opens the settings with the buttons that do it. */
 class ConnectClaudeAction : DumbAwareAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return

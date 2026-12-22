@@ -16,6 +16,7 @@ import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.dsl.builder.toNullableProperty
 import com.intellij.ui.layout.selectedValueIs
 import dev.dockside.host.dockside
+import dev.dockside.mcp.AgentSetup
 import dev.dockside.mcp.ClaudeSetup
 import dev.dockside.core.settings.BuildMode
 import dev.dockside.project.RnProjectDetector
@@ -92,11 +93,19 @@ class DocksideConfigurable(private val project: Project) : BoundConfigurable("Do
                 }
                 row {
                     text("Claude and other MCP clients use Dockside's tools (see and drive the device, run the app, read its logs and network traffic) " +
-                        "through the ${ClaudeSetup.PACKAGE} package. It finds the project from the folder Claude works in. WebStorm must be open.")
+                        "through the ${ClaudeSetup.PACKAGE} package. It finds the project from the folder the agent works in. WebStorm must be open.")
                 }
                 row {
                     button("Add to Claude Code") { add { ClaudeSetup.addToClaudeCode(launch) } }
                     button("Add to Claude Desktop") { add { ClaudeSetup.addToClaudeDesktop(launch) } }
+                }
+                // The other agents this Mac has, two on a row: the names are long.
+                AgentSetup.found().chunked(2).forEach { agents ->
+                    row {
+                        agents.forEach { agent ->
+                            button("Add to ${agent.label}") { add { agent.add(launch) } }.applyToComponent { toolTipText = "Changes ${agent.config()} and keeps a copy of the old one" }
+                        }
+                    }
                 }
                 row {
                     result = label("").component

@@ -130,8 +130,8 @@
         <appStarter id="dockside-a11y" implementation="dev.dockside.ide.DocksideAuditStarter"/>
     </extensions>
     <actions>
-        <action id="Dockside.ConnectClaude" class="dev.dockside.ide.mcp.ConnectClaudeAction" text="Connect Claude to Dockside…"
-                description="Let Claude Code or Claude Desktop use Dockside's tools: the device, the app, its logs and network traffic">
+        <action id="Dockside.ConnectClaude" class="dev.dockside.ide.mcp.ConnectClaudeAction" text="Connect an AI Agent to Dockside…"
+                description="Let Claude, Cursor, Codex, GitHub Copilot and other agents use Dockside's tools: the device, the app, its logs and network traffic">
             <add-to-group group-id="ToolsMenu" anchor="last"/>
         </action>
         <action id="Dockside.RunExpoDoctor" class="dev.dockside.ide.RunExpoDoctorAction" text="Run Expo Doctor"
