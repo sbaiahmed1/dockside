@@ -7,8 +7,10 @@ network traffic, inspect components, and audit accessibility.
 ## Setup
 
 WebStorm or VS Code must be open with your project and Dockside installed. The easiest way is
-**Tools | Connect Claude to Dockside…** in WebStorm, or **Dockside: Connect Claude to Dockside…** in VS Code's
-Command Palette, which adds it for you. Or by hand:
+**Tools | Connect an AI Agent to Dockside…** in WebStorm, or **Dockside: Connect an AI Agent to Dockside…** in VS Code's
+Command Palette. It adds Dockside to Claude Code, Claude Desktop, and to Cursor, Codex and GitHub Copilot (its CLI and its
+JetBrains plugin) when this Mac has them. The rest of their configuration stays, and a copy of the old file is kept beside
+it as `.bak`. Or by hand:
 
 **Claude Code**
 
@@ -24,6 +26,24 @@ claude mcp add --scope user dockside -- npx -y dockside-mcp
     "dockside": { "command": "npx", "args": ["-y", "dockside-mcp"] }
   }
 }
+```
+
+**Cursor** (`~/.cursor/mcp.json`): the same as Claude Desktop, with `"type": "stdio"` in the entry.
+
+**Codex** (`~/.codex/config.toml`, shared by the command, the editor extension and the ChatGPT app)
+
+```toml
+[mcp_servers.dockside]
+command = "npx"
+args = ["-y", "dockside-mcp"]
+startup_timeout_sec = 60
+tool_timeout_sec = 1200   # Codex stops a tool after 60 s, and a native build takes longer
+```
+
+**GitHub Copilot CLI**
+
+```sh
+copilot mcp add dockside -- npx -y dockside-mcp
 ```
 
 Any other MCP client: start `npx -y dockside-mcp`; it speaks MCP over stdio.

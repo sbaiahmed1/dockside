@@ -1264,6 +1264,20 @@ export interface MaybeStyles {
   styles?: Styles;
 }
 
+export interface McpAddToAgentParams {
+  id: string;
+}
+
+export interface McpAgent {
+  id: string;
+  label: string;
+  config: string;
+}
+
+export interface McpAgents {
+  agents: McpAgent[];
+}
+
 export interface McpInfo {
   url: string;
   token: string;
@@ -2473,6 +2487,8 @@ export interface Requests {
   "mcp.launch": { params: Empty; result: McpLaunch };
   "mcp.addToClaudeCode": { params: Empty; result: McpSetupResult };
   "mcp.addToClaudeDesktop": { params: Empty; result: McpSetupResult };
+  "mcp.agents": { params: Empty; result: McpAgents };
+  "mcp.addToAgent": { params: McpAddToAgentParams; result: McpSetupResult };
   "memory.baseline": { params: Empty; result: PerfResult };
   "memory.compare": { params: HeapCompareParams; result: HeapCompared };
   "startup.list": { params: Empty; result: StartupRuns };
