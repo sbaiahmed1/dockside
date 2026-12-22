@@ -41,8 +41,9 @@ Then follow the symptom:
 | A request that fails or never ends | [references/network.md](references/network.md) |
 | Slow, janky or growing memory | [references/performance.md](references/performance.md) |
 
-Fix the cause in the source. `rn_component_edit`, `rn_state_jump`, `rn_storage` and `rn_evaluate_js` change the running app
-only: use them to test an idea, then reload.
+Fix the cause in the source. `rn_component_edit` and `rn_state_jump` change the running app only: use them to test an idea,
+then reload. A reload does not undo what `rn_storage`, `rn_sqlite` or `rn_evaluate_js` wrote to storage. Read the old value
+before you write, and put it back after.
 
 ## Before a release
 
@@ -54,4 +55,4 @@ Read [references/release.md](references/release.md).
 - Type passwords as `{{secret:NAME}}`. An unknown name answers with those there are. Ask the user to add the value to
   `.env.local`, never to tell it to you.
 - "Being used by another agent" means wait or look. Do not switch to another device to get around it.
-- Put back what you changed on the device: network rules and conditions, appearance, language, text size.
+- Put back what you changed: stored values, network rules and conditions, appearance, language, text size.
