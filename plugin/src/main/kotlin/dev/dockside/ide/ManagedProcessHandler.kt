@@ -24,11 +24,10 @@ class ManagedProcessHandler(private val process: ManagedProcess) : ProcessHandle
                 if (stream == ManagedProcess.Stream.SYSTEM) return
                 decoder.escapeText(text, if (stream == ManagedProcess.Stream.STDERR) ProcessOutputTypes.STDERR else ProcessOutputTypes.STDOUT, this@ManagedProcessHandler)
             }
-
-            override fun onExit(exitCode: Int) = notifyProcessTerminated(exitCode)
         })
-        // Ended before it was followed: say so now.
-        process.exitCode.getNow(null)?.let { notifyProcessTerminated(it) }
+        // Not the listener's onExit: a process that is ending while the listener is added never calls it. This comes
+        // after all of the output, at once when the process has ended already.
+        process.exitCode.thenAccept { notifyProcessTerminated(it) }
     }
 
     override fun coloredTextAvailable(text: String, attributes: Key<*>) = notifyTextAvailable(text, attributes)

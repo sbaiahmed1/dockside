@@ -42,6 +42,19 @@ class ManagedProcessHandlerTest : BasePlatformTestCase() {
         assertTrue(handler.isProcessTerminated)
     }
 
+    fun testAConsoleAttachedWhileTheProcessEndsSeesItEnd() {
+        val process = ManagedProcess(listOf("/bin/sh", "-c", "exit 4"))
+        val handler = ManagedProcessHandler(process)
+        process.addListener(object : ManagedProcess.Listener {
+            // Attached now, it is too late for its listeners, and the process does not count as ended yet.
+            override fun onExit(exitCode: Int) = handler.follow()
+        })
+        process.start()
+        assertEquals(4, process.waitFor(10_000))
+        assertTrue("the console sees the end", handler.waitFor(10_000))
+        assertEquals(4, handler.exitCode)
+    }
+
     fun testStopEndsTheProcess() {
         val process = ManagedProcess(listOf("/bin/sh", "-c", "sleep 30"))
         val handler = ManagedProcessHandler(process)
