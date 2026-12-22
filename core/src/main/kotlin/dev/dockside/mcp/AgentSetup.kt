@@ -107,7 +107,7 @@ internal object CodexConfig {
     private const val NAME = ClaudeSetup.SERVER_NAME
     private fun key(name: String) = """\s*(?:$name|"$name"|'$name')\s*"""
     private fun table(vararg names: String) = Regex("""^\s*\[${names.joinToString("\\.") { key(it) }}]\s*(?:#.*)?$""")
-    private val HEADER = Regex("""^\s*\[.*""")
+    private val HEADER = Regex("""^\s*\[.*""", RegexOption.DOT_MATCHES_ALL)
     private val SERVER = table("mcp_servers", NAME)
     private val ENV = table("mcp_servers", NAME, "env")
     private val SERVERS = table("mcp_servers")
@@ -118,18 +118,18 @@ internal object CodexConfig {
     private val TIMEOUTS = listOf("startup_timeout_sec" to 60, "tool_timeout_sec" to 1200)
 
     /** Dockside, all servers or its environment written without a table of their own: a table added beside them would make the file invalid. */
-    private val INLINE = Regex("""^${key("mcp_servers")}(?:=|\.${key(NAME)}[.=]).*""")
-    private val INLINE_IN_SERVERS = Regex("""^${key(NAME)}[.=].*""")
-    private val INLINE_ENV = Regex("""^${key("env")}[.=].*""")
+    private val INLINE = Regex("""^${key("mcp_servers")}(?:=|\.${key(NAME)}[.=]).*""", RegexOption.DOT_MATCHES_ALL)
+    private val INLINE_IN_SERVERS = Regex("""^${key(NAME)}[.=].*""", RegexOption.DOT_MATCHES_ALL)
+    private val INLINE_ENV = Regex("""^${key("env")}[.=].*""", RegexOption.DOT_MATCHES_ALL)
 
-    /** A table: its [header] line (null before the first) and the lines under it. */
+    /** A table: its [header] line (null before the first) and the [statements] under it. */
     private class Table(val header: String?, val lines: MutableList<String> = mutableListOf()) {
         fun isA(pattern: Regex) = header != null && pattern.matches(header)
     }
 
     fun withDockside(config: String, launch: ClaudeSetup.Launch): String {
         val tables = mutableListOf(Table(null))
-        for (line in config.trimEnd().lines()) if (HEADER.matches(line)) tables += Table(line) else tables.last().lines += line
+        for (line in statements(config.trimEnd())) if (HEADER.matches(line)) tables += Table(line) else tables.last().lines += line
         val inline = tables.any { t ->
             val pattern = when { t.header == null -> INLINE; t.isA(SERVERS) -> INLINE_IN_SERVERS; t.isA(SERVER) -> INLINE_ENV; else -> return@any false }
             t.lines.any(pattern::matches)
@@ -153,20 +153,49 @@ internal object CodexConfig {
         tables += table
     }
 
-    private fun assigns(line: String, key: String) = Regex("""^${key(key)}=.*""").matches(line)
+    private fun assigns(line: String, key: String) = Regex("""^${key(key)}=.*""", RegexOption.DOT_MATCHES_ALL).matches(line)
 
-    /** Takes out [key] and its value, which may be an array over several lines. */
     private fun Table.remove(key: String) {
-        val at = lines.indexOfFirst { assigns(it, key) }
-        if (at < 0) return
-        var open = 0
-        do open += brackets(lines.removeAt(at)) while (open > 0 && at < lines.size)
+        lines.removeAll { assigns(it, key) }
     }
 
-    /** How many more brackets [line] opens than it closes, outside its strings and comment. */
-    private fun brackets(line: String): Int {
-        val code = Regex(""""(?:[^"\\]|\\.)*"|'[^']*'|#.*""").replace(line, "")
-        return code.count { it in "[{" } - code.count { it in "]}" }
+    /** [config] by line, a value that goes on over several lines (an array, a string in three quotes) kept with its key. */
+    private fun statements(config: String): List<String> {
+        val found = mutableListOf<String>()
+        var start = 0
+        var open = 0
+        var quote: String? = null
+        var i = 0
+        while (i < config.length) {
+            val c = config[i]
+            val inside = quote
+            when {
+                inside != null -> when {
+                    c == '\\' && inside[0] == '"' -> i++
+                    config.startsWith(inside, i) -> {
+                        i += inside.length - 1
+                        // Up to two more quotes at the end belong to the text.
+                        if (inside.length == 3) while (config.getOrNull(i + 1) == inside[0]) i++
+                        quote = null
+                    }
+                }
+                c == '"' || c == '\'' -> {
+                    quote = "$c$c$c".takeIf { config.startsWith(it, i) } ?: "$c"
+                    i += quote.length - 1
+                }
+                c == '#' -> while (i + 1 < config.length && config[i + 1] != '\n') i++
+                c == '[' || c == '{' -> open++
+                c == ']' || c == '}' -> open--
+                c == '\n' && open <= 0 -> {
+                    found += config.substring(start, i).removeSuffix("\r")
+                    start = i + 1
+                    open = 0
+                }
+            }
+            i++
+        }
+        if (quote != null || open > 0) throw IllegalStateException("Codex's configuration isn't valid TOML; fix it first.")
+        return found + config.substring(start)
     }
 
     private fun string(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
