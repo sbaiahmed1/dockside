@@ -16,8 +16,10 @@ class DocksideToolsTest {
     @Test
     fun `the IDE's MCP toolset offers the same tools, descriptions and parameters`() {
         val methods = DocksideMcpToolset::class.declaredMemberFunctions.mapNotNull { f -> f.findAnnotation<McpTool>()?.let { it.name to f } }.toMap()
-        assertEquals(DocksideTools.all.map { it.name }.sorted(), methods.keys.sorted())
-        for (tool in DocksideTools.all) {
+        // The IDE lists all of them (its settings choose), so nothing is left for rn_more_tools to describe.
+        val offered = DocksideTools.all.filter { it.name != "rn_more_tools" }
+        assertEquals(offered.map { it.name }.sorted(), methods.keys.sorted())
+        for (tool in offered) {
             val f = methods.getValue(tool.name)
             assertEquals(tool.name, tool.description, f.findAnnotation<McpDescription>()?.description)
             val hints = f.findAnnotation<McpToolHints>()

@@ -2,6 +2,8 @@ package dev.dockside.mcp
 
 import dev.dockside.core.mcp.ToolArgs
 import dev.dockside.core.mcp.ToolError
+import dev.dockside.core.testContext
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -53,6 +55,30 @@ class DocksideToolsTest {
         assertTrue(DocksideTools.INSTRUCTIONS.length < 4096)
     }
 
+    @Test
+    fun `an unlisted tool is described by rn_more_tools and runs in a sequence, without a device`() {
+        val ctx = testContext("unlisted")
+        try {
+            val more = runBlocking { DocksideTools.call(ctx, "rn_more_tools", JsonObject(emptyMap())).text }
+            val unlisted = DocksideTools.all.filter { it.hints.unlisted }
+            assertTrue(unlisted.isNotEmpty())
+            for (t in unlisted) {
+                assertTrue(t.name, more.contains("\n${t.name}: ${t.description}"))
+                for (p in t.params) assertTrue("${t.name}.${p.name}", more.contains("\n  ${p.name} (${p.type.json}"))
+                assertTrue("${t.name} is loaded up front and unlisted", !t.hints.alwaysLoad)
+            }
+            val steps = buildJsonObject { put("steps", "[{\"tool\":\"rn_app_size\",\"args\":{\"path\":\"/no/such.apk\"}}]") }
+            try {
+                runBlocking { DocksideTools.call(ctx, "rn_sequence", steps) }
+                fail()
+            } catch (e: ToolError) {
+                assertEquals("1. rn_app_size failed: /no/such.apk does not exist.", e.message)
+            }
+        } finally {
+            ctx.close()
+        }
+    }
+
     /**
      * `dockside-mcp` ships this list, to offer the tools while the IDE is closed. When a tool
      * changes, run the tests once with DOCKSIDE_UPDATE_SNAPSHOTS=1 to write it again.
@@ -63,7 +89,7 @@ class DocksideToolsTest {
             put("protocol", DocksideTools.PROTOCOL)
             put("instructions", DocksideTools.INSTRUCTIONS)
             putJsonArray("tools") {
-                for (t in DocksideTools.all) add(t.listing())
+                for (t in DocksideTools.all) if (!t.hints.unlisted) add(t.listing())
             }
         }) + "\n"
         val root = generateSequence(File(System.getProperty("user.dir")).absoluteFile) { it.parentFile }.first { File(it, "packages").isDirectory }

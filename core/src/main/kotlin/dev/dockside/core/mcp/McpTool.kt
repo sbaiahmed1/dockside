@@ -40,6 +40,8 @@ data class ToolHints(
     val openWorld: Boolean? = null,
     /** Offered to the agent up front instead of behind tool search. */
     val alwaysLoad: Boolean = false,
+    /** Left out of `tools/list`, since every listed tool costs the agent context. It still runs when called by name. */
+    val unlisted: Boolean = false,
 ) {
     /** The MCP `annotations` object, or null when no hint is set. */
     fun annotations(): JsonObject? = buildJsonObject {

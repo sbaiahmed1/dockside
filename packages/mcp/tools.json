@@ -1,6 +1,6 @@
 {
     "protocol": 1,
-    "instructions": "Dockside shows and drives the iOS Simulator or Android emulator of a React Native or Expo app open in WebStorm or VS Code, and reads the running app: its logs, network traffic, components, state and storage. WebStorm or VS Code must be open with the project.\n- Pick a device with rn_list_devices and rn_select_device, then start the app with rn_run_app.\n- rn_screen lists what is on the screen: each element with its label, its test ID (#id) and the point to tap. rn_tap, rn_swipe, rn_type_text, rn_press_key, rn_press_button, rn_rotate and rn_navigate drive the device, wait for the screen to settle and answer with what is on it, or only what changed since the screen you were last sent, so there is no need to look again after them. Tap the point given, not one read off a picture. Positions are fractions (0 to 1) of the screen, from its top left.\n- What takes longer than the screen settling, such as loading, is waited for with rn_await_element, rn_await_idle or rn_await_request, not by looking again.\n- Never ask for a password or type one as it is: rn_type_text takes {{secret:NAME}}, whose value the user keeps in .env.local or ~/.dockside/secrets.env. Wherever that value shows in an answer you read its name, except in a picture, when it is shorter than 4 characters, or shorter than 6 and inside a longer word or number.\n- One agent at a time drives a device. When another has it, a tool fails and says for how long; looking still works.\n- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, rn_component_tree, rn_state and rn_timeline read the app.\n- Some tools change the app's data or the project's files: rn_storage and rn_sqlite writes, rn_evaluate_js, rn_state_jump, rn_component_edit, rn_app_command and rn_translations with a value.",
+    "instructions": "Dockside shows and drives the iOS Simulator or Android emulator of a React Native or Expo app open in WebStorm or VS Code, and reads the running app: its logs, network traffic, components, state and storage. WebStorm or VS Code must be open with the project.\n- Pick a device with rn_list_devices and rn_select_device, then start the app with rn_run_app.\n- rn_screen lists what is on the screen: each element with its label, its test ID (#id) and the point to tap. rn_tap, rn_swipe, rn_type_text, rn_press_key, rn_press_button, rn_rotate and rn_navigate drive the device, wait for the screen to settle and answer with what is on it, or only what changed since the screen you were last sent, so there is no need to look again after them. Tap the point given, not one read off a picture. Positions are fractions (0 to 1) of the screen, from its top left.\n- What takes longer than the screen settling, such as loading, is waited for with rn_await_element, rn_await_idle or rn_await_request, not by looking again.\n- Never ask for a password or type one as it is: rn_type_text takes {{secret:NAME}}, whose value the user keeps in .env.local or ~/.dockside/secrets.env. Wherever that value shows in an answer you read its name, except in a picture, when it is shorter than 4 characters, or shorter than 6 and inside a longer word or number.\n- One agent at a time drives a device. When another has it, a tool fails and says for how long; looking still works.\n- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, rn_component_tree, rn_state and rn_timeline read the app.\n- rn_more_tools describes the tools that are not listed: translations, app size, release checks, memory, push notifications and state history.\n- Some tools change the app's data or the project's files: rn_storage and rn_sqlite writes, rn_evaluate_js, rn_state_jump, rn_component_edit, rn_app_command and rn_translations with a value.",
     "tools": [
         {
             "name": "rn_list_devices",
@@ -317,6 +317,19 @@
             }
         },
         {
+            "name": "rn_more_tools",
+            "description": "Describes the tools that are not listed, with their arguments: the app's translations, the size of a build, checks before a store release, memory, push notifications, going back in the state's history, and Inspect Element.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
+            }
+        },
+        {
             "name": "rn_flavors",
             "description": "The app's flavours (environments such as int / qua / prd, declared in app.config.ts through process.env, package.json scripts, .env.<name> files or eas.json profiles): each with its variables, the default and the one Run App uses. Give select to choose the flavour for the next runs.",
             "inputSchema": {
@@ -437,28 +450,6 @@
             }
         },
         {
-            "name": "rn_inspect_mode",
-            "description": "Switches Inspect Element on the device panel on or off. While on, the user's pointer inspects components instead of touching the device, and rn_inspect_at outlines what it found.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "on": {
-                        "type": "boolean",
-                        "description": "true to switch it on, false to switch it off"
-                    }
-                },
-                "required": [
-                    "on"
-                ]
-            },
-            "annotations": {
-                "readOnlyHint": false,
-                "destructiveHint": false,
-                "idempotentHint": true,
-                "openWorldHint": false
-            }
-        },
-        {
             "name": "rn_current_route",
             "description": "The app's current navigation route and the known routes.",
             "inputSchema": {
@@ -554,80 +545,6 @@
                         "type": "string",
                         "description": "json or junit",
                         "default": "json"
-                    }
-                },
-                "required": []
-            },
-            "annotations": {
-                "readOnlyHint": false,
-                "destructiveHint": false,
-                "openWorldHint": false
-            }
-        },
-        {
-            "name": "rn_release_checks",
-            "description": "Checks the app before a store release and returns the findings, worst first. kind: store (privacy manifest, permission texts, icons, launch screens, versions, unused permissions, target SDK, signing) or security (secrets in the app and its production bundle, tokens in Async Storage / MMKV, plain-HTTP configuration and traffic; the running app is checked too). Each line: severity, area, platform, title, detail, file:line.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "kind": {
-                        "type": "string",
-                        "description": "store or security",
-                        "default": "store"
-                    }
-                },
-                "required": []
-            },
-            "annotations": {
-                "readOnlyHint": true,
-                "openWorldHint": false
-            }
-        },
-        {
-            "name": "rn_translations",
-            "description": "The app's translation files (JSON catalogs such as i18next, catalogs written in TypeScript/JavaScript as one object per language, iOS .strings, Android strings.xml) and what needs fixing: keys missing in a language, empty values, values left as in the source language, placeholders that differ from the source, and keys no code uses. One line per problem: catalog, key, language, problem, value, source value, file:line. With catalog and key and language and value, writes that translation instead (added when missing; the file keeps its formatting).",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "catalog": {
-                        "type": "string",
-                        "description": "Only this catalog (its name as listed, or part of it); empty for all",
-                        "default": ""
-                    },
-                    "key": {
-                        "type": "string",
-                        "description": "To write a value: the key",
-                        "default": ""
-                    },
-                    "language": {
-                        "type": "string",
-                        "description": "To write a value: the language code, as listed",
-                        "default": ""
-                    },
-                    "value": {
-                        "type": "string",
-                        "description": "To write a value: the text (code for catalogs whose value is a function)",
-                        "default": ""
-                    }
-                },
-                "required": []
-            },
-            "annotations": {
-                "readOnlyHint": false,
-                "destructiveHint": true,
-                "openWorldHint": false
-            }
-        },
-        {
-            "name": "rn_app_size",
-            "description": "Breaks down the size of a built app (APK, AAB, IPA, .app or .xcarchive) by category: code, native libraries, frameworks, JavaScript bundle, assets, resources. Without a path, the project's most recent build. Sizes in bytes, compressed and uncompressed, with the change since the platform's previous report.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "path": {
-                        "type": "string",
-                        "description": "Path of the build; empty for the most recent one",
-                        "default": ""
                     }
                 },
                 "required": []
@@ -813,32 +730,6 @@
             },
             "annotations": {
                 "readOnlyHint": true,
-                "openWorldHint": false
-            }
-        },
-        {
-            "name": "rn_state_jump",
-            "description": "Time travel: puts a store back to its state after one action (its #seq from rn_state).",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "store": {
-                        "type": "string",
-                        "description": "Store name or id"
-                    },
-                    "seq": {
-                        "type": "integer",
-                        "description": "Action number from rn_state"
-                    }
-                },
-                "required": [
-                    "store",
-                    "seq"
-                ]
-            },
-            "annotations": {
-                "readOnlyHint": false,
-                "destructiveHint": true,
                 "openWorldHint": false
             }
         },
@@ -1073,40 +964,6 @@
             }
         },
         {
-            "name": "rn_send_push",
-            "description": "Sends a push notification to the app on the simulator or emulator. data is the JSON payload's custom data.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "title": {
-                        "type": "string"
-                    },
-                    "body": {
-                        "type": "string",
-                        "default": ""
-                    },
-                    "data": {
-                        "type": "string",
-                        "description": "JSON object",
-                        "default": "{}"
-                    },
-                    "allow": {
-                        "type": "boolean",
-                        "description": "Allow notifications first when the app may not show them (restarts an iOS simulator)",
-                        "default": false
-                    }
-                },
-                "required": [
-                    "title"
-                ]
-            },
-            "annotations": {
-                "readOnlyHint": false,
-                "destructiveHint": false,
-                "openWorldHint": false
-            }
-        },
-        {
             "name": "rn_record",
             "description": "Screen video of the device as MP4: start, stop (returns the file), or replay (saves the last 30 seconds, which are always kept).",
             "inputSchema": {
@@ -1304,26 +1161,6 @@
                     }
                 },
                 "required": []
-            },
-            "annotations": {
-                "readOnlyHint": true,
-                "openWorldHint": false
-            }
-        },
-        {
-            "name": "rn_memory",
-            "description": "Finds what grows in the JS heap: baseline takes a heap snapshot; do the action that may leak (e.g. open and close a screen) and call compare, which lists the object groups that grew, with retaining paths.",
-            "inputSchema": {
-                "type": "object",
-                "properties": {
-                    "action": {
-                        "type": "string",
-                        "description": "baseline or compare"
-                    }
-                },
-                "required": [
-                    "action"
-                ]
             },
             "annotations": {
                 "readOnlyHint": true,

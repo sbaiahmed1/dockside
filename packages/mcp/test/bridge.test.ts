@@ -121,6 +121,15 @@ describe("the bridge", () => {
     expect(requests[2].init.headers["X-Dockside-Client"]).toBe("claude-code ");
   });
 
+  it("gives a script's call no session, and shows it the unlisted tools", async () => {
+    const { bridge, requests } = setup({ oneCall: true });
+    await bridge.call("rn_tap", {});
+    expect(requests[0].init.headers["Mcp-Session-Id"]).toBeUndefined();
+    expect((await bridge.allTools()).map((t) => t.name)).toEqual(["rn_tap", "rn_new", "dockside_status"]);
+    expect(requests[1].body.params).toEqual({ all: true });
+    await expect(setup({ running: [] }).bridge.allTools()).rejects.toThrow(NOT_RUNNING);
+  });
+
   it("says what to do when Dockside isn't running or stopped answering", async () => {
     const off = setup({ running: [] });
     const result = (await off.ask("tools/call", { name: "rn_tap", arguments: {} })).result;

@@ -38,6 +38,24 @@ Set `DOCKSIDE_PROJECT` to choose another.
 While the editor is closed the tools are still listed, and calling one says to open the project. The
 `dockside_status` tool shows what it is connected to.
 
+## Tools that are not listed, and scripts
+
+Every tool in an agent's list takes up some of its context, so the ones seldom needed are left out: `rn_translations`,
+`rn_app_size`, `rn_release_checks`, `rn_memory`, `rn_send_push`, `rn_state_jump` and `rn_inspect_mode`. An agent reads
+about them with `rn_more_tools` and runs them as a step of `rn_sequence`. The IDE's own MCP server still lists them all.
+
+A script can run any tool, while the editor is open with the project:
+
+```sh
+npx -y dockside-mcp tools                 # all of them
+npx -y dockside-mcp tools rn_app_size     # one, with its arguments
+npx -y dockside-mcp call rn_release_checks '{"kind":"security"}'
+```
+
+The answer goes to stdout. When the tool fails, its message goes to stderr and the exit code is 1; it is 2 when the command
+itself is wrong. Scripts share one name when they drive a device (see [Several agents](#several-agents)), so one script can
+make several calls in a row.
+
 ## Passwords and other secrets
 
 An agent types a secret by its name: `rn_type_text` with `{{secret:APP_PASSWORD}}` (also the clipboard setting of

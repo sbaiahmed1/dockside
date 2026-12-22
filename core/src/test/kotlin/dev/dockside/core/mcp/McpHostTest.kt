@@ -43,7 +43,7 @@ class McpHostTest {
                 )
                 assertEquals(401, list(other.token).statusCode())
                 val tools = Json.parseToJsonElement(list(host.token).body()).jsonObject["result"]!!.jsonObject["tools"]!!.jsonArray
-                assertEquals(dev.dockside.mcp.DocksideTools.all.size, tools.size)
+                assertEquals(dev.dockside.mcp.DocksideTools.all.count { !it.hints.unlisted }, tools.size)
             } finally {
                 host.stop()
                 other.stop()
