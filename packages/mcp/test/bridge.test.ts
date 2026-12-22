@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Bridge, PROTOCOL, type Deps, type Tool } from "../src/bridge.js";
 import { choose, editorName, NOT_RUNNING, readInstances, type Instance } from "../src/instances.js";
 
@@ -167,6 +167,21 @@ describe("the bridge", () => {
     expect(old).not.toContain("rn_status");
     expect(await status(failed("No project is open in the IDE."))).toContain("The setup could not be checked: No project is open in the IDE.");
     expect(await status(() => new TypeError("fetch failed"))).toContain("Dockside did not answer (fetch failed). Restart WebStorm");
+  });
+
+  it("gives up on an IDE that hangs, and still reports the connection", async () => {
+    const asked: number[] = [];
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    const spy = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => (asked.push(ms), timeout(5)));
+    try {
+      const fetch = ((_: string, init: any) => new Promise((_resolve, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)))) as typeof globalThis.fetch;
+      const status = textOf((await setup({ fetch }).ask("tools/call", { name: "dockside_status" })).result);
+      expect(status).toContain("Connected to WebStorm 2026.3");
+      expect(status).toContain("Dockside did not answer");
+      expect(asked).toEqual([20_000]);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it("names VS Code when Dockside runs there", async () => {
