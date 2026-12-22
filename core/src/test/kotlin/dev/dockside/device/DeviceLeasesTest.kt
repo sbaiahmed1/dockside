@@ -88,6 +88,18 @@ class DeviceLeasesTest {
     }
 
     @Test
+    fun `when one of two cannot be written, neither is taken`() {
+        // A folder with something in it, where the second lease would go.
+        File(dir, "Pixel.json/kept").mkdirs()
+        assertNull("a lease that cannot be kept holds nobody back", webstorm.begin(listOf("iPhone", "Pixel"), "a", "claude-code"))
+        assertNull(vscode.heldByOther("iPhone", "b"))
+        // What was there before is there again.
+        webstorm.begin("iPhone", "a", "claude-code")
+        webstorm.begin(listOf("iPhone", "Pixel"), "a", "claude-code")
+        assertEquals(1, vscode.heldByOther("iPhone", "b")!!.running)
+    }
+
+    @Test
     fun `it is not given back while another of its tools runs`() {
         webstorm.begin("iPhone", "a", "claude-code")
         webstorm.begin("iPhone", "a", "claude-code")
