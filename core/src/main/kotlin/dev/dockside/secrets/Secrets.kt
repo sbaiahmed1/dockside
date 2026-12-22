@@ -39,22 +39,27 @@ class Secrets internal constructor(
 
     /**
      * One expression for all, so that what was put in is not searched again: a placeholder that is there already is
-     * its first choice and stays, then what each value looks like where it may show, the longest first so that none
-     * is hidden in part. Group n + 1 is the n-th of [shown].
+     * chosen before any value and stays, unless a value has one in it. Then what each value looks like where it may
+     * show, the longest first so that none is hidden in part. Group n + 1 is the n-th of [shown].
      */
-    private val shown: List<Pair<String, String>> by lazy {
+    private val shown: List<Shown> by lazy {
         (values.toList() + earlier).filter { it.second.length >= MIN_LENGTH }.flatMap { (name, value) ->
-            (forms(value).map { it to pattern(it) } + base64(value).map { it to "(?-i:${Regex.escape(it)})" }).map { (form, pattern) -> Triple(form, pattern, "{{secret:$name}}") }
-        }.distinctBy { it.first }.sortedByDescending { it.first.length }.map { it.second to it.third }
+            forms(value).map { Shown(it, pattern(it), "{{secret:$name}}") } + base64(value).map { Shown(it, "(?-i:${Regex.escape(it)})", "{{secret:$name}}") }
+        }.distinctBy { it.form }.sortedWith(compareByDescending<Shown> { hasPlaceholder(it.form) }.thenByDescending { it.form.length })
     }
     private val expression: Regex? by lazy {
-        if (shown.isEmpty()) null else Regex(shown.joinToString("|", prefix = PLACEHOLDER.pattern.replace("(", "(?:") + "|") { "(${it.first})" }, RegexOption.IGNORE_CASE)
+        val (around, others) = shown.partition { hasPlaceholder(it.form) }
+        fun groups(some: List<Shown>) = some.map { "(${it.pattern})" }
+        if (shown.isEmpty()) null else Regex((groups(around) + PLACEHOLDER.pattern.replace("(", "(?:") + groups(others)).joinToString("|"), RegexOption.IGNORE_CASE)
     }
+
+    /** A [form] of a value, the [pattern] that finds it, and the [name] put in its place. */
+    private class Shown(val form: String, val pattern: String, val name: String)
 
     /** [text] with every value put back to its name. */
     fun hide(text: String): String = expression?.replace(text) { match ->
         val group = (1 until match.groups.size).firstOrNull { match.groups[it] != null }
-        if (group == null) match.value else shown[group - 1].second
+        if (group == null) match.value else shown[group - 1].name
     } ?: text
 
     /** The first [length] characters of [text], hidden before it is cut: half a value would not be known as one. */
@@ -62,7 +67,14 @@ class Secrets internal constructor(
 
     /** [element] with its keys, strings and numbers hidden, at any depth. */
     fun hide(element: JsonElement): JsonElement = when (element) {
-        is JsonObject -> JsonObject(element.entries.associate { (key, value) -> hide(key) to hide(value) })
+        is JsonObject -> JsonObject(buildMap {
+            for ((key, value) in element) {
+                val hidden = hide(key)
+                // Two keys can become one name: each keeps its value.
+                val free = if (hidden !in this) hidden else generateSequence(2) { it + 1 }.map { "$hidden ($it)" }.first { it !in this }
+                put(free, hide(value))
+            }
+        })
         is JsonArray -> JsonArray(element.map(::hide))
         is JsonNull -> element
         is JsonPrimitive -> hide(element.content).let { if (it == element.content) element else JsonPrimitive(it) }
@@ -85,7 +97,7 @@ class Secrets internal constructor(
                 form[i] == '"' -> 1 to "[\"“”„«»']"
                 form[i] == '\'' -> 1 to "['‘’‚ʼ]"
                 // A run of spaces is one: two repeats in a row would try every way to share them.
-                form[i].isWhitespace() -> form.drop(i).takeWhile(Char::isWhitespace).length to """[\s\u00A0\u202F]+"""
+                form[i].isWhitespace() -> (i until form.length).first { it + 1 == form.length || !form[it + 1].isWhitespace() } + 1 - i to """[\s\u00A0\u202F]+"""
                 else -> 1 to Regex.escape(form[i].toString())
             }
             out.append(step.second)
@@ -173,15 +185,14 @@ class Secrets internal constructor(
         private val earlier = LinkedHashSet<Pair<String, String>>()
         private var current = Secrets(emptyMap())
         private var readAt = 0L
-        /** The app's folder before its first run, which may be inside the project's; looked for once. */
-        private val detected: File? by lazy { runCatching { RnProjectDetector.detect(ctx)?.root }.getOrNull() }
 
         @Synchronized
         fun now(): Secrets {
             val time = System.nanoTime()
             if (readAt != 0L && time - readAt < READ_EVERY_NS) return current
             readAt = time
-            val app = AppRunner.getInstance(ctx).app?.root ?: detected
+            // Before its first run the app may be in a folder inside the project's, which the settings can change.
+            val app = AppRunner.getInstance(ctx).app?.root ?: runCatching { RnProjectDetector.detect(ctx)?.root }.getOrNull()
             val read = load(Dockside.host.shellEnvironment(), listOfNotNull(app, ctx.root).distinct(), userFile()).values
             if (read != values) {
                 values.toList().filter { (name, value) -> read[name] != value }.forEach { earlier += it }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -49,11 +50,10 @@ class LogService(private val ctx: DocksideContext) {
     private val toSymbolicate = kotlinx.coroutines.channels.Channel<suspend () -> LogEntry?>(capacity = 4096, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     init {
-        // Known from now on, so that a value changed later is still hidden in what is recorded here.
-        scope.launch { runCatching { Secrets.of(ctx) } }
         val bridge = RuntimeBridge.getInstance(ctx)
         scope.launch {
-            bridge.events.collect { event -> read(event, bridge.symbolicator)?.let { toSymbolicate.trySend(it) } }
+            // The secrets are read before the first event, so that a value changed later is still hidden in what is recorded here.
+            bridge.events.onSubscription { runCatching { Secrets.of(ctx) } }.collect { event -> read(event, bridge.symbolicator)?.let { toSymbolicate.trySend(it) } }
         }
         scope.launch {
             for (next in toSymbolicate) runCatching { next() }.getOrNull()?.let(::add)

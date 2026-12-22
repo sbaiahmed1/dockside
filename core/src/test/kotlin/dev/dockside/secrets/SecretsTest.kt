@@ -108,6 +108,8 @@ class SecretsTest {
         val once = secrets.hide("password, secret, {{secret:APP_PASSWORD}}")
         assertEquals("{{secret:APP_PASSWORD}}, {{secret:SECRET_WORD}}, {{secret:APP_PASSWORD}}", once)
         assertEquals(once, secrets.hide(once))
+        // A value that itself holds what looks like a name is still hidden whole.
+        assertEquals("<{{secret:ODD}}>", Secrets(mapOf("ODD" to "{{secret:PW}}tail", "PW" to "hunter2")).hide("<{{secret:PW}}tail>"))
     }
 
     @Test
@@ -115,6 +117,11 @@ class SecretsTest {
         val secrets = Secrets(mapOf("PW" to "hunter2", "PIN" to "123456"))
         assertEquals("""{"x":{"{{secret:PW}}":true},"level":"{{secret:PIN}}","n":12,"none":null,"a":[1.5,"{{secret:PW}}"]}""",
             secrets.hide(Json.parseToJsonElement("""{"x":{"hunter2":true},"level":123456,"n":12,"none":null,"a":[1.5,"hunter2"]}""")).toString())
+    }
+
+    @Test
+    fun `keys that become the same name keep their values`() {
+        assertEquals("""{"{{secret:PW}}":1,"{{secret:PW}} (2)":2,"b":3}""", Secrets(mapOf("PW" to "hunter2")).hide(Json.parseToJsonElement("""{"hunter2":1,"Hunter2":2,"b":3}""")).toString())
     }
 
     @Test
@@ -159,16 +166,16 @@ class SecretsTest {
     @Test
     fun `a value that was changed or removed stays hidden, and is typed no more`() {
         val root = folder()
-        val file = File(root, ".env.local").apply { writeText("DOCKSIDE_SECRET_PW=hunter2\nDOCKSIDE_SECRET_OLD=trustno1\n") }
+        val file = File(root, ".env.local").apply { writeText("DOCKSIDE_SECRET_DOCKSIDE_TEST_PW=hunter2\nDOCKSIDE_SECRET_DOCKSIDE_TEST_OLD=trustno1\n") }
         val ctx = testContext("SecretsTest", root)
         try {
-            assertEquals("hunter2", Secrets.of(ctx).fill("{{secret:PW}}"))
-            file.writeText("DOCKSIDE_SECRET_PW=swordfish\n")
+            assertEquals("hunter2", Secrets.of(ctx).fill("{{secret:DOCKSIDE_TEST_PW}}"))
+            file.writeText("DOCKSIDE_SECRET_DOCKSIDE_TEST_PW=swordfish\n")
             Thread.sleep(300)
             val now = Secrets.of(ctx)
-            assertEquals("{{secret:PW}} {{secret:PW}} {{secret:OLD}}", now.hide("hunter2 swordfish trustno1"))
-            assertEquals("swordfish", now.fill("{{secret:PW}}"))
-            assertTrue(error { now.fill("{{secret:OLD}}") }.startsWith("There is no secret OLD. There are:"))
+            assertEquals("{{secret:DOCKSIDE_TEST_PW}} {{secret:DOCKSIDE_TEST_PW}} {{secret:DOCKSIDE_TEST_OLD}}", now.hide("hunter2 swordfish trustno1"))
+            assertEquals("swordfish", now.fill("{{secret:DOCKSIDE_TEST_PW}}"))
+            assertTrue(error { now.fill("{{secret:DOCKSIDE_TEST_OLD}}") }.startsWith("There is no secret DOCKSIDE_TEST_OLD. There are:"))
         } finally {
             ctx.close()
         }
@@ -181,10 +188,17 @@ class SecretsTest {
         File(root, "package.json").writeText("""{"name":"shop","private":true,"workspaces":["apps/*"]}""")
         File(app, "package.json").writeText("""{"name":"mobile","dependencies":{"react-native":"0.81.0","expo":"54.0.0"}}""")
         File(app, "app.json").writeText("""{"expo":{"name":"mobile","slug":"mobile"}}""")
-        File(app, ".env.local").writeText("DOCKSIDE_SECRET_NESTED=hunter2\n")
+        File(app, ".env.local").writeText("DOCKSIDE_SECRET_DOCKSIDE_TEST_NESTED=hunter2\n")
         val ctx = testContext("SecretsTest", root)
         try {
-            assertEquals("hunter2", Secrets.of(ctx).fill("{{secret:NESTED}}"))
+            assertEquals("hunter2", Secrets.of(ctx).fill("{{secret:DOCKSIDE_TEST_NESTED}}"))
+            // Another app chosen in the settings.
+            val other = File(root, "apps/other").apply { mkdirs() }
+            File(app, "package.json").copyTo(File(other, "package.json"))
+            File(other, ".env.local").writeText("DOCKSIDE_SECRET_DOCKSIDE_TEST_NESTED=swordfish\n")
+            ctx.settings.state.appRoot = "apps/other"
+            Thread.sleep(300)
+            assertEquals("swordfish", Secrets.of(ctx).fill("{{secret:DOCKSIDE_TEST_NESTED}}"))
         } finally {
             ctx.close()
         }
@@ -212,9 +226,10 @@ class SecretsTest {
         assertTrue(details, "?p={{secret:APP_PASSWORD}}" in details && """{"password":"{{secret:APP_PASSWORD}}"}""" in details)
         // On the screen, in a field that shows what is typed.
         val screen = call(root, "rn_sequence", """{"steps":"[{\"tool\":\"rn_flavors\"}]"}""") { ctx ->
-            ScreenReader.getInstance(ctx).source = { listOf(NativeElement("text field", "", "Hunter2 & co", NormalizedRect(0.1, 0.1, 0.2, 0.04), 80.0, 32.0, interactive = true, selected = false)) }
+            ScreenReader.getInstance(ctx).source = { listOf(NativeElement("text field", "", "Hunter2 & co", NormalizedRect(0.1, 0.1, 0.2, 0.04), 80.0, 32.0, interactive = true, selected = false, identifier = "field-hunter2 & co")) }
         }
-        assertTrue(screen, """text field value "{{secret:APP_PASSWORD}}" at""" in screen && "unter2" !in screen)
+        assertFalse("nor in a test ID", "hunter2" in screen)
+        assertTrue(screen, """text field #field-{{secret:APP_PASSWORD}} value "{{secret:APP_PASSWORD}}" at""" in screen && "unter2" !in screen)
         // What the call log keeps of an agent that writes the value itself.
         val log = File(dev.dockside.core.host.Dockside.host.logDir, dev.dockside.core.mcp.McpCallLog.FILE_NAME)
         val mark = "mark-${java.util.UUID.randomUUID()}"

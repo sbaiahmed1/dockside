@@ -18,6 +18,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -159,8 +160,6 @@ class NetworkService(private val ctx: DocksideContext) {
         private set
 
     init {
-        // Known from now on, so that a value changed later is still hidden in what is recorded here.
-        scope.launch { runCatching { Secrets.of(ctx) } }
         val bridge = RuntimeBridge.getInstance(ctx)
         bridge.onConnect { cdp ->
             // The injected runtime always intercepts fetch/XHR/WebSocket; the DevTools Network domain
@@ -183,7 +182,8 @@ class NetworkService(private val ctx: DocksideContext) {
             }
         }
         scope.launch {
-            bridge.events.collect { event -> if (event.method.startsWith("Network.")) handle(event.method, event.params, fromCdp = true) }
+            // The secrets are read before the first event, so that a value changed later is still hidden in what is recorded here.
+            bridge.events.onSubscription { runCatching { Secrets.of(ctx) } }.collect { event -> if (event.method.startsWith("Network.")) handle(event.method, event.params, fromCdp = true) }
         }
         scope.launch {
             bridge.messages.collect { message ->
