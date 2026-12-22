@@ -80,7 +80,7 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_type_text")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows. Answers with what is on the screen once it settles.")
+    @McpDescription("Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows. For a password or another secret write {{secret:NAME}}: Dockside types its value and shows you only the name; an unknown name answers with those there are. Answers with what is on the screen once it settles.")
     suspend fun typeText(text: String, @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String = run("rn_type_text", "text" to text, "screen" to screen)
 
     @McpTool(name = "rn_press_key")
@@ -380,7 +380,7 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_device_settings")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Changes a device setting. setting and value: text_size (xs, s, m, l, xl, xxl, a11y), contrast (on/off), reduce_motion (on/off), locale (e.g. fr-FR; reset for the default), location (\"lat,lng\"), clean_status_bar (on/off), permission (<name>:grant|revoke|reset, names camera, microphone, photos, location, contacts, calendar, notifications, motion, reminders), biometric (match / fail: scan a finger or face), biometric_enrolled (on/off), clipboard (text to put on the device's clipboard), open_url (a URL).")
+    @McpDescription("Changes a device setting. setting and value: text_size (xs, s, m, l, xl, xxl, a11y), contrast (on/off), reduce_motion (on/off), locale (e.g. fr-FR; reset for the default), location (\"lat,lng\"), clean_status_bar (on/off), permission (<name>:grant|revoke|reset, names camera, microphone, photos, location, contacts, calendar, notifications, motion, reminders), biometric (match / fail: scan a finger or face), biometric_enrolled (on/off), clipboard (text to put on the device's clipboard, which may hold {{secret:NAME}} as in rn_type_text), open_url (a URL).")
     suspend fun deviceSettings(
         setting: String,
         value: String,

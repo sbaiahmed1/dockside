@@ -1,5 +1,6 @@
 package dev.dockside.mcp
 
+import dev.dockside.secrets.Secrets
 import dev.dockside.core.mcp.ToolError
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.cdp.StackFrame
@@ -431,7 +432,7 @@ internal object DebugTools {
             }
         },
 
-        tool("rn_device_settings", "Changes a device setting. setting and value: text_size (xs, s, m, l, xl, xxl, a11y), contrast (on/off), reduce_motion (on/off), locale (e.g. fr-FR; reset for the default), location (\"lat,lng\"), clean_status_bar (on/off), permission (<name>:grant|revoke|reset, names camera, microphone, photos, location, contacts, calendar, notifications, motion, reminders), biometric (match / fail: scan a finger or face), biometric_enrolled (on/off), clipboard (text to put on the device's clipboard), open_url (a URL).",
+        tool("rn_device_settings", "Changes a device setting. setting and value: text_size (xs, s, m, l, xl, xxl, a11y), contrast (on/off), reduce_motion (on/off), locale (e.g. fr-FR; reset for the default), location (\"lat,lng\"), clean_status_bar (on/off), permission (<name>:grant|revoke|reset, names camera, microphone, photos, location, contacts, calendar, notifications, motion, reminders), biometric (match / fail: scan a finger or face), biometric_enrolled (on/off), clipboard (text to put on the device's clipboard, which may hold {{secret:NAME}} as in rn_type_text), open_url (a URL).",
             str("setting"), str("value")) { ctx, args ->
             requireSession(ctx)
             val settings = DeviceSettingsService.getInstance(ctx)
@@ -456,7 +457,7 @@ internal object DebugTools {
                 }
                 "biometric" -> settings.biometricScan(value.equals("match", true))
                 "biometric_enrolled" -> settings.setBiometricEnrolled(on())
-                "clipboard" -> settings.pasteToDevice(value)
+                "clipboard" -> settings.pasteToDevice(Secrets.of(ctx).fill(value))
                 "open_url" -> settings.openUrl(value)
                 else -> throw ToolError("Unknown setting ${args.string("setting")}.")
             }
@@ -577,6 +578,9 @@ internal object DebugTools {
             val requests = network.all().associateBy { it.id }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 dev.dockside.timeline.BugReport.write(capture, file) { id -> requests[id]?.let { dev.dockside.timeline.BugReport.requestDetail(it, ctx.root) } }
+                // An agent can open the file: what it hides in its answers is hidden there too.
+                val written = file.readText()
+                Secrets.of(ctx).hide(written).takeIf { it != written }?.let(file::writeText)
             }
             "$text\n\nBug report saved: ${file.path}"
         },

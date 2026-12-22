@@ -75,6 +75,11 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
   - `rn_await_request` (`network/RequestWait.kt`): a request by URL or GraphQL operation, method, status (`201`, `4xx`) or
     body, answered; or, with `absent`, that none is sent. Requests sent up to 3 s before the call count (`since_ms`), so
     it can follow the tap that sends one. The app's first requests, before Dockside is connected, are not seen.
+- `core/src/main/kotlin/dev/dockside/secrets/Secrets.kt` fills `{{secret:NAME}}` in `rn_type_text` and in the clipboard
+  setting, and hides values in every tool's answers and errors, in the bug report `rn_timeline` saves and in the call log:
+  as they are, in JSON, in URLs and forms, in Base64, and as a phone's keyboard rewrites them (curly quotes, capitals).
+  The files are read again on each call, so a new secret needs no restart.
+- The app's logs and requests are recorded from an agent's first call on, also when no panel shows them yet.
 - Input tools fail on a device that is shown view only, instead of answering "Tapped".
 
 ## Core work
