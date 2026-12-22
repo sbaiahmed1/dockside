@@ -15,11 +15,12 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
 ## JetBrains reference
 
 - Kotlin: `plugin/src/main/kotlin/dev/dockside/mcp/DocksideMcpServer.kt` (`McpEndpoint`: Streamable HTTP answered
-  with plain JSON, no sessions; `POST` only (405 with `Allow: POST`); `Origin` must be loopback (403); `Authorization:
+  with plain JSON; `initialize` names a session in `Mcp-Session-Id` and clients may send it back (`dockside-mcp` sends one
+  of its own), only so that tools can tell agents apart; `POST` only (405 with `Allow: POST`); `Origin` must be loopback (403); `Authorization:
   Bearer <token>` (401); methods `initialize` (versions `2024-11-05`, `2025-03-26`, `2025-06-18`; capability
   `tools`; `serverInfo` `dockside`; `instructions` from `DocksideTools.INSTRUCTIONS`), `ping`, `tools/list` (each tool
-  with `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) and, for the seven that
-  drive the device, `_meta` `anthropic/alwaysLoad`, from `DocksideTools.HINTS`; the IDE toolset carries the same hints
+  with `annotations` (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) and, for the eight that
+  see and drive the device, `_meta` `anthropic/alwaysLoad`, from `DocksideTools.HINTS`; the IDE toolset carries the same hints
   as `@McpToolHints`), `tools/call` (project from `X-Dockside-Project`, the
   innermost open project containing it, else the only one; image content as JPEG ≤ 1280 px, then text;
   `isError`); notifications answered 202. `McpHttp` on `127.0.0.1`, preferred port 47822 else any free port,
@@ -51,6 +52,22 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
   `packages/mcp/tools.json` (tool snapshot for when no IDE runs), `packages/mcp/README.md`
 - Tests: `plugin/src/test/kotlin/dev/dockside/mcp/McpEndpointTest.kt`, `plugin/src/test/kotlin/dev/dockside/mcp/DocksideToolsTest.kt`,
   `plugin/src/test/kotlin/dev/dockside/mcp/ClaudeSetupTest.kt`, `packages/mcp/test/bridge.test.ts`
+
+## The screen after an action
+
+- `core/src/main/kotlin/dev/dockside/screen/ScreenReader.kt` reads the platform's accessibility tree
+  (`NativeAccessibility.read`: the sim-helper's `--accessibility`, or the dumper on Android; 0.1 to 0.2 s a read), so it
+  covers any app, native views and system alerts, and needs no connection to the app. `ScreenText` writes one element a
+  line with the point to tap; iOS's on-screen keyboard is one line.
+- `rn_screen` returns all of it. `rn_tap`, `rn_swipe`, `rn_type_text`, `rn_press_key`, `rn_press_button`, `rn_rotate` and
+  `rn_navigate` answer with it too (`screen: false` leaves it out), once two reads in a row are the same, within 2.5 s.
+  A screen still as it was before the action is looked at for 0.8 s, since a change may start late.
+- `ScreenMemory` keeps the last whole screen each session was sent. The next answer is one line when nothing changed, or
+  the changed lines when at most 60 % did, always against that numbered whole screen. The whole screen is sent again
+  after three such answers, five minutes, or on another device. A client without a session always gets it whole.
+- In `rn_sequence` the next step runs once the screen settles, within 1 s, instead of after a fixed 300 ms (`wait_ms` sets
+  a fixed pause). Steps that only read are not waited for, and two taps at the same point are 80 ms apart, a double tap.
+- Input tools fail on a device that is shown view only, instead of answering "Tapped".
 
 ## Core work
 

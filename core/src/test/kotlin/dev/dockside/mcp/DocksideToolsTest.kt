@@ -44,7 +44,7 @@ class DocksideToolsTest {
             if (h.readOnly == true) assertTrue("${t.name} is read-only, so not destructive", h.destructive != true)
             else assertTrue("${t.name} changes things, so it must say whether destructively", h.destructive != null)
         }
-        assertEquals(listOf("rn_list_devices", "rn_press_key", "rn_screenshot", "rn_select_device", "rn_swipe", "rn_tap", "rn_type_text"),
+        assertEquals(listOf("rn_list_devices", "rn_press_key", "rn_screen", "rn_screenshot", "rn_select_device", "rn_swipe", "rn_tap", "rn_type_text"),
             DocksideTools.all.filter { it.hints.alwaysLoad }.map { it.name }.sorted())
         val tap = DocksideTools.find("rn_tap")!!.listing()
         assertEquals("""{"readOnlyHint":false,"destructiveHint":false,"openWorldHint":false}""", tap["annotations"].toString())

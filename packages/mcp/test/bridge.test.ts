@@ -108,6 +108,10 @@ describe("the bridge", () => {
     expect(textOf(result)).toBe("did rn_tap");
     expect(requests[0].body.params).toEqual({ name: "rn_tap", arguments: { x: 0.5, y: 0.5 } });
     expect(requests[0].init.headers["X-Dockside-Project"]).toBe("/work/app");
+    // One name for this agent in every request, so Dockside knows which screen it was last sent.
+    const sessions = new Set(requests.map((r) => r.init.headers["Mcp-Session-Id"]));
+    expect(sessions.size).toBe(1);
+    expect([...sessions][0]).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it("says what to do when Dockside isn't running or stopped answering", async () => {

@@ -3,6 +3,7 @@ package dev.dockside.core.mcp
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import dev.dockside.core.host.docksideLog
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -32,8 +33,9 @@ class McpProject<P>(val name: String, val path: String, val handle: P)
 
 /**
  * The MCP endpoint, without the HTTP: what a JSON-RPC request is answered with. MCP's "Streamable
- * HTTP" transport, answering each request with plain JSON (no event stream, no sessions): enough for
- * `dockside-mcp`, and for any MCP client given the address and key.
+ * HTTP" transport, answering each request with plain JSON (no event stream): enough for `dockside-mcp`,
+ * and for any MCP client given the address and key. A session is only a name for the client, given by
+ * `initialize` or by the client itself, so that a tool can tell agents apart; none is needed.
  */
 class McpEndpoint<P>(
     private val token: String,
@@ -45,7 +47,7 @@ class McpEndpoint<P>(
 ) {
     private val log = docksideLog()
 
-    class Reply(val status: Int, val body: String?)
+    class Reply(val status: Int, val body: String?, val headers: Map<String, String> = emptyMap())
 
     fun handle(method: String, headers: (String) -> String?, body: String): Reply {
         if (method != "POST") return Reply(405, null)
@@ -77,17 +79,17 @@ class McpEndpoint<P>(
                     for (t in tools()) add(t.listing())
                 }
             }
-            "tools/call" -> call(params, headers("X-Dockside-Project"))
+            "tools/call" -> call(params, headers("X-Dockside-Project"), headers(SESSION)?.takeIf { it.isNotBlank() }?.take(MAX_SESSION))
             else -> return Reply(200, error(id, -32601, "Unknown method $name."))
         }
         return Reply(200, buildJsonObject {
             put("jsonrpc", "2.0")
             put("id", id)
             put("result", result)
-        }.toString())
+        }.toString(), if (name == "initialize") mapOf(SESSION to java.util.UUID.randomUUID().toString()) else emptyMap())
     }
 
-    private fun call(params: JsonObject, projectPath: String?): JsonObject {
+    private fun call(params: JsonObject, projectPath: String?, session: String?): JsonObject {
         val name = (params["name"] as? JsonPrimitive)?.contentOrNull ?: return failure("No tool named.")
         val arguments = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())
         val project = when (val chosen = chooseProject(projectPath)) {
@@ -96,7 +98,7 @@ class McpEndpoint<P>(
         }
         val tool = tools().firstOrNull { it.name == name } ?: return failure("Unknown tool $name.")
         return try {
-            val output = runBlocking { tool.call(project, arguments) }
+            val output = runBlocking(session?.let(::McpSession) ?: EmptyCoroutineContext) { tool.call(project, arguments) }
             buildJsonObject {
                 putJsonArray("content") {
                     output.image?.let { file -> image(file)?.let { data -> addJsonObject { put("type", "image"); put("data", data); put("mimeType", "image/jpeg") } } }
@@ -145,6 +147,10 @@ class McpEndpoint<P>(
         /** MCP versions answered in; the newest is offered to a client asking for another. */
         val MCP_VERSIONS = listOf("2024-11-05", "2025-03-26", "2025-06-18")
 
+        /** MCP's own header for the session: `initialize` answers with one, and clients send it back. */
+        const val SESSION = "Mcp-Session-Id"
+        private const val MAX_SESSION = 100
+
         private fun isLocal(origin: String): Boolean {
             val host = runCatching { URI(origin).host }.getOrNull() ?: return false
             return host == "localhost" || host == "127.0.0.1" || host == "[::1]" || host == "::1"
@@ -188,6 +194,7 @@ class McpHttp(endpoint: McpEndpoint<*>, port: Int) {
             val body = if (exchange.requestMethod == "POST") exchange.requestBody.readNBytes(MAX_REQUEST).toString(Charsets.UTF_8) else ""
             val reply = endpoint.handle(exchange.requestMethod, { exchange.requestHeaders.getFirst(it) }, body)
             if (reply.status == 405) exchange.responseHeaders.add("Allow", "POST")
+            reply.headers.forEach { (name, value) -> exchange.responseHeaders.add(name, value) }
             val bytes = reply.body?.toByteArray(Charsets.UTF_8)
             if (bytes == null) {
                 exchange.sendResponseHeaders(reply.status, -1)

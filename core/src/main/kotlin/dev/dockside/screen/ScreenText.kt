@@ -1,0 +1,61 @@
+package dev.dockside.screen
+
+import dev.dockside.a11y.NativeElement
+import java.util.Locale
+
+/** The screen as text, one element a line, with the point to tap: `button "Log samples" #log at 0.220,0.363 size 0.270x0.038`. */
+object ScreenText {
+    const val MAX_LINES = 200
+    private const val MAX_TEXT = 200
+
+    fun lines(elements: List<NativeElement>): List<String> {
+        val keys = keyboardTop(elements)
+        val lines = elements.filter { keys == null || it.frame.y + it.frame.height / 2 < keys }.mapNotNull(::line) +
+            listOfNotNull(keys?.let { "keyboard from ${number(it)} down, over what is under it: use rn_type_text and rn_press_key" })
+        return if (lines.size <= MAX_LINES) lines else lines.take(MAX_LINES) + "(${lines.size - MAX_LINES} more elements left out)"
+    }
+
+    /**
+     * Where iOS's on-screen keyboard starts, when it shows: 40 keys an agent has no use for. Known by its space bar
+     * and its letters, so that an app's own number pad stays as it is.
+     */
+    private fun keyboardTop(elements: List<NativeElement>): Double? {
+        if (elements.none { it.identifier == "space" && it.interactive }) return null
+        val letters = elements.filter { it.interactive && it.identifier.isEmpty() && it.label.length == 1 && it.frame.width < 0.2 && it.frame.y > 0.3 }
+        return if (letters.size >= MIN_LETTERS) letters.minOf { it.frame.y } else null
+    }
+
+    /** Null for an element that says nothing, or that lies outside the screen. */
+    private fun line(e: NativeElement): String? {
+        // Only the part on the screen can be tapped.
+        val left = e.frame.x.coerceIn(0.0, 1.0)
+        val top = e.frame.y.coerceIn(0.0, 1.0)
+        val right = (e.frame.x + e.frame.width).coerceIn(0.0, 1.0)
+        val bottom = (e.frame.y + e.frame.height).coerceIn(0.0, 1.0)
+        if (right - left < MIN_SIZE || bottom - top < MIN_SIZE) return null
+        if (e.label.isBlank() && e.value.isBlank() && e.identifier.isBlank() && !e.interactive) return null
+        return buildString {
+            append(role(e.role))
+            if (e.label.isNotBlank()) append(" ").append(quoted(e.label))
+            if (e.identifier.isNotBlank()) append(" #").append(e.identifier.trim())
+            if (e.value.isNotBlank() && e.value != e.label) append(" value ").append(quoted(e.value))
+            if (e.selected) append(" [selected]")
+            if (!e.enabled) append(" [disabled]")
+            append(" at ").append(number((left + right) / 2)).append(',').append(number((top + bottom) / 2))
+            append(" size ").append(number(right - left)).append('x').append(number(bottom - top))
+        }
+    }
+
+    /** As the platform names it, in lower case; iOS calls what has no role a GenericElement. */
+    private fun role(name: String) = name.lowercase(Locale.ROOT).takeUnless { it.isBlank() || it == "genericelement" } ?: "element"
+
+    private fun quoted(text: String): String {
+        val flat = text.trim().replace(Regex("\\s+"), " ")
+        return "\"" + (if (flat.length > MAX_TEXT) flat.take(MAX_TEXT) + "…" else flat).replace("\"", "'") + "\""
+    }
+
+    private fun number(value: Double) = String.format(Locale.ROOT, "%.3f", value)
+
+    private const val MIN_SIZE = 0.002
+    private const val MIN_LETTERS = 20
+}
