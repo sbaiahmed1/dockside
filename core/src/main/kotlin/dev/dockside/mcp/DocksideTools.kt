@@ -84,6 +84,7 @@ object DocksideTools {
         "- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n" +
         "- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, " +
         "rn_component_tree, rn_state and rn_timeline read the app.\n" +
+        "- rn_more_tools describes the tools that are not listed: translations, app size, release checks, memory, push notifications and state history.\n" +
         "- Some tools change the app's data or the project's files: rn_storage and rn_sqlite writes, rn_evaluate_js, " +
         "rn_state_jump, rn_component_edit, rn_app_command and rn_translations with a value."
 
@@ -100,7 +101,7 @@ object DocksideTools {
             "rn_inspect_at", "rn_current_route", "rn_previews", "rn_component_tree", "rn_component_details",
             "rn_state", "rn_crashes", "rn_native_logs", "rn_app_tools", "rn_app_panel", "rn_timeline",
             "rn_cpu_profile", "rn_performance", "rn_memory", "rn_release_checks", "rn_device_clipboard",
-            "rn_await_element", "rn_await_idle", "rn_await_request",
+            "rn_await_element", "rn_await_idle", "rn_await_request", "rn_more_tools",
         ).forEach { put(it, readOnly) }
         // Change the device or the app's screen, not data: safe, and the same call twice lands in the same place.
         val settles = ToolHints(readOnly = false, destructive = false, idempotent = true, openWorld = false)
@@ -129,9 +130,24 @@ object DocksideTools {
     /** Offered up front, the way an agent sees and drives the device; the rest are found through tool search. */
     private val ALWAYS_LOAD = setOf("rn_list_devices", "rn_select_device", "rn_screen", "rn_await_element", "rn_screenshot", "rn_tap", "rn_swipe", "rn_type_text", "rn_press_key")
 
+    /**
+     * Seldom needed while working on an app, so left out of the list that every agent reads: `rn_more_tools`
+     * describes them, `rn_sequence` runs them, and `dockside-mcp call` does for scripts.
+     */
+    private val UNLISTED = setOf("rn_translations", "rn_app_size", "rn_release_checks", "rn_memory", "rn_send_push", "rn_state_jump", "rn_inspect_mode")
+
     private fun hinted(tool: DocksideTool): DocksideTool {
         val hints = HINTS[tool.name] ?: return tool
-        return tool.withHints(hints.copy(alwaysLoad = tool.name in ALWAYS_LOAD))
+        return tool.withHints(hints.copy(alwaysLoad = tool.name in ALWAYS_LOAD, unlisted = tool.name in UNLISTED))
+    }
+
+    /** What `rn_more_tools` answers: each unlisted tool with its arguments, and how to run one. */
+    private fun moreTools(): String = buildString {
+        appendLine("Run one as a step of rn_sequence: [{\"tool\": \"rn_app_size\", \"args\": {}}]")
+        for (t in all.filter { it.hints.unlisted }) {
+            append("\n${t.name}: ${t.description}")
+            for (p in t.params) append("\n  ${p.name} (${p.type.json}${if (p.required) ", required" else ""})${p.description?.let { ": $it" }.orEmpty()}")
+        }
     }
 
     fun find(name: String): DocksideTool? = all.firstOrNull { it.name == name }
@@ -193,7 +209,7 @@ object DocksideTools {
         val steps = parseSteps(json)
         val lines = mutableListOf<String>()
         var image: java.io.File? = null
-        val drives = steps.any { HINTS[it.tool]?.readOnly != true || it.tool in WAITS }
+        val drives = steps.any { !onlyLooks(it.tool) || it.tool in WAITS }
         for ((i, step) in steps.withIndex()) {
             val output = try {
                 call(ctx, step.tool, withoutScreen(step))
@@ -283,8 +299,8 @@ object DocksideTools {
         }
     }
 
-    /** What changes nothing on the device or in the app, though it is not read-only: it edits the project's files. */
-    private val OFF_DEVICE = setOf("rn_translations")
+    /** What changes nothing on the device or in the app, though it is not read-only: it edits the project's files, or keeps a report to compare with. */
+    private val OFF_DEVICE = setOf("rn_translations", "rn_app_size")
 
     private fun onlyLooks(tool: String) = HINTS[tool]?.readOnly == true || tool in OFF_DEVICE
 
@@ -553,6 +569,8 @@ object DocksideTools {
                 else -> state.toString()
             }
         },
+
+        tool("rn_more_tools", "Describes the tools that are not listed, with their arguments: the app's translations, the size of a build, checks before a store release, memory, push notifications, going back in the state's history, and Inspect Element.") { _, _ -> moreTools() },
 
         tool("rn_flavors", "The app's flavours (environments such as int / qua / prd, declared in app.config.ts through process.env, package.json scripts, .env.<name> files or eas.json profiles): each with its variables, the default and the one Run App uses. Give select to choose the flavour for the next runs.",
             str("select", "Flavour to choose for the next runs; empty to only list them", "")) { ctx, args ->

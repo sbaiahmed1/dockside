@@ -30,6 +30,11 @@ export interface Deps {
   /** The tools as last read from the plugin. */
   cache: { read(): Tool[] | null; write(tools: Tool[]): void };
   version: string;
+  /**
+   * Run for one call, by a script. It gives no session: the next call would be another agent to Dockside, kept off the
+   * device for a minute by this one, and a script wants the whole screen, not what changed since a call before.
+   */
+  oneCall?: boolean;
 }
 
 type Message = { jsonrpc?: string; id?: string | number | null; method?: string; params?: any };
@@ -114,6 +119,15 @@ export class Bridge {
         : `The Dockside plugin (${instance.version}) is older than dockside-mcp (${this.deps.version}). Update the plugin in ${editorName(instance.ide)}: Settings | Plugins.`;
   }
 
+  /** Every tool of the running Dockside, those it does not list to agents included. */
+  async allTools(): Promise<Tool[]> {
+    const choice = this.choice();
+    if ("error" in choice) throw new Error(choice.error);
+    const mismatch = this.mismatch(choice.instance);
+    if (mismatch) throw new Error(mismatch);
+    return [...(await this.post(choice.instance, choice.project.path, "tools/list", { all: true })).tools, STATUS_TOOL];
+  }
+
   private async post(instance: Instance, project: string, method: string, params: object): Promise<any> {
     const response = await this.deps.fetch(`http://127.0.0.1:${instance.port}/mcp`, {
       method: "POST",
@@ -122,7 +136,7 @@ export class Bridge {
         Accept: "application/json",
         Authorization: `Bearer ${instance.token}`,
         "X-Dockside-Project": project,
-        "Mcp-Session-Id": this.session,
+        ...(this.deps.oneCall ? {} : { "Mcp-Session-Id": this.session }),
         ...(this.client ? { "X-Dockside-Client": this.client } : {}),
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: this.nextId++, method, params }),
@@ -150,7 +164,7 @@ export class Bridge {
     return [...(this.deps.cache.read() ?? this.deps.snapshot), STATUS_TOOL];
   }
 
-  private async call(name: string, args: object): Promise<object> {
+  async call(name: string, args: object): Promise<ToolResult> {
     if (name === STATUS_TOOL.name) return text(this.status());
     const choice = this.choice();
     if ("error" in choice) return failure(choice.error);
@@ -204,11 +218,16 @@ class RpcError extends Error {
   }
 }
 
-function text(message: string) {
+export interface ToolResult {
+  content: { type: string; text?: string }[];
+  isError?: boolean;
+}
+
+function text(message: string): ToolResult {
   return { content: [{ type: "text", text: message }], isError: false };
 }
 
-function failure(message: string) {
+function failure(message: string): ToolResult {
   return { content: [{ type: "text", text: message }], isError: true };
 }
 

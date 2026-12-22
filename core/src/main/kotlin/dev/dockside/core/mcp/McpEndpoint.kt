@@ -12,6 +12,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -75,8 +76,10 @@ class McpEndpoint<P>(
             }
             "ping" -> JsonObject(emptyMap())
             "tools/list" -> buildJsonObject {
+                // `all` is Dockside's own: `dockside-mcp tools`, for scripts, shows the unlisted ones too.
+                val all = (params["all"] as? JsonPrimitive)?.booleanOrNull == true
                 putJsonArray("tools") {
-                    for (t in tools()) add(t.listing())
+                    for (t in tools()) if (all || !t.hints.unlisted) add(t.listing())
                 }
             }
             "tools/call" -> call(params, headers("X-Dockside-Project"), session(headers))

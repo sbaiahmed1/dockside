@@ -30,8 +30,9 @@ class McpEndpointTest {
         McpTool<String>("crash", "Fails.", emptyList()) { _, _ -> error("boom") },
         McpTool<String>("who", "Says whose call it is.", emptyList()) { _, _ -> kotlinx.coroutines.currentCoroutineContext()[McpSession].let { ToolOutput("${it?.id}" + it?.client?.let { c -> " of $c" }.orEmpty()) } },
     )
+    private val rare = McpTool<String>("rare", "Seldom needed.", emptyList(), ToolHints(unlisted = true)) { _, _ -> ToolOutput("done") }
     private var open = listOf(project("app", "/work/app"))
-    private val http = McpHttp(McpEndpoint("secret", "1.2.3", { tools }, { open }, "Use echo."), 0)
+    private val http = McpHttp(McpEndpoint("secret", "1.2.3", { tools + rare }, { open }, "Use echo."), 0)
     private val client = HttpClient.newHttpClient()
 
     @After
@@ -52,6 +53,15 @@ class McpEndpointTest {
 
     private fun JsonObject.text() = this["content"]!!.jsonArray.last().jsonObject["text"]!!.jsonPrimitive.content
     private fun JsonObject.isError() = this["isError"]!!.jsonPrimitive.content.toBoolean()
+
+    @Test
+    fun `an unlisted tool is listed only when asked for, and runs by name`() {
+        fun names(params: String) = Json.parseToJsonElement(post("""{"jsonrpc":"2.0","id":1,"method":"tools/list","params":$params}""").body())
+            .jsonObject["result"]!!.jsonObject["tools"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content }
+        assertEquals(tools.map { it.name }, names("{}"))
+        assertEquals(tools.map { it.name } + "rare", names("""{"all":true}"""))
+        assertEquals("done", call("rare").text())
+    }
 
     @Test
     fun `initializes, lists the tools and calls them`() {
