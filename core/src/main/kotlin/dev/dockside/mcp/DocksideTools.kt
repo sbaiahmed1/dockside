@@ -37,6 +37,7 @@ import dev.dockside.settings.Appearance
 import dev.dockside.settings.DeviceSettingsService
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -308,14 +309,22 @@ object DocksideTools {
         val target = if (tool.name != "rn_select_device") current else devices.devices.value.firstOrNull { it.id == args.string("id") }
         // Both at once, so that nobody takes the old one while this one still shows it.
         val taken = listOfNotNull(target, current).distinctBy { it.id }
-        leases.begin(taken.map { it.id }, id, session?.client ?: "one that did not give its name")
-            ?.let { held -> throw inUse(taken.first { it.id == held.device }, held.lease) }
-        var moved = false
+        val hold = try {
+            leases.begin(taken.map { it.id }, id, session?.client ?: "one that did not give its name")
+        } catch (e: DeviceLeases.InUse) {
+            throw inUse(taken.first { it.id == e.device }, e.lease)
+        }
+        // A sequence that this is a step of.
+        val around = currentCoroutineContext()[DeviceLeases.Key]
+        var free = emptySet<String>()
         try {
-            tool.run(ctx, args).also { moved = true }
+            withContext(hold) { tool.run(ctx, args) }.also {
+                // Gone on to another device: the old one is free, and the sequence goes on with the new one. Not when that failed.
+                if (current != null && target != null && current.id != target.id) free = setOf(current.id)
+                if (target != null && tool.name == "rn_select_device") around?.moveTo(target.id)
+            }
         } finally {
-            // Gone on to another device: the old one is free. Not when that failed.
-            for (device in taken) leases.end(device.id, id, keep = device.id == target?.id || !moved)
+            hold.end(free)
         }
     }
 
@@ -390,7 +399,8 @@ object DocksideTools {
             val selected = manager.selected.value?.id
             val me = currentCoroutineContext()[McpSession]?.id ?: "unnamed"
             val list = manager.devices.value.joinToString("\n") { d ->
-                val other = if (d.running) leases.heldByOther(d.id, me) else null
+                // Also one that is still booting.
+                val other = leases.heldByOther(d.id, me)
                 "${d.id}\t${d.name}\t${d.osVersion}\t${if (d.running) "running" else "off"}${if (d.id == selected) "\tselected" else ""}${other?.let { "\tused by another agent (${it.name})" }.orEmpty()}"
             }.ifEmpty { "No devices found." }
             // A platform that could not be listed says why (its devices are missing above).
