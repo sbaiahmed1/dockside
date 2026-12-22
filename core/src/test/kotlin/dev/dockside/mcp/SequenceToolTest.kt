@@ -119,8 +119,11 @@ class SequenceToolTest {
         val moving = time("""[{"tool":"rn_flavors"},{"tool":"rn_flavors"}]""", showing("a", "b", "c", "d", "e", "f", "g", "h"))
         assertTrue("$moving", moving in 560..1_500)
         // Steps that only read are not waited for, and a pause that was asked for is kept.
-        val reads = time("""[{"tool":"rn_logs"},{"tool":"rn_logs"},{"tool":"rn_logs"}]""", showing("a"))
-        assertTrue("$reads", reads < 300)
+        var reads = 0
+        run("""[{"tool":"rn_logs"},{"tool":"rn_logs"},{"tool":"rn_logs"}]""", prepare = { ctx ->
+            dev.dockside.screen.ScreenReader.getInstance(ctx).source = { reads++; emptyList() }
+        })
+        assertEquals("the screen was not looked at", 0, reads)
         assertTrue(time("""[{"tool":"rn_flavors","wait_ms":700}]""", showing("a")) >= 700)
     }
 

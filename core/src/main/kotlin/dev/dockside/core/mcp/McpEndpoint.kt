@@ -79,7 +79,7 @@ class McpEndpoint<P>(
                     for (t in tools()) add(t.listing())
                 }
             }
-            "tools/call" -> call(params, headers("X-Dockside-Project"), headers(SESSION)?.takeIf { it.isNotBlank() }?.take(MAX_SESSION))
+            "tools/call" -> call(params, headers("X-Dockside-Project"), headers(SESSION)?.takeIf { it.isNotBlank() && it.length <= MAX_SESSION })
             else -> return Reply(200, error(id, -32601, "Unknown method $name."))
         }
         return Reply(200, buildJsonObject {
@@ -149,7 +149,8 @@ class McpEndpoint<P>(
 
         /** MCP's own header for the session: `initialize` answers with one, and clients send it back. */
         const val SESSION = "Mcp-Session-Id"
-        private const val MAX_SESSION = 100
+        /** A longer name is no name: cut, two clients could share one. */
+        private const val MAX_SESSION = 256
 
         private fun isLocal(origin: String): Boolean {
             val host = runCatching { URI(origin).host }.getOrNull() ?: return false

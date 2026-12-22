@@ -93,7 +93,7 @@
 ## Agents
 
 Agents get the same tools: they can see what is on the screen, tap, type, read logs and requests, and inspect components.
-After each tap or key press they are told what is on the screen now, or only what changed.
+After each action on the device they are told what is on the screen now, or only what changed.
 
 - VS Code's chat in agent mode gets them as an MCP server. Turn this off with `dockside.mcp.provideToVsCodeChat`.
 - For Claude Code or Claude Desktop, run **Dockside: Connect Claude to Dockside…**, or:

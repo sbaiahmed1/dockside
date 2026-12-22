@@ -34,6 +34,8 @@ data class NativeElement(
     /** The app's own name for it (React Native's testID), when it has one. */
     val identifier: String = "",
     val enabled: Boolean = true,
+    /** A LogBox notification lies over its middle, and takes a tap there. */
+    val covered: Boolean = false,
 )
 
 enum class NativeStatus(val text: String) {
@@ -63,7 +65,7 @@ object NativeAccessibility {
     /** React Native's LogBox notifications are development tools, not part of the app. */
     private fun isDevOverlay(label: String) = label.startsWith("!, ")
 
-    /** The sim-helper `--accessibility` output. [overlays]: with LogBox notifications, which cover what is under them. */
+    /** The sim-helper `--accessibility` output. [overlays]: with LogBox notifications, see [withDevOverlays]. */
     fun parseIos(json: String, overlays: Boolean = false): List<NativeElement> {
         val elements = CdpClient.json.parseToJsonElement(json).jsonObject["elements"]?.jsonArray ?: return emptyList()
         val items = elements.map { it.jsonObject }
@@ -91,7 +93,7 @@ object NativeAccessibility {
                 enabled = item["enabled"]?.jsonPrimitive?.booleanOrNull != false,
             )
         }
-        return if (overlays) out else withoutDevOverlays(out)
+        return if (overlays) withDevOverlays(out) else withoutDevOverlays(out)
     }
 
     private data class Box(val x: Double, val y: Double, val width: Double, val height: Double)
@@ -193,7 +195,7 @@ object NativeAccessibility {
         val grouped = parsed.filter { el ->
             !el.interactive && parsed.any { other -> other !== el && other.interactive && other.label.isNotBlank() && contains(other.frame, center(el.frame)) }
         }.toSet()
-        return parsed.filter { it !in grouped }.let { if (overlays) it else withoutDevOverlays(it) }
+        return parsed.filter { it !in grouped }.let { if (overlays) withDevOverlays(it) else withoutDevOverlays(it) }
     }
 
     private fun bounds(text: String): Box? {
@@ -216,6 +218,15 @@ object NativeAccessibility {
         fun inside(r: NormalizedRect, o: NormalizedRect) =
             r.x >= o.x - 1e-3 && r.y >= o.y - 1e-3 && r.x + r.width <= o.x + o.width + 1e-3 && r.y + r.height <= o.y + o.height + 1e-3
         return elements.filter { el -> !isDevOverlay(el.label) && overlays.none { inside(el.frame, it) } }
+    }
+
+    /** Keeps LogBox notifications, which take the taps, without what lies wholly under them; what they partly cover is marked. */
+    private fun withDevOverlays(elements: List<NativeElement>): List<NativeElement> {
+        val overlays = elements.filter { isDevOverlay(it.label) }
+        if (overlays.isEmpty()) return elements
+        val visible = withoutDevOverlays(elements).toSet()
+        return elements.filter { it in overlays || it in visible }
+            .map { if (it !in overlays && overlays.any { o -> contains(o.frame, center(it.frame)) }) it.copy(covered = true) else it }
     }
 
     private fun overlap(a: NormalizedRect, b: NormalizedRect): Double {
