@@ -108,6 +108,40 @@ class DocksideMcpToolset : McpToolset {
         @McpDescription("Answer with the screen at the end (see rn_screen)") screen: Boolean = true,
     ): String = run("rn_sequence", "steps" to steps, "screenshot" to screenshot, "screen" to screen)
 
+    @McpTool(name = "rn_await_element")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
+    @McpDescription("Waits until an element on the device's screen is visible, hidden, exists, or holds a text. Give text, id or role; all that are given must match. Fails when the time is up, and says what was there instead. Answers with what is on the screen once it settles.")
+    suspend fun awaitElement(
+        @McpDescription("Part of its label or value, in any case") text: String = "",
+        @McpDescription("Its test ID") id: String = "",
+        @McpDescription("Part of its role as rn_screen shows it, such as button") role: String = "",
+        @McpDescription("visible, hidden (also when it was never there), exists (also outside the screen) or text (its first match holds expected)") condition: String = "visible",
+        @McpDescription("With condition text: what its label or value must hold") expected: String = "",
+        @McpDescription("How long to wait, 0 to 120000") timeout_ms: Int = 5_000,
+        @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true,
+    ): String = run("rn_await_element", "text" to text, "id" to id, "role" to role, "condition" to condition, "expected" to expected, "timeout_ms" to timeout_ms, "screen" to screen)
+
+    @McpTool(name = "rn_await_idle")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
+    @McpDescription("Waits until the device's screen stands still: nothing on it was added, removed or moved for 600 ms. For the end of an animation or a transition. A spinner whose label stays the same does not count as moving. Answers with what is on the screen once it settles.")
+    suspend fun awaitIdle(
+        @McpDescription("How long to wait, 0 to 120000") timeout_ms: Int = 5_000,
+        @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true,
+    ): String = run("rn_await_idle", "timeout_ms" to timeout_ms, "screen" to screen)
+
+    @McpTool(name = "rn_await_request")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
+    @McpDescription("Waits until the app has sent a request and it was answered, and returns it. Give url, method, status or body; all that are given must match. With absent, checks that no such request is sent in that time. Counts requests sent shortly before the call too, so it can follow the tap that sends one.")
+    suspend fun awaitRequest(
+        @McpDescription("Part of the URL, or of a GraphQL operation's name") url: String = "",
+        @McpDescription("HTTP method") method: String = "",
+        @McpDescription("Status such as 201, or 4xx for any of them") status: String = "",
+        @McpDescription("Text in the request's or the response's body") body: String = "",
+        @McpDescription("Check that none is sent (url, method and body of the request only)") absent: Boolean = false,
+        @McpDescription("Count requests sent up to this long before the call") since_ms: Int = 3_000,
+        @McpDescription("How long to wait, 0 to 120000") timeout_ms: Int = 10_000,
+    ): String = run("rn_await_request", "url" to url, "method" to method, "status" to status, "body" to body, "absent" to absent, "since_ms" to since_ms, "timeout_ms" to timeout_ms)
+
     @McpTool(name = "rn_run_app")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.")

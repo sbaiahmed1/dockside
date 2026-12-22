@@ -13,7 +13,7 @@ import kotlinx.serialization.json.putJsonObject
 import java.io.File
 
 /** A tool's answer that the agent should see as a mistake to correct, not a failure of the tool. */
-class ToolError(message: String) : Exception(message)
+open class ToolError(message: String) : Exception(message)
 
 class ToolParam(val name: String, val type: Type, val description: String?, val default: Any?) {
     enum class Type(val json: String) { STRING("string"), NUMBER("number"), INTEGER("integer"), BOOLEAN("boolean") }

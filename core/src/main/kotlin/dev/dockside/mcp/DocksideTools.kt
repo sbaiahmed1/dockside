@@ -21,7 +21,7 @@ import dev.dockside.inspector.InspectorService
 import dev.dockside.logs.LogLevel
 import dev.dockside.logs.LogService
 import dev.dockside.network.NetworkService
-import dev.dockside.network.initiatorShort
+import dev.dockside.network.line
 import dev.dockside.network.initiatorText
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RunState
@@ -71,6 +71,7 @@ object DocksideTools {
         "rn_tap, rn_swipe, rn_type_text, rn_press_key, rn_press_button, rn_rotate and rn_navigate drive the device, wait for the screen to settle " +
         "and answer with what is on it, or only what changed since the screen you were last sent, so there is no need to look again after them. " +
         "Tap the point given, not one read off a picture. Positions are fractions (0 to 1) of the screen, from its top left.\n" +
+        "- What takes longer than the screen settling, such as loading, is waited for with rn_await_element, rn_await_idle or rn_await_request, not by looking again.\n" +
         "- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n" +
         "- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, " +
         "rn_component_tree, rn_state and rn_timeline read the app.\n" +
@@ -90,6 +91,7 @@ object DocksideTools {
             "rn_inspect_at", "rn_current_route", "rn_previews", "rn_component_tree", "rn_component_details",
             "rn_state", "rn_crashes", "rn_native_logs", "rn_app_tools", "rn_app_panel", "rn_timeline",
             "rn_cpu_profile", "rn_performance", "rn_memory", "rn_release_checks", "rn_device_clipboard",
+            "rn_await_element", "rn_await_idle", "rn_await_request",
         ).forEach { put(it, readOnly) }
         // Change the device or the app's screen, not data: safe, and the same call twice lands in the same place.
         val settles = ToolHints(readOnly = false, destructive = false, idempotent = true, openWorld = false)
@@ -116,7 +118,7 @@ object DocksideTools {
     }
 
     /** Offered up front, the way an agent sees and drives the device; the rest are found through tool search. */
-    private val ALWAYS_LOAD = setOf("rn_list_devices", "rn_select_device", "rn_screen", "rn_screenshot", "rn_tap", "rn_swipe", "rn_type_text", "rn_press_key")
+    private val ALWAYS_LOAD = setOf("rn_list_devices", "rn_select_device", "rn_screen", "rn_await_element", "rn_screenshot", "rn_tap", "rn_swipe", "rn_type_text", "rn_press_key")
 
     private fun hinted(tool: DocksideTool): DocksideTool {
         val hints = HINTS[tool.name] ?: return tool
@@ -226,6 +228,8 @@ object DocksideTools {
             step.waitMs != null -> delay(step.waitMs)
             // The screen told at the end waits for it to settle.
             next == null || HINTS[step.tool]?.readOnly == true -> {}
+            // A wait looks for itself, and one for a request must not miss it.
+            next.tool in WAITS -> {}
             step.tool == "rn_tap" && next.tool == "rn_tap" && listOf("x", "y").all { step.args[it] == next.args[it] } -> delay(SEQUENCE_DOUBLE_TAP_MS)
             else -> {
                 val start = System.nanoTime()
@@ -235,8 +239,10 @@ object DocksideTools {
         }
     }
 
-    /** The tools that drive the device and answer with what is on its screen afterwards. */
-    private val SHOWS_SCREEN = setOf("rn_tap", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_rotate", "rn_navigate")
+    /** The tools that drive the device, or wait for its screen, and answer with what is on it afterwards. */
+    private val SHOWS_SCREEN = setOf("rn_tap", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_rotate", "rn_navigate", "rn_await_element", "rn_await_idle")
+
+    private val WAITS = setOf("rn_await_element", "rn_await_idle", "rn_await_request")
 
     /** Leaving an app or turning the device goes through screens that stand still for a moment. */
     private fun atLeastMs(tool: String): Long = if (tool == "rn_press_button" || tool == "rn_rotate") 800 else 0
@@ -246,8 +252,12 @@ object DocksideTools {
         tool.name, tool.description + " Answers with what is on the screen once it settles.",
         tool.params + bool("screen", "Answer with the screen afterwards (see rn_screen)", true),
     ) { ctx, args ->
-        val output = tool.run(ctx, args)
-        if (!args.boolean("screen")) output else ToolOutput(output.text + "\n" + ScreenReader.getInstance(ctx).describe(atLeastMs = atLeastMs(tool.name)), output.image)
+        val output = try {
+            tool.run(ctx, args)
+        } catch (e: WaitTools.NotMet) {
+            throw if (args.boolean("screen")) ToolError(e.message + "\n" + ScreenReader.getInstance(ctx).describe(acted = false)) else e
+        }
+        if (!args.boolean("screen")) output else ToolOutput(output.text + "\n" + ScreenReader.getInstance(ctx).describe(atLeastMs = atLeastMs(tool.name), acted = HINTS[tool.name]?.readOnly != true), output.image)
     }
 
     /** Where every call is written, in the IDE's log folder (WebStorm) or the extension's (VS Code). */
@@ -340,7 +350,7 @@ object DocksideTools {
         tool("rn_screen", "Lists what is on the device's screen, one element a line: its role, label, test ID (#id), value and state, the point to tap (\"at x,y\", fractions of the screen) and its size. " +
             "Covers any app, native views and system alerts. The tools that drive the device answer with this themselves.") { ctx, _ ->
             requireSession(ctx)
-            ScreenReader.getInstance(ctx).describe(whole = true)
+            ScreenReader.getInstance(ctx).describe(whole = true, acted = false)
         },
 
         DocksideTool("rn_screenshot", "Saves a PNG screenshot of the device screen and returns its path (open the file to see it).", emptyList()) { ctx, _ ->
@@ -500,12 +510,7 @@ object DocksideTools {
 
         tool("rn_network_requests", "Lists recent network requests made by the app, with the line of the project's code that made each one when known. GraphQL requests also give their operations, and the errors their response carried.",
             int("limit", "Maximum number, newest last", 50)) { ctx, args ->
-            NetworkService.getInstance(ctx).all().takeLast(args.int("limit").coerceIn(1, 500)).joinToString("\n") { r ->
-                "${r.id}\t${r.method}\t${r.status ?: r.error ?: "pending"}\t${r.durationMillis?.let { "${it}ms" } ?: ""}\t${r.url}" +
-                    r.initiatorShort(ctx.root)?.let { "\tfrom $it" }.orEmpty() +
-                    r.graphql.takeIf { it.isNotEmpty() }?.let { ops -> "\tGraphQL ${ops.joinToString(", ") { it.label }}" }.orEmpty() +
-                    r.graphqlErrors?.let { "\tGraphQL errors: $it" }.orEmpty()
-            }.ifEmpty { "No requests." }
+            NetworkService.getInstance(ctx).all().takeLast(args.int("limit").coerceIn(1, 500)).joinToString("\n") { it.line(ctx.root) }.ifEmpty { "No requests." }
         },
 
         tool("rn_network_request_details", "Headers and bodies of one request from rn_network_requests, the JavaScript call stack that made it (file:line) when known, and the request as a cURL command. Send it again, changed or not, with rn_network_resend.", str("id")) { ctx, args ->
@@ -663,5 +668,5 @@ object DocksideTools {
             r.notes.forEach { out.append("\nNote: $it") }
             out.toString()
         },
-    ) + DebugTools.all).map(::showingScreen).map(::logged).map(::hinted) }
+    ) + DebugTools.all + WaitTools.all).map(::showingScreen).map(::logged).map(::hinted) }
 }

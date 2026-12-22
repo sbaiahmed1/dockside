@@ -46,10 +46,10 @@ class ScreenReader(private val ctx: DocksideContext) {
      * Reads until two reads in a row are the same, for about [withinMs]: the screen has taken in an action. One
      * that never stops moving is returned as last read. A screen still as it was before the action may not have
      * started to change (a button that asks a server, the way to the home screen), so it counts as settled only
-     * after [LATE_MS]; [atLeastMs] says so of any screen, for an action that goes through stages. Null when it
-     * cannot be read, for which the first read may take [firstMs].
+     * after [LATE_MS], unless nothing was done ([acted] is false); [atLeastMs] says so of any screen, for an action
+     * that goes through stages. Null when it cannot be read, for which the first read may take [firstMs].
      */
-    suspend fun settled(withinMs: Long = SETTLE_MS, atLeastMs: Long = 0, firstMs: Long = withinMs): Screen? {
+    suspend fun settled(withinMs: Long = SETTLE_MS, atLeastMs: Long = 0, firstMs: Long = withinMs, acted: Boolean = true): Screen? {
         val start = System.nanoTime()
         val end = start + withinMs * 1_000_000
         val earlier = before
@@ -61,7 +61,7 @@ class ScreenReader(private val ctx: DocksideContext) {
             val next = (withTimeoutOrNull(left.coerceAtLeast(1)) { Read(read()) } ?: return last).elements?.let { Screen(it, settled = false) } ?: continue
             // Nothing at all is what a closing alert or a starting app shows for a moment: read on.
             if (next.lines == last.lines && next.lines.isNotEmpty() &&
-                (System.nanoTime() - start) / 1_000_000 >= (if (next.lines == earlier) maxOf(LATE_MS, atLeastMs) else atLeastMs)) {
+                (System.nanoTime() - start) / 1_000_000 >= (if (acted && next.lines == earlier) maxOf(LATE_MS, atLeastMs) else atLeastMs)) {
                 before = next.lines
                 return Screen(next.elements, settled = true)
             }
@@ -71,8 +71,8 @@ class ScreenReader(private val ctx: DocksideContext) {
     }
 
     /** The settled screen for the agent that is calling: whole, or only what changed since what it was last sent. */
-    suspend fun describe(whole: Boolean = false, atLeastMs: Long = 0): String {
-        val screen = settled(atLeastMs = atLeastMs, firstMs = FIRST_READ_MS) ?: return "Screen: could not be read. Use rn_screenshot."
+    suspend fun describe(whole: Boolean = false, atLeastMs: Long = 0, acted: Boolean = true): String {
+        val screen = settled(atLeastMs = atLeastMs, firstMs = FIRST_READ_MS, acted = acted) ?: return "Screen: could not be read. Use rn_screenshot."
         val device = DeviceManager.getInstance(ctx).session.value?.device?.id.orEmpty()
         return memory.answer(currentCoroutineContext()[McpSession]?.id, device, screen, whole)
     }
@@ -82,7 +82,7 @@ class ScreenReader(private val ctx: DocksideContext) {
 
     companion object : ServiceKey<ScreenReader>(::ScreenReader) {
         /** The first read may start the helper, or push Dockside's reader to the device. */
-        private const val FIRST_READ_MS = 10_000L
+        const val FIRST_READ_MS = 10_000L
         const val SETTLE_MS = 2_500L
         /** How long a change may take to start. */
         const val LATE_MS = 800L

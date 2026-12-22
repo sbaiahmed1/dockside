@@ -1,6 +1,6 @@
 {
     "protocol": 1,
-    "instructions": "Dockside shows and drives the iOS Simulator or Android emulator of a React Native or Expo app open in WebStorm or VS Code, and reads the running app: its logs, network traffic, components, state and storage. WebStorm or VS Code must be open with the project.\n- Pick a device with rn_list_devices and rn_select_device, then start the app with rn_run_app.\n- rn_screen lists what is on the screen: each element with its label, its test ID (#id) and the point to tap. rn_tap, rn_swipe, rn_type_text, rn_press_key, rn_press_button, rn_rotate and rn_navigate drive the device, wait for the screen to settle and answer with what is on it, or only what changed since the screen you were last sent, so there is no need to look again after them. Tap the point given, not one read off a picture. Positions are fractions (0 to 1) of the screen, from its top left.\n- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, rn_component_tree, rn_state and rn_timeline read the app.\n- Some tools change the app's data or the project's files: rn_storage and rn_sqlite writes, rn_evaluate_js, rn_state_jump, rn_component_edit, rn_app_command and rn_translations with a value.",
+    "instructions": "Dockside shows and drives the iOS Simulator or Android emulator of a React Native or Expo app open in WebStorm or VS Code, and reads the running app: its logs, network traffic, components, state and storage. WebStorm or VS Code must be open with the project.\n- Pick a device with rn_list_devices and rn_select_device, then start the app with rn_run_app.\n- rn_screen lists what is on the screen: each element with its label, its test ID (#id) and the point to tap. rn_tap, rn_swipe, rn_type_text, rn_press_key, rn_press_button, rn_rotate and rn_navigate drive the device, wait for the screen to settle and answer with what is on it, or only what changed since the screen you were last sent, so there is no need to look again after them. Tap the point given, not one read off a picture. Positions are fractions (0 to 1) of the screen, from its top left.\n- What takes longer than the screen settling, such as loading, is waited for with rn_await_element, rn_await_idle or rn_await_request, not by looking again.\n- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, rn_component_tree, rn_state and rn_timeline read the app.\n- Some tools change the app's data or the project's files: rn_storage and rn_sqlite writes, rn_evaluate_js, rn_state_jump, rn_component_edit, rn_app_command and rn_translations with a value.",
     "tools": [
         {
             "name": "rn_list_devices",
@@ -1324,6 +1324,131 @@
                 "required": [
                     "action"
                 ]
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
+            }
+        },
+        {
+            "name": "rn_await_element",
+            "description": "Waits until an element on the device's screen is visible, hidden, exists, or holds a text. Give text, id or role; all that are given must match. Fails when the time is up, and says what was there instead. Answers with what is on the screen once it settles.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "description": "Part of its label or value, in any case",
+                        "default": ""
+                    },
+                    "id": {
+                        "type": "string",
+                        "description": "Its test ID",
+                        "default": ""
+                    },
+                    "role": {
+                        "type": "string",
+                        "description": "Part of its role as rn_screen shows it, such as button",
+                        "default": ""
+                    },
+                    "condition": {
+                        "type": "string",
+                        "description": "visible, hidden (also when it was never there), exists (also outside the screen) or text (its first match holds expected)",
+                        "default": "visible"
+                    },
+                    "expected": {
+                        "type": "string",
+                        "description": "With condition text: what its label or value must hold",
+                        "default": ""
+                    },
+                    "timeout_ms": {
+                        "type": "integer",
+                        "description": "How long to wait, 0 to 120000",
+                        "default": 5000
+                    },
+                    "screen": {
+                        "type": "boolean",
+                        "description": "Answer with the screen afterwards (see rn_screen)",
+                        "default": true
+                    }
+                },
+                "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
+            },
+            "_meta": {
+                "anthropic/alwaysLoad": true
+            }
+        },
+        {
+            "name": "rn_await_idle",
+            "description": "Waits until the device's screen stands still: nothing on it was added, removed or moved for 600 ms. For the end of an animation or a transition. A spinner whose label stays the same does not count as moving. Answers with what is on the screen once it settles.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "timeout_ms": {
+                        "type": "integer",
+                        "description": "How long to wait, 0 to 120000",
+                        "default": 5000
+                    },
+                    "screen": {
+                        "type": "boolean",
+                        "description": "Answer with the screen afterwards (see rn_screen)",
+                        "default": true
+                    }
+                },
+                "required": []
+            },
+            "annotations": {
+                "readOnlyHint": true,
+                "openWorldHint": false
+            }
+        },
+        {
+            "name": "rn_await_request",
+            "description": "Waits until the app has sent a request and it was answered, and returns it. Give url, method, status or body; all that are given must match. With absent, checks that no such request is sent in that time. Counts requests sent shortly before the call too, so it can follow the tap that sends one.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "url": {
+                        "type": "string",
+                        "description": "Part of the URL, or of a GraphQL operation's name",
+                        "default": ""
+                    },
+                    "method": {
+                        "type": "string",
+                        "description": "HTTP method",
+                        "default": ""
+                    },
+                    "status": {
+                        "type": "string",
+                        "description": "Status such as 201, or 4xx for any of them",
+                        "default": ""
+                    },
+                    "body": {
+                        "type": "string",
+                        "description": "Text in the request's or the response's body",
+                        "default": ""
+                    },
+                    "absent": {
+                        "type": "boolean",
+                        "description": "Check that none is sent (url, method and body of the request only)",
+                        "default": false
+                    },
+                    "since_ms": {
+                        "type": "integer",
+                        "description": "Count requests sent up to this long before the call",
+                        "default": 3000
+                    },
+                    "timeout_ms": {
+                        "type": "integer",
+                        "description": "How long to wait, 0 to 120000",
+                        "default": 10000
+                    }
+                },
+                "required": []
             },
             "annotations": {
                 "readOnlyHint": true,
