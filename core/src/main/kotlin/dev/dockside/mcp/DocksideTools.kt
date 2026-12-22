@@ -27,6 +27,7 @@ import dev.dockside.project.AppRunner
 import dev.dockside.project.RunState
 import dev.dockside.recording.RecordingService
 import dev.dockside.screen.ScreenReader
+import dev.dockside.secrets.Secrets
 import dev.dockside.router.RouterService
 import dev.dockside.runtime.RuntimeBridge
 import dev.dockside.settings.Appearance
@@ -72,6 +73,8 @@ object DocksideTools {
         "and answer with what is on it, or only what changed since the screen you were last sent, so there is no need to look again after them. " +
         "Tap the point given, not one read off a picture. Positions are fractions (0 to 1) of the screen, from its top left.\n" +
         "- What takes longer than the screen settling, such as loading, is waited for with rn_await_element, rn_await_idle or rn_await_request, not by looking again.\n" +
+        "- Never ask for a password or type one as it is: rn_type_text takes {{secret:NAME}}, whose value the user keeps in .env.local or ~/.dockside/secrets.env. " +
+        "Wherever that value shows in an answer you read its name, except in a picture.\n" +
         "- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n" +
         "- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, " +
         "rn_component_tree, rn_state and rn_timeline read the app.\n" +
@@ -261,6 +264,29 @@ object DocksideTools {
         if (!args.boolean("screen")) output.also { if (!reads) ScreenReader.getInstance(ctx).actedWithoutLooking() } else ToolOutput(output.text + "\n" + ScreenReader.getInstance(ctx).describe(atLeastMs = atLeastMs(tool.name), acted = !reads), output.image)
     }
 
+    /** [tool] answering, and failing, with the names of secrets in place of their values, wherever these came from: logs, requests, storage, the screen. */
+    private fun hidingSecrets(tool: DocksideTool): DocksideTool = DocksideTool(tool.name, tool.description, tool.params) { ctx, args ->
+        try {
+            tool.run(ctx, args).let { ToolOutput(Secrets.of(ctx).hide(it.text), it.image) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val message = e.message ?: throw e
+            val hidden = Secrets.of(ctx).hide(message)
+            throw if (hidden == message) e else ToolError(hidden)
+        }
+    }
+
+    /**
+     * [tool] with the app's logs and requests being recorded from the first call on. The IDE makes what records
+     * them when a panel shows it, and an agent that asks what an action sent would find that nobody had looked.
+     */
+    private fun recording(tool: DocksideTool): DocksideTool = DocksideTool(tool.name, tool.description, tool.params) { ctx, args ->
+        LogService.getInstance(ctx)
+        NetworkService.getInstance(ctx)
+        tool.run(ctx, args)
+    }
+
     /** Where every call is written, in the IDE's log folder (WebStorm) or the extension's (VS Code). */
     val callLog: McpCallLog by lazy { McpCallLog(java.io.File(dev.dockside.core.host.Dockside.host.logDir, McpCallLog.FILE_NAME)) }
 
@@ -270,7 +296,9 @@ object DocksideTools {
         refused = { ctx, arguments, e -> callLog.write(ctx.name, tool.name, arguments, 0, e.message) },
     ) { ctx, args ->
         val start = System.nanoTime()
-        fun log(error: String?) = callLog.write(ctx.name, tool.name, args.values, (System.nanoTime() - start) / 1_000_000, error)
+        val secrets = Secrets.of(ctx)
+        val given = JsonObject(args.values.mapValues { (_, v) -> if (v is JsonPrimitive && v.isString) JsonPrimitive(secrets.hide(v.content)) else v })
+        fun log(error: String?) = callLog.write(ctx.name, tool.name, given, (System.nanoTime() - start) / 1_000_000, error)
         try {
             tool.run(ctx, args).also { log(null) }
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -391,11 +419,13 @@ object DocksideTools {
             "Swiped."
         },
 
-        tool("rn_type_text", "Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows.", str("text")) { ctx, args ->
+        tool("rn_type_text", "Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows. For a password or another secret write {{secret:NAME}}: Dockside types its value and shows you only the name; an unknown name answers with those there are.", str("text")) { ctx, args ->
             val text = args.string("text")
-            requireInput(ctx).key(KeyInput.Text(text))
+            val session = requireInput(ctx)
+            session.key(KeyInput.Text(Secrets.of(ctx).fill(text)))
+            // The timeline and the answer keep the name of a secret, not its value or its length.
             dev.dockside.timeline.TimelineService.getInstance(ctx).onKey(KeyInput.Text(text), "agent")
-            "Typed ${text.length} characters."
+            if (Secrets.hasPlaceholder(text)) "Typed $text." else "Typed ${text.length} characters."
         },
 
         tool("rn_press_key", "Presses a special key: Enter, Escape, Backspace, Tab, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight.", str("key")) { ctx, args ->
@@ -669,5 +699,5 @@ object DocksideTools {
             r.notes.forEach { out.append("\nNote: $it") }
             out.toString()
         },
-    ) + DebugTools.all + WaitTools.all).map(::showingScreen).map(::logged).map(::hinted) }
+    ) + DebugTools.all + WaitTools.all).map(::recording).map(::showingScreen).map(::hidingSecrets).map(::logged).map(::hinted) }
 }

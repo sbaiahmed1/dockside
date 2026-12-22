@@ -38,6 +38,26 @@ Set `DOCKSIDE_PROJECT` to choose another.
 While the editor is closed the tools are still listed, and calling one says to open the project. The
 `dockside_status` tool shows what it is connected to.
 
+## Passwords and other secrets
+
+An agent types a secret by its name: `rn_type_text` with `{{secret:APP_PASSWORD}}` (also the clipboard setting of
+`rn_device_settings`). Dockside puts the value in on your Mac, and writes the name in its place wherever the value shows
+in what the agent reads: requests, logs, storage, evaluated JavaScript, the text on the screen, bug reports.
+
+Define the value in one of these; the first that has the name wins:
+
+1. `DOCKSIDE_SECRET_APP_PASSWORD` in your shell's environment
+2. `DOCKSIDE_SECRET_APP_PASSWORD=…` in the app's `.env.local`, then in its `.env`
+3. `APP_PASSWORD=…` in `~/.dockside/secrets.env`, for every project
+
+Put quotes around a value with spaces or a `#`. Keep `.env.local` out of git, as Expo's template does.
+
+What this does not cover:
+
+- **Pictures.** `rn_screenshot` and recordings show what the screen shows. Use a secure text field for passwords.
+- **Short values.** Fewer than four characters are not hidden, and fewer than six only where they stand alone, as in `"pin":"4711"`.
+- **An agent that wants the value.** Code it runs in the app can read it and write it in another form.
+
 ## What an agent called
 
 Dockside writes every tool call that reaches it to `dockside-mcp-calls.log`: the time, the project, the tool, how
