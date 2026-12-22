@@ -66,8 +66,12 @@ class TimelineCapture(
     /** The CPU profile recorded during the capture, if one was: its calls are drawn under the lanes. */
     val cpu: dev.dockside.perf.CpuProfile? = null,
 ) {
-    /** The same capture with each event as [change] makes it. */
-    fun withEvents(change: (TimelineEvent) -> TimelineEvent) = TimelineCapture(capturedAt, start, end, frames, events.map(change), app, device, cpu)
+    /** The same capture with each of its texts as [change] makes it. */
+    fun withTexts(change: (String) -> String) = TimelineCapture(
+        capturedAt, start, end, frames,
+        events.map { e -> e.copy(title = change(e.title), detail = e.detail?.let(change), location = e.location?.let { it.copy(functionName = change(it.functionName), file = change(it.file)) }) },
+        change(app), change(device), cpu,
+    )
 }
 
 /**
@@ -157,16 +161,16 @@ class TimelineService(private val ctx: DocksideContext) {
     /** Something else done to the device or app (a button, a deep link, a setting). */
     fun note(lane: Lane, title: String, detail: String? = null) = record(TimelineEvent(System.currentTimeMillis(), lane, title, detail))
 
-    /** Every event between [from] and [to], oldest first. State history is asked from the app. */
-    suspend fun events(from: Long, to: Long = System.currentTimeMillis()): List<TimelineEvent> {
+    /** Every event between [from] and [to], oldest first; long texts are cut, after [hide]. State history is asked from the app. */
+    suspend fun events(from: Long, to: Long = System.currentTimeMillis(), hide: (String) -> String = { it }): List<TimelineEvent> {
         val out = ArrayList<TimelineEvent>()
         synchronized(recorded) { recorded.filterTo(out) { it.time in from..to } }
         LogService.getInstance(ctx).snapshot().filter { it.timestamp in from..to }.forEach { e ->
             val error = e.level >= LogLevel.ERROR
             out += TimelineEvent(
                 e.timestamp, if (error) Lane.ERROR else Lane.LOG,
-                "${e.level.name.lowercase()}: ${e.text.lineSequence().first().take(160)}",
-                detail = e.text.take(4000) + e.stack.take(8).joinToString("") { "\n  at ${it.functionName} (${it.file}:${it.line})" },
+                "${e.level.name.lowercase()}: ${hide(e.text).lineSequence().first().take(160)}",
+                detail = hide(e.text).take(4000) + e.stack.take(8).joinToString("") { "\n  at ${it.functionName} (${it.file}:${it.line})" },
                 warning = error || e.level == LogLevel.WARN, location = e.location,
             )
         }
@@ -223,8 +227,8 @@ class TimelineService(private val ctx: DocksideContext) {
                 s.history.filter { it.time in from..to && it.label != "(found)" }.forEach { e ->
                     out += TimelineEvent(
                         e.time, Lane.STATE, "${s.name}: ${e.label}",
-                        detail = (e.payload?.let { "Payload: ${it.toString().take(1000)}\n" }.orEmpty()) +
-                            e.changes.take(12).joinToString("\n") { c -> "${c.kind} ${c.pathText}: ${c.before?.toString()?.take(100) ?: "-"} → ${c.after?.toString()?.take(100) ?: "-"}" },
+                        detail = (e.payload?.let { "Payload: ${hide(it.toString()).take(1000)}\n" }.orEmpty()) +
+                            e.changes.take(12).joinToString("\n") { c -> "${c.kind} ${c.pathText}: ${c.before?.toString()?.let(hide)?.take(100) ?: "-"} → ${c.after?.toString()?.let(hide)?.take(100) ?: "-"}" },
                     )
                 }
             }

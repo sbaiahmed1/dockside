@@ -17,15 +17,15 @@ import java.util.Date
  * details of each event. Nothing is loaded from the network.
  */
 object BugReport {
-    /** A request's call stack (paths under [root] relative to it), headers and bodies as text (credentials hidden), for bug reports and agents. */
-    fun requestDetail(r: dev.dockside.network.NetworkRequest, root: File? = null): String = buildString {
+    /** A request's call stack (paths under [root] relative to it), headers and bodies as text (credentials hidden), for bug reports and agents. Bodies are cut, after [hide]. */
+    fun requestDetail(r: dev.dockside.network.NetworkRequest, root: File? = null, hide: (String) -> String = { it }): String = buildString {
         r.initiatorText(root)?.let { append("Initiator:\n").append(it).append('\n') }
         append("Request headers:\n")
         r.requestHeaders.forEach { (k, v) -> append("  $k: ${if (k.equals("authorization", true) || k.equals("cookie", true)) "(hidden)" else v}\n") }
-        r.requestBody?.let { append("Request body:\n").append(it.take(4000)).append('\n') }
+        r.requestBody?.let { append("Request body:\n").append(hide(it).take(4000)).append('\n') }
         append("Response headers:\n")
         r.responseHeaders.forEach { (k, v) -> append("  $k: ${if (k.equals("set-cookie", true)) "(hidden)" else v}\n") }
-        r.responseBody?.takeIf { !r.responseBodyBase64 }?.let { append("Response body:\n").append(it.take(8000)) }
+        r.responseBody?.takeIf { !r.responseBodyBase64 }?.let { append("Response body:\n").append(hide(it).take(8000)) }
     }.trimEnd()
 
     /** At most this many frames a second are kept, to keep the file small enough to send. */

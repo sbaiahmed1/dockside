@@ -8,6 +8,7 @@ import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.runtime.RuntimeBridge
+import dev.dockside.secrets.Secrets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -158,6 +159,8 @@ class NetworkService(private val ctx: DocksideContext) {
         private set
 
     init {
+        // Known from now on, so that a value changed later is still hidden in what is recorded here.
+        scope.launch { runCatching { Secrets.of(ctx) } }
         val bridge = RuntimeBridge.getInstance(ctx)
         bridge.onConnect { cdp ->
             // The injected runtime always intercepts fetch/XHR/WebSocket; the DevTools Network domain

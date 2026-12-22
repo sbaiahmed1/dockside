@@ -7,6 +7,7 @@ import dev.dockside.core.host.ServiceKey
 import dev.dockside.core.host.docksideLog
 import dev.dockside.core.mcp.McpSession
 import dev.dockside.device.DeviceManager
+import dev.dockside.secrets.Secrets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -31,7 +32,11 @@ class ScreenReader(private val ctx: DocksideContext) {
     private val memory = ScreenMemory()
 
     suspend fun read(): List<NativeElement>? = try {
-        source()
+        // Hidden before a long text is cut.
+        source()?.let { elements ->
+            val secrets = Secrets.of(ctx)
+            elements.map { it.copy(label = secrets.hide(it.label), value = secrets.hide(it.value)) }
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

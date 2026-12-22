@@ -102,6 +102,94 @@ class SecretsTest {
         assertEquals("too short to tell from ordinary text", "abc", secrets.hide("abc"))
     }
 
+    @Test
+    fun `hiding twice changes nothing more`() {
+        val secrets = Secrets(mapOf("APP_PASSWORD" to "password", "SECRET_WORD" to "secret"))
+        val once = secrets.hide("password, secret, {{secret:APP_PASSWORD}}")
+        assertEquals("{{secret:APP_PASSWORD}}, {{secret:SECRET_WORD}}, {{secret:APP_PASSWORD}}", once)
+        assertEquals(once, secrets.hide(once))
+    }
+
+    @Test
+    fun `keys and numbers of JSON are hidden, and the rest stays as it is`() {
+        val secrets = Secrets(mapOf("PW" to "hunter2", "PIN" to "123456"))
+        assertEquals("""{"x":{"{{secret:PW}}":true},"level":"{{secret:PIN}}","n":12,"none":null,"a":[1.5,"{{secret:PW}}"]}""",
+            secrets.hide(Json.parseToJsonElement("""{"x":{"hunter2":true},"level":123456,"n":12,"none":null,"a":[1.5,"hunter2"]}""")).toString())
+    }
+
+    @Test
+    fun `a value of six characters is hidden in each Base64 alignment`() {
+        val secrets = Secrets(mapOf("PW" to "hunter"))
+        for (user in listOf("", "a", "ab", "user:", "ada:", "admin:")) for (after in listOf("", "x", "xy")) {
+            val header = Base64.getEncoder().encodeToString("${user}hunter$after".toByteArray())
+            assertTrue("$header -> ${secrets.hide(header)}", "{{secret:PW}}" in secrets.hide(header))
+        }
+    }
+
+    @Test(timeout = 10_000)
+    fun `a value with many spaces is not slow to look for`() {
+        val secrets = Secrets(mapOf("PW" to "ab      c"))
+        assertEquals("{{secret:PW}}", secrets.hide("ab      c"))
+        val text = "ab" + " ".repeat(5_000) + "d"
+        assertEquals(text, secrets.hide(text))
+    }
+
+    @Test
+    fun `a value is hidden before a text is cut`() {
+        assertEquals("aaaa{{sec", Secrets(mapOf("PW" to "hunter2")).hideAndCut("aaaahunter2", 9))
+        val root = folder()
+        File(root, ".env.local").writeText("DOCKSIDE_SECRET_PW=hunter2\n")
+        val details = call(root, "rn_network_request_details", """{"id":"1"}""") { ctx ->
+            NetworkService.getInstance(ctx).receiveForTest("Network.requestWillBeSent", Json.parseToJsonElement(
+                """{"requestId":"1","type":"Fetch","request":{"url":"https://api.shop.dev/x","method":"POST","postData":"${"a".repeat(19_994)}hunter2"}}""").jsonObject)
+        }
+        // The cURL command holds the whole body, hidden too.
+        assertFalse(Regex("ahunt").containsMatchIn(details))
+        val r = dev.dockside.network.NetworkRequest("1", "https://x", "POST").apply { requestBody = "a".repeat(3_996) + "hunter2" }
+        assertFalse("ahunt" in dev.dockside.timeline.BugReport.requestDetail(r, null, Secrets(mapOf("PW" to "hunter2"))::hide))
+    }
+
+    @Test
+    fun `a report's app, device and file name are hidden`() {
+        val capture = dev.dockside.timeline.TimelineCapture(0, 0, 1, emptyList(), emptyList(), "Shop hunter2", "hunter2 phone").withTexts(Secrets(mapOf("PW" to "hunter2"))::hide)
+        assertEquals("Shop {{secret:PW}}" to "{{secret:PW}} phone", capture.app to capture.device)
+        assertFalse("hunter2" in dev.dockside.timeline.BugReport.defaultName(capture))
+    }
+
+    @Test
+    fun `a value that was changed or removed stays hidden, and is typed no more`() {
+        val root = folder()
+        val file = File(root, ".env.local").apply { writeText("DOCKSIDE_SECRET_PW=hunter2\nDOCKSIDE_SECRET_OLD=trustno1\n") }
+        val ctx = testContext("SecretsTest", root)
+        try {
+            assertEquals("hunter2", Secrets.of(ctx).fill("{{secret:PW}}"))
+            file.writeText("DOCKSIDE_SECRET_PW=swordfish\n")
+            Thread.sleep(300)
+            val now = Secrets.of(ctx)
+            assertEquals("{{secret:PW}} {{secret:PW}} {{secret:OLD}}", now.hide("hunter2 swordfish trustno1"))
+            assertEquals("swordfish", now.fill("{{secret:PW}}"))
+            assertTrue(error { now.fill("{{secret:OLD}}") }.startsWith("There is no secret OLD. There are:"))
+        } finally {
+            ctx.close()
+        }
+    }
+
+    @Test
+    fun `the env file of an app inside the project is read before its first run`() {
+        val root = folder()
+        val app = File(root, "apps/mobile").apply { mkdirs() }
+        File(root, "package.json").writeText("""{"name":"shop","private":true,"workspaces":["apps/*"]}""")
+        File(app, "package.json").writeText("""{"name":"mobile","dependencies":{"react-native":"0.81.0","expo":"54.0.0"}}""")
+        File(app, "app.json").writeText("""{"expo":{"name":"mobile","slug":"mobile"}}""")
+        File(app, ".env.local").writeText("DOCKSIDE_SECRET_NESTED=hunter2\n")
+        val ctx = testContext("SecretsTest", root)
+        try {
+            assertEquals("hunter2", Secrets.of(ctx).fill("{{secret:NESTED}}"))
+        } finally {
+            ctx.close()
+        }
+    }
+
     private fun call(root: File, tool: String, args: String, prepare: (dev.dockside.core.host.DocksideContext) -> Unit = {}): String {
         val ctx = testContext("SecretsTest", root)
         try {

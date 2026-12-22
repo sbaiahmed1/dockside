@@ -7,6 +7,7 @@ import dev.dockside.cdp.str
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
 import dev.dockside.runtime.RuntimeBridge
+import dev.dockside.secrets.Secrets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -48,6 +49,8 @@ class LogService(private val ctx: DocksideContext) {
     private val toSymbolicate = kotlinx.coroutines.channels.Channel<suspend () -> LogEntry?>(capacity = 4096, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     init {
+        // Known from now on, so that a value changed later is still hidden in what is recorded here.
+        scope.launch { runCatching { Secrets.of(ctx) } }
         val bridge = RuntimeBridge.getInstance(ctx)
         scope.launch {
             bridge.events.collect { event -> read(event, bridge.symbolicator)?.let { toSymbolicate.trySend(it) } }
