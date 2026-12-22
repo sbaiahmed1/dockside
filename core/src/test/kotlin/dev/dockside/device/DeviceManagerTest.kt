@@ -38,19 +38,38 @@ class DeviceManagerTest {
         override suspend fun rotate(orientation: Orientation) {}
     }
 
-    private val manager = DeviceManager(ctx, listOf(object : DeviceProvider {
+    private val providers = listOf(object : DeviceProvider {
         override val platform = DevicePlatform.IOS
         override suspend fun unavailableReason(): String? = null
         override suspend fun list() = listOf(phone, tablet)
         override suspend fun boot(device: DeviceDescriptor): DeviceDescriptor { delay(200); return device }
         override suspend fun shutdown(device: DeviceDescriptor) {}
         override fun openSession(device: DeviceDescriptor, scope: CoroutineScope) = FakeSession(device, scope).also { opened += it }
-    }))
+    })
+    private val manager = DeviceManager(ctx, providers)
 
     @After
     fun tearDown() {
         manager.close()
         ctx.close()
+    }
+
+    @Test
+    fun `finds a device that nobody listed, without selecting the one used last`() = runBlocking {
+        manager.show(phone, 20.seconds)
+        val again = DeviceManager(ctx, providers)
+        try {
+            assertEquals(tablet, again.find("two"))
+            assertEquals(null, again.find("three"))
+            delay(300)
+            assertEquals(null, again.selected.value)
+            // It would have been selected by a refresh.
+            again.refresh().join()
+            withTimeout(20.seconds) { while (again.selected.value == null) delay(10) }
+            assertEquals(phone, again.selected.value)
+        } finally {
+            again.close()
+        }
     }
 
     @Test
