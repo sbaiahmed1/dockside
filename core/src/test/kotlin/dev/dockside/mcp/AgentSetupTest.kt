@@ -142,6 +142,20 @@ class AgentSetupTest {
     }
 
     @Test
+    fun `text and arrays over several lines are not taken for tables or keys`() {
+        val q = "\"\"\""
+        val text = "notes = ${q}write\n[mcp_servers.dockside]\ncommand = \"mine\" \\$q\n$q$q\nmore = '''\n[mcp_servers]\ndockside = 1'''"
+        assertEquals("$text\n\n$table", CodexConfig.withDockside(text, launch))
+
+        val old = "[mcp_servers.dockside]\nargs = [\n  ${q}arg [\n$q, # ]\n  'it]',\n]\nenabled_tools = [\n  \"rn_tap\",\n]"
+        assertEquals(
+            table.replace("tool_timeout_sec = 1200\n", "tool_timeout_sec = 1200\nenabled_tools = [\n  \"rn_tap\",\n]\n"),
+            CodexConfig.withDockside(old, launch),
+        )
+        for (broken in listOf("a = [1", "a = ${q}b")) assertTrue(runCatching { CodexConfig.withDockside(broken, launch) }.exceptionOrNull()!!.message!!.contains("isn't valid TOML"))
+    }
+
+    @Test
     fun `changes in a JSON entry only how Dockside is started`() {
         val file = Agent.COPILOT_CLI.config(places).apply { parentFile.mkdirs() }
         file.writeText("""{"mcpServers":{"dockside":{"type":"http","url":"http://x","headers":{},"tools":["rn_screen"],"timeout":9,"env":{"DOCKSIDE_PROJECT":"/w","PATH":"/old"}}}}""")
