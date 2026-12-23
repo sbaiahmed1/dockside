@@ -185,7 +185,7 @@ class FlowRecorder(private val ctx: DocksideContext) {
             val id = e.identifier.takeIf { it.isNotBlank() }?.let(FlowYaml::idPattern)
             if (id != null && only(ElementQuery(id = id, whole = true))) return id to null
             val text = e.label.replace('\n', ' ').trim()
-            if (text.isNotEmpty() && text.length <= MAX_NAME && only(ElementQuery(text = text, whole = true))) return null to text
+            if (text.isNotEmpty() && text.length <= MAX_NAME && only(ElementQuery(text = text, whole = true))) return null to FlowYaml.withVariables(text)
         }
         return null
     }
