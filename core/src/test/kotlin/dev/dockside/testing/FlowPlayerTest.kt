@@ -12,6 +12,7 @@ import dev.dockside.device.KeyInput
 import dev.dockside.device.Orientation
 import dev.dockside.device.SessionCapabilities
 import dev.dockside.device.TouchEvent
+import dev.dockside.device.TouchPoint
 import dev.dockside.inspector.NormalizedRect
 import dev.dockside.screen.ElementQuery
 import dev.dockside.screen.ScreenReader
@@ -104,6 +105,13 @@ class FlowPlayerTest {
             press.cancelAndJoin()
         }
         assertEquals(listOf("DOWN 0.20,0.12", "UP 0.20,0.12"), input)
+        input.clear()
+        runBlocking {
+            val swipe = launch { FlowPlayer(ctx, devices).play(Step.Swipe(TouchPoint(0.5, 0.9), TouchPoint(0.5, 0.1), 3_000)) }
+            while (input.size < 20) delay(5)
+            swipe.cancelAndJoin()
+        }
+        assertEquals("where it had got to", input.dropLast(1).last().removePrefix("MOVE "), input.last().removePrefix("UP "))
     }
 
     @Test
