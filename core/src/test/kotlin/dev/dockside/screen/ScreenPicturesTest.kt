@@ -1,6 +1,8 @@
 package dev.dockside.screen
 
 import dev.dockside.core.testContext
+import dev.dockside.device.DeviceDescriptor
+import dev.dockside.device.DevicePlatform
 import java.awt.Color
 import java.awt.Graphics2D
 import java.awt.image.BufferedImage
@@ -76,6 +78,17 @@ class ScreenPicturesTest {
         runBlocking { pictures.save("spinner") }
         shows(b)
         assertEquals("where it was and where it is", 2, compare("spinner").regions.size)
+    }
+
+    @Test
+    fun `a device selected meanwhile is not compared with the first one's picture`() {
+        shows(picture())
+        runBlocking { pictures.save("home") }
+        val phone = DeviceDescriptor("one", "device", DevicePlatform.IOS, "27.3", running = true)
+        var shown = phone
+        pictures.device = { shown }
+        pictures.capture = { shown = phone.copy(id = "two"); picture() }
+        assertEquals("Another device was selected meanwhile: try again.", failure("home"))
     }
 
     @Test

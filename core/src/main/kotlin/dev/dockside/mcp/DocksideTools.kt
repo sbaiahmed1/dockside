@@ -304,7 +304,7 @@ object DocksideTools {
     }
 
     /** What changes nothing on the device or in the app, though it is not read-only: it edits the project's files, or keeps a report to compare with. */
-    private val OFF_DEVICE = setOf("rn_translations", "rn_app_size", "rn_screen_compare")
+    private val OFF_DEVICE = setOf("rn_translations", "rn_app_size")
 
     private fun onlyLooks(tool: String) = HINTS[tool]?.readOnly == true || tool in OFF_DEVICE
 

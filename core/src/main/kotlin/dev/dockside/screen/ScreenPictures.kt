@@ -39,8 +39,10 @@ class ScreenPictures(private val ctx: DocksideContext) {
         AccessibilityService.Screenshots.upright(frame.image, frame.rotation, maxWidth = Int.MAX_VALUE)
     }
 
-    private fun device(): DeviceDescriptor? = DeviceManager.getInstance(ctx).selected.value
+    /** The device that is shown; replaced in tests. */
+    internal var device: () -> DeviceDescriptor? = { DeviceManager.getInstance(ctx).let { it.session.value?.device ?: it.selected.value } }
 
+    /** By the device's name, not its id: a simulator has another one on every Mac, and the pictures are the project's. */
     fun folder(): File? = ctx.root?.path?.let { File(it, ".dockside/screens/${plain(device()?.name ?: "device")}") }
 
     private fun plain(name: String) = name.trim().replace(Regex("[^A-Za-z0-9._-]"), "_")
@@ -48,51 +50,54 @@ class ScreenPictures(private val ctx: DocksideContext) {
     private fun file(name: String): File = File(folder() ?: throw Unusable("No project is open."), "${plain(name)}.png")
 
     /** The names there are for this device. */
-    fun names(): List<String> = folder()?.listFiles { f -> f.name.endsWith(".png") && !f.name.endsWith(MOVING) }?.map { it.nameWithoutExtension }?.sorted().orEmpty()
+    fun names(): List<String> = folder()?.listFiles { f -> f.isFile && f.name.endsWith(".png") }?.map { it.nameWithoutExtension }?.sorted().orEmpty()
 
     /** Keeps the screen as [name], replacing the one before; returns its file and whether there was one. */
     suspend fun save(name: String): Pair<File, Boolean> = withContext(Dispatchers.IO) {
         val file = file(name)
-        val (picture, moving) = still()
+        val (picture, moving) = still(device())
         val replaced = file.isFile
         file.parentFile.mkdirs()
         ImageIO.write(picture, "png", file)
         val mask = mask(file)
-        if (moving.isEmpty) mask.delete() else ImageIO.write(ScreenTour.maskImage(moving, picture.width, picture.height), "png", mask)
+        if (moving.isEmpty) mask.delete() else mask.also { it.parentFile.mkdirs() }.let { ImageIO.write(ScreenTour.maskImage(moving, picture.width, picture.height), "png", it) }
         ctx.editors.written(file.path)
         file to replaced
     }
 
     suspend fun compare(name: String): Comparison = withContext(Dispatchers.IO) {
         val file = file(name)
-        val before = file.takeIf { it.isFile }?.let { ImageIO.read(it) } ?: throw Unusable("No picture is saved as $name for ${device()?.name ?: "this device"}." +
+        val device = device()
+        val before = file.takeIf { it.isFile }?.let { ImageIO.read(it) } ?: throw Unusable("No picture is saved as $name for ${device?.name ?: "this device"}." +
             names().let { if (it.isEmpty()) "" else " There are: ${it.joinToString()}." })
-        val (now, ignored) = still()
+        val (now, ignored) = still(device)
         if (before.width != now.width || before.height != now.height) throw Unusable(
             "$name was saved at ${before.width}x${before.height}, and the screen is ${now.width}x${now.height} now: turn the device back, or save it again.")
         mask(file).takeIf { it.isFile }?.let { ImageIO.read(it) }?.let { ignored.or(ScreenTour.maskBits(it)) }
         val moving = ignored.cardinality().toDouble() / (now.width.toLong() * now.height)
-        val bar = (now.height * statusBar(device(), now)).toInt()
+        val bar = (now.height * statusBar(device, now)).toInt()
         ignored.set(0, bar * now.width)
         val (share, regions) = changes(before, now, ignored)
         Comparison(share, regions, outlined(now, regions), moving, file)
     }
 
-    /** The screen, and what differs from it a moment later: a spinner or a video is no change. */
-    private suspend fun still(): Pair<BufferedImage, BitSet> {
+    /** The screen of [on], and what differs from it a moment later: a spinner or a video is no change. */
+    private suspend fun still(on: DeviceDescriptor?): Pair<BufferedImage, BitSet> {
         val first = capture()
         delay(MOVES_WITHIN_MS)
         val second = capture()
+        if (device()?.id != on?.id) throw Unusable("Another device was selected meanwhile: try again.")
         if (first.width != second.width || first.height != second.height) throw Unusable("The device is turning: try again when it stands still.")
-        val bar = (second.height * statusBar(device(), second)).toInt()
+        val bar = (second.height * statusBar(on, second)).toInt()
         // The clock may well turn between the two.
         return second to ScreenTour.movingPixels(first, second).also { it.clear(0, bar * second.width) }
     }
 
-    private fun mask(picture: File) = File(picture.parentFile, picture.nameWithoutExtension + MOVING)
+    /** In a folder of its own, so that no picture can have its name. */
+    private fun mask(picture: File) = File(picture.parentFile, "$MOVING/${picture.name}")
 
     companion object : ServiceKey<ScreenPictures>(::ScreenPictures) {
-        private const val MOVING = ".moving.png"
+        private const val MOVING = "moving"
         private const val MOVES_WITHIN_MS = 700L
         /** Less than between white and the light grey of a card, more than the noise of a compressed picture. */
         private const val TOLERANCE = 10
