@@ -119,7 +119,10 @@ class FlowPlayerTest {
 
     @Test
     fun `a secret on the screen is found by its name, and is no proof of its absence`() {
-        File(ctx.root!!, ".env.local").writeText("DOCKSIDE_SECRET_CITY=Grenoble\nDOCKSIDE_SECRET_PIN=42\n")
+        File(ctx.root!!, ".env.local").writeText("DOCKSIDE_SECRET_CITY=Grenoble\nDOCKSIDE_SECRET_PIN=42\nDOCKSIDE_SECRET_ROW=r.1\n")
+        shows(element("x", id = "rX1"), element("y", id = "r.1", y = 0.3))
+        play(Step.TapOn(id = "\${ROW}"))
+        assertEquals("the value is no expression", "DOWN 0.20,0.32", input.first())
         shows(element("Hello Grenoble (38)"), element("42", y = 0.3))
         assertNull(play(Step.AssertVisible("Hello \${CITY} (38)")))
         assertNull(play(Step.AssertVisible("Hello \${CITY}.*")))

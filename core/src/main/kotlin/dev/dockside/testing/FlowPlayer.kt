@@ -204,15 +204,15 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
     }
 
     /** `${NAME}` as the value of the secret NAME. */
-    private fun fill(text: String): String = try {
+    private fun fill(text: String, pattern: Boolean = false): String = try {
         FlowYaml.VARIABLE.replace(text) { "{{secret:${it.groupValues[1]}}}" }
-            .let { if (it == text) text else Secrets.of(ctx).fill(it) }
+            .let { if (it == text) text else if (pattern) Secrets.of(ctx).fillPattern(it) else Secrets.of(ctx).fill(it) }
     } catch (e: ToolError) {
         throw Failed(e.message.orEmpty())
     }
 
     /** The text as the screen is read: with the name of a secret where its value stands, unless that is too short to be hidden. */
-    private fun query(text: String?, id: String?) = ElementQuery(Secrets.of(ctx).hide(fill(text.orEmpty())), fill(id.orEmpty()), whole = true)
+    private fun query(text: String?, id: String?) = ElementQuery(Secrets.of(ctx).hide(fill(text.orEmpty())), fill(id.orEmpty(), pattern = true), whole = true)
 
     private suspend fun await(query: ElementQuery, visible: Boolean, timeoutMs: Long): String {
         session()
@@ -265,7 +265,10 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
         if (query.id.isNotBlank() && query.text.isNotBlank()) return null
         val raw = try {
             RuntimeBridge.getInstance(ctx).callAsync("findElement", buildJsonObject {
-                if (query.id.isNotBlank()) put("id", query.id) else put("text", Secrets.of(ctx).fill(query.text))
+                if (query.id.isNotBlank()) put("id", query.id) else {
+                    put("text", Secrets.of(ctx).fill(query.text))
+                    put("pattern", Secrets.of(ctx).fillPattern(query.text))
+                }
             }) as? JsonObject
         } catch (e: CancellationException) {
             throw e

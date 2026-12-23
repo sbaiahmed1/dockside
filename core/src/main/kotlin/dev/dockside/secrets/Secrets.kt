@@ -30,9 +30,14 @@ class Secrets internal constructor(
     val names: List<String> get() = values.keys.sorted()
 
     /** [text] with each `{{secret:NAME}}` replaced by its value. */
-    fun fill(text: String): String = PLACEHOLDER.replace(text) { match ->
+    fun fill(text: String): String = fill(text) { it }
+
+    /** [pattern], a regular expression, with each name replaced by its value, which is no expression. */
+    fun fillPattern(pattern: String): String = fill(pattern, ::literal)
+
+    private fun fill(text: String, form: (String) -> String): String = PLACEHOLDER.replace(text) { match ->
         val name = match.groupValues[1].uppercase()
-        values[name] ?: throw ToolError(
+        values[name]?.let(form) ?: throw ToolError(
             "There is no secret $name. ${if (values.isEmpty()) "None is defined" else "There are: ${names.joinToString()}"}. " +
                 "Ask the user to define $PREFIX$name in .env.local or $name in ~/.dockside/secrets.env, not to tell you the value.")
     }
@@ -116,6 +121,9 @@ class Secrets internal constructor(
 
         /** [pattern] with each `{{secret:NAME}}` in it matching itself. */
         fun escaped(pattern: String): String = PLACEHOLDER.replace(pattern) { Regex.escape(it.value) }
+
+        /** [text] as a regular expression for it alone, in Java and in JavaScript. */
+        fun literal(text: String): String = text.replace(Regex("""[\\^$.|?*+()\[\]{}]""")) { "\\" + it.value }
 
         fun hasPlaceholder(text: String): Boolean = PLACEHOLDER.containsMatchIn(text)
 
