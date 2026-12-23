@@ -283,8 +283,8 @@ object FlowYaml {
     /** A variable, which Maestro is given with `-e NAME=value` and Dockside looks up among the user's secrets. */
     val VARIABLE = Regex("""\$\{([A-Za-z0-9_]+)\}""")
 
-    /** [id] as a regular expression that matches it: Maestro takes an ID for one ("row[1]" matches "row1"). */
-    fun idPattern(id: String): String = if (runCatching { Regex(id).matches(id) }.getOrDefault(false)) id else id.replace(Regex("""[\\^$.|?*+()\[\]{}]""")) { "\\" + it.value }
+    /** [id] as a regular expression for it alone: Maestro takes an ID for one ("row[1]" matches "row1", "a.b" also "a-b"). */
+    fun idPattern(id: String): String = id.replace(Regex("""[\\^$.|?*+()\[\]{}]""")) { "\\" + it.value }
 
     private val KEY = Regex("""^"?([A-Za-z]+)"?\s*:(?=\s|$)""")
 

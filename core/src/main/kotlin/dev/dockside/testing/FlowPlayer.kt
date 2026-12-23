@@ -11,6 +11,7 @@ import dev.dockside.device.SpecialKey
 import dev.dockside.device.TouchEvent
 import dev.dockside.device.TouchPhase
 import dev.dockside.device.TouchPoint
+import dev.dockside.inspector.NormalizedRect
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RunState
 import dev.dockside.runtime.BridgeState
@@ -231,6 +232,7 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
         val start = System.nanoTime()
         fun ms() = (System.nanoTime() - start) / 1_000_000
         var before: NativeElement? = null
+        var severalBefore: List<NormalizedRect>? = null
         while (true) {
             val elements = withTimeoutOrNull(ScreenReader.FIRST_READ_MS) { reader.read() }
             val visible = ScreenText.visible(elements.orEmpty())
@@ -238,6 +240,10 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
             val part = if (whole == null && ms() >= PART_AFTER_MS) pick(visible.filter { hasPart(it, query) }) else null
             if (strict) {
                 val several = ScreenText.apart(visible.filter(query::matches))
+                // Two screens may both show for a moment while one replaces the other.
+                val stay = several.map { it.frame } == severalBefore
+                severalBefore = several.map { it.frame }
+                if (several.size > 1 && !stay && ms() < FIND_MS) { delay(EVERY_MS); continue }
                 if (several.size > 1) throw Failed("${several.size} elements match $query, so it is not certain which one is tapped:\n" +
                     several.take(MAX_TOLD).joinToString("\n") { "  " + ScreenText.describe(it) } + (if (several.size > MAX_TOLD) "\n  …" else "") +
                     "\nName it by a test ID only it has, or give both its text and its ID. Without one, add a testID to the component.")
@@ -250,7 +256,8 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
             }
             before = hit
             // Only then: React also finds what lies on a screen under this one, where a tap would hit something else.
-            if (elements == null) byReact(query)?.let { return it to null }
+            // It takes the first of several, which a recording must not.
+            if (elements == null && !strict) byReact(query)?.let { return it to null }
             if (ms() >= FIND_MS) break
             delay(EVERY_MS)
         }

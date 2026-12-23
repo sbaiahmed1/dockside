@@ -175,7 +175,8 @@ class FlowRecorder(private val ctx: DocksideContext) {
      * tells it, since that is where the flow is played from, by Maestro too.
      */
     internal fun name(point: TouchPoint, screen: List<NativeElement>): Pair<String?, String?>? {
-        val visible = ScreenText.visible(screen)
+        // A LogBox notification takes the tap on what it covers.
+        val visible = ScreenText.visible(screen).filterNot { it.covered }
         val under = visible.filter { ScreenText.contains(it, point) }.sortedBy { it.frame.width * it.frame.height }
         fun only(query: ElementQuery) = ScreenText.apart(visible.filter(query::matches)).size == 1
         // The button rather than the text in it, but not what lies behind it all.

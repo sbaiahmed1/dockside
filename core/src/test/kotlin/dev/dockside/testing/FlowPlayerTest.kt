@@ -179,6 +179,18 @@ class FlowPlayerTest {
     fun `a button and the text in it are one`() {
         shows(element("Save"), element("Save", interactive = false).let { it.copy(frame = NormalizedRect(0.15, 0.11, 0.05, 0.02)) })
         assertNull(play(Step.TapOn("Save"), strict = true))
+        // Two buttons that overlap are two.
+        shows(element("Save"), element("Save").let { it.copy(frame = NormalizedRect(0.12, 0.11, 0.2, 0.04)) })
+        assertTrue(failure(Step.TapOn("Save"), strict = true).startsWith("2 elements match"))
+    }
+
+    @Test
+    fun `two that show only while the screen changes are no reason to refuse`() {
+        shows(element("Save"))
+        var reads = 0
+        ScreenReader.getInstance(ctx).source = { if (reads++ == 0) listOf(element("Save"), element("Save", y = 0.6)) else listOf(element("Save", y = 0.6)) }
+        assertNull(play(Step.TapOn("Save"), strict = true))
+        assertEquals("DOWN 0.20,0.62", input.first())
     }
 
     @Test

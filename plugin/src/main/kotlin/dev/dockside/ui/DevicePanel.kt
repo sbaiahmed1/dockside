@@ -56,6 +56,8 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
     private val manager = DeviceManager.getInstance(project)
     private val runner = AppRunner.getInstance(project)
     private val statusLabel = JBLabel().apply {
+        // A narrow panel cuts it.
+        addPropertyChangeListener("text") { toolTipText = text }
         border = JBUI.Borders.empty(3, 8)
         foreground = UIUtil.getContextHelpForeground()
     }

@@ -1708,6 +1708,8 @@ exports.run = async function () {
         const yaml = fs.readFileSync(file, 'utf8');
         assert.match(yaml, /^appId: \S+$/m);
         assert.strictEqual((yaml.match(/^- tapOn:/gm) ?? []).length, 2, yaml);
+        // By name, not by point; where the row is was only checked on an iPhone.
+        if (/^[0-9A-F-]{36}$/.test(e2eDevice)) assert.ok(!yaml.includes('point:'), yaml);
         assert.match(yaml, /^- inputText: "abc"$/m);
         assert.match(yaml, /^- eraseText: 1$/m);
         assert.ok(!(await c.request('test.getState', {})).recording);
