@@ -37,17 +37,27 @@ export async function describeAt(global: any, nx: number, ny: number) {
   return { id: null, text, label: null };
 }
 
+/** Whether a text is the one asked for, as Maestro has it: all of it, in any case, as it is or as a regular expression. */
+export function sameText(wanted: string): (v: unknown) => boolean {
+  const plain = wanted.trim().toLowerCase();
+  let pattern: RegExp | null = null;
+  try {
+    pattern = new RegExp(`^(?:${wanted.trim()})$`, "is");
+  } catch {
+    // Not one: "Total (2" is only a text.
+  }
+  return (v) => typeof v === "string" && (v.trim().toLowerCase() === plain || pattern?.test(v.trim()) === true);
+}
+
 /** Where the first visible element with this test id, accessible label or text is (fractions of the screen). */
 export async function findElement(global: any, query: { text?: string; id?: string }) {
   const root = rootHostInstance(global);
   const size = root ? await measureRoot(root) : null;
   if (!size || size.width === 0) return null;
+  const same = sameText(query.id || query.text!);
   const matches = (f: AnyFiber) => {
     const p = f.memoizedProps ?? {};
-    if (query.id) return p.testID === query.id;
-    // Case aside: Android's Button shows its title in capitals.
-    const wanted = query.text!.trim().toLowerCase();
-    const same = (v: unknown) => typeof v === "string" && v.trim().toLowerCase() === wanted;
+    if (query.id) return same(p.testID);
     if (same(p.accessibilityLabel)) return true;
     if (/Text$/.test(String(f.type ?? "")) && same(textContent(f))) return true;
     if (/TextInput/.test(String(f.type ?? "")) && (same(p.placeholder) || same(p.value))) return true;

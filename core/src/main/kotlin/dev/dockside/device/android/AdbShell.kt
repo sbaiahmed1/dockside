@@ -47,10 +47,10 @@ class AdbShell(private val adb: Adb) : AutoCloseable {
             val reader = output ?: throw IOException("no shell output")
             while (true) {
                 val line = reader.readLine() ?: throw IOException("the shell ended")
-                if (line.startsWith(marker)) {
-                    val status = line.removePrefix(marker).trim()
+                val status = line.trim().takeIf { it.startsWith("$marker ") }?.removePrefix("$marker ")?.toIntOrNull()
+                if (status != null) {
                     // No IOException: the shell is fine, and trying again could do half of it twice.
-                    if (status != "0") throw IllegalStateException("the device refused it (exit code $status)")
+                    if (status != 0) throw IllegalStateException("the device refused it (exit code $status)")
                     return
                 }
                 if (line.isNotBlank()) docksideLog().info("adb shell: $line")

@@ -21,11 +21,13 @@ import java.awt.image.BufferedImage
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -102,14 +104,14 @@ class FlowPlayerTest {
         shows(element("Save"))
         runBlocking {
             val press = launch { FlowPlayer(ctx, devices).play(Step.TapOn("Save", long = true)) }
-            while (input.isEmpty()) delay(10)
+            withTimeout(20.seconds) { while (input.isEmpty()) delay(10) }
             press.cancelAndJoin()
         }
         assertEquals(listOf("DOWN 0.20,0.12", "UP 0.20,0.12"), input)
         input.clear()
         runBlocking {
             val swipe = launch { FlowPlayer(ctx, devices).play(Step.Swipe(TouchPoint(0.5, 0.9), TouchPoint(0.5, 0.1), 3_000)) }
-            while (input.size < 20) delay(5)
+            withTimeout(20.seconds) { while (input.size < 20) delay(5) }
             swipe.cancelAndJoin()
         }
         assertEquals("where it had got to", input.dropLast(1).last().removePrefix("MOVE "), input.last().removePrefix("UP "))
@@ -133,6 +135,28 @@ class FlowPlayerTest {
         play(Step.Swipe(TouchPoint(0.5, 0.9), TouchPoint(0.5, 0.1), 4_000))
         assertTrue((System.nanoTime() - start) / 1_000_000 >= 4_000)
         assertTrue(input.count { it.startsWith("MOVE") } <= 200)
+    }
+
+    @Test
+    fun `input that waits when its step is stopped is not done later`() {
+        shows(element("Save"))
+        val gate = CompletableDeferred<Unit>()
+        devices.input { gate.await() }
+        runBlocking {
+            val typing = launch { FlowPlayer(ctx, devices).play(Step.InputText("late")) }
+            delay(200)
+            typing.cancelAndJoin()
+            gate.complete(Unit)
+            val after = CompletableDeferred<Unit>()
+            devices.input { after.complete(Unit) }
+            withTimeout(20.seconds) { after.await() }
+        }
+        assertTrue("$input", input.isEmpty())
+    }
+
+    @Test
+    fun `a flow without steps does not pass`() {
+        assertEquals(FlowPlayer.Result(false, listOf("The flow has no steps.")), runBlocking { FlowPlayer(ctx).run(FlowYaml.read("appId: a\n---\n")) })
     }
 
     @Test
@@ -179,5 +203,7 @@ class FlowPlayerTest {
         assertFalse("an ID is only an expression", matches(id = "row[1]", e = element("x", id = "row[1]")))
         assertFalse(matches(".*", "save", element("Save")))
         assertFalse(matches("*", e = element("Save")))
+        assertTrue(matches("total (2)", e = element("Total (2)")))
+        assertFalse(ElementQuery("Save", role = "link", whole = true).matches(element("Save")))
     }
 }

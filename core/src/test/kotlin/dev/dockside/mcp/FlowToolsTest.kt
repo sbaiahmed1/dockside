@@ -72,6 +72,11 @@ class FlowToolsTest {
         File(dir, "a.yaml").writeText("appId: a\n---\n- back\n")
         File(dir, "b.yml").writeText("appId: a\n---\n- back\n- runFlow: a.yaml\n")
         assertEquals(listOf("a.yaml\t1 step", "b.yml\t2 steps, which Dockside cannot play: line 4"), call("rn_flow_run").lines().drop(1))
+        recorder.draft = listOf(Step.PressKey("enter"))
+        assertTrue(error("rn_flow_record", "action" to "save", "name" to "b").startsWith("b.yml exists already."))
+        call("rn_flow_record", "action" to "save", "name" to "b", "overwrite" to "true")
+        assertEquals("the same flow, not a second one", listOf("a.yaml", "b.yml"), recorder.files().map { it.name })
+        assertTrue("no made up app", File(dir, "b.yml").readText().contains("appId: \${APP_ID}"))
         assertTrue(error("rn_flow_run", "name" to "../a").endsWith("There are: a.yaml, b.yml."))
         assertTrue(error("rn_flow_run", "name" to "a").startsWith("No device is streaming."))
     }

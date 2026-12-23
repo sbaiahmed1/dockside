@@ -56,6 +56,7 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
     /** Nothing is played when there is a step it cannot play: what comes after one that is left out proves nothing. */
     suspend fun run(flow: Flow, progress: (String) -> Unit = {}): Result {
         val steps = flow.steps
+        if (steps.isEmpty()) return Result(false, listOf("The flow has no steps."))
         val unsupported = flow.unsupported
         if (unsupported.isNotEmpty()) return Result(false, listOf(
             "Nothing was played, because Dockside cannot play ${unsupported.joinToString { "\"${it.text.take(80)}\" (line ${it.line})" }}. Maestro can: maestro test <the file>"))
@@ -98,8 +99,8 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
                 settle(FOCUS_MS)
                 return note
             }
-            is Step.InputText -> { val text = fill(step.text); send { it.key(KeyInput.Text(text)) }; settle() }
-            is Step.EraseText -> { repeat(step.count) { send { it.key(KeyInput.Special(SpecialKey.BACKSPACE)) } }; settle() }
+            is Step.InputText -> { val text = fill(step.text); key(KeyInput.Text(text)); settle() }
+            is Step.EraseText -> { repeat(step.count) { key(KeyInput.Special(SpecialKey.BACKSPACE)) }; settle() }
             is Step.PressKey -> { press(step.key); settle() }
             is Step.Swipe -> { swipe(step); settle() }
             Step.Back -> { button(HardwareButton.BACK); settle() }
@@ -119,11 +120,16 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
 
     private fun session(): DeviceSession = devices.session.value ?: throw Failed("no device is running.")
 
-    /** Sends input to the device, and to the mirrored one, in order; fails when the device does not take it. */
-    private suspend fun send(action: suspend (DeviceSession) -> Unit) {
+    /**
+     * Sends input to the device, in order; fails when the device does not take it. With [mirror] the mirrored device
+     * gets the same, else [mirrored], called once it is queued, tells [MirrorService], which finds the same element there.
+     */
+    private suspend fun send(mirror: Boolean = false, mirrored: (MirrorService) -> Unit = {}, action: suspend (DeviceSession) -> Unit) {
         if (!session().capabilities.interactive) throw Failed("${session().device.name} is shown view only.")
         val done = CompletableDeferred<Unit>()
-        devices.input { session ->
+        devices.input(mirror) { session ->
+            // The step failed or was stopped while this waited for its turn.
+            if (!done.isActive) return@input
             try {
                 action(session)
                 done.complete(Unit)
@@ -132,6 +138,7 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
                 throw e
             }
         }
+        if (devices.mirror.value != null) mirrored(MirrorService.getInstance(ctx))
         try {
             withTimeoutOrNull(INPUT_MS) { done.await() } ?: throw Failed("the device did not take the input.")
         } catch (e: CancellationException) {
@@ -140,10 +147,14 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
             throw e
         } catch (e: Exception) {
             throw Failed("the device did not take the input: ${e.message ?: e}")
+        } finally {
+            done.cancel()
         }
     }
 
-    private suspend fun touch(event: TouchEvent) = send { it.touch(event) }
+    private suspend fun key(key: KeyInput) = send(mirrored = { it.onKey(key) }) { it.key(key) }
+
+    private suspend fun touch(event: TouchEvent) = send(mirrored = { it.onTouch(event) }) { it.touch(event) }
 
     private suspend fun swipe(step: Step.Swipe) {
         val total = step.durationMs ?: SWIPE_MS
@@ -171,13 +182,13 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
 
     private suspend fun button(button: HardwareButton) {
         if (button !in session().capabilities.buttons) throw Failed("${session().device.name} has no ${button.label.lowercase(Locale.ROOT)} button.")
-        send { it.button(button) }
+        send(mirror = true) { it.button(button) }
     }
 
     private suspend fun press(key: String) = when (key.lowercase(Locale.ROOT)) {
-        "enter" -> send { it.key(KeyInput.Special(SpecialKey.ENTER)) }
-        "tab" -> send { it.key(KeyInput.Special(SpecialKey.TAB)) }
-        "backspace" -> send { it.key(KeyInput.Special(SpecialKey.BACKSPACE)) }
+        "enter" -> key(KeyInput.Special(SpecialKey.ENTER))
+        "tab" -> key(KeyInput.Special(SpecialKey.TAB))
+        "backspace" -> key(KeyInput.Special(SpecialKey.BACKSPACE))
         "home" -> button(HardwareButton.HOME)
         "back" -> button(HardwareButton.BACK)
         "lock" -> button(HardwareButton.LOCK)

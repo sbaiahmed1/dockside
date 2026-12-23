@@ -14,16 +14,17 @@ class AdbShellTest {
         val sdk = AndroidSdk(root)
         // This Mac's shell in place of the device's.
         sdk.adb.apply { parentFile.mkdirs(); writeText("#!/bin/sh\nexec /bin/sh\n"); setExecutable(true) }
-        val log = File(root, "log")
+        val log = File(root, "a log")
+        val file = AdbShell.quote(log.path)
         AdbShell(Adb(sdk, "serial")).use { shell ->
-            shell.run("echo a >> $log")
+            shell.run("echo a >> $file; echo __dockside_done_1__oops")
             try {
-                shell.run("echo b >> $log; false")
+                shell.run("echo b >> $file; false")
                 fail("expected an error")
             } catch (e: IllegalStateException) {
                 assertEquals("the device refused it (exit code 1)", e.message)
             }
-            shell.run("echo c >> $log")
+            shell.run("echo c >> $file")
         }
         assertEquals(listOf("a", "b", "c"), log.readLines())
         root.deleteRecursively()
