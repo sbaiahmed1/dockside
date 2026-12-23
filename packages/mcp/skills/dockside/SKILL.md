@@ -1,6 +1,6 @@
 ---
 name: dockside
-description: Work on a running React Native or Expo app through Dockside's tools (rn_*, dockside_status) in WebStorm or VS Code. Use to check a UI change on the simulator or emulator, reproduce a bug, debug a red screen, a crash, a wrong value or a failing request, find why the app is slow, or check it before a store release.
+description: Work on a running React Native or Expo app through Dockside's tools (rn_*, dockside_status) in WebStorm or VS Code. Use to check a UI change on the simulator or emulator, reproduce a bug, debug a red screen, a crash, a wrong value or a failing request, find why the app is slow, record a UI test, or check it before a store release.
 ---
 
 # Dockside
@@ -48,6 +48,10 @@ before you write, and put it back after.
 ## Before a release
 
 Read [references/release.md](references/release.md).
+
+## Leave a UI test behind
+
+Read [references/test.md](references/test.md).
 
 ## Rules
 

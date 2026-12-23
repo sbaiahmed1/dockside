@@ -149,6 +149,25 @@ class DocksideMcpToolset : McpToolset {
         @McpDescription("How long to wait, 0 to 120000") timeout_ms: Int = 10_000,
     ): String = run("rn_await_request", "url" to url, "method" to method, "status" to status, "body" to body, "absent" to absent, "since_ms" to since_ms, "timeout_ms" to timeout_ms)
 
+    @McpTool(name = "rn_flow_record")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
+    @McpDescription("Records a UI test as a Maestro flow in the project's .maestro folder, which also runs in CI. start begins; step plays Maestro steps on the device and keeps those that pass; undo drops the last one; save writes the flow; cancel drops it. Begin with launchApp so that it always starts from the same screen, and check what the test is for with assertVisible. Answers with what is on the screen once it settles.")
+    suspend fun flowRecord(
+        @McpDescription("start, step, undo, save or cancel") action: String,
+        @McpDescription("With step: Maestro YAML, one or more, such as \"- tapOn: \\\"Save\\\"\" or \"- tapOn:\\n    id: \\\"save\\\"\". text and id are whole, or regular expressions; a point is \"50%,25%\". Commands: launchApp, tapOn, longPressOn, inputText, eraseText, pressKey, swipe, back, assertVisible, assertNotVisible, extendedWaitUntil, waitForAnimationToEnd, openLink. For a secret, inputText: \"\${NAME}\"") steps: String = "",
+        @McpDescription("With save: the flow's name") name: String = "",
+        @McpDescription("With save: replace a flow that has this name") overwrite: Boolean = false,
+        @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true,
+    ): String = run("rn_flow_record", "action" to action, "steps" to steps, "name" to name, "overwrite" to overwrite, "screen" to screen)
+
+    @McpTool(name = "rn_flow_run")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
+    @McpDescription("Plays a Maestro flow of the project (.maestro) on the device and says which step failed and why. Without name, lists the flows. Answers with what is on the screen once it settles.")
+    suspend fun flowRun(
+        @McpDescription("The flow's file name; empty to list them") name: String = "",
+        @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true,
+    ): String = run("rn_flow_run", "name" to name, "screen" to screen)
+
     @McpTool(name = "rn_run_app")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.")

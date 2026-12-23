@@ -1690,7 +1690,8 @@ exports.run = async function () {
         // 4: two taps, typed text and an erase, as the webview sends them; the recorder names each tap by what is under it.
         await vscode.commands.executeCommand('dockside.recordTest');
         assert.ok((await c.request('test.getState', {})).recording, 'not recording');
-        for (const y of [0.3, 0.42]) {
+        // On iOS a row, opened and closed again: the link above it would put a browser over the app.
+        for (const y of [0.445, 0.445]) {
           for (const phase of ['down', 'up']) await c.request('device.touch', { phase, points: [{ x: 0.5, y }] });
           await pause(900);
         }
@@ -1724,6 +1725,9 @@ exports.run = async function () {
           const failed = await c.request('test.run', { yaml: 'appId: a\n---\n- tapOn: "Nothing called this"\n' });
           assert.ok(!failed.passed);
           assert.match(failed.log[failed.log.length - 1], /not found/);
+          const unknown = await c.request('test.run', { yaml: 'appId: a\n---\n- tapOn: "File-based routing"\n- runFlow: other.yaml\n' });
+          assert.ok(!unknown.passed);
+          assert.match(unknown.log.join(), /^Nothing was played, because Dockside cannot play "runFlow: other\.yaml" \(line 4\)/);
           console.log(`      recorded ${yaml.split('\n').filter((l) => l.startsWith('- ')).join(' | ')}; ran ${passed.log.join(' | ')}; failed ${failed.log[failed.log.length - 1]}`);
         } finally {
           sub2.dispose();

@@ -88,6 +88,8 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
   told apart by their session, and named by `clientInfo` (`dockside-mcp` passes it on in `X-Dockside-Client`); those
   without a session count as one.
 - The app's logs and requests are recorded from an agent's first call on, also when no panel shows them yet.
+- `core/…/mcp/FlowTools.kt` records and plays Maestro flows. `rn_flow_record` plays steps through `testing/FlowPlayer.kt`, keeps
+  those that pass in `FlowRecorder.draft` (apart from what a person records) and saves them; `rn_flow_run` plays a file.
 - Input tools fail on a device that is shown view only, instead of answering "Tapped".
 
 ## Core work

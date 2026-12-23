@@ -10,10 +10,10 @@ import dev.dockside.device.TouchEvent
 import dev.dockside.device.TouchPhase
 import dev.dockside.device.TouchPoint
 import dev.dockside.project.AppRunner
+import dev.dockside.project.RnProjectDetector
 import dev.dockside.project.RunState
 import dev.dockside.runtime.RuntimeBridge
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -24,10 +24,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.put
 import java.io.File
-import java.util.Locale
 
 /**
  * Records what is done on the device panel (taps, swipes, typing, buttons) as a Maestro flow
@@ -40,13 +38,24 @@ class FlowRecorder(private val ctx: DocksideContext) {
 
     /** One step of a flow, as Maestro writes it. */
     sealed interface Step {
+        /** [text] and [id] are whole, or regular expressions, as in Maestro. */
         data class TapOn(val text: String? = null, val id: String? = null, val point: TouchPoint? = null, val long: Boolean = false) : Step
+        /** `${NAME}` in it is a variable: a secret's value is never written to a flow. */
         data class InputText(val text: String) : Step
         data class EraseText(val count: Int) : Step
+        /** One of [FlowYaml.KEYS]. */
         data class PressKey(val key: String) : Step
-        data class Swipe(val start: TouchPoint, val end: TouchPoint) : Step
+        data class Swipe(val start: TouchPoint, val end: TouchPoint, val durationMs: Int? = null) : Step
         data object Back : Step
-        data class AssertVisible(val text: String) : Step
+        data class AssertVisible(val text: String? = null, val id: String? = null) : Step
+        data class AssertNotVisible(val text: String? = null, val id: String? = null) : Step
+        data class WaitUntil(val visible: Boolean, val text: String?, val id: String?, val timeoutMs: Int) : Step
+        data class WaitForStill(val timeoutMs: Int? = null) : Step
+        /** Quits the app and starts it again. */
+        data class LaunchApp(val appId: String? = null) : Step
+        data class OpenLink(val link: String) : Step
+        /** What a file has at [line] that Dockside cannot play. */
+        data class Unsupported(val text: String, val line: Int) : Step
     }
 
     private val _recording = MutableStateFlow(false)
@@ -143,146 +152,43 @@ class FlowRecorder(private val ctx: DocksideContext) {
         }
     }
 
-    // ---- Maestro YAML ----
+    // ---- An agent's recording ----
 
-    fun yaml(appId: String?, steps: List<Step> = _steps.value): String = buildString {
-        appendLine("# Recorded with Dockside. Run it from the IDE, or with Maestro: maestro test <this file>")
-        appendLine("appId: ${appId ?: "com.example.app"}")
-        appendLine("---")
-        for (step in steps) appendLine(stepYaml(step))
+    /** The steps an agent played and kept, for the flow it is recording; null when it records none. Apart from what a person records. */
+    @Volatile var draft: List<Step>? = null
+
+    // ---- Files ----
+
+    fun yaml(appId: String?, steps: List<Step> = _steps.value): String = FlowYaml.write(appId, steps)
+
+    /** The steps of a flow, with [Step.Unsupported] for each that Dockside cannot play. */
+    fun parse(yaml: String): List<Step> = FlowYaml.read(yaml).steps
+
+    fun flowsDir(): File? = ctx.root?.path?.let { File(AppRunner.getInstance(ctx).app?.root ?: RnProjectDetector.detect(ctx)?.root ?: File(it), ".maestro") }
+
+    /** Where a flow called [name] is kept. */
+    fun file(name: String): File? = flowsDir()?.let { File(it, name.replace(Regex("[^A-Za-z0-9._-]"), "-").removeSuffix(".yaml") + ".yaml") }
+
+    /** The app's flows, by name. */
+    fun files(): List<File> = flowsDir()?.listFiles { f -> f.isFile && f.extension in setOf("yaml", "yml") }?.sortedBy { it.name }.orEmpty()
+
+    /** The app a flow is for: the one that runs, else the project's. */
+    private fun appId(): String? {
+        val runner = AppRunner.getInstance(ctx)
+        return (runner.state.value as? RunState.Launched)?.appId
+            ?: DeviceManager.getInstance(ctx).selected.value?.let { runner.identity?.idFor(it.platform) }
     }
 
-    private fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-    private fun percent(p: TouchPoint) = "\"${(p.x * 100).toInt()}%,${(p.y * 100).toInt()}%\""
-
-    private fun stepYaml(step: Step): String = when (step) {
-        is Step.TapOn -> {
-            val command = if (step.long) "longPressOn" else "tapOn"
-            when {
-                step.id != null -> "- $command:\n    id: ${quote(step.id)}"
-                step.text != null -> "- $command: ${quote(step.text)}"
-                else -> "- $command:\n    point: ${percent(step.point!!)}"
-            }
-        }
-        is Step.InputText -> "- inputText: ${quote(step.text)}"
-        is Step.EraseText -> "- eraseText: ${step.count}"
-        is Step.PressKey -> "- pressKey: ${step.key}"
-        is Step.Swipe -> "- swipe:\n    start: ${percent(step.start)}\n    end: ${percent(step.end)}"
-        Step.Back -> "- back"
-        is Step.AssertVisible -> "- assertVisible: ${quote(step.text)}"
-    }
-
-    /** Reads the flows Dockside writes (and simple hand-written ones): the steps it knows. */
-    fun parse(yaml: String): List<Step> {
-        val steps = mutableListOf<Step>()
-        val lines = yaml.substringAfter("\n---").lines()
-        var i = 0
-        fun unquote(s: String) = s.trim().removeSurrounding("\"").replace("\\\"", "\"").replace("\\\\", "\\").removeSurrounding("'")
-        fun point(s: String): TouchPoint {
-            val (x, y) = unquote(s).split(',').map { it.trim().removeSuffix("%").toDouble() / 100 }
-            return TouchPoint(x, y)
-        }
-        fun nested(key: String): String? {
-            var j = i + 1
-            while (j < lines.size && lines[j].startsWith("    ")) {
-                val line = lines[j].trim()
-                if (line.startsWith("$key:")) return line.substringAfter(':')
-                j++
-            }
-            return null
-        }
-        while (i < lines.size) {
-            val line = lines[i].trimEnd()
-            if (!line.startsWith("- ")) { i++; continue }
-            val command = line.removePrefix("- ").substringBefore(':').trim()
-            val value = line.substringAfter(':', "").trim()
-            when (command) {
-                "tapOn", "longPressOn" -> steps += if (value.isNotEmpty()) Step.TapOn(text = unquote(value), long = command == "longPressOn")
-                    else Step.TapOn(id = nested("id")?.let(::unquote), text = nested("text")?.let(::unquote), point = nested("point")?.let(::point), long = command == "longPressOn")
-                "inputText" -> steps += Step.InputText(unquote(value))
-                "eraseText" -> steps += Step.EraseText(value.toIntOrNull() ?: 50)
-                "pressKey" -> steps += Step.PressKey(unquote(value))
-                "swipe" -> steps += Step.Swipe(point(nested("start")!!), point(nested("end")!!))
-                "back" -> steps += Step.Back
-                "assertVisible" -> steps += Step.AssertVisible(unquote(value))
-            }
-            i++
-        }
-        return steps
-    }
-
-    fun flowsDir(): File? = ctx.root?.path?.let { File(AppRunner.getInstance(ctx).app?.root ?: File(it), ".maestro") }
-
-    fun save(name: String): File? {
-        val dir = flowsDir() ?: return null
-        dir.mkdirs()
-        val appId = (AppRunner.getInstance(ctx).state.value as? RunState.Launched)?.appId
-        val file = File(dir, name.replace(Regex("[^A-Za-z0-9._-]"), "-").removeSuffix(".yaml") + ".yaml")
-        file.writeText(yaml(appId))
+    fun save(name: String, steps: List<Step> = _steps.value): File? {
+        val file = file(name) ?: return null
+        file.parentFile.mkdirs()
+        file.writeText(yaml(appId(), steps))
         ctx.editors.written(file.path)
         return file
     }
 
-    // ---- Playback ----
-
-    /** The result of a run: each step and whether it passed. */
-    data class Result(val passed: Boolean, val log: List<String>)
-
     /** Plays [steps] on the selected device through Dockside's input. */
-    suspend fun run(steps: List<Step>, progress: (String) -> Unit = {}): Result {
-        val devices = DeviceManager.getInstance(ctx)
-        val bridge = RuntimeBridge.getInstance(ctx)
-        val log = mutableListOf<String>()
-        suspend fun find(step: Step.TapOn): TouchPoint? {
-            step.point?.let { return it }
-            // Waits for the element to appear (screens change after taps).
-            repeat(20) {
-                val raw = runCatching { bridge.callAsync("findElement", buildJsonObject { step.id?.let { put("id", it) }; step.text?.let { put("text", it) } }) }.getOrNull() as? JsonObject
-                val x = (raw?.get("x") as? JsonPrimitive)?.doubleOrNull
-                val y = (raw?.get("y") as? JsonPrimitive)?.doubleOrNull
-                if (x != null && y != null) return TouchPoint(x, y)
-                delay(250)
-            }
-            return null
-        }
-        suspend fun touch(vararg events: TouchEvent, gap: Long = 60) {
-            for (e in events) {
-                devices.input { it.touch(e) }
-                delay(gap)
-            }
-        }
-        for ((index, step) in steps.withIndex()) {
-            val label = "${index + 1}. ${stepYaml(step).lines().joinToString(" ") { it.trim() }.removePrefix("- ")}"
-            progress(label)
-            when (step) {
-                is Step.TapOn -> {
-                    val at = find(step) ?: return Result(false, log + "$label: not found (${step.id ?: step.text})")
-                    touch(TouchEvent(TouchPhase.DOWN, listOf(at)), TouchEvent(TouchPhase.UP, listOf(at)), gap = if (step.long) 900 else 60)
-                    // A text field needs a moment to take focus before typing reaches it.
-                    delay(700)
-                }
-                is Step.InputText -> devices.input { it.key(KeyInput.Text(step.text)) }
-                is Step.EraseText -> repeat(step.count) { devices.input { it.key(KeyInput.Special(SpecialKey.BACKSPACE)) } }
-                is Step.PressKey -> when (step.key.lowercase(Locale.ROOT)) {
-                    "enter" -> devices.input { it.key(KeyInput.Special(SpecialKey.ENTER)) }
-                    "home" -> devices.input { it.button(HardwareButton.HOME) }
-                    "back" -> devices.input { it.button(HardwareButton.BACK) }
-                }
-                is Step.Swipe -> {
-                    val moves = (1..8).map { k ->
-                        val t = k / 8.0
-                        TouchEvent(TouchPhase.MOVE, listOf(TouchPoint(step.start.x + (step.end.x - step.start.x) * t, step.start.y + (step.end.y - step.start.y) * t)))
-                    }
-                    touch(TouchEvent(TouchPhase.DOWN, listOf(step.start)), *moves.toTypedArray(), TouchEvent(TouchPhase.UP, listOf(step.end)), gap = 25)
-                }
-                Step.Back -> devices.input { it.button(HardwareButton.BACK) }
-                is Step.AssertVisible -> if (find(Step.TapOn(text = step.text)) == null) return Result(false, log + "$label: \"${step.text}\" is not on the screen")
-            }
-            log += "$label: ok"
-            delay(500)
-        }
-        return Result(true, log)
-    }
+    suspend fun run(steps: List<Step>, progress: (String) -> Unit = {}): FlowPlayer.Result = FlowPlayer(ctx).run(steps, progress)
 
     /** The Maestro CLI, when installed (~/.maestro/bin or on the PATH). */
     fun maestro(): File? = listOfNotNull(

@@ -1,6 +1,6 @@
 {
     "protocol": 1,
-    "instructions": "Dockside shows and drives the iOS Simulator or Android emulator of a React Native or Expo app open in WebStorm or VS Code, and reads the running app: its logs, network traffic, components, state and storage. WebStorm or VS Code must be open with the project.\n- Pick a device with rn_list_devices and rn_select_device, then start the app with rn_run_app.\n- rn_screen lists what is on the screen: each element with its label, its test ID (#id) and the point to tap. rn_tap, rn_swipe, rn_type_text, rn_press_key, rn_press_button, rn_rotate and rn_navigate drive the device, wait for the screen to settle and answer with what is on it, or only what changed since the screen you were last sent, so there is no need to look again after them. Tap the point given, not one read off a picture. Positions are fractions (0 to 1) of the screen, from its top left.\n- What takes longer than the screen settling, such as loading, is waited for with rn_await_element, rn_await_idle or rn_await_request, not by looking again.\n- Never ask for a password or type one as it is: rn_type_text takes {{secret:NAME}}, whose value the user keeps in .env.local or ~/.dockside/secrets.env. Wherever that value shows in an answer you read its name, except in a picture, when it is shorter than 4 characters, or shorter than 6 and inside a longer word or number.\n- One agent at a time drives a device. When another has it, a tool fails and says for how long; looking still works.\n- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, rn_component_tree, rn_state and rn_timeline read the app.\n- rn_more_tools describes the tools that are not listed: translations, app size, release checks, memory, push notifications, state history and whether the setup works.\n- Some tools change the app's data or the project's files: rn_storage and rn_sqlite writes, rn_evaluate_js, rn_state_jump, rn_component_edit, rn_app_command and rn_translations with a value.",
+    "instructions": "Dockside shows and drives the iOS Simulator or Android emulator of a React Native or Expo app open in WebStorm or VS Code, and reads the running app: its logs, network traffic, components, state and storage. WebStorm or VS Code must be open with the project.\n- Pick a device with rn_list_devices and rn_select_device, then start the app with rn_run_app.\n- rn_screen lists what is on the screen: each element with its label, its test ID (#id) and the point to tap. rn_tap, rn_swipe, rn_type_text, rn_press_key, rn_press_button, rn_rotate and rn_navigate drive the device, wait for the screen to settle and answer with what is on it, or only what changed since the screen you were last sent, so there is no need to look again after them. Tap the point given, not one read off a picture. Positions are fractions (0 to 1) of the screen, from its top left.\n- What takes longer than the screen settling, such as loading, is waited for with rn_await_element, rn_await_idle or rn_await_request, not by looking again.\n- Never ask for a password or type one as it is: rn_type_text takes {{secret:NAME}}, whose value the user keeps in .env.local or ~/.dockside/secrets.env. Wherever that value shows in an answer you read its name, except in a picture, when it is shorter than 4 characters, or shorter than 6 and inside a longer word or number.\n- One agent at a time drives a device. When another has it, a tool fails and says for how long; looking still works.\n- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n- rn_flow_record keeps the steps you play as a Maestro test in the project; rn_flow_run plays one.\n- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, rn_component_tree, rn_state and rn_timeline read the app.\n- rn_more_tools describes the tools that are not listed: translations, app size, release checks, memory, push notifications, state history and whether the setup works.\n- Some tools change the app's data or the project's files: rn_storage and rn_sqlite writes, rn_evaluate_js, rn_state_jump, rn_component_edit, rn_app_command and rn_translations with a value.",
     "tools": [
         {
             "name": "rn_list_devices",
@@ -1289,6 +1289,72 @@
             },
             "annotations": {
                 "readOnlyHint": true,
+                "openWorldHint": false
+            }
+        },
+        {
+            "name": "rn_flow_record",
+            "description": "Records a UI test as a Maestro flow in the project's .maestro folder, which also runs in CI. start begins; step plays Maestro steps on the device and keeps those that pass; undo drops the last one; save writes the flow; cancel drops it. Begin with launchApp so that it always starts from the same screen, and check what the test is for with assertVisible. Answers with what is on the screen once it settles.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "description": "start, step, undo, save or cancel"
+                    },
+                    "steps": {
+                        "type": "string",
+                        "description": "With step: Maestro YAML, one or more, such as \"- tapOn: \\\"Save\\\"\" or \"- tapOn:\\n    id: \\\"save\\\"\". text and id are whole, or regular expressions; a point is \"50%,25%\". Commands: launchApp, tapOn, longPressOn, inputText, eraseText, pressKey, swipe, back, assertVisible, assertNotVisible, extendedWaitUntil, waitForAnimationToEnd, openLink. For a secret, inputText: \"${NAME}\"",
+                        "default": ""
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "With save: the flow's name",
+                        "default": ""
+                    },
+                    "overwrite": {
+                        "type": "boolean",
+                        "description": "With save: replace a flow that has this name",
+                        "default": false
+                    },
+                    "screen": {
+                        "type": "boolean",
+                        "description": "Answer with the screen afterwards (see rn_screen)",
+                        "default": true
+                    }
+                },
+                "required": [
+                    "action"
+                ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "openWorldHint": false
+            }
+        },
+        {
+            "name": "rn_flow_run",
+            "description": "Plays a Maestro flow of the project (.maestro) on the device and says which step failed and why. Without name, lists the flows. Answers with what is on the screen once it settles.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "The flow's file name; empty to list them",
+                        "default": ""
+                    },
+                    "screen": {
+                        "type": "boolean",
+                        "description": "Answer with the screen afterwards (see rn_screen)",
+                        "default": true
+                    }
+                },
+                "required": []
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": false,
                 "openWorldHint": false
             }
         }

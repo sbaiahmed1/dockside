@@ -1,0 +1,65 @@
+package dev.dockside.testing
+
+import dev.dockside.device.TouchPoint
+import dev.dockside.testing.FlowRecorder.Step
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class FlowYamlTest {
+    private fun steps(yaml: String) = FlowYaml.read(yaml).steps
+
+    @Test
+    fun `reads what it writes`() {
+        val steps = listOf(
+            Step.LaunchApp(), Step.LaunchApp("dev.example"), Step.TapOn(id = "row", text = "It's # \"1\": a\\b"), Step.InputText("a\nb\t{c}"),
+            Step.InputText("\${APP_PASSWORD}"), Step.PressKey("volume up"), Step.Swipe(TouchPoint(0.5, 0.29), TouchPoint(0.5, 0.1), 900),
+            Step.AssertVisible(id = "total"), Step.AssertNotVisible("Loading…"), Step.WaitUntil(false, null, "spinner", 30_000),
+            Step.WaitUntil(true, "Done", "status", 5_000), Step.WaitForStill(), Step.WaitForStill(2_000), Step.OpenLink("app://a?b=c#d"),
+        )
+        assertEquals(Flow("dev.example", steps), FlowYaml.read(FlowYaml.write("dev.example", steps)))
+    }
+
+    @Test
+    fun `reads what people write`() {
+        val flow = FlowYaml.read("""
+            appId: dev.example # the app
+            tags:
+              - smoke
+            ---
+            # Opens the form
+            - launchApp:
+                stopApp: true
+            - tapOn: Don't ask   # plain
+            - tapOn: 'Don''t ask'
+            - tapOn: {id: "save", label: 'Save, please'}
+            - assertVisible: {"text": "a: b, c"}
+
+            - tapOn:
+                text: Next
+            - extendedWaitUntil:
+                visible:
+                  id: list
+                timeout: 5000
+            - swipe:
+                direction: UP
+            - eraseText
+        """.trimIndent())
+        assertEquals("dev.example", flow.appId)
+        assertEquals(listOf(
+            Step.LaunchApp(), Step.TapOn("Don't ask"), Step.TapOn("Don't ask"), Step.TapOn(id = "save"), Step.AssertVisible("a: b, c"),
+            Step.TapOn("Next"), Step.WaitUntil(true, null, "list", 5000), Step.Swipe(TouchPoint(0.5, 0.5), TouchPoint(0.5, 0.1)), Step.EraseText(50),
+        ), flow.steps)
+    }
+
+    @Test
+    fun `says what it cannot play, and where, instead of leaving it out`() {
+        assertEquals(listOf(
+            Step.Unsupported("env", 2), Step.TapOn("Go"), Step.Unsupported("runFlow: login.yaml", 6), Step.Unsupported("tapOn: text: \"Go\" index: 2", 7),
+            Step.Unsupported("repeat: times: 2 commands: - tapOn: Go", 10), Step.Back,
+        ), steps("appId: a\nenv:\n  A: b\n---\n- tapOn: Go\n- runFlow: login.yaml\n- tapOn:\n    text: \"Go\"\n    index: 2\n- repeat:\n    times: 2\n    commands:\n      - tapOn: Go\n- back\n"))
+        for (one in listOf(
+            "tapOn", "tapOn:\n  text: a", "tapOn:\n    point: 100,200", "tapOn:\n    point: 50%,120%", "tapOn:\n    id: a\n    point: 1%,1%", "launchApp:\n    clearState: true", "launchApp:\n    stopApp: false", "pressKey: Power",
+            "inputText: \${output.name}", "inputText: |\n    a\n    b", "tapOn: \"open", "swipe:\n    from: a\n    direction: UP", "extendedWaitUntil:\n    visible: a", "eraseText: some", "back: now",
+        )) assertEquals(one, 1, steps("- $one").filterIsInstance<Step.Unsupported>().size)
+    }
+}

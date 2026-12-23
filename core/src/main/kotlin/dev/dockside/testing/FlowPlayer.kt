@@ -1,0 +1,271 @@
+package dev.dockside.testing
+
+import dev.dockside.a11y.NativeElement
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.mcp.ToolError
+import dev.dockside.device.DeviceManager
+import dev.dockside.device.DeviceSession
+import dev.dockside.device.HardwareButton
+import dev.dockside.device.KeyInput
+import dev.dockside.device.SpecialKey
+import dev.dockside.device.TouchEvent
+import dev.dockside.device.TouchPhase
+import dev.dockside.device.TouchPoint
+import dev.dockside.project.AppRunner
+import dev.dockside.project.RunState
+import dev.dockside.runtime.BridgeState
+import dev.dockside.runtime.RuntimeBridge
+import dev.dockside.screen.ElementCondition
+import dev.dockside.screen.ElementQuery
+import dev.dockside.screen.ElementWait
+import dev.dockside.screen.ScreenReader
+import dev.dockside.screen.ScreenText
+import dev.dockside.secrets.Secrets
+import dev.dockside.settings.DeviceSettingsService
+import dev.dockside.testing.FlowRecorder.Step
+import dev.dockside.timeline.Lane
+import dev.dockside.timeline.TimelineService
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.put
+import java.util.Locale
+
+/**
+ * Plays flows on the selected device. Elements are looked for in what the platform's accessibility exposes, where
+ * Maestro looks too, so that a flow which passes here also finds them there.
+ */
+class FlowPlayer internal constructor(private val ctx: DocksideContext, private val devices: DeviceManager) {
+    constructor(ctx: DocksideContext) : this(ctx, DeviceManager.getInstance(ctx))
+
+    /** The result of a run: each step and whether it passed; the last line says why it failed. */
+    data class Result(val passed: Boolean, val log: List<String>)
+
+    /** Why a step did not pass. */
+    class Failed(message: String) : Exception(message)
+
+    private val reader = ScreenReader.getInstance(ctx)
+
+    /** Nothing is played when there is a step it cannot play: what comes after one that is left out proves nothing. */
+    suspend fun run(steps: List<Step>, progress: (String) -> Unit = {}): Result {
+        val unsupported = steps.filterIsInstance<Step.Unsupported>()
+        if (unsupported.isNotEmpty()) return Result(false, listOf(
+            "Nothing was played, because Dockside cannot play ${unsupported.joinToString { "\"${it.text.take(80)}\" (line ${it.line})" }}. Maestro can: maestro test <the file>"))
+        val log = mutableListOf<String>()
+        for ((index, step) in steps.withIndex()) {
+            val label = "${index + 1}. ${FlowYaml.line(step)}"
+            progress(label)
+            val note = try {
+                play(step)
+            } catch (e: Failed) {
+                return Result(false, log + "$label: ${e.message}")
+            }
+            log += "$label: ok" + if (step is Step.TapOn && note != null) " ($note)" else ""
+        }
+        return Result(true, log)
+    }
+
+    /**
+     * Plays one step and waits until the screen took it in; throws [Failed] when it did not pass. Returns what is
+     * worth telling about it, if anything. [strict]: names an element only as Maestro does, see [find].
+     */
+    suspend fun play(step: Step, strict: Boolean = false): String? {
+        TimelineService.getInstance(ctx).note(Lane.INPUT, FlowYaml.line(step), "flow")
+        when (step) {
+            is Step.TapOn -> {
+                val (at, note) = step.point?.let { it to null } ?: find(query(step.text, step.id), strict)
+                touch(TouchEvent(TouchPhase.DOWN, listOf(at)))
+                delay(if (step.long) LONG_PRESS_MS else TAP_MS)
+                touch(TouchEvent(TouchPhase.UP, listOf(at)))
+                // A text field needs a moment to take focus before typing reaches it.
+                settle(FOCUS_MS)
+                return note
+            }
+            is Step.InputText -> { val text = fill(step.text); send { it.key(KeyInput.Text(text)) }; settle() }
+            is Step.EraseText -> { repeat(step.count) { send { it.key(KeyInput.Special(SpecialKey.BACKSPACE)) } }; settle() }
+            is Step.PressKey -> { press(step.key); settle() }
+            is Step.Swipe -> { swipe(step); settle() }
+            Step.Back -> { button(HardwareButton.BACK); settle() }
+            is Step.AssertVisible -> await(query(step.text, step.id), visible = true, FIND_MS)
+            is Step.AssertNotVisible -> return await(query(step.text, step.id), visible = false, FIND_MS)
+            is Step.WaitUntil -> return await(query(step.text, step.id), step.visible, step.timeoutMs.toLong())
+            is Step.WaitForStill -> session().let {
+                // Maestro goes on after the time as well.
+                ElementWait(reader).idle((step.timeoutMs ?: STILL_MS).toLong())
+            }
+            is Step.LaunchApp -> launch(step)
+            is Step.OpenLink -> { session(); DeviceSettingsService.getInstance(ctx).openUrl(fill(step.link)); settle(LAUNCH_SETTLE_MS) }
+            is Step.Unsupported -> throw Failed("Dockside cannot play it.")
+        }
+        return null
+    }
+
+    private fun session(): DeviceSession = devices.session.value ?: throw Failed("no device is running.")
+
+    /** Sends input to the device, and to the mirrored one, in order; fails when the device does not take it. */
+    private suspend fun send(action: suspend (DeviceSession) -> Unit) {
+        if (!session().capabilities.interactive) throw Failed("${session().device.name} is shown view only.")
+        val done = CompletableDeferred<Unit>()
+        devices.input { session ->
+            try {
+                action(session)
+                done.complete(Unit)
+            } catch (e: Exception) {
+                done.completeExceptionally(e)
+                throw e
+            }
+        }
+        try {
+            withTimeoutOrNull(INPUT_MS) { done.await() } ?: throw Failed("the device did not take the input.")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Failed) {
+            throw e
+        } catch (e: Exception) {
+            throw Failed("the device did not take the input: ${e.message ?: e}")
+        }
+    }
+
+    private suspend fun touch(event: TouchEvent) = send { it.touch(event) }
+
+    private suspend fun swipe(step: Step.Swipe) {
+        touch(TouchEvent(TouchPhase.DOWN, listOf(step.start)))
+        val moves = ((step.durationMs ?: SWIPE_MS) / FRAME_MS).coerceIn(4, 200)
+        for (k in 1..moves) {
+            delay(FRAME_MS.toLong())
+            val t = k.toDouble() / moves
+            touch(TouchEvent(TouchPhase.MOVE, listOf(TouchPoint(step.start.x + (step.end.x - step.start.x) * t, step.start.y + (step.end.y - step.start.y) * t))))
+        }
+        touch(TouchEvent(TouchPhase.UP, listOf(step.end)))
+    }
+
+    private suspend fun button(button: HardwareButton) {
+        if (button !in session().capabilities.buttons) throw Failed("${session().device.name} has no ${button.label.lowercase(Locale.ROOT)} button.")
+        send { it.button(button) }
+    }
+
+    private suspend fun press(key: String) = when (key.lowercase(Locale.ROOT)) {
+        "enter" -> send { it.key(KeyInput.Special(SpecialKey.ENTER)) }
+        "tab" -> send { it.key(KeyInput.Special(SpecialKey.TAB)) }
+        "backspace" -> send { it.key(KeyInput.Special(SpecialKey.BACKSPACE)) }
+        "home" -> button(HardwareButton.HOME)
+        "back" -> button(HardwareButton.BACK)
+        "lock" -> button(HardwareButton.LOCK)
+        "volume up" -> button(HardwareButton.VOLUME_UP)
+        "volume down" -> button(HardwareButton.VOLUME_DOWN)
+        else -> throw Failed("Dockside cannot press $key.")
+    }
+
+    private suspend fun settle(atLeastMs: Long = MIN_SETTLE_MS) {
+        val start = System.nanoTime()
+        reader.settled()
+        delay(atLeastMs - (System.nanoTime() - start) / 1_000_000)
+    }
+
+    /** `${NAME}` as the value of the secret NAME. */
+    private fun fill(text: String): String = try {
+        FlowYaml.VARIABLE.replace(text) { "{{secret:${it.groupValues[1]}}}" }
+            .let { if (it == text) text else Secrets.of(ctx).fill(it) }
+    } catch (e: ToolError) {
+        throw Failed(e.message.orEmpty())
+    }
+
+    private fun query(text: String?, id: String?) = ElementQuery(fill(text.orEmpty()), fill(id.orEmpty()), whole = true)
+
+    private suspend fun await(query: ElementQuery, visible: Boolean, timeoutMs: Long): String {
+        session()
+        val waited = ElementWait(reader).element(query, if (visible) ElementCondition.VISIBLE else ElementCondition.HIDDEN, "", timeoutMs)
+        if (!waited.met) throw Failed(waited.why)
+        return waited.why
+    }
+
+    /**
+     * Where to tap [query], once it is there and stands still (screens change after taps), and what to tell about it.
+     * Unless [strict], a text may also be one part of an element's label: the platforms join the texts inside a button
+     * ("Forward, Settings"), and flows recorded by hand have the one that was tapped.
+     */
+    private suspend fun find(query: ElementQuery, strict: Boolean): Pair<TouchPoint, String?> {
+        session()
+        val start = System.nanoTime()
+        fun ms() = (System.nanoTime() - start) / 1_000_000
+        var before: NativeElement? = null
+        while (true) {
+            val elements = withTimeoutOrNull(ScreenReader.FIRST_READ_MS) { reader.read() }
+            val visible = ScreenText.visible(elements.orEmpty())
+            val whole = pick(visible.filter(query::matches))
+            val part = if (whole == null && ms() >= PART_AFTER_MS) pick(visible.filter { hasPart(it, query) }) else null
+            if (strict && part != null) throw Failed("no element is called just \"${query.text}\". There is ${ScreenText.describe(part)}: give all of its text, or a test ID.")
+            val hit = whole ?: part
+            if (hit != null && (hit.frame == before?.frame || ms() >= FIND_MS)) {
+                if (hit.covered) throw Failed("covered by a LogBox notification: ${ScreenText.describe(hit)}")
+                return ScreenText.middle(hit) to part?.let { "Maestro only finds it as \"${it.label.replace('\n', ' ')}\"" }
+            }
+            before = hit
+            // Only then: React also finds what lies on a screen under this one, where a tap would hit something else.
+            if (elements == null) byReact(query)?.let { return it to null }
+            if (ms() >= FIND_MS) break
+            delay(EVERY_MS)
+        }
+        // Says why: outside the screen, under the keyboard, or not there at all.
+        throw Failed(ElementWait(reader).element(query, ElementCondition.VISIBLE, "", 0).let { if (it.met) "not found" else it.why.replace(" in 0.0 s", "").replace(" after 0.0 s", "") }
+            .replaceFirst("Not found", "not found"))
+    }
+
+    private fun hasPart(e: NativeElement, query: ElementQuery) =
+        query.id.isBlank() && query.text.isNotBlank() && ", ${e.label}, ".contains(", ${query.text}, ", ignoreCase = true)
+
+    /** Of several, what can be tapped goes first, as in Maestro. */
+    private fun pick(found: List<NativeElement>): NativeElement? = found.firstOrNull { it.interactive } ?: found.firstOrNull()
+
+    /** Where the app's React tree has it, for a device whose own tree cannot be read. */
+    private suspend fun byReact(query: ElementQuery): TouchPoint? {
+        val raw = try {
+            RuntimeBridge.getInstance(ctx).callAsync("findElement", buildJsonObject {
+                if (query.id.isNotBlank()) put("id", query.id) else put("text", query.text)
+            }) as? JsonObject
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        fun at(key: String) = (raw?.get(key) as? JsonPrimitive)?.doubleOrNull
+        return TouchPoint(at("x") ?: return null, at("y") ?: return null)
+    }
+
+    private suspend fun launch(step: Step.LaunchApp) {
+        session()
+        val runner = AppRunner.getInstance(ctx)
+        val running = (runner.state.value as? RunState.Launched)?.appId ?: throw Failed("Dockside can only start the app again once it ran it: use Run App first.")
+        if (step.appId != null && step.appId != running) throw Failed("Dockside plays flows of the app it runs, $running.")
+        val bridge = RuntimeBridge.getInstance(ctx)
+        if (!runner.relaunch()) throw Failed("the app could not be started again: is the bundler running?")
+        // The old connection ends first.
+        withTimeoutOrNull(DISCONNECT_MS) { while (bridge.state.value is BridgeState.Connected) delay(EVERY_MS) }
+        withTimeoutOrNull(LAUNCH_MS) { while (bridge.state.value !is BridgeState.Connected) delay(EVERY_MS); true } ?: throw Failed("the app did not connect again within ${LAUNCH_MS / 1000} s.")
+        settle(LAUNCH_SETTLE_MS)
+    }
+
+    private companion object {
+        /** How long an element may take to appear. */
+        const val FIND_MS = 10_000L
+        /** An element with the whole text may still be on its way. */
+        const val PART_AFTER_MS = 2_000L
+        const val EVERY_MS = 100L
+        const val TAP_MS = 60L
+        const val LONG_PRESS_MS = 900L
+        const val FOCUS_MS = 700L
+        const val MIN_SETTLE_MS = 500L
+        const val SWIPE_MS = 400
+        const val FRAME_MS = 16
+        const val STILL_MS = 15_000
+        const val INPUT_MS = 15_000L
+        const val DISCONNECT_MS = 5_000L
+        const val LAUNCH_MS = 60_000L
+        const val LAUNCH_SETTLE_MS = 1_500L
+    }
+}
