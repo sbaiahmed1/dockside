@@ -201,6 +201,17 @@ On `examples/expo-app`:
   5. *Run Test on Device…* on `check.yaml`: "check.yaml passed (2 steps)" with *Show Log*.
   6. *Stop Mirroring* returns to one screen.
 
+## How flows are read and played
+
+- `core/…/testing/FlowYaml.kt` reads the common Maestro commands. Any other command, option or header key becomes
+  `Step.Unsupported` with its line, and a flow that has one is not played: leaving a step out could let a broken app pass.
+- `core/…/testing/FlowPlayer.kt` looks for elements in the platform's accessibility tree, where Maestro looks too, with
+  Maestro's rules: the whole text, or a regular expression for all of it, in any case. The app's React tree (`findElement`) is
+  asked only on a device whose own tree cannot be read, since it also has the screens that lie under the one shown.
+- The platforms join the texts inside a button into one label ("Forward, Settings"). A recorded flow has the text that was
+  tapped, so one part of a label is enough when nothing has the whole text; the log then says what Maestro needs.
+- `${NAME}` in a step is a secret's name (`secrets/Secrets.kt`), as Maestro takes it with `-e NAME=value`.
+
 ## Gaps, risks, open questions
 
 - Mirror latency ("time from finger up to mirrored tap", `MirrorService.lastLatencyMs`) is not measured against the

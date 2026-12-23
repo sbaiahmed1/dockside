@@ -1,6 +1,7 @@
 package dev.dockside.screen
 
 import dev.dockside.a11y.NativeElement
+import dev.dockside.device.TouchPoint
 import java.util.Locale
 
 /** The screen as text, one element a line, with the point to tap: `button "Log samples" #log at 0.220,0.363 size 0.270x0.038`. */
@@ -35,6 +36,9 @@ object ScreenText {
 
     /** The part of [e] on the screen, which is what can be tapped: left, top, right and bottom. */
     private fun shown(e: NativeElement): List<Double> = listOf(e.frame.x, e.frame.y, e.frame.x + e.frame.width, e.frame.y + e.frame.height).map { it.coerceIn(0.0, 1.0) }
+
+    /** The middle of what shows of [e]: where to tap it. */
+    fun middle(e: NativeElement): TouchPoint = shown(e).let { (left, top, right, bottom) -> TouchPoint((left + right) / 2, (top + bottom) / 2) }
 
     fun onScreen(e: NativeElement, least: Double = 0.0): Boolean =
         shown(e).let { (left, top, right, bottom) -> right > left && bottom > top && right - left >= least && bottom - top >= least }

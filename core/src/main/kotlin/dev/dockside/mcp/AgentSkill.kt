@@ -9,7 +9,7 @@ import java.io.File
  * description at all times, `SKILL.md` when the job fits, and a file under `references` only when it gets there.
  */
 object AgentSkill {
-    internal val FILES = listOf("SKILL.md", "references/network.md", "references/performance.md", "references/release.md")
+    internal val FILES = listOf("SKILL.md", "references/network.md", "references/performance.md", "references/release.md", "references/test.md")
     private const val NAME = "dockside"
 
     /** Where Codex, Cursor and GitHub Copilot CLI all look for a user's skills. */

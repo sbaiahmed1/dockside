@@ -86,6 +86,16 @@ The answer goes to stdout. When the tool fails, its message goes to stderr and t
 itself is wrong. Scripts share one name when they drive a device (see [Several agents](#several-agents)), so one script can
 make several calls in a row.
 
+## UI tests
+
+An agent records a test with `rn_flow_record`: it plays Maestro steps on the device and keeps those that pass, then saves them
+as a [Maestro](https://maestro.dev) flow in the app's `.maestro` folder. `rn_flow_run` plays one, and so do **Run Test** in the
+editor and `maestro test .maestro/<name>.yaml` in CI. Dockside plays the common commands. A flow with another one is not
+played at all, and the answer names the line.
+
+A secret stands in a flow by its name, `${APP_PASSWORD}`. Dockside looks it up as below; give it to Maestro with
+`maestro test -e APP_PASSWORD=… <file>`.
+
 ## Passwords and other secrets
 
 An agent types a secret by its name: `rn_type_text` with `{{secret:APP_PASSWORD}}` (also the clipboard setting of

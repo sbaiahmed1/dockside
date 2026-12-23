@@ -1,0 +1,140 @@
+package dev.dockside.testing
+
+import dev.dockside.a11y.NativeElement
+import dev.dockside.core.testContext
+import dev.dockside.device.BaseDeviceSession
+import dev.dockside.device.DeviceDescriptor
+import dev.dockside.device.DeviceManager
+import dev.dockside.device.DevicePlatform
+import dev.dockside.device.DeviceProvider
+import dev.dockside.device.HardwareButton
+import dev.dockside.device.KeyInput
+import dev.dockside.device.Orientation
+import dev.dockside.device.SessionCapabilities
+import dev.dockside.device.TouchEvent
+import dev.dockside.inspector.NormalizedRect
+import dev.dockside.screen.ElementQuery
+import dev.dockside.screen.ScreenReader
+import dev.dockside.testing.FlowRecorder.Step
+import java.awt.image.BufferedImage
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class FlowPlayerTest {
+    private val ctx = testContext("FlowPlayerTest")
+    private val phone = DeviceDescriptor("one", "Phone", DevicePlatform.IOS, "27.3", running = true)
+    private val input = CopyOnWriteArrayList<String>()
+    /** Thrown by the device for a key press. */
+    @Volatile private var broken: Exception? = null
+
+    private inner class FakeSession(device: DeviceDescriptor, scope: CoroutineScope) : BaseDeviceSession(device, scope) {
+        override val capabilities = SessionCapabilities(true, false, false, setOf(HardwareButton.HOME), "fake")
+        override suspend fun start() { publish(BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB)) }
+        override suspend fun touch(event: TouchEvent) { input += "${event.phase} ${event.points.single().let { "%.2f,%.2f".format(java.util.Locale.ROOT, it.x, it.y) }}" }
+        override suspend fun key(input: KeyInput) { broken?.let { throw it }; this@FlowPlayerTest.input += "$input" }
+        override suspend fun button(button: HardwareButton) { input += "$button" }
+        override suspend fun rotate(orientation: Orientation) {}
+    }
+
+    private val devices = DeviceManager(ctx, listOf(object : DeviceProvider {
+        override val platform = DevicePlatform.IOS
+        override suspend fun unavailableReason(): String? = null
+        override suspend fun list() = listOf(phone)
+        override suspend fun boot(device: DeviceDescriptor) = device
+        override suspend fun shutdown(device: DeviceDescriptor) {}
+        override fun openSession(device: DeviceDescriptor, scope: CoroutineScope) = FakeSession(device, scope)
+    }))
+
+    private fun shows(vararg elements: NativeElement) {
+        ScreenReader.getInstance(ctx).source = { elements.toList() }
+        runBlocking { devices.show(phone, 20.seconds) }
+    }
+
+    private fun element(label: String, value: String = "", id: String = "", y: Double = 0.1, interactive: Boolean = true) =
+        NativeElement("button", label, value, NormalizedRect(0.1, y, 0.2, 0.04), 80.0, 32.0, interactive, false, identifier = id)
+
+    private fun play(step: Step, strict: Boolean = false): String? = runBlocking { FlowPlayer(ctx, devices).play(step, strict) }
+
+    private fun failure(step: Step, strict: Boolean = false): String = try {
+        play(step, strict); fail("expected a failure"); ""
+    } catch (e: FlowPlayer.Failed) {
+        e.message!!
+    }
+
+    @After
+    fun close() {
+        devices.close()
+        ctx.close()
+    }
+
+    @Test
+    fun `taps the middle of what has the text, what can be tapped first`() {
+        shows(element("Save", y = 0.3, interactive = false), element("Save", y = 0.5), element("Save all", y = 0.7))
+        assertNull(play(Step.TapOn("Save")))
+        assertEquals(listOf("DOWN 0.20,0.52", "UP 0.20,0.52"), input)
+    }
+
+    @Test
+    fun `a text inside a joined label is found, and not while recording`() {
+        shows(element("Forward, Android, iOS, and web support"))
+        assertEquals("Maestro only finds it as \"Forward, Android, iOS, and web support\"", play(Step.TapOn("Android, iOS, and web support")))
+        input.clear()
+        assertTrue(failure(Step.TapOn("Android, iOS, and web support"), strict = true).startsWith("no element is called just \"Android, iOS, and web support\". There is button \"Forward, "))
+        assertTrue("nothing was tapped", input.isEmpty())
+    }
+
+    @Test
+    fun `says why a step failed`() {
+        shows(element("Terms", y = 1.4), element("Total"))
+        assertEquals("not found: text \"Pay\".", failure(Step.TapOn("Pay")))
+        assertTrue(failure(Step.TapOn("Terms")).startsWith("There, but outside the screen: "))
+        assertTrue(failure(Step.WaitUntil(false, "Total", null, 200)).startsWith("Still on the screen after 0.2 s"))
+        assertEquals("Phone has no back button.", failure(Step.Back))
+        assertEquals("Phone has no lock button.", failure(Step.PressKey("lock")))
+        assertTrue(failure(Step.InputText("\${NOBODY_DEFINED_THIS}")).startsWith("There is no secret NOBODY_DEFINED_THIS."))
+        broken = IllegalStateException("gone")
+        assertEquals("the device did not take the input: gone", failure(Step.InputText("a")))
+    }
+
+    @Test
+    fun `plays nothing when there is a step it cannot play`() {
+        val played = mutableListOf<String>()
+        val result = runBlocking { FlowPlayer(ctx).run(listOf(Step.Back, Step.Unsupported("runFlow: a.yaml", 7))) { played += it } }
+        assertFalse(result.passed)
+        assertEquals("Nothing was played, because Dockside cannot play \"runFlow: a.yaml\" (line 7). Maestro can: maestro test <the file>", result.log.single())
+        assertTrue(played.isEmpty())
+    }
+
+    @Test
+    fun `fails without a device instead of passing`() {
+        for (step in listOf(Step.Back, Step.TapOn("Go"), Step.InputText("a"), Step.AssertNotVisible("Go"), Step.LaunchApp(), Step.WaitForStill(100))) {
+            val result = runBlocking { FlowPlayer(ctx).run(listOf(step)) }
+            assertFalse(result.passed)
+            assertEquals("1. ${FlowYaml.line(step)}: no device is running.", result.log.single())
+        }
+    }
+
+    @Test
+    fun `an element is named as in Maestro`() {
+        fun matches(text: String = "", id: String = "", e: NativeElement) = ElementQuery(text, id, whole = true).matches(e)
+        assertTrue(matches("save", e = element("Save")))
+        assertFalse("not a part of it", matches("Save", e = element("Save all")))
+        assertTrue(matches("Save.*", e = element("Save all")))
+        assertTrue(matches("Total (2)", e = element("Total (2)")))
+        assertTrue(matches("One Two", e = element("One\nTwo")))
+        assertTrue(matches("Ada", e = element("Name", value = "Ada")))
+        assertTrue(matches(id = "row-.*", e = element("x", id = "row-1")))
+        assertFalse("an ID is only an expression", matches(id = "row[1]", e = element("x", id = "row[1]")))
+        assertFalse(matches(".*", "save", element("Save")))
+        assertFalse(matches("*", e = element("Save")))
+    }
+}

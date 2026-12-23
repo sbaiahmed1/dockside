@@ -4,11 +4,21 @@ import dev.dockside.a11y.NativeElement
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Which element: every part that is given must match. */
-data class ElementQuery(val text: String = "", val id: String = "", val role: String = "") {
+/** Which element: every part that is given must match. [whole]: as Maestro does it, [text] and [id] as regular expressions for all of it. */
+data class ElementQuery(val text: String = "", val id: String = "", val role: String = "", val whole: Boolean = false) {
     val isEmpty: Boolean get() = text.isBlank() && id.isBlank() && role.isBlank()
 
-    fun matches(e: NativeElement): Boolean =
+    private val textPattern by lazy { regex(text) }
+    private val idPattern by lazy { regex(id) }
+
+    /** Maestro's rules: a text may also be written as it is, though it is no such expression ("Total (2)"); a line break is a space. */
+    private fun matchesWhole(e: NativeElement): Boolean =
+        (text.isBlank() || listOf(e.label, e.value).any { v -> v.isNotBlank() && v.replace('\n', ' ').let { it == text || textPattern?.matches(it) == true } || v == text }) &&
+            (id.isBlank() || e.identifier.isNotBlank() && idPattern?.matches(e.identifier) == true)
+
+    private fun regex(pattern: String) = runCatching { Regex(pattern, setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL, RegexOption.MULTILINE)) }.getOrNull()
+
+    fun matches(e: NativeElement): Boolean = if (whole) matchesWhole(e) else
         (text.isBlank() || e.label.contains(text.trim(), ignoreCase = true) || e.value.contains(text.trim(), ignoreCase = true)) &&
             (id.isBlank() || e.identifier.equals(id.trim().removePrefix("#"), ignoreCase = true)) &&
             (role.isBlank() || ScreenText.role(e.role).contains(role.trim(), ignoreCase = true))

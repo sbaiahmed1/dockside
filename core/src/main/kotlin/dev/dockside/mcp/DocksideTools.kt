@@ -82,6 +82,7 @@ object DocksideTools {
         "Wherever that value shows in an answer you read its name, except in a picture, when it is shorter than ${Secrets.MIN_LENGTH} characters, or shorter than ${Secrets.LONG} and inside a longer word or number.\n" +
         "- One agent at a time drives a device. When another has it, a tool fails and says for how long; looking still works.\n" +
         "- rn_screenshot is for what has no label: colours, images, maps, charts. rn_sequence runs steps known in advance in one call.\n" +
+        "- rn_flow_record keeps the steps you play as a Maestro test in the project; rn_flow_run plays one.\n" +
         "- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, " +
         "rn_component_tree, rn_state and rn_timeline read the app.\n" +
         "- rn_more_tools describes the tools that are not listed: translations, app size, release checks, memory, push notifications, state history and whether the setup works.\n" +
@@ -113,7 +114,7 @@ object DocksideTools {
         listOf(
             "rn_tap", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_run_app", "rn_reload",
             "rn_preview_show", "rn_accessibility_audit", "rn_app_size", "rn_send_push", "rn_record",
-            "rn_network_release", "rn_rotate",
+            "rn_network_release", "rn_rotate", "rn_flow_record", "rn_flow_run",
         ).forEach { put(it, acts) }
         put("rn_network_resend", ToolHints(readOnly = false, destructive = false, openWorld = true))
         // Overwrite or delete what the app or the project holds.
@@ -265,7 +266,7 @@ object DocksideTools {
     }
 
     /** The tools that drive the device, or wait for its screen, and answer with what is on it afterwards. */
-    private val SHOWS_SCREEN = setOf("rn_tap", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_rotate", "rn_navigate", "rn_await_element", "rn_await_idle")
+    private val SHOWS_SCREEN = setOf("rn_tap", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_rotate", "rn_navigate", "rn_await_element", "rn_await_idle", "rn_flow_record", "rn_flow_run")
 
     private val WAITS = setOf("rn_await_element", "rn_await_idle", "rn_await_request")
 
@@ -767,5 +768,5 @@ object DocksideTools {
             r.notes.forEach { out.append("\nNote: $it") }
             out.toString()
         },
-    ) + DebugTools.all + WaitTools.all + StatusTool.tool).map(::recording).map(::showingScreen).map(::leased).map(::hidingSecrets).map(::logged).map(::hinted) }
+    ) + DebugTools.all + WaitTools.all + FlowTools.all + StatusTool.tool).map(::recording).map(::showingScreen).map(::leased).map(::hidingSecrets).map(::logged).map(::hinted) }
 }

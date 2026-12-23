@@ -1,7 +1,11 @@
-# Recorded with Dockside. Run it from the IDE, or with Maestro: maestro test <this file>
+# Run it from the IDE (Run Test), or with Maestro: maestro test <this file>
 appId: dev.dockside.examples.expoapp
 ---
+- launchApp
 - tapOn:
-    point: "60%,94%"
-- tapOn: "File-based routing"
-- tapOn: "File-based routing"
+    id: "tab-explore"
+# Closed and open are the same button; its label starts with the arrow's.
+- tapOn: ".*File-based routing"
+- assertVisible: "This app has two screens.*"
+- tapOn: ".*File-based routing"
+- assertNotVisible: "This app has two screens.*"
