@@ -72,10 +72,10 @@ class FlowRecorderTest {
 
     @Test
     fun `a secret that a person types is saved by its name`() {
-        File(ctx.root!!, ".env.local").writeText("DOCKSIDE_SECRET_PASSWORD=hunter22\n")
+        File(ctx.root!!, ".env.local").writeText("DOCKSIDE_SECRET_FLOW_TEST_LOGIN=hunter22\n")
         val recorder = FlowRecorder.getInstance(ctx)
         val yaml = recorder.yaml("a", listOf(Step.InputText("hunter22"), Step.InputText("HUNTER22"), Step.InputText("Ada")))
-        assertEquals(listOf(Step.InputText("\${PASSWORD}"), Step.InputText("HUNTER22"), Step.InputText("Ada")), recorder.parse(yaml))
+        assertEquals(listOf(Step.InputText("\${FLOW_TEST_LOGIN}"), Step.InputText("HUNTER22"), Step.InputText("Ada")), recorder.parse(yaml))
     }
 
     @Test
@@ -108,7 +108,8 @@ class FlowRecorderTest {
             Thread.sleep(900)
             touch(TouchPhase.DOWN)
             label = "Other"
-            Thread.sleep(500)
+            // Until the new screen was read, and well before a tap counts as a long one.
+            Thread.sleep(300)
             touch(TouchPhase.UP)
             val end = System.currentTimeMillis() + 5_000
             while (recorder.steps.value.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(20)

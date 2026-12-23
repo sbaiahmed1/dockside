@@ -119,15 +119,15 @@ class FlowPlayerTest {
 
     @Test
     fun `a secret on the screen is found by its name, and is no proof of its absence`() {
-        File(ctx.root!!, ".env.local").writeText("DOCKSIDE_SECRET_CITY=Grenoble\nDOCKSIDE_SECRET_PIN=42\nDOCKSIDE_SECRET_ROW=r.1\n")
+        File(ctx.root!!, ".env.local").writeText("DOCKSIDE_SECRET_FLOW_TEST_CITY=Grenoble\nDOCKSIDE_SECRET_FLOW_TEST_PIN=42\nDOCKSIDE_SECRET_FLOW_TEST_ROW=r.1\n")
         shows(element("x", id = "rX1"), element("y", id = "r.1", y = 0.3))
-        play(Step.TapOn(id = "\${ROW}"))
+        play(Step.TapOn(id = "\${FLOW_TEST_ROW}"))
         assertEquals("the value is no expression", "DOWN 0.20,0.32", input.first())
         shows(element("Hello Grenoble (38)"), element("42", y = 0.3))
-        assertNull(play(Step.AssertVisible("Hello \${CITY} (38)")))
-        assertNull(play(Step.AssertVisible("Hello \${CITY}.*")))
-        assertNull("too short to be hidden", play(Step.AssertVisible("\${PIN}")))
-        val message = failure(Step.WaitUntil(false, ".*\${CITY}.*", null, 200))
+        assertNull(play(Step.AssertVisible("Hello \${FLOW_TEST_CITY} (38)")))
+        assertNull(play(Step.AssertVisible("Hello \${FLOW_TEST_CITY}.*")))
+        assertNull("too short to be hidden", play(Step.AssertVisible("\${FLOW_TEST_PIN}")))
+        val message = failure(Step.WaitUntil(false, ".*\${FLOW_TEST_CITY}.*", null, 200))
         assertTrue(message, message.startsWith("Still on the screen") && "Grenoble" !in message)
     }
 

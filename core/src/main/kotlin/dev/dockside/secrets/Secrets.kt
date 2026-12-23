@@ -67,6 +67,20 @@ class Secrets internal constructor(
         if (group == null) match.value else shown[group - 1].name
     } ?: text
 
+    /**
+     * What a person typed, with each value that is in it exactly, also one a secret had before, by its name. Unlike in
+     * [hide], a text that only looks like one, such as in capitals, stays: played again it must be the same. A value too
+     * short to be told from other text counts when it is all that was typed.
+     */
+    fun nameTyped(typed: String): String {
+        val known = (values.toList() + earlier).filter { it.second.isNotEmpty() }
+        known.firstOrNull { it.second == typed }?.let { return "{{secret:${it.first}}}" }
+        val long = known.filter { it.second.length >= MIN_LENGTH }.sortedByDescending { it.second.length }
+        if (long.isEmpty()) return typed
+        val any = Regex(long.joinToString("|") { (_, value) -> Regex.escape(value).let { if (value.length < LONG) "(?<![\\p{L}\\p{N}])$it(?![\\p{L}\\p{N}])" else it } })
+        return any.replace(typed) { match -> "{{secret:${long.first { it.second == match.value }.first}}}" }
+    }
+
     /** The first [length] characters of [text], hidden before it is cut: half a value would not be known as one. */
     fun hideAndCut(text: String, length: Int): String = hide(text).take(length)
 

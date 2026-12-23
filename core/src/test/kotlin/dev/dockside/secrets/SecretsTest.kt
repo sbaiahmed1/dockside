@@ -243,4 +243,15 @@ class SecretsTest {
         val mistake = error { call(root, "rn_press_key", """{"key":"hunter2 & co"}""") }
         assertEquals("Unknown key {{secret:APP_PASSWORD}}", mistake)
     }
+
+    @Test
+    fun `what a person typed is named only where it is exactly a value`() {
+        val secrets = Secrets(mapOf("PASSWORD" to "hunter22", "PIN" to "42", "CODE" to "4711"), listOf("PASSWORD" to "old.pass"))
+        assertEquals("{{secret:PASSWORD}}", secrets.nameTyped("hunter22"))
+        assertEquals("before it was changed", "a {{secret:PASSWORD}} b", secrets.nameTyped("a old.pass b"))
+        assertEquals("old_pass HUNTER22", secrets.nameTyped("old_pass HUNTER22"))
+        assertEquals("a short one alone", "{{secret:PIN}}", secrets.nameTyped("42"))
+        assertEquals("42 eggs, 47112", secrets.nameTyped("42 eggs, 47112"))
+        assertEquals("{{secret:CODE}}!", secrets.nameTyped("4711!"))
+    }
 }
