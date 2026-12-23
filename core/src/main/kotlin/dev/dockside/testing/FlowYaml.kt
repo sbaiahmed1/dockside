@@ -285,7 +285,8 @@ object FlowYaml {
 
     fun write(appId: String?, steps: List<Step>): String = buildString {
         appendLine("# Recorded with Dockside. Run it from the IDE, or with Maestro: maestro test <this file>")
-        appendLine("appId: ${appId ?: "com.example.app"}")
+        if (appId == null) appendLine("# The app was not known. For Maestro, write its id below or give it with -e APP_ID=…")
+        appendLine("appId: ${appId ?: "\${APP_ID}"}")
         appendLine("---")
         for (step in steps) appendLine(write(step))
     }

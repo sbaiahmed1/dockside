@@ -14,8 +14,9 @@ data class ElementQuery(val text: String = "", val id: String = "", val role: St
 
     /** Maestro's rules: a text may also be written as it is, though it is no such expression ("Total (2)"); a line break is a space. */
     private fun matchesWhole(e: NativeElement): Boolean =
-        (text.isBlank() || listOf(e.label, e.value).any { v -> v.isNotBlank() && v.replace('\n', ' ').let { it == text || textPattern?.matches(it) == true } || v == text }) &&
-            (id.isBlank() || e.identifier.isNotBlank() && idPattern?.matches(e.identifier) == true)
+        (text.isBlank() || listOf(e.label, e.value).any { v -> v.isNotBlank() && v.replace('\n', ' ').let { it.equals(text, ignoreCase = true) || textPattern?.matches(it) == true } || v.equals(text, ignoreCase = true) }) &&
+            (id.isBlank() || e.identifier.isNotBlank() && idPattern?.matches(e.identifier) == true) &&
+            (role.isBlank() || ScreenText.role(e.role).contains(role.trim(), ignoreCase = true))
 
     /** The name of a secret, which the screen has in place of its value, is no expression. */
     private fun regex(pattern: String) = runCatching { Regex(Secrets.escaped(pattern), setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL, RegexOption.MULTILINE)) }.getOrNull()

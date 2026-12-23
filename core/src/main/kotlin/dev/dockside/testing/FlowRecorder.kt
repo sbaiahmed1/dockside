@@ -175,7 +175,11 @@ class FlowRecorder(private val ctx: DocksideContext) {
     fun flowsDir(): File? = ctx.root?.path?.let { File(AppRunner.getInstance(ctx).app?.root ?: RnProjectDetector.detect(ctx)?.root ?: File(it), ".maestro") }
 
     /** Where a flow called [name] is kept. */
-    fun file(name: String): File? = flowsDir()?.let { File(it, name.replace(Regex("[^A-Za-z0-9._-]"), "-").removeSuffix(".yaml") + ".yaml") }
+    fun file(name: String): File? = flowsDir()?.let { dir ->
+        val plain = name.replace(Regex("[^A-Za-z0-9._-]"), "-").removeSuffix(".yaml").removeSuffix(".yml")
+        // One written by hand may have the shorter ending: it is the same flow.
+        File(dir, "$plain.yml").takeIf { it.isFile && !File(dir, "$plain.yaml").isFile } ?: File(dir, "$plain.yaml")
+    }
 
     /** The app's flows, by name. */
     fun files(): List<File> = flowsDir()?.listFiles { f -> f.isFile && f.extension in setOf("yaml", "yml") }?.sortedBy { it.name }.orEmpty()
