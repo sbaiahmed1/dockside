@@ -56,6 +56,7 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
 
     private val reader = ScreenReader.getInstance(ctx)
     private val recorder = FlowRecorder.getInstance(ctx)
+    private val bridge = RuntimeBridge.getInstance(ctx)
     /** Made now, as it records from then on. */
     private val network = NetworkService.getInstance(ctx)
 
@@ -99,12 +100,10 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
 
     private suspend fun perform(step: Step, strict: Boolean): String? {
         TimelineService.getInstance(ctx).note(Lane.INPUT, FlowYaml.line(step), "flow")
-        if (!looks(step)) recorder.lastAct = step to System.currentTimeMillis()
+        acting = step
         when (step) {
             is Step.TapOn -> {
                 val (at, note) = step.point?.let { it to null } ?: find(query(step.text, step.id), strict)
-                // Not what was sent while the element was looked for.
-                recorder.lastAct = step to System.currentTimeMillis()
                 pressed(at) { delay(if (step.long) LONG_PRESS_MS else TAP_MS) }
                 // A text field needs a moment to take focus before typing reaches it.
                 settle(FOCUS_MS)
@@ -124,26 +123,32 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
             }
             is Step.AssertRequest -> return request(step)
             is Step.LaunchApp -> launch(step)
-            is Step.OpenLink -> { session(); DeviceSettingsService.getInstance(ctx).openUrl(fill(step.link)); settle(LAUNCH_SETTLE_MS) }
+            is Step.OpenLink -> { session(); acts(); DeviceSettingsService.getInstance(ctx).openUrl(fill(step.link)); settle(LAUNCH_SETTLE_MS) }
             is Step.Unsupported -> throw Failed("Dockside cannot play it.")
         }
         return null
     }
 
-    private fun looks(step: Step) = when (step) {
-        is Step.AssertVisible, is Step.AssertNotVisible, is Step.WaitUntil, is Step.WaitForStill, is Step.AssertRequest, is Step.Unsupported -> true
-        else -> false
+    /** The step being played, until it does something. */
+    private var acting: Step? = null
+
+    /** Called before the step's first input: not what was sent while an element was looked for, nor by a step that did nothing. */
+    private fun acts() {
+        acting?.let { recorder.lastAct = FlowRecorder.Act(it, System.currentTimeMillis(), bridge.client) }
+        acting = null
     }
 
     private suspend fun request(step: Step.AssertRequest): String {
-        if (RuntimeBridge.getInstance(ctx).client == null) throw Failed("the app is not connected, so its requests are not known.")
-        val (act, at) = recorder.lastAct ?: (null to System.currentTimeMillis())
+        val client = bridge.client ?: throw Failed("the app is not connected, so its requests are not known.")
+        val act = recorder.lastAct
         // Passing here would prove nothing.
-        if (step.absent && act is Step.LaunchApp) throw Failed("what the app sends while it starts is not seen, so this cannot be checked right after launchApp.")
+        if (step.absent && act?.step is Step.LaunchApp) throw Failed("what the app sends while it starts is not seen, so this cannot be checked right after launchApp.")
         val query = step.query.let { it.copy(url = fill(it.url), body = fill(it.body)) }
-        val waited = RequestWait(network, ctx.root).request(query, step.absent, System.currentTimeMillis() - at,
+        val waited = RequestWait(network, ctx.root).request(query, step.absent, act?.let { System.currentTimeMillis() - it.at } ?: 0,
             (step.timeoutMs ?: if (step.absent) ABSENT_MS else FIND_MS.toInt()).toLong())
         if (!waited.met) throw Failed(waited.why)
+        // Another connection, also one that is back by now, leaves a time in which nothing was seen.
+        if (step.absent && (bridge.client !== client || act != null && act.client !== client)) throw Failed("the connection to the app was interrupted meanwhile, so not all of its requests are known.")
         return waited.why
     }
 
@@ -155,6 +160,7 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
      */
     private suspend fun send(mirror: Boolean = false, mirrored: (MirrorService) -> Unit = {}, action: suspend (DeviceSession) -> Unit) {
         if (!session().capabilities.interactive) throw Failed("${session().device.name} is shown view only.")
+        acts()
         val done = CompletableDeferred<Unit>()
         devices.input(mirror) { session ->
             // The step failed or was stopped while this waited for its turn.
@@ -330,7 +336,7 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
         val ours = setOfNotNull(running, runner.identity?.iosBundleId, runner.identity?.androidPackage)
         val asked = step.appId?.takeIf { "\${" !in it }
         if (asked != null && asked !in ours) throw Failed("the flow is for $asked, and Dockside runs $running. Change appId in the file if it is meant for this app.")
-        val bridge = RuntimeBridge.getInstance(ctx)
+        acts()
         if (!runner.relaunch()) throw Failed("the app could not be started again: is the bundler running?")
         // The old connection ends first.
         withTimeoutOrNull(DISCONNECT_MS) { while (bridge.state.value is BridgeState.Connected) delay(EVERY_MS) }

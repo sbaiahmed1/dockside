@@ -33,6 +33,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -201,9 +202,25 @@ class FlowPlayerTest {
     @Test
     fun `a flow does not count from what another one did`() {
         val recorder = FlowRecorder.getInstance(ctx)
-        recorder.lastAct = Step.LaunchApp() to 0L
+        recorder.lastAct = FlowRecorder.Act(Step.LaunchApp(), 0, null)
         runBlocking { FlowPlayer(ctx).run(Flow(null, listOf(Step.AssertVisible("a")))) }
         assertNull(recorder.lastAct)
+    }
+
+    @Test
+    fun `requests count from the last step that did something`() {
+        val recorder = FlowRecorder.getInstance(ctx)
+        shows(element("Save"))
+        play(Step.TapOn("Save"))
+        val tap = recorder.lastAct
+        assertEquals(Step.TapOn("Save"), tap?.step)
+        play(Step.EraseText(0))
+        play(Step.AssertVisible("Save"))
+        assertSame("nothing was sent to the device", tap, recorder.lastAct)
+        failure(Step.TapOn("Pay"))
+        assertSame("nothing was tapped", tap, recorder.lastAct)
+        play(Step.EraseText(1))
+        assertEquals(Step.EraseText(1), recorder.lastAct?.step)
     }
 
     @Test

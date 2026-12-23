@@ -4,6 +4,11 @@ appId: dev.dockside.examples.expoapp
 - launchApp
 - tapOn:
     id: "tab-shop"
+# The shop keeps the last search.
+- tapOn:
+    id: "search"
+- eraseText
+- pressKey: Enter
 - assertVisible: "Apple"
 - tapOn: "Apple"
 - waitForAnimationToEnd

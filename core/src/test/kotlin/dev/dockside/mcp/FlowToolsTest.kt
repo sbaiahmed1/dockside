@@ -54,6 +54,18 @@ class FlowToolsTest {
     }
 
     @Test
+    fun `after undo requests count from the step before`() {
+        val acts = listOf(Step.TapOn("A"), Step.TapOn("B")).mapIndexed { i, step -> FlowRecorder.Act(step, i.toLong(), null) }
+        recorder.draft = acts.map { it.step }
+        recorder.draftActs = acts
+        recorder.lastAct = acts[1]
+        call("rn_flow_record", "action" to "undo")
+        assertEquals(acts[0], recorder.lastAct)
+        call("rn_flow_record", "action" to "undo")
+        assertNull(recorder.lastAct)
+    }
+
+    @Test
     fun `refuses steps it cannot read before it plays any`() {
         recorder.draft = emptyList()
         val message = error("rn_flow_record", "action" to "step", "steps" to "- tapOn: \"Save\"\n- clearState")

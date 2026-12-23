@@ -60,7 +60,8 @@ class RequestWait(private val service: NetworkService, private val root: java.io
         // The response body of a request seen over the DevTools protocol is asked for once, also when there is none.
         val loaded = mutableMapOf<String, String?>()
         suspend fun load(r: NetworkRequest): String? {
-            if (r.id !in loaded) loaded[r.id] = withTimeoutOrNull((started + timeoutMs - System.currentTimeMillis()).coerceAtLeast(LEAST_LOAD_MS)) { service.loadBody(r) }
+            val left = started + maxOf(timeoutMs, LEAST_LOAD_MS) - System.currentTimeMillis()
+            if (r.id !in loaded && left > 0) loaded[r.id] = withTimeoutOrNull(left) { service.loadBody(r) }
             return loaded[r.id]
         }
         suspend fun holds(r: NetworkRequest) = query.matchesBody(r.requestBody) || query.matchesBody(r.responseBody) || (r.bodyFromCdp && query.matchesBody(load(r)))
@@ -87,7 +88,7 @@ class RequestWait(private val service: NetworkService, private val root: java.io
     private companion object {
         const val EVERY_MS = 100L
         const val MAX_NEAR = 8
-        /** A body gets this long even when the time is up, so that one look with no time to wait can read it. */
+        /** All bodies together get this long at least, so that one look with no time to wait can read them. */
         const val LEAST_LOAD_MS = 1_000L
     }
 }

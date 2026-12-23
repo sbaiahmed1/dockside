@@ -225,8 +225,20 @@ class FlowRecorder(private val ctx: DocksideContext) {
     /** Held while [draft] is worked on: an agent may send its next steps before the last are done. */
     val drafting = Mutex()
 
-    /** The last step played that did something, and when it began: what a request is counted from. */
-    @Volatile internal var lastAct: Pair<Step, Long>? = null
+    /** [step] did something to the app from [at] on, which was connected through [client] then. */
+    internal class Act(val step: Step, val at: Long, val client: Any?)
+
+    /** The last step played that did something: what a request is counted from. */
+    @Volatile internal var lastAct: Act? = null
+
+    /** What [lastAct] was after each step of [draft]. */
+    internal var draftActs: List<Act?> = emptyList()
+
+    /** Requests count from the last step that is still in [draft], as they will when the flow is played. */
+    internal fun countFromDraft() {
+        draftActs = draftActs.take(draft.orEmpty().size)
+        lastAct = draftActs.lastOrNull()
+    }
 
     // ---- Files ----
 
