@@ -23,6 +23,8 @@ internal object StatusTool {
         val devices = DeviceManager.getInstance(ctx)
         val runner = AppRunner.getInstance(ctx)
         val app = RnProjectDetector.detect(ctx)
+        // Before the lines below, which look at the tools as they are now.
+        val problems = devices.recheckProblems()
         return listOfNotNull(
             if (app == null) "App: no React Native or Expo app found in this project. Open the app's own folder in the editor."
             else "App: ${app.name}" + listOfNotNull(app.reactNativeVersion?.let { "React Native $it" }, app.expoVersion?.let { "Expo $it" }).joinToString().let { if (it.isEmpty()) "" else " ($it)" },
@@ -30,7 +32,7 @@ internal object StatusTool {
             running(runner.state.value, RuntimeBridge.getInstance(ctx).state.value is BridgeState.Connected),
             if (Os.isMac) xcode() else null,
             android(AndroidSdk.locate()),
-        ).plus(devices.problems.value.map { "Problem: $it" }).joinToString("\n")
+        ).plus(problems.map { "Problem: $it" }).joinToString("\n")
     }
 
     internal fun device(selected: DeviceDescriptor?, status: SessionStatus?): String = if (selected == null) "Device: none selected. Pick one with rn_list_devices and rn_select_device." else "Device: ${selected.label}, " + when (status) {
