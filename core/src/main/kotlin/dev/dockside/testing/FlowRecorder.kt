@@ -26,6 +26,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.io.File
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
@@ -186,7 +187,8 @@ class FlowRecorder(private val ctx: DocksideContext) {
             ?: DeviceManager.getInstance(ctx).selected.value?.let { runner.identity?.idFor(it.platform) }
     }
 
-    fun save(name: String, steps: List<Step> = _steps.value): File? {
+    /** Throws a [FileAlreadyExistsException] when there is a flow of that name and [overwrite] is false. */
+    fun save(name: String, steps: List<Step> = _steps.value, overwrite: Boolean = true): File? {
         val file = file(name) ?: return null
         file.parentFile.mkdirs()
         // At once, so that nobody reads half of it.
@@ -194,7 +196,9 @@ class FlowRecorder(private val ctx: DocksideContext) {
         try {
             // Never over something that is there, and for whom the user lets read their files.
             Files.write(whole, yaml(appId(), steps).toByteArray(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
-            Files.move(whole, file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            if (overwrite) Files.move(whole, file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            // Unlike a move, a link is refused when somebody saved one of that name meanwhile.
+            else Files.createLink(file.toPath(), whole)
         } finally {
             Files.deleteIfExists(whole)
         }

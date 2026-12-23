@@ -20,7 +20,7 @@ class AdbShell(private val adb: Adb) : AutoCloseable {
     private var output: BufferedReader? = null
     private var counter = 0L
 
-    /** Runs [command] (a shell command line) and waits until it finished, at most [timeoutSeconds]. */
+    /** Runs [command] (a shell command line) and waits until it finished, at most [timeoutSeconds]. Fails when the command does. */
     suspend fun run(command: String, timeoutSeconds: Long = 15) = mutex.withLock {
         withContext(Dispatchers.IO) {
             for (attempt in 1..2) {
@@ -42,12 +42,17 @@ class AdbShell(private val adb: Adb) : AutoCloseable {
         var done = false
         CompletableFuture.delayedExecutor(timeoutSeconds, TimeUnit.SECONDS).execute { if (!done && p.isAlive) p.destroyForcibly() }
         try {
-            p.outputStream.write("$command; echo $marker\n".toByteArray())
+            p.outputStream.write("$command; echo $marker \$?\n".toByteArray())
             p.outputStream.flush()
             val reader = output ?: throw IOException("no shell output")
             while (true) {
                 val line = reader.readLine() ?: throw IOException("the shell ended")
-                if (line.trim() == marker) return
+                if (line.startsWith(marker)) {
+                    val status = line.removePrefix(marker).trim()
+                    // No IOException: the shell is fine, and trying again could do half of it twice.
+                    if (status != "0") throw IllegalStateException("the device refused it (exit code $status)")
+                    return
+                }
                 if (line.isNotBlank()) docksideLog().info("adb shell: $line")
             }
         } finally {

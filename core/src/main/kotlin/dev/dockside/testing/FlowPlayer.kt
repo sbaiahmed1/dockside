@@ -146,11 +146,13 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
     private suspend fun touch(event: TouchEvent) = send { it.touch(event) }
 
     private suspend fun swipe(step: Step.Swipe) {
-        val moves = ((step.durationMs ?: SWIPE_MS) / FRAME_MS).coerceIn(4, 200)
+        val total = step.durationMs ?: SWIPE_MS
+        val moves = (total / FRAME_MS).coerceIn(4, 200)
         pressed(step.start) { move ->
+            val began = System.nanoTime()
             for (k in 1..moves) {
-                delay(FRAME_MS.toLong())
                 val t = k.toDouble() / moves
+                delay((total * t).toLong() - (System.nanoTime() - began) / 1_000_000)
                 move(TouchPoint(step.start.x + (step.end.x - step.start.x) * t, step.start.y + (step.end.y - step.start.y) * t))
             }
         }
@@ -198,7 +200,8 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
         throw Failed(e.message.orEmpty())
     }
 
-    private fun query(text: String?, id: String?) = ElementQuery(fill(text.orEmpty()), fill(id.orEmpty()), whole = true)
+    /** The text as the screen is read: with the name of a secret where its value stands, unless that is too short to be hidden. */
+    private fun query(text: String?, id: String?) = ElementQuery(Secrets.of(ctx).hide(fill(text.orEmpty())), fill(id.orEmpty()), whole = true)
 
     private suspend fun await(query: ElementQuery, visible: Boolean, timeoutMs: Long): String {
         session()
@@ -247,9 +250,11 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
 
     /** Where the app's React tree has it, for a device whose own tree cannot be read. */
     private suspend fun byReact(query: ElementQuery): TouchPoint? {
+        // It takes a text or an ID, and would tap one that has only half of what is asked.
+        if (query.id.isNotBlank() && query.text.isNotBlank()) return null
         val raw = try {
             RuntimeBridge.getInstance(ctx).callAsync("findElement", buildJsonObject {
-                if (query.id.isNotBlank()) put("id", query.id) else put("text", query.text)
+                if (query.id.isNotBlank()) put("id", query.id) else put("text", Secrets.of(ctx).fill(query.text))
             }) as? JsonObject
         } catch (e: CancellationException) {
             throw e
@@ -261,9 +266,11 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
     }
 
     private suspend fun launch(step: Step.LaunchApp) {
-        session()
+        val shown = session().device
         val runner = AppRunner.getInstance(ctx)
-        val running = (runner.state.value as? RunState.Launched)?.appId ?: throw Failed("Dockside can only start the app again once it ran it: use Run App first.")
+        val launched = runner.state.value as? RunState.Launched
+        val running = launched?.appId ?: throw Failed("Dockside can only start the app again once it ran it: use Run App first.")
+        if (launched.device.id != shown.id) throw Failed("Dockside ran the app on ${launched.device.name}, and ${shown.name} is shown: use Run App on it first.")
         // The same app on the other platform too: its flows are played on both.
         val ours = setOfNotNull(running, runner.identity?.iosBundleId, runner.identity?.androidPackage)
         val asked = step.appId?.takeIf { "\${" !in it }

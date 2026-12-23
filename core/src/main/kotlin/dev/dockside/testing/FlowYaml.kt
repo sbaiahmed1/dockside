@@ -41,7 +41,11 @@ object FlowYaml {
             // What belongs to a key above it.
             if (line.indent > 0 || line.text.startsWith("-")) continue
             val key = line.text.substringBefore(':').trim()
-            if (key == "appId") appId = runCatching { scalar(line.text.substringAfter(':')) }.getOrNull()
+            if (key == "appId") try {
+                appId = scalar(line.text.substringAfter(':'))
+            } catch (e: Unknown) {
+                steps += Step.Unsupported(line.text, line.number)
+            }
             else if (key !in HEADER) steps += Step.Unsupported(key, line.number)
         }
         var item = mutableListOf<Line>()

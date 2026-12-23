@@ -1,6 +1,7 @@
 package dev.dockside.screen
 
 import dev.dockside.a11y.NativeElement
+import dev.dockside.secrets.Secrets
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -16,7 +17,8 @@ data class ElementQuery(val text: String = "", val id: String = "", val role: St
         (text.isBlank() || listOf(e.label, e.value).any { v -> v.isNotBlank() && v.replace('\n', ' ').let { it == text || textPattern?.matches(it) == true } || v == text }) &&
             (id.isBlank() || e.identifier.isNotBlank() && idPattern?.matches(e.identifier) == true)
 
-    private fun regex(pattern: String) = runCatching { Regex(pattern, setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL, RegexOption.MULTILINE)) }.getOrNull()
+    /** The name of a secret, which the screen has in place of its value, is no expression. */
+    private fun regex(pattern: String) = runCatching { Regex(Secrets.escaped(pattern), setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL, RegexOption.MULTILINE)) }.getOrNull()
 
     fun matches(e: NativeElement): Boolean = if (whole) matchesWhole(e) else
         (text.isBlank() || e.label.contains(text.trim(), ignoreCase = true) || e.value.contains(text.trim(), ignoreCase = true)) &&

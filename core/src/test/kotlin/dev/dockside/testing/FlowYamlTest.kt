@@ -53,6 +53,12 @@ class FlowYamlTest {
     }
 
     @Test
+    fun `an app that cannot be read is not taken for the one that runs`() {
+        assertEquals(listOf(Step.Unsupported("appId: \${output.target}", 1), Step.LaunchApp()), steps("appId: \${output.target}\n---\n- launchApp"))
+        assertEquals("\${APP_ID}", FlowYaml.read("appId: \${APP_ID}\n---\n- back").appId)
+    }
+
+    @Test
     fun `says what it cannot play, and where, instead of leaving it out`() {
         assertEquals(listOf(
             Step.Unsupported("env", 2), Step.TapOn("Go"), Step.Unsupported("runFlow: login.yaml", 6), Step.Unsupported("tapOn: text: \"Go\" index: 2", 7),
