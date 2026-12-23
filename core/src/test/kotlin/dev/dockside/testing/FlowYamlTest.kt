@@ -66,7 +66,8 @@ class FlowYamlTest {
 
     @Test
     fun `an ID with signs of a regular expression is written so that it finds itself`() {
-        assertEquals("save.form", FlowYaml.idPattern("save.form"))
+        assertEquals("tab-explore_1", FlowYaml.idPattern("tab-explore_1"))
+        assertEquals("save\\.form", FlowYaml.idPattern("save.form"))
         assertEquals("row\\[1\\]", FlowYaml.idPattern("row[1]"))
         assertEquals(true, Regex(FlowYaml.idPattern("a(b)*")).matches("a(b)*"))
     }

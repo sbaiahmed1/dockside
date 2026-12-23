@@ -39,9 +39,18 @@ object ScreenText {
 
     fun contains(e: NativeElement, point: TouchPoint): Boolean = shown(e).let { (left, top, right, bottom) -> point.x in left..right && point.y in top..bottom }
 
-    /** [elements] without those that lie over an earlier one: a button and the text in it are tapped at the same place. */
-    fun apart(elements: List<NativeElement>): List<NativeElement> = elements.fold(emptyList()) { kept, e ->
-        if (kept.any { contains(it, middle(e)) || contains(e, middle(it)) }) kept else kept + e
+    /** [elements] without those that are one with an earlier one to a finger: a button and the text in it, or what has the same middle. */
+    fun apart(elements: List<NativeElement>): List<NativeElement> = elements.fold(emptyList()) { kept, e -> if (kept.any { one(it, e) }) kept else kept + e }
+
+    private fun one(a: NativeElement, b: NativeElement): Boolean {
+        val (p, q) = middle(a) to middle(b)
+        if (kotlin.math.abs(p.x - q.x) < SAME && kotlin.math.abs(p.y - q.y) < SAME) return true
+        return !(a.interactive && b.interactive) && (within(a, b) || within(b, a))
+    }
+
+    private fun within(inner: NativeElement, outer: NativeElement): Boolean {
+        val (i, o) = shown(inner) to shown(outer)
+        return i[0] >= o[0] && i[1] >= o[1] && i[2] <= o[2] && i[3] <= o[3]
     }
 
     /** The middle of what shows of [e]: where to tap it. */
@@ -83,5 +92,6 @@ object ScreenText {
     private fun number(value: Double) = String.format(Locale.ROOT, "%.3f", value)
 
     private const val MIN_SIZE = 0.002
+    private const val SAME = 0.005
     private const val MIN_LETTERS = 20
 }
