@@ -53,6 +53,7 @@ Read [references/release.md](references/release.md).
 
 - Tap the point the screen gives for an element. Never work one out from a picture.
 - Type passwords as `{{secret:NAME}}`. An unknown name answers with those there are. Ask the user to add the value to
-  `.env.local`, never to tell it to you.
+  `.env.local`, never to tell it to you. Answers hide the values, except those under 4 characters, and those under 6 inside
+  a longer word or number. A screenshot shows whatever the screen does.
 - "Being used by another agent" means wait or look. Do not switch to another device to get around it.
 - Put back what you changed: stored values, network rules and conditions, appearance, language, text size.
