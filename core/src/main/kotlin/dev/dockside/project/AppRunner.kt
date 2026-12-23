@@ -307,8 +307,18 @@ class AppRunner(private val ctx: DocksideContext) {
     @Volatile var launchedAt: Long = 0
         private set
 
+    private val launches = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** When Dockside last launched the app on the device [id], 0 before. */
+    fun launchedAt(id: String): Long = launches[id] ?: 0
+
     private suspend fun launch(device: DeviceDescriptor, appId: String, port: Int) {
         launchedAt = 0
+        start(device, appId, port)
+        if (launchedAt > 0) launches[device.id] = launchedAt
+    }
+
+    private suspend fun start(device: DeviceDescriptor, appId: String, port: Int) {
         when (device.platform) {
             DevicePlatform.IOS -> if (dev.dockside.device.ios.Devicectl.isPhysical(device)) {
                 // A device reaches the bundler at this Mac's address on the network. The bundler was checked
@@ -330,7 +340,11 @@ class AppRunner(private val ctx: DocksideContext) {
                     Simctl.writeAppDefault(device.id, appId, "RCT_jsLocation", "-string", "127.0.0.1:$port")
                     Simctl.writeAppDefault(device.id, appId, "RCT_packager_scheme", "-string", scheme(port))
                 }.onFailure { docksideLog().info("Could not store the bundler location", it) }
-                Simctl.exposeApps(device.id).takeIf { it != Simctl.Exposure.ON }?.let { docksideLog().info("${device.name}'s apps were kept from telling what they show: $it") }
+                when (Simctl.exposeApps(device.id)) {
+                    Simctl.Exposure.ON -> {}
+                    Simctl.Exposure.TURNED_ON -> docksideLog().info("Turned on what lets the apps on ${device.name} tell what they show")
+                    Simctl.Exposure.OFF -> docksideLog().warn("The apps on ${device.name} are kept from telling what they show, and it could not be turned on")
+                }
                 launchedAt = System.currentTimeMillis()
                 Simctl.launch(device.id, appId, listOf("-RCT_jsLocation", "127.0.0.1:$port", "-RCT_packager_scheme", scheme(port)))
                 devClientUrl("127.0.0.1", port)?.let { url -> runCatching { Simctl.openUrl(device.id, url) }.onFailure { docksideLog().info("Could not open $url", it) } }
