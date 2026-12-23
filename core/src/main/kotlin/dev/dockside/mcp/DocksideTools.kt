@@ -433,7 +433,8 @@ object DocksideTools {
                 return ToolOutput("${if (replaced) "Replaced" else "Saved"} ${file.path}. Compare the screen with it by calling this with name $name.")
             }
             val result = pictures.compare(name)
-            val still = if (result.moving > 0.0) " ${percent(result.moving)} of the screen moves by itself and was left out." else ""
+            val still = (if (result.bar > 0.0) " The status bar, the top ${percent(result.bar)}, was left out." else "") +
+                if (result.moving > 0.0) " ${percent(result.moving)} of the screen moves by itself and was left out." else ""
             if (result.regions.isEmpty()) return ToolOutput("The same as $name.$still")
             val file = java.io.File.createTempFile("dockside-compare-", ".png")
             javax.imageio.ImageIO.write(result.marked, "png", file)
@@ -496,7 +497,7 @@ object DocksideTools {
         },
 
         DocksideTool("rn_screen_compare", "Compares the device's screen with a picture of it saved earlier under a name, and says which parts changed, with a picture that outlines them. Save one before you change something, to see that nothing else moved. " +
-            "The status bar, and what moves by itself, is left out. Pictures are kept in the project (.dockside/screens), one set per device.",
+            "The status bar's clock and battery, and what moves by itself, are left out. Pictures are kept in the project (.dockside/screens), one set per device.",
             listOf(str("name", "What the picture is called, such as the screen's name"), bool("save", "Save the screen under this name instead, replacing the one before", false))) { ctx, args -> compareScreen(ctx, args) },
 
         tool("rn_tap", "Taps the device screen at a point given as fractions of its width and height.",

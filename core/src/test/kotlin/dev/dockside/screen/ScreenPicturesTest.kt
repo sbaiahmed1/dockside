@@ -6,6 +6,7 @@ import dev.dockside.device.DevicePlatform
 import java.awt.Color
 import java.awt.Graphics2D
 import java.awt.image.BufferedImage
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -43,9 +44,10 @@ class ScreenPicturesTest {
     fun `finds what changed and where, and leaves the clock out`() {
         shows(picture { fillRect(40, 100, 100, 20) })
         val (file, replaced) = runBlocking { pictures.save("Check out/1") }
-        assertTrue(file.path, file.path.endsWith(".dockside/screens/device/Check_out_1.png"))
+        assertTrue(file.path, file.path.matches(Regex(".*\\.dockside/screens/device/Check_out_1-[0-9a-f]{8}\\.png")))
         assertFalse(replaced)
-        assertEquals(listOf("Check_out_1"), pictures.names())
+        assertEquals(listOf(file.nameWithoutExtension), pictures.names())
+        assertTrue("found by the name of its file too", compare(file.nameWithoutExtension).regions.isEmpty())
         shows(picture { fillRect(40, 100, 100, 20); fillRect(10, 10, 30, 10) })
         assertTrue("only the status bar", compare("Check out/1").regions.isEmpty())
         // The heading moved down by 20, and something new is far from it.
@@ -78,6 +80,47 @@ class ScreenPicturesTest {
         runBlocking { pictures.save("spinner") }
         shows(b)
         assertEquals("where it was and where it is", 2, compare("spinner").regions.size)
+    }
+
+    @Test
+    fun `other names and other phones have other pictures`() {
+        shows(picture())
+        val one = runBlocking { pictures.save("home/cart") }.first
+        assertFalse(runBlocking { pictures.save("home_cart") }.second)
+        assertEquals(2, one.parentFile.listFiles { f -> f.isFile }!!.size)
+        val folders = listOf("phone:A" to "Pixel", "phone:B" to "Pixel", "emulator" to "Pixel").map { (id, name) ->
+            pictures.device = { DeviceDescriptor(id, name, DevicePlatform.ANDROID, "API 34", running = true) }
+            runBlocking { pictures.save("home") }.first.parentFile.name
+        }
+        assertEquals(3, folders.toSet().size)
+        assertEquals("shared by name", "Pixel", folders[2])
+    }
+
+    @Test
+    fun `what fills the place of the status bar is compared too`() {
+        shows(picture())
+        runBlocking { pictures.save("video") }
+        shows(picture { fillRect(0, 0, 400, 50) })
+        val full = compare("video")
+        assertEquals(1, full.regions.size)
+        assertEquals(0.0, full.bar, 0.0)
+        shows(picture { fillRect(40, 20, 40, 14) })
+        assertEquals(0.07, compare("video").bar, 0.0)
+    }
+
+    @Test
+    fun `a save that fails leaves no picture with another one's mask`() {
+        shows(picture { fillRect(100, 400, 20, 20) }, picture { fillRect(140, 400, 20, 20) })
+        val (file, _) = runBlocking { pictures.save("spinner") }
+        val masks = File(file.parentFile, "moving")
+        shows(picture())
+        masks.setWritable(false)
+        try {
+            assertTrue(runCatching { runBlocking { pictures.save("spinner") } }.isFailure)
+        } finally {
+            masks.setWritable(true)
+        }
+        assertTrue(failure("spinner").startsWith("No picture is saved as spinner"))
     }
 
     @Test

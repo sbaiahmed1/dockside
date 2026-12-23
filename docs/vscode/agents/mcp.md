@@ -89,7 +89,8 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
   without a session count as one.
 - The app's logs and requests are recorded from an agent's first call on, also when no panel shows them yet.
 - `rn_screen_compare` (`screen/ScreenPictures.kt`) keeps pictures of screens in `.dockside/screens/<device>/<name>.png` and
-  outlines what changed since. Two pictures 0.7 s apart tell what moves by itself; it is left out, as is the status bar. What
+  outlines what changed since. Two pictures 0.7 s apart tell what moves by itself; it is left out, as is the status bar when no more
+  changed there than a clock and a battery do. Simulators and emulators share pictures by their name, a phone has its own. What
   moved when the picture was saved is kept as `moving/<name>.png`. It takes the device like a tap does, since another agent's tap would look like something that moves. Previews and the screen tour keep their own.
 - `core/…/mcp/FlowTools.kt` records and plays Maestro flows. `rn_flow_record` plays steps through `testing/FlowPlayer.kt`, keeps
   those that pass in `FlowRecorder.draft` (apart from what a person records) and saves them; `rn_flow_run` plays a file.
