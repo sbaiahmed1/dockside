@@ -221,15 +221,7 @@ class FlowRecorder(private val ctx: DocksideContext) {
 
     // ---- Files ----
 
-    fun yaml(appId: String?, steps: List<Step> = _steps.value): String = FlowYaml.write(appId, steps.map { if (it is Step.InputText) Step.InputText(named(it.text)) else it })
-
-    /** [typed] with a secret that a person typed as it is by its name. */
-    private fun named(typed: String): String {
-        val secrets = Secrets.of(ctx)
-        val hidden = secrets.hide(typed)
-        // What only looks like it, such as in capitals, is another text.
-        return if (hidden != typed && secrets.fill(hidden) == typed) FlowYaml.withVariables(hidden) else typed
-    }
+    fun yaml(appId: String?, steps: List<Step> = _steps.value): String = FlowYaml.write(appId, steps.map { if (it is Step.InputText) Step.InputText(FlowYaml.withVariables(Secrets.of(ctx).nameTyped(it.text))) else it })
 
     /** The steps of a flow, with [Step.Unsupported] for each that Dockside cannot play. */
     fun parse(yaml: String): List<Step> = FlowYaml.read(yaml).steps
