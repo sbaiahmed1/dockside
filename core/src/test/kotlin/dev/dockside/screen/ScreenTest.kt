@@ -208,4 +208,20 @@ class ScreenTest {
             ctx.close()
         }
     }
+
+    @Test
+    fun `an empty screen says when the simulator kept its apps from telling`() {
+        val ctx = dev.dockside.core.testContext("hidden")
+        try {
+            val reader = ScreenReader.getInstance(ctx)
+            reader.source = { emptyList() }
+            var off = true
+            reader.hidden = { off.also { off = false } }
+            val first = kotlinx.coroutines.runBlocking { reader.describe() }
+            assertTrue(first, first.endsWith("It is on again: start the app again with rn_run_app."))
+            assertTrue(kotlinx.coroutines.runBlocking { reader.describe() }.endsWith("nothing on it has a label or a role. Use rn_screenshot to see it."))
+        } finally {
+            ctx.close()
+        }
+    }
 }
