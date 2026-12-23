@@ -220,13 +220,17 @@ class ScreenTest {
             var launched = 0L
             reader.exposure = { now.also { now = Simctl.Exposure.ON } }
             reader.launchedAt = { launched }
+            reader.settleMs = 100
             fun told() = kotlinx.coroutines.runBlocking { reader.describe() }
             assertTrue(told().endsWith("It is on again: start the app again with rn_run_app."))
             assertTrue("the app that runs still tells nothing", told().endsWith("It is on again: start the app again with rn_run_app."))
             launched = System.currentTimeMillis() + 1
             assertTrue(told().endsWith("nothing on it has a label or a role. Use rn_screenshot to see it."))
             now = Simctl.Exposure.OFF
+            launched = 0
             assertTrue(told().contains("Dockside could not turn it on. Run: xcrun simctl spawn"))
+            now = Simctl.Exposure.ON
+            assertTrue("turned on by hand, the app still runs", told().endsWith("It is on again: start the app again with rn_run_app."))
         } finally {
             ctx.close()
         }

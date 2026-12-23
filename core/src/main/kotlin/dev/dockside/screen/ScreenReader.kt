@@ -38,20 +38,19 @@ class ScreenReader(private val ctx: DocksideContext) {
         val device = DeviceManager.getInstance(ctx).session.value?.device
         if (device != null && device.platform == DevicePlatform.IOS && !Devicectl.isPhysical(device)) Simctl.exposeApps(device.id) else Simctl.Exposure.ON
     }
-    internal var launchedAt: () -> Long = { AppRunner.getInstance(ctx).launchedAt }
+    internal var launchedAt: (String) -> Long = { AppRunner.getInstance(ctx).launchedAt(it) }
+    internal var settleMs = SETTLE_MS
 
-    /** The device whose apps were found to tell nothing, and when: so does the one that runs until it is started again. */
-    @Volatile private var silent: Pair<String, Long>? = null
+    /** The devices whose apps were found to tell nothing, and when: so does the one that runs until it is started again. */
+    private val silent = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /** Why [device] shows nothing at all, when it is the simulator's doing. */
     private suspend fun whyEmpty(device: String): String? {
         val why = "Screen: the app does not tell what it shows, because the simulator had that turned off (Maestro and XCUITest leave it so)."
-        when (exposure()) {
-            Simctl.Exposure.OFF -> return "$why Dockside could not turn it on. Run: xcrun simctl spawn $device defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool true, then start the app again with rn_run_app."
-            Simctl.Exposure.TURNED_ON -> silent = device to System.currentTimeMillis()
-            Simctl.Exposure.ON -> {}
-        }
-        return silent?.takeIf { it.first == device && launchedAt() <= it.second }?.let { "$why It is on again: start the app again with rn_run_app." }
+        val now = exposure()
+        if (now != Simctl.Exposure.ON) silent[device] = System.currentTimeMillis()
+        if (now == Simctl.Exposure.OFF) return "$why Dockside could not turn it on. Run: xcrun simctl spawn $device defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool true, then start the app again with rn_run_app."
+        return silent[device]?.takeIf { launchedAt(device) <= it }?.let { "$why It is on again: start the app again with rn_run_app." }
     }
 
     private val memory = ScreenMemory()
@@ -109,7 +108,7 @@ class ScreenReader(private val ctx: DocksideContext) {
 
     /** The settled screen for the agent that is calling: whole, or only what changed since what it was last sent. */
     suspend fun describe(whole: Boolean = false, atLeastMs: Long = 0, acted: Boolean = true): String {
-        val screen = settled(atLeastMs = atLeastMs, firstMs = FIRST_READ_MS, acted = acted) ?: return "Screen: could not be read. Use rn_screenshot."
+        val screen = settled(settleMs, atLeastMs = atLeastMs, firstMs = FIRST_READ_MS, acted = acted) ?: return "Screen: could not be read. Use rn_screenshot."
         val device = DeviceManager.getInstance(ctx).session.value?.device?.id.orEmpty()
         if (screen.lines.isEmpty()) whyEmpty(device)?.let { return it }
         return memory.answer(currentCoroutineContext()[McpSession]?.id, device, screen, whole)
