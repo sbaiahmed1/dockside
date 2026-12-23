@@ -16,7 +16,11 @@ import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.util.BitSet
+import java.util.UUID
 import javax.imageio.ImageIO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -53,7 +57,10 @@ class ScreenPictures(private val ctx: DocksideContext) {
      */
     private fun folder(device: DeviceDescriptor?): File? = ctx.root?.path?.let { root ->
         val own = device != null && (Devicectl.isPhysical(device) || device.id.startsWith(AndroidDeviceProvider.PHONE))
-        File(root, ".dockside/screens/${plain(device?.name ?: "device")}${if (own) "-" + short(device!!.id) else ""}")
+        val name = device?.name ?: "device"
+        val plain = plain(name)
+        val suffix = if (own) "-" + short(device!!.id) else if (plain != name.trim().replace(' ', '_')) "-" + short(name) else ""
+        File(root, ".dockside/screens/$plain$suffix")
     }
 
     /** A few characters that tell [text] from another. */
@@ -77,12 +84,7 @@ class ScreenPictures(private val ctx: DocksideContext) {
         val (picture, moving) = still(device)
         val replaced = file.isFile
         val mask = if (moving.isEmpty) null else png(ScreenTour.maskImage(moving, picture.width, picture.height))
-        // The picture goes first and comes last: should anything fail in between there is none, not one with another's mask.
-        val bytes = png(picture)
-        Files.createDirectories(file.parentFile.toPath())
-        Files.deleteIfExists(file.toPath())
-        put(mask(file), mask)
-        put(file, bytes)
+        replace(file, png(picture), listOf(mask(file) to mask))
         ctx.editors.written(file.path)
         file to replaced
     }
@@ -120,11 +122,31 @@ class ScreenPictures(private val ctx: DocksideContext) {
 
     private fun png(image: BufferedImage): ByteArray = ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
 
-    /** Writes [bytes] to [file], or sees to it that there is none; fails when it cannot. */
-    private fun put(file: File, bytes: ByteArray?) {
-        if (bytes == null) { Files.deleteIfExists(file.toPath()); return }
-        Files.createDirectories(file.parentFile.toPath())
-        Files.write(file.toPath(), bytes)
+    /**
+     * Writes [picture] to [file], and what belongs to it to [others], where null is none. All is written beside them
+     * first, so that a full disk leaves the old picture as it was. Should putting it in place fail halfway there is no
+     * picture, rather than one with another one's mask.
+     */
+    private fun replace(file: File, picture: ByteArray, others: List<Pair<File, ByteArray?>>) {
+        val written = mutableListOf<Pair<Path, Path>>()
+        fun beside(target: File, bytes: ByteArray) {
+            Files.createDirectories(target.parentFile.toPath())
+            val new = File(target.parentFile, ".${UUID.randomUUID()}.tmp").toPath()
+            written += new to target.toPath()
+            Files.write(new, bytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)
+        }
+        var begun = false
+        try {
+            for ((target, bytes) in others) if (bytes != null) beside(target, bytes)
+            beside(file, picture)
+            for ((target, bytes) in others) if (bytes == null && Files.deleteIfExists(target.toPath())) begun = true
+            for ((new, target) in written) { Files.move(new, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); begun = true }
+        } catch (e: Exception) {
+            if (begun) runCatching { Files.deleteIfExists(file.toPath()) }
+            throw e
+        } finally {
+            for ((new, _) in written) runCatching { Files.deleteIfExists(new) }
+        }
     }
 
     /** In a folder of its own, so that no picture can have its name. */
