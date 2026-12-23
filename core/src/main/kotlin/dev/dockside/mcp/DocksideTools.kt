@@ -29,6 +29,7 @@ import dev.dockside.network.initiatorText
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RunState
 import dev.dockside.recording.RecordingService
+import dev.dockside.screen.ScreenPictures
 import dev.dockside.screen.ScreenReader
 import dev.dockside.secrets.Secrets
 import dev.dockside.router.RouterService
@@ -121,7 +122,7 @@ object DocksideTools {
         val writes = ToolHints(readOnly = false, destructive = true, openWorld = false)
         listOf(
             "rn_storage", "rn_sqlite", "rn_state_jump", "rn_component_edit", "rn_translations", "rn_device_settings",
-            "rn_network_mocks",
+            "rn_network_mocks", "rn_screen_compare",
         ).forEach { put(it, writes) }
         // Run the app's own code, which may do anything, including reach the network. A sequence may run
         // any of the tools above as a step, so it takes the hints of the riskiest.
@@ -303,7 +304,7 @@ object DocksideTools {
     }
 
     /** What changes nothing on the device or in the app, though it is not read-only: it edits the project's files, or keeps a report to compare with. */
-    private val OFF_DEVICE = setOf("rn_translations", "rn_app_size")
+    private val OFF_DEVICE = setOf("rn_translations", "rn_app_size", "rn_screen_compare")
 
     private fun onlyLooks(tool: String) = HINTS[tool]?.readOnly == true || tool in OFF_DEVICE
 
@@ -420,6 +421,38 @@ object DocksideTools {
         if (RuntimeBridge.getInstance(ctx).client == null) throw ToolError("The app is not connected. Run it first.")
     }
 
+    private suspend fun compareScreen(ctx: DocksideContext, args: ToolArgs): ToolOutput {
+        val name = args.string("name").trim().ifEmpty { throw ToolError("Give a name.") }
+        requireSession(ctx)
+        val pictures = ScreenPictures.getInstance(ctx)
+        // An action done just before is still changing the screen.
+        ScreenReader.getInstance(ctx).settled()
+        try {
+            if (args.boolean("save")) {
+                val (file, replaced) = pictures.save(name)
+                return ToolOutput("${if (replaced) "Replaced" else "Saved"} ${file.path}. Compare the screen with it by calling this with name $name.")
+            }
+            val result = pictures.compare(name)
+            val still = if (result.moving > 0.0) " ${percent(result.moving)} of the screen moves by itself and was left out." else ""
+            if (result.regions.isEmpty()) return ToolOutput("The same as $name.$still")
+            val file = java.io.File.createTempFile("dockside-compare-", ".png")
+            javax.imageio.ImageIO.write(result.marked, "png", file)
+            return ToolOutput(buildString {
+                append("${percent(result.share)} of the screen differs from $name, in ${result.regions.size} place${if (result.regions.size == 1) "" else "s"} (middle and size, as fractions of the screen):")
+                for (r in result.regions.take(MAX_REGIONS)) append("\n  at ${three(r.x + r.width / 2)},${three(r.y + r.height / 2)} size ${three(r.width)}x${three(r.height)}")
+                if (result.regions.size > MAX_REGIONS) append("\n  and ${result.regions.size - MAX_REGIONS} smaller")
+                if (still.isNotEmpty()) append("\n${still.trim()}")
+                append("\nOutlined: ${file.path}. Before: ${result.saved.path}")
+            }, file)
+        } catch (e: ScreenPictures.Unusable) {
+            throw ToolError(e.message.orEmpty())
+        }
+    }
+
+    private const val MAX_REGIONS = 8
+    private fun three(value: Double) = String.format(java.util.Locale.ROOT, "%.3f", value)
+    private fun percent(share: Double) = if (share < 0.0001) "Under 0.01 %" else String.format(java.util.Locale.ROOT, "%.2f %%", share * 100)
+
     /** Lazy: [DebugTools] uses this object's helpers while it is built. */
     val all: List<DocksideTool> by lazy { (listOf(
         tool("rn_list_devices", "Lists iOS simulators, Android emulators and connected physical iPhones, iPads and Android phones, marking running (or connected) ones and the selected one.") { ctx, _ ->
@@ -461,6 +494,10 @@ object DocksideTools {
             val image = javax.imageio.ImageIO.read(file)
             ToolOutput("${file.absolutePath} (${image.width}x${image.height})", file)
         },
+
+        DocksideTool("rn_screen_compare", "Compares the device's screen with a picture of it saved earlier under a name, and says which parts changed, with a picture that outlines them. Save one before you change something, to see that nothing else moved. " +
+            "The status bar, and what moves by itself, is left out. Pictures are kept in the project (.dockside/screens), one set per device.",
+            listOf(str("name", "What the picture is called, such as the screen's name"), bool("save", "Save the screen under this name instead, replacing the one before", false))) { ctx, args -> compareScreen(ctx, args) },
 
         tool("rn_tap", "Taps the device screen at a point given as fractions of its width and height.",
             num("x", "0 = left edge, 1 = right edge"), num("y", "0 = top edge, 1 = bottom edge")) { ctx, args ->

@@ -76,6 +76,32 @@
             }
         },
         {
+            "name": "rn_screen_compare",
+            "description": "Compares the device's screen with a picture of it saved earlier under a name, and says which parts changed, with a picture that outlines them. Save one before you change something, to see that nothing else moved. The status bar, and what moves by itself, is left out. Pictures are kept in the project (.dockside/screens), one set per device.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "What the picture is called, such as the screen's name"
+                    },
+                    "save": {
+                        "type": "boolean",
+                        "description": "Save the screen under this name instead, replacing the one before",
+                        "default": false
+                    }
+                },
+                "required": [
+                    "name"
+                ]
+            },
+            "annotations": {
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "openWorldHint": false
+            }
+        },
+        {
             "name": "rn_tap",
             "description": "Taps the device screen at a point given as fractions of its width and height. Answers with what is on the screen once it settles.",
             "inputSchema": {

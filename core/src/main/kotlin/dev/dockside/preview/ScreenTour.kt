@@ -165,19 +165,19 @@ class ScreenTour(private val ctx: DocksideContext) {
 
     private fun maskFile(picture: File) = File(picture.parentFile, picture.nameWithoutExtension + ".moving.png")
 
-    private fun maskImage(bits: java.util.BitSet, width: Int, height: Int) = BufferedImage(width, height, BufferedImage.TYPE_BYTE_BINARY).also { img ->
-        var i = bits.nextSetBit(0)
-        while (i >= 0 && i < width * height) {
-            img.setRGB(i % width, i / width, 0xFFFFFF)
-            i = bits.nextSetBit(i + 1)
-        }
-    }
-
-    private fun maskBits(img: BufferedImage) = java.util.BitSet().also { bits ->
-        for (y in 0 until img.height) for (x in 0 until img.width) if (img.getRGB(x, y) and 0xFFFFFF != 0) bits.set(y * img.width + x)
-    }
-
     companion object : ServiceKey<ScreenTour>(::ScreenTour) {
+
+        fun maskImage(bits: java.util.BitSet, width: Int, height: Int) = BufferedImage(width, height, BufferedImage.TYPE_BYTE_BINARY).also { img ->
+            var i = bits.nextSetBit(0)
+            while (i >= 0 && i < width * height) {
+                img.setRGB(i % width, i / width, 0xFFFFFF)
+                i = bits.nextSetBit(i + 1)
+            }
+        }
+
+        fun maskBits(img: BufferedImage) = java.util.BitSet().also { bits ->
+            for (y in 0 until img.height) for (x in 0 until img.width) if (img.getRGB(x, y) and 0xFFFFFF != 0) bits.set(y * img.width + x)
+        }
 
         /**
          * When most routes could not be opened because the app kept showing the same screen (onboarding,
