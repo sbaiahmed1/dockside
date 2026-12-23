@@ -48,7 +48,7 @@ class FlowToolsTest {
         recorder.draft = listOf(Step.Back)
         assertTrue(error("rn_flow_record", "action" to "save", "name" to "save form").startsWith("save-form.yaml exists already."))
         assertEquals("a refused name keeps the recording", 1, recorder.draft?.size)
-        call("rn_flow_record", "action" to "save", "name" to "save form", "overwrite" to "true")
+        assertTrue(call("rn_flow_record", "action" to "save", "name" to "save form", "overwrite" to "true").contains("\nWarning: It checks nothing"))
         assertEquals(listOf(Step.Back), recorder.parse(file.readText()))
         assertEquals("nothing else is left there", listOf("save-form.yaml"), file.parentFile.list()?.toList())
     }

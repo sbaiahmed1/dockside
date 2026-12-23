@@ -20,9 +20,9 @@ data class RecordedTest(val steps: Int, val yaml: String)
 @Serializable
 data class SaveTestParams(val name: String)
 
-/** The saved flow, or why it could not be saved. */
+/** The saved flow, or why it could not be saved. [warning]: what to add to it, such as a check. */
 @Serializable
-data class SavedTest(val file: String? = null, val error: String? = null)
+data class SavedTest(val file: String? = null, val error: String? = null, val warning: String? = null)
 
 /** A flow to play: a file, or its YAML. */
 @Serializable

@@ -6,6 +6,7 @@ import dev.dockside.core.mcp.ToolError
 import dev.dockside.mcp.DocksideTools.bool
 import dev.dockside.mcp.DocksideTools.str
 import dev.dockside.mcp.DocksideTools.tool
+import dev.dockside.testing.Flow
 import dev.dockside.testing.FlowPlayer
 import dev.dockside.testing.FlowRecorder
 import dev.dockside.testing.FlowYaml
@@ -88,7 +89,8 @@ object FlowTools {
             throw ToolError("${file.name} exists already. Choose another name, or give overwrite to replace it.")
         }
         recorder.draft = null
-        return "Saved ${file.path} with ${steps(steps.size)}. Play it from the start with rn_flow_run, name ${file.name}."
+        return "Saved ${file.path} with ${steps(steps.size)}. Play it from the start with rn_flow_run, name ${file.name}." +
+            Flow(null, steps).warning?.let { "\nWarning: $it" }.orEmpty()
     }
 
     private suspend fun run(ctx: DocksideContext, name: String): String {
@@ -103,7 +105,7 @@ object FlowTools {
         DocksideTools.requireInput(ctx)
         val result = recorder.run(flow)
         if (!result.passed) throw WaitTools.NotMet("${file.name} failed.\n" + result.log.joinToString("\n"))
-        return "${file.name} passed.\n" + result.log.joinToString("\n")
+        return "${file.name} passed.\n" + result.log.joinToString("\n") + flow.warning?.let { "\nWarning: $it" }.orEmpty()
     }
 
     private fun about(file: File): String {

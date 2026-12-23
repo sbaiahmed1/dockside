@@ -636,7 +636,7 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
                     com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file)?.let {
                         com.intellij.openapi.fileEditor.OpenFileDescriptor(project, it).navigate(true)
                     }
-                    statusLabel.text = "Saved ${file.name} (${recorder.steps.value.size} steps)."
+                    statusLabel.text = "Saved ${file.name} (${recorder.steps.value.size} steps)." + dev.dockside.testing.Flow(null, recorder.steps.value).warning?.let { " $it" }.orEmpty()
                 }
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
             })
