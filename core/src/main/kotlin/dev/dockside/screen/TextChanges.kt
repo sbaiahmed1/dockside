@@ -50,17 +50,23 @@ object TextChanges {
             if (abs(a.x - b.x) > SAME || abs(a.y - b.y) > SAME) ", moved by ${three(b.x - a.x)},${three(b.y - a.y)}" else ""
         // A larger heading moves all that is under it by the same: one line, not twenty.
         val moved = (placed - resized.toSet()).groupBy { (a, b) -> three(b.x - a.x) to three(b.y - a.y) }
-        for ((by, those) in moved) lines += "moved by ${by.first},${by.second}: ${those.joinToString { quoted(it.second.text) }.let { if (those.size > MAX_NAMES) those.take(MAX_NAMES).joinToString { p -> quoted(p.second.text) } + " and ${those.size - MAX_NAMES} more" else it }}"
+        for ((by, those) in moved) lines += "moved by ${by.first},${by.second}: ${names(those.map { it.second })}"
         for (b in new) lines += "appeared: ${quoted(b.text)} ${at(b)}"
         for (a in old) lines += "gone: ${quoted(a.text)} ${at(a)}"
         (reworded + placed).forEach { explained += it.first.frame; explained += it.second.frame }
         (new + old).forEach { explained += it.frame }
 
-        // The same text in the same place, though its pixels changed. The smallest, not the card or the button around it.
+        // The same text in the same place, though its pixels changed: all that lie in a region, such as when the whole
+        // screen turned dark, or else the smallest around it, not the card or the button around that.
         val left = regions.filterNot { r -> explained.any { touches(it, r) } }
-        val looks = left.map { r -> r to still.map { it.second }.filter { covers(r, it.frame) || covers(it.frame, r) }.minByOrNull { it.width * it.height } }
-        for (item in looks.mapNotNull { it.second }.distinct()) lines += "looks different: ${quoted(item.text)} ${at(item)}"
-        for ((r, item) in looks) if (item == null) lines += "no text there: ${three(r.x + r.width / 2)},${three(r.y + r.height / 2)} size ${three(r.width)}x${three(r.height)}"
+        val looks = left.map { r ->
+            val texts = still.map { it.second }
+            r to texts.filter { covers(r, it.frame) }.ifEmpty { listOfNotNull(texts.filter { covers(it.frame, r) }.minByOrNull { it.width * it.height }) }
+        }
+        val different = looks.flatMap { it.second }.distinct()
+        if (different.size > MAX_NAMES) lines += "look different: ${names(different)}"
+        else for (item in different) lines += "looks different: ${quoted(item.text)} ${at(item)}"
+        for ((r, items) in looks) if (items.isEmpty()) lines += "no text there: ${three(r.x + r.width / 2)},${three(r.y + r.height / 2)} size ${three(r.width)}x${three(r.height)}"
         return if (lines.size <= MAX_LINES) lines else lines.take(MAX_LINES) + "and ${lines.size - MAX_LINES} more"
     }
 
@@ -69,6 +75,8 @@ object TextChanges {
     private fun touches(a: NormalizedRect, b: NormalizedRect) = minOf(a.x + a.width, b.x + b.width) > maxOf(a.x, b.x) && minOf(a.y + a.height, b.y + b.height) > maxOf(a.y, b.y)
     private fun covers(outer: NormalizedRect, inner: NormalizedRect) =
         inner.x >= outer.x - SAME && inner.y >= outer.y - SAME && inner.x + inner.width <= outer.x + outer.width + SAME && inner.y + inner.height <= outer.y + outer.height + SAME
+
+    private fun names(items: List<ScreenTextItem>) = items.take(MAX_NAMES).joinToString { quoted(it.text) } + if (items.size > MAX_NAMES) " and ${items.size - MAX_NAMES} more" else ""
 
     private fun quoted(text: String) = "\"" + (if (text.length > MAX_TEXT) text.take(MAX_TEXT) + "…" else text).replace("\"", "'") + "\""
     private fun at(i: ScreenTextItem) = "at ${three(i.x + i.width / 2)},${three(i.y + i.height / 2)}"

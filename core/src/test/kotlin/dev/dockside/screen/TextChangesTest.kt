@@ -44,6 +44,14 @@ class TextChangesTest {
     }
 
     @Test
+    fun `when the whole screen looks different all its texts do`() {
+        val same = (1..7).map { item("Row $it", it * 0.1) }
+        val all = NormalizedRect(0.0, 0.0, 1.0, 1.0)
+        assertEquals(listOf("look different: \"Row 1\", \"Row 2\", \"Row 3\", \"Row 4\", \"Row 5\" and 2 more"), changes(same, same, all))
+        assertEquals(listOf("looks different: \"Row 1\" at 0.300,0.120", "looks different: \"Row 2\" at 0.300,0.220"), changes(same.take(2), same.take(2), all))
+    }
+
+    @Test
     fun `a change that no text explains is said to be one of looks, or of no text`() {
         val same = listOf(item("Card", 0.2, height = 0.3), item("Price", 0.3), item("Footer", 0.9))
         assertEquals(listOf("looks different: \"Price\" at 0.300,0.320", "no text there: 0.500,0.750 size 0.200x0.100"),
