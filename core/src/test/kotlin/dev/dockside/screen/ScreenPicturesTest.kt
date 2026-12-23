@@ -93,6 +93,12 @@ class ScreenPicturesTest {
             runBlocking { pictures.save("home") }.first.parentFile.name
         }
         assertEquals(3, folders.toSet().size)
+        val names = listOf("Pixel (A)", "Pixel [A]", "Pixel A").map { name ->
+            pictures.device = { DeviceDescriptor("x", name, DevicePlatform.ANDROID, "API 34", running = true) }
+            runBlocking { pictures.save("home") }.first.parentFile.name
+        }
+        assertEquals("$names", 3, names.toSet().size)
+        assertEquals("Pixel_A", names[2])
         assertEquals("shared by name", "Pixel", folders[2])
     }
 
@@ -109,7 +115,7 @@ class ScreenPicturesTest {
     }
 
     @Test
-    fun `a save that fails leaves no picture with another one's mask`() {
+    fun `a save that fails leaves the old picture with its mask`() {
         shows(picture { fillRect(100, 400, 20, 20) }, picture { fillRect(140, 400, 20, 20) })
         val (file, _) = runBlocking { pictures.save("spinner") }
         val masks = File(file.parentFile, "moving")
@@ -120,7 +126,10 @@ class ScreenPicturesTest {
         } finally {
             masks.setWritable(true)
         }
-        assertTrue(failure("spinner").startsWith("No picture is saved as spinner"))
+        shows(picture { fillRect(105, 400, 10, 20) })
+        val same = compare("spinner")
+        assertTrue(same.regions.isEmpty() && same.moving > 0)
+        assertEquals("nothing half written", listOf("moving", file.name), file.parentFile.list()!!.sorted())
     }
 
     @Test
