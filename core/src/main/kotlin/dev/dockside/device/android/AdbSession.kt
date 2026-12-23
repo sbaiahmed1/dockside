@@ -119,6 +119,8 @@ class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val ad
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             docksideLog().info("${device.name}: $command failed", e)
+            // Whoever sent it must not take it for done.
+            throw e
         }
     }
 

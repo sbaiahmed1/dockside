@@ -157,6 +157,9 @@ class FlowRecorder(private val ctx: DocksideContext) {
     /** The steps an agent played and kept, for the flow it is recording; null when it records none. Apart from what a person records. */
     @Volatile var draft: List<Step>? = null
 
+    /** Held while [draft] is worked on: an agent may send its next steps before the last are done. */
+    val drafting = Mutex()
+
     // ---- Files ----
 
     fun yaml(appId: String?, steps: List<Step> = _steps.value): String = FlowYaml.write(appId, steps)
@@ -187,8 +190,8 @@ class FlowRecorder(private val ctx: DocksideContext) {
         return file
     }
 
-    /** Plays [steps] on the selected device through Dockside's input. */
-    suspend fun run(steps: List<Step>, progress: (String) -> Unit = {}): FlowPlayer.Result = FlowPlayer(ctx).run(steps, progress)
+    /** Plays a flow on the selected device through Dockside's input. */
+    suspend fun run(flow: Flow, progress: (String) -> Unit = {}): FlowPlayer.Result = FlowPlayer(ctx).run(flow, progress)
 
     /** The Maestro CLI, when installed (~/.maestro/bin or on the PATH). */
     fun maestro(): File? = listOfNotNull(

@@ -647,7 +647,7 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
                     val descriptor = com.intellij.openapi.fileChooser.FileChooserDescriptorFactory.createSingleFileDescriptor("yaml")
                     val chosen = com.intellij.openapi.fileChooser.FileChooser.chooseFile(descriptor, project, dir) ?: return
                     uiScope.launch {
-                        val result = recorder.run(recorder.parse(String(chosen.contentsToByteArray()))) { statusLabel.text = "Running ${chosen.name}: $it" }
+                        val result = recorder.run(dev.dockside.testing.FlowYaml.read(String(chosen.contentsToByteArray()))) { statusLabel.text = "Running ${chosen.name}: $it" }
                         statusLabel.text = if (result.passed) "${chosen.name} passed (${result.log.size} steps)." else "${chosen.name} failed: ${result.log.last()}"
                     }
                 }

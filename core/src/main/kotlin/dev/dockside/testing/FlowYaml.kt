@@ -17,7 +17,7 @@ data class Flow(val appId: String?, val steps: List<Step>) {
  */
 object FlowYaml {
     /** Options that change how Maestro reports or retries a step, not what it does. */
-    private val HARMLESS = setOf("label", "retryTapIfNoChange", "waitToSettleTimeoutMs")
+    private val HARMLESS = setOf("label", "waitToSettleTimeoutMs")
     private val HEADER = setOf("appId", "name", "tags")
     /** What [Step.PressKey] can press, as Maestro names it. */
     val KEYS = setOf("enter", "tab", "backspace", "home", "back", "lock", "volume up", "volume down")
@@ -79,11 +79,8 @@ object FlowYaml {
     private fun step(command: String, value: Any?): Step = when (command) {
         "tapOn", "longPressOn" -> {
             val long = command == "longPressOn"
-            if (value is String) Step.TapOn(text = value, long = long)
-            else options(value, "text", "id", "point").let { o ->
-                if (o.isEmpty() || ("point" in o && o.size > 1)) throw Unknown()
-                Step.TapOn(o["text"], o["id"], o["point"]?.let(::point), long)
-            }
+            if (value is Map<*, *> && "point" in value) Step.TapOn(point = point(options(value, "point").getValue("point")), long = long)
+            else selector(value).let { (text, id) -> Step.TapOn(text, id, long = long) }
         }
         "inputText" -> Step.InputText(value as? String ?: options(value, "text")["text"] ?: throw Unknown())
         "eraseText" -> Step.EraseText(when (value) {
@@ -129,11 +126,10 @@ object FlowYaml {
         }
     }
 
-    /** The text and the test ID that name an element. */
+    /** The text and the test ID that name an element; a blank one would name them all. */
     private fun selector(value: Any?): Pair<String?, String?> {
-        if (value is String) return value to null
-        val o = options(value, "text", "id")
-        if (o.isEmpty()) throw Unknown()
+        val o = if (value is String) mapOf("text" to value) else options(value, "text", "id")
+        if (o.isEmpty() || o.values.any { it.isBlank() }) throw Unknown()
         return o["text"] to o["id"]
     }
 
@@ -209,6 +205,8 @@ object FlowYaml {
             val c = text[i]
             when {
                 quote == '"' && c == '\\' -> i++
+                // Two are one quote, inside single ones.
+                quote == '\'' && c == quote && text.getOrNull(i + 1) == quote -> i++
                 quote != null -> if (c == quote) quote = null
                 // An apostrophe inside a word opens nothing.
                 (c == '"' || c == '\'') && text.take(i).trimEnd().lastOrNull() in setOf(null, ',', ':') -> quote = c
@@ -264,6 +262,7 @@ object FlowYaml {
             val c = line[i]
             when {
                 quote == '"' && c == '\\' -> i++
+                quote == '\'' && c == quote && line.getOrNull(i + 1) == quote -> i++
                 quote != null -> if (c == quote) quote = null
                 c == '#' && (i == 0 || line[i - 1].isWhitespace()) -> return line.take(i)
                 (c == '"' || c == '\'') && (i == 0 || line[i - 1] in " \t{,:") -> quote = c
