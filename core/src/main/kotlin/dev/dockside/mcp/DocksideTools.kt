@@ -437,7 +437,7 @@ object DocksideTools {
                 if (result.moving > 0.0) " ${percent(result.moving)} of the screen moves by itself and was left out." else ""
             if (result.regions.isEmpty()) return ToolOutput("The same as $name.$still")
             // The agent may open it, so it stays; the next comparison with the same picture replaces it.
-            val file = java.io.File(System.getProperty("java.io.tmpdir"), "dockside-compare-%08x.png".format(result.saved.path.hashCode())).also { it.deleteOnExit() }
+            val file = ScreenPictures.resultOf(result.saved)
             javax.imageio.ImageIO.write(result.marked, "png", file)
             return ToolOutput(buildString {
                 append("${percent(result.share)} of the screen differs from $name, in ${result.regions.size} place${if (result.regions.size == 1) "" else "s"} (middle and size, as fractions of the screen):")
