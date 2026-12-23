@@ -133,6 +133,14 @@ class ScreenPicturesTest {
     }
 
     @Test
+    fun `each saved picture has its own result`() {
+        val (a, b) = listOf("Aa.png", "BB.png").map { ScreenPictures.resultOf(File("/p", it)) }
+        assertEquals("the same for Java's hashCode", "Aa".hashCode(), "BB".hashCode())
+        assertTrue(a != b && a.parentFile == b.parentFile)
+        assertEquals(a, ScreenPictures.resultOf(File("/p", "Aa.png")))
+    }
+
+    @Test
     fun `a device selected meanwhile is not compared with the first one's picture`() {
         shows(picture())
         runBlocking { pictures.save("home") }

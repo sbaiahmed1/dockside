@@ -19,6 +19,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.security.MessageDigest
 import java.util.BitSet
 import java.util.UUID
 import javax.imageio.ImageIO
@@ -64,7 +65,7 @@ class ScreenPictures(private val ctx: DocksideContext) {
     }
 
     /** A few characters that tell [text] from another. */
-    private fun short(text: String) = "%08x".format(text.hashCode())
+    private fun short(text: String) = digest(text).take(8)
 
     private fun plain(name: String) = name.trim().replace(Regex("[^A-Za-z0-9._-]"), "_")
 
@@ -153,6 +154,14 @@ class ScreenPictures(private val ctx: DocksideContext) {
     private fun mask(picture: File) = File(picture.parentFile, "$MOVING/${picture.name}")
 
     companion object : ServiceKey<ScreenPictures>(::ScreenPictures) {
+        /** Where outlined pictures go: made by this program for its user alone, and gone when it ends. */
+        private val results: File by lazy { Files.createTempDirectory("dockside-compare-").toFile().also { it.deleteOnExit() } }
+
+        /** The file for the outlined result of comparing with [saved], which the next one replaces. */
+        fun resultOf(saved: File): File = File(results, digest(saved.path).take(32) + ".png").also { it.deleteOnExit() }
+
+        private fun digest(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
         private const val MOVING = "moving"
         private const val MOVES_WITHIN_MS = 700L
         /** Less than between white and the light grey of a card, more than the noise of a compressed picture. */
