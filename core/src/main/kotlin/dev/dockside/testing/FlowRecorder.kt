@@ -17,6 +17,7 @@ import dev.dockside.runtime.RuntimeBridge
 import dev.dockside.screen.ElementQuery
 import dev.dockside.screen.ScreenReader
 import dev.dockside.screen.ScreenText
+import dev.dockside.secrets.Secrets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -92,7 +93,8 @@ class FlowRecorder(private val ctx: DocksideContext) {
         looking = scope.launch(Dispatchers.IO) {
             while (true) {
                 val at = System.currentTimeMillis()
-                ScreenReader.getInstance(ctx).read()?.let { seen = it to at }
+                // Nothing rather than the screen before, when it cannot be read.
+                seen = ScreenReader.getInstance(ctx).read()?.let { it to at }
                 delay(LOOK_EVERY_MS)
             }
         }
@@ -124,7 +126,9 @@ class FlowRecorder(private val ctx: DocksideContext) {
         val point = event.points.single()
         when (event.phase) {
             // A screen read while the last action was still changing it is not the one that is tapped.
-            TouchPhase.DOWN -> down = Down(point, System.currentTimeMillis(), seen?.takeIf { it.second > changedAt + SETTLE_MS }?.first)
+            TouchPhase.DOWN -> System.currentTimeMillis().let { now ->
+                down = Down(point, now, seen?.takeIf { it.second > changedAt + SETTLE_MS && now - it.second < STALE_MS }?.first)
+            }
             TouchPhase.MOVE -> {}
             TouchPhase.UP -> {
                 val (start, at, screen) = down?.let { Triple(it.point, it.at, it.screen) } ?: return
@@ -181,7 +185,9 @@ class FlowRecorder(private val ctx: DocksideContext) {
         fun only(query: ElementQuery) = ScreenText.apart(visible.filter(query::matches)).size == 1
         // The button rather than the text in it, but not what lies behind it all.
         fun button(e: NativeElement) = e.interactive && e.frame.width * e.frame.height < 0.25
-        for (e in under.filter(::button) + under.filterNot(::button)) {
+        val asked = under.filter(::button) + under.filterNot(::button)
+        // What lies around it may have a name that it has not, but is tapped in its own middle, which must be on it.
+        for (e in asked.filter { ScreenText.contains(asked.first(), ScreenText.middle(it)) }) {
             val id = e.identifier.takeIf { it.isNotBlank() }?.let(FlowYaml::idPattern)
             if (id != null && only(ElementQuery(id = id, whole = true))) return id to null
             val text = e.label.replace('\n', ' ').trim()
@@ -196,10 +202,11 @@ class FlowRecorder(private val ctx: DocksideContext) {
             RuntimeBridge.getInstance(ctx).callAsync("describeAt", buildJsonObject { put("x", point.x); put("y", point.y) })
         }.getOrNull() as? JsonObject ?: return null
         val id = (raw["id"] as? JsonPrimitive)?.contentOrNull
-        val text = (raw["label"] as? JsonPrimitive)?.contentOrNull ?: (raw["text"] as? JsonPrimitive)?.contentOrNull
+        // Hidden as in what the platform tells.
+        val text = ((raw["label"] as? JsonPrimitive)?.contentOrNull ?: (raw["text"] as? JsonPrimitive)?.contentOrNull)?.let { Secrets.of(ctx).hide(it) }
         return when {
             id != null -> id to null
-            !text.isNullOrBlank() && text.length <= MAX_NAME -> null to text
+            !text.isNullOrBlank() && text.length <= MAX_NAME -> null to FlowYaml.withVariables(text)
             else -> null
         }
     }
@@ -214,7 +221,15 @@ class FlowRecorder(private val ctx: DocksideContext) {
 
     // ---- Files ----
 
-    fun yaml(appId: String?, steps: List<Step> = _steps.value): String = FlowYaml.write(appId, steps)
+    fun yaml(appId: String?, steps: List<Step> = _steps.value): String = FlowYaml.write(appId, steps.map { if (it is Step.InputText) Step.InputText(named(it.text)) else it })
+
+    /** [typed] with a secret that a person typed as it is by its name. */
+    private fun named(typed: String): String {
+        val secrets = Secrets.of(ctx)
+        val hidden = secrets.hide(typed)
+        // What only looks like it, such as in capitals, is another text.
+        return if (hidden != typed && secrets.fill(hidden) == typed) FlowYaml.withVariables(hidden) else typed
+    }
 
     /** The steps of a flow, with [Step.Unsupported] for each that Dockside cannot play. */
     fun parse(yaml: String): List<Step> = FlowYaml.read(yaml).steps
@@ -270,6 +285,8 @@ class FlowRecorder(private val ctx: DocksideContext) {
         private const val LOOK_EVERY_MS = 250L
         /** How long an action may take to change the screen. */
         private const val SETTLE_MS = 300L
+        /** A screen read longer ago may be another one by now. */
+        private const val STALE_MS = 3_000L
         private const val MAX_NAME = 100
     }
 }
