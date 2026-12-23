@@ -330,7 +330,7 @@ class AppRunner(private val ctx: DocksideContext) {
                     Simctl.writeAppDefault(device.id, appId, "RCT_jsLocation", "-string", "127.0.0.1:$port")
                     Simctl.writeAppDefault(device.id, appId, "RCT_packager_scheme", "-string", scheme(port))
                 }.onFailure { docksideLog().info("Could not store the bundler location", it) }
-                if (Simctl.exposeApps(device.id)) docksideLog().info("Turned on what lets ${device.name}'s apps tell what they show")
+                Simctl.exposeApps(device.id).takeIf { it != Simctl.Exposure.ON }?.let { docksideLog().info("${device.name}'s apps were kept from telling what they show: $it") }
                 launchedAt = System.currentTimeMillis()
                 Simctl.launch(device.id, appId, listOf("-RCT_jsLocation", "127.0.0.1:$port", "-RCT_packager_scheme", scheme(port)))
                 devClientUrl("127.0.0.1", port)?.let { url -> runCatching { Simctl.openUrl(device.id, url) }.onFailure { docksideLog().info("Could not open $url", it) } }

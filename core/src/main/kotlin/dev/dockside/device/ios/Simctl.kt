@@ -116,17 +116,31 @@ object Simctl {
     /**
      * Turns on what makes apps tell the accessibility API what they show, for those started from now on. Simulators
      * have it on, but XCUITest, and so Maestro, leaves it off when it is done: every app started after that looks
-     * empty. Returns whether it was off.
+     * empty. A simulator that does not answer in a few seconds is taken to have it on.
      */
-    suspend fun exposeApps(udid: String): Boolean = try {
-        isOff(Cli.run("xcrun", "simctl", "spawn", udid, "defaults", "read", ACCESSIBILITY, APPS_EXPOSED, timeout = 15.seconds)) &&
-            Cli.run("xcrun", "simctl", "spawn", udid, "defaults", "write", ACCESSIBILITY, APPS_EXPOSED, "-bool", "true", timeout = 15.seconds).ok
+    suspend fun exposeApps(udid: String): Exposure = try {
+        when {
+            !isOff(Cli.run("xcrun", "simctl", "spawn", udid, "defaults", "read", ACCESSIBILITY, APPS_EXPOSED, timeout = 4.seconds)) -> Exposure.ON
+            turnOn(udid) -> Exposure.TURNED_ON
+            else -> Exposure.OFF
+        }
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
         // No reason not to start the app.
+        Exposure.ON
+    }
+
+    private suspend fun turnOn(udid: String): Boolean = try {
+        Cli.run("xcrun", "simctl", "spawn", udid, "defaults", "write", ACCESSIBILITY, APPS_EXPOSED, "-bool", "true", timeout = 4.seconds).ok
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
         false
     }
+
+    /** What [exposeApps] found: it was on, it was off and is on now, or it is off and cannot be turned on. */
+    enum class Exposure { ON, TURNED_ON, OFF }
 
     /** Never set is on, as is a simulator that cannot be asked. */
     internal fun isOff(read: Cli.Result): Boolean = read.ok && read.stdout.trim() == "0"

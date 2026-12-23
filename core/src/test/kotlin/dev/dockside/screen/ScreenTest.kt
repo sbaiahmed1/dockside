@@ -2,6 +2,7 @@ package dev.dockside.screen
 
 import dev.dockside.a11y.NativeAccessibility
 import dev.dockside.a11y.NativeElement
+import dev.dockside.device.ios.Simctl
 import dev.dockside.core.mcp.McpSession
 import dev.dockside.core.testContext
 import dev.dockside.inspector.NormalizedRect
@@ -215,11 +216,17 @@ class ScreenTest {
         try {
             val reader = ScreenReader.getInstance(ctx)
             reader.source = { emptyList() }
-            var off = true
-            reader.hidden = { off.also { off = false } }
-            val first = kotlinx.coroutines.runBlocking { reader.describe() }
-            assertTrue(first, first.endsWith("It is on again: start the app again with rn_run_app."))
-            assertTrue(kotlinx.coroutines.runBlocking { reader.describe() }.endsWith("nothing on it has a label or a role. Use rn_screenshot to see it."))
+            var now = Simctl.Exposure.TURNED_ON
+            var launched = 0L
+            reader.exposure = { now.also { now = Simctl.Exposure.ON } }
+            reader.launchedAt = { launched }
+            fun told() = kotlinx.coroutines.runBlocking { reader.describe() }
+            assertTrue(told().endsWith("It is on again: start the app again with rn_run_app."))
+            assertTrue("the app that runs still tells nothing", told().endsWith("It is on again: start the app again with rn_run_app."))
+            launched = System.currentTimeMillis() + 1
+            assertTrue(told().endsWith("nothing on it has a label or a role. Use rn_screenshot to see it."))
+            now = Simctl.Exposure.OFF
+            assertTrue(told().contains("Dockside could not turn it on. Run: xcrun simctl spawn"))
         } finally {
             ctx.close()
         }

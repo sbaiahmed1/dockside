@@ -10,6 +10,7 @@ import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
 import dev.dockside.device.ios.Devicectl
 import dev.dockside.device.ios.Simctl
+import dev.dockside.project.AppRunner
 import dev.dockside.secrets.Secrets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -33,9 +34,24 @@ class ScreenReader(private val ctx: DocksideContext) {
     }
 
     /** For a screen with nothing on it: whether the simulator kept its apps from telling, which is put right for those started next. Replaced in tests. */
-    internal var hidden: suspend () -> Boolean = {
+    internal var exposure: suspend () -> Simctl.Exposure = {
         val device = DeviceManager.getInstance(ctx).session.value?.device
-        device != null && device.platform == DevicePlatform.IOS && !Devicectl.isPhysical(device) && Simctl.exposeApps(device.id)
+        if (device != null && device.platform == DevicePlatform.IOS && !Devicectl.isPhysical(device)) Simctl.exposeApps(device.id) else Simctl.Exposure.ON
+    }
+    internal var launchedAt: () -> Long = { AppRunner.getInstance(ctx).launchedAt }
+
+    /** The device whose apps were found to tell nothing, and when: so does the one that runs until it is started again. */
+    @Volatile private var silent: Pair<String, Long>? = null
+
+    /** Why [device] shows nothing at all, when it is the simulator's doing. */
+    private suspend fun whyEmpty(device: String): String? {
+        val why = "Screen: the app does not tell what it shows, because the simulator had that turned off (Maestro and XCUITest leave it so)."
+        when (exposure()) {
+            Simctl.Exposure.OFF -> return "$why Dockside could not turn it on. Run: xcrun simctl spawn $device defaults write com.apple.Accessibility ApplicationAccessibilityEnabled -bool true, then start the app again with rn_run_app."
+            Simctl.Exposure.TURNED_ON -> silent = device to System.currentTimeMillis()
+            Simctl.Exposure.ON -> {}
+        }
+        return silent?.takeIf { it.first == device && launchedAt() <= it.second }?.let { "$why It is on again: start the app again with rn_run_app." }
     }
 
     private val memory = ScreenMemory()
@@ -94,9 +110,8 @@ class ScreenReader(private val ctx: DocksideContext) {
     /** The settled screen for the agent that is calling: whole, or only what changed since what it was last sent. */
     suspend fun describe(whole: Boolean = false, atLeastMs: Long = 0, acted: Boolean = true): String {
         val screen = settled(atLeastMs = atLeastMs, firstMs = FIRST_READ_MS, acted = acted) ?: return "Screen: could not be read. Use rn_screenshot."
-        if (screen.lines.isEmpty() && hidden()) return "Screen: the app does not tell what it shows, because the simulator had that turned off (Maestro and XCUITest leave it so). " +
-            "It is on again: start the app again with rn_run_app."
         val device = DeviceManager.getInstance(ctx).session.value?.device?.id.orEmpty()
+        if (screen.lines.isEmpty()) whyEmpty(device)?.let { return it }
         return memory.answer(currentCoroutineContext()[McpSession]?.id, device, screen, whole)
     }
 
