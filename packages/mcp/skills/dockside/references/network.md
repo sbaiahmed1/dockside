@@ -12,7 +12,8 @@
    Both act on `fetch` and `XMLHttpRequest` only: requests that native code makes, such as images, go on as before.
    `rules` replaces every rule there is, and the list does not show their bodies, so you cannot put them back. Call
    `rn_network_mocks` without `rules` first: if it lists any, they are the user's, so ask before you replace them.
-5. When you are done, let go of each paused request with `rn_network_release`: removing its rule does not, and it fails
-   after 5 minutes. Then remove your rules (`rules` as `[]`) and restore the network, or the next run is misleading.
+5. When you are done, end each paused request with `rn_network_release` and `proceed` false: removing its rule does not end
+   it. The default sends it on to the server, so ask the user first when it writes. Then remove your rules (`rules` as
+   `[]`) and restore the network, or the next run is misleading.
 
 To check that nothing is sent, such as analytics without consent, use `rn_await_request` for its absence.
