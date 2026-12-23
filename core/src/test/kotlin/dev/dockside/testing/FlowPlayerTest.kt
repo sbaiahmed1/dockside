@@ -18,6 +18,7 @@ import dev.dockside.screen.ElementQuery
 import dev.dockside.screen.ScreenReader
 import dev.dockside.testing.FlowRecorder.Step
 import java.awt.image.BufferedImage
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -112,6 +113,26 @@ class FlowPlayerTest {
             swipe.cancelAndJoin()
         }
         assertEquals("where it had got to", input.dropLast(1).last().removePrefix("MOVE "), input.last().removePrefix("UP "))
+    }
+
+    @Test
+    fun `a secret on the screen is found by its name, and is no proof of its absence`() {
+        File(ctx.root!!, ".env.local").writeText("DOCKSIDE_SECRET_CITY=Grenoble\nDOCKSIDE_SECRET_PIN=42\n")
+        shows(element("Hello Grenoble (38)"), element("42", y = 0.3))
+        assertNull(play(Step.AssertVisible("Hello \${CITY} (38)")))
+        assertNull(play(Step.AssertVisible("Hello \${CITY}.*")))
+        assertNull("too short to be hidden", play(Step.AssertVisible("\${PIN}")))
+        val message = failure(Step.WaitUntil(false, ".*\${CITY}.*", null, 200))
+        assertTrue(message, message.startsWith("Still on the screen") && "Grenoble" !in message)
+    }
+
+    @Test
+    fun `a long swipe takes as long as asked`() {
+        shows(element("Save"))
+        val start = System.nanoTime()
+        play(Step.Swipe(TouchPoint(0.5, 0.9), TouchPoint(0.5, 0.1), 4_000))
+        assertTrue((System.nanoTime() - start) / 1_000_000 >= 4_000)
+        assertTrue(input.count { it.startsWith("MOVE") } <= 200)
     }
 
     @Test

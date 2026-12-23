@@ -114,6 +114,9 @@ class Secrets internal constructor(
         const val LONG = 6
         private val PLACEHOLDER = Regex("""\{\{\s*secret:([A-Za-z0-9_]+)\s*\}\}""")
 
+        /** [pattern] with each `{{secret:NAME}}` in it matching itself. */
+        fun escaped(pattern: String): String = PLACEHOLDER.replace(pattern) { Regex.escape(it.value) }
+
         fun hasPlaceholder(text: String): Boolean = PLACEHOLDER.containsMatchIn(text)
 
         /** The file of secrets for every project. */

@@ -11,6 +11,7 @@ import dev.dockside.testing.FlowRecorder
 import dev.dockside.testing.FlowYaml
 import dev.dockside.testing.FlowRecorder.Step
 import java.io.File
+import java.nio.file.FileAlreadyExistsException
 import kotlinx.coroutines.sync.withLock
 
 /** Maestro flows for agents: a step is kept once it worked on the device, so what is saved has passed. */
@@ -81,8 +82,11 @@ object FlowTools {
         if (name.isEmpty()) throw ToolError("Give the flow a name.")
         if (steps.isEmpty()) throw ToolError("No step was kept, so there is nothing to save.")
         val file = recorder.file(name) ?: throw ToolError("No project is open.")
-        if (file.exists() && !overwrite) throw ToolError("${file.name} exists already. Choose another name, or give overwrite to replace it.")
-        recorder.save(name, steps)
+        try {
+            recorder.save(name, steps, overwrite)
+        } catch (e: FileAlreadyExistsException) {
+            throw ToolError("${file.name} exists already. Choose another name, or give overwrite to replace it.")
+        }
         recorder.draft = null
         return "Saved ${file.path} with ${steps(steps.size)}. Play it from the start with rn_flow_run, name ${file.name}."
     }
