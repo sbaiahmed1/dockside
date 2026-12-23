@@ -1062,7 +1062,7 @@ class PluginFeaturesIntegrationTest : BasePlatformTestCase() {
                     show("PerfLab")
                     show("FormLab")
                     assertTrue("fresh form", runBlocking { a11y.audit() }!!.focus.none { it.label == "Saved: Ada" })
-                    val result = runBlocking { recorder.run(recorder.parse(file.readText())) { println("Flow: $it") } }
+                    val result = runBlocking { recorder.run(dev.dockside.testing.FlowYaml.read(file.readText())) { println("Flow: $it") } }
                     println("Flow result: ${result.log}")
                     println("Flow: after the run " + runBlocking { a11y.audit() }!!.focus.map { it.announcement })
                     assertTrue("passed: ${result.log}", result.passed)

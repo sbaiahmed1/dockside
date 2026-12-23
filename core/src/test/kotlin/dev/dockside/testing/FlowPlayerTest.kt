@@ -20,6 +20,9 @@ import java.awt.image.BufferedImage
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -93,6 +96,17 @@ class FlowPlayerTest {
     }
 
     @Test
+    fun `lifts the finger when it is stopped`() {
+        shows(element("Save"))
+        runBlocking {
+            val press = launch { FlowPlayer(ctx, devices).play(Step.TapOn("Save", long = true)) }
+            while (input.isEmpty()) delay(10)
+            press.cancelAndJoin()
+        }
+        assertEquals(listOf("DOWN 0.20,0.12", "UP 0.20,0.12"), input)
+    }
+
+    @Test
     fun `says why a step failed`() {
         shows(element("Terms", y = 1.4), element("Total"))
         assertEquals("not found: text \"Pay\".", failure(Step.TapOn("Pay")))
@@ -108,7 +122,7 @@ class FlowPlayerTest {
     @Test
     fun `plays nothing when there is a step it cannot play`() {
         val played = mutableListOf<String>()
-        val result = runBlocking { FlowPlayer(ctx).run(listOf(Step.Back, Step.Unsupported("runFlow: a.yaml", 7))) { played += it } }
+        val result = runBlocking { FlowPlayer(ctx).run(Flow(null, listOf(Step.Back, Step.Unsupported("runFlow: a.yaml", 7)))) { played += it } }
         assertFalse(result.passed)
         assertEquals("Nothing was played, because Dockside cannot play \"runFlow: a.yaml\" (line 7). Maestro can: maestro test <the file>", result.log.single())
         assertTrue(played.isEmpty())
@@ -117,7 +131,7 @@ class FlowPlayerTest {
     @Test
     fun `fails without a device instead of passing`() {
         for (step in listOf(Step.Back, Step.TapOn("Go"), Step.InputText("a"), Step.AssertNotVisible("Go"), Step.LaunchApp(), Step.WaitForStill(100))) {
-            val result = runBlocking { FlowPlayer(ctx).run(listOf(step)) }
+            val result = runBlocking { FlowPlayer(ctx).run(Flow(null, listOf(step))) }
             assertFalse(result.passed)
             assertEquals("1. ${FlowYaml.line(step)}: no device is running.", result.log.single())
         }

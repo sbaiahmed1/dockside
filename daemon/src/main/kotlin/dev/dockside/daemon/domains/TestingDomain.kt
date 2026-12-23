@@ -16,6 +16,7 @@ import dev.dockside.device.DeviceManager
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RunState
 import dev.dockside.testing.FlowRecorder
+import dev.dockside.testing.FlowYaml
 import dev.dockside.testing.MirrorService
 import dev.dockside.testing.MirrorSync
 import kotlinx.coroutines.Dispatchers
@@ -77,10 +78,10 @@ class TestingDomain(private val context: () -> DocksideContext) : Domain {
                     ?: return@handle TestResult(false, emptyList(), "Could not read $f.")
             } ?: return@handle TestResult(false, emptyList(), "Give a file or the flow's YAML.")
             val r = recorder()
-            val steps = r.parse(yaml)
-            if (steps.isEmpty()) return@handle TestResult(false, emptyList(), "The flow has no steps Dockside can play.")
+            val flow = FlowYaml.read(yaml)
+            if (flow.steps.isEmpty()) return@handle TestResult(false, emptyList(), "The flow has no steps Dockside can play.")
             val name = p.file?.let { File(it).name } ?: "the flow"
-            val result = r.run(steps) { events?.send(TestingProtocol.progress, TestProgress("Running $name: $it")) }
+            val result = r.run(flow) { events?.send(TestingProtocol.progress, TestProgress("Running $name: $it")) }
             TestResult(result.passed, result.log)
         }
         connection.handle(TestingProtocol.getState) { recorder().let { TestRecording(it.recording.value, it.steps.value.size) } }

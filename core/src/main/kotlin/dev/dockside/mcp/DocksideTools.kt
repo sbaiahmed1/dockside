@@ -114,7 +114,7 @@ object DocksideTools {
         listOf(
             "rn_tap", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_run_app", "rn_reload",
             "rn_preview_show", "rn_accessibility_audit", "rn_app_size", "rn_send_push", "rn_record",
-            "rn_network_release", "rn_rotate", "rn_flow_record", "rn_flow_run",
+            "rn_network_release", "rn_rotate",
         ).forEach { put(it, acts) }
         put("rn_network_resend", ToolHints(readOnly = false, destructive = false, openWorld = true))
         // Overwrite or delete what the app or the project holds.
@@ -125,7 +125,8 @@ object DocksideTools {
         ).forEach { put(it, writes) }
         // Run the app's own code, which may do anything, including reach the network. A sequence may run
         // any of the tools above as a step, so it takes the hints of the riskiest.
-        listOf("rn_evaluate_js", "rn_app_command", "rn_sequence").forEach { put(it, ToolHints(readOnly = false, destructive = true, openWorld = true)) }
+        // So does a flow, whose steps are not known from the call.
+        listOf("rn_evaluate_js", "rn_app_command", "rn_sequence", "rn_flow_record", "rn_flow_run").forEach { put(it, ToolHints(readOnly = false, destructive = true, openWorld = true)) }
     }
 
     /** Offered up front, the way an agent sees and drives the device; the rest are found through tool search. */
@@ -278,6 +279,7 @@ object DocksideTools {
         tool.name, tool.description + " Answers with what is on the screen once it settles.",
         tool.params + bool("screen", "Answer with the screen afterwards (see rn_screen)", true),
     ) { ctx, args ->
+        if (onlyLists(tool.name, args)) return@DocksideTool tool.run(ctx, args)
         val output = try {
             tool.run(ctx, args)
         } catch (e: WaitTools.NotMet) {
@@ -305,6 +307,9 @@ object DocksideTools {
 
     private fun onlyLooks(tool: String) = HINTS[tool]?.readOnly == true || tool in OFF_DEVICE
 
+    /** A call that only tells which flows there are. */
+    private fun onlyLists(tool: String, args: ToolArgs) = tool == "rn_flow_run" && args.string("name").isBlank()
+
     private val leases = DeviceLeases()
 
     private fun inUse(device: DeviceDescriptor, lease: DeviceLeases.Lease) = ToolError(
@@ -322,6 +327,7 @@ object DocksideTools {
     ) { ctx, args ->
         // Steps that cannot be read are the sequence's to refuse.
         if (tool.name == "rn_sequence" && runCatching { parseSteps(args.string("steps")) }.getOrNull()?.all { onlyLooks(it.tool) } == true) return@DocksideTool tool.run(ctx, args)
+        if (onlyLists(tool.name, args)) return@DocksideTool tool.run(ctx, args)
         val session = currentCoroutineContext()[McpSession]
         // Clients that do not say who they are cannot be told apart, so they share one name.
         val id = session?.id ?: "unnamed"

@@ -210,7 +210,7 @@ On `examples/expo-app`:
   asked only on a device whose own tree cannot be read, since it also has the screens that lie under the one shown.
 - The platforms join the texts inside a button into one label ("Forward, Settings"). A recorded flow has the text that was
   tapped, so one part of a label is enough when nothing has the whole text; the log then says what Maestro needs.
-- `${NAME}` in a step is a secret's name (`secrets/Secrets.kt`), as Maestro takes it with `-e NAME=value`.
+- `${NAME}` in a text to type, an element's text or ID, or a link is a secret's name (`secrets/Secrets.kt`), as Maestro takes it with `-e NAME=value`.
 
 ## Gaps, risks, open questions
 

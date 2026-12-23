@@ -1294,7 +1294,7 @@
         },
         {
             "name": "rn_flow_record",
-            "description": "Records a UI test as a Maestro flow in the project's .maestro folder, which also runs in CI. start begins; step plays Maestro steps on the device and keeps those that pass; undo drops the last one; save writes the flow; cancel drops it. Begin with launchApp so that it always starts from the same screen, and check what the test is for with assertVisible. Answers with what is on the screen once it settles.",
+            "description": "Records a UI test as a Maestro flow in the project's .maestro folder, which also runs in CI. start begins; step plays Maestro steps on the device and keeps those that pass; undo drops the last one; save writes the flow; cancel drops it. Begin with launchApp, so that it does not depend on where the app is, and check what the test is for with assertVisible. Answers with what is on the screen once it settles.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -1329,8 +1329,8 @@
             },
             "annotations": {
                 "readOnlyHint": false,
-                "destructiveHint": false,
-                "openWorldHint": false
+                "destructiveHint": true,
+                "openWorldHint": true
             }
         },
         {
@@ -1354,8 +1354,8 @@
             },
             "annotations": {
                 "readOnlyHint": false,
-                "destructiveHint": false,
-                "openWorldHint": false
+                "destructiveHint": true,
+                "openWorldHint": true
             }
         }
     ]

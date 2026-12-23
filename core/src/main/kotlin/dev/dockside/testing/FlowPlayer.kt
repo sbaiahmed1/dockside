@@ -27,7 +27,9 @@ import dev.dockside.timeline.Lane
 import dev.dockside.timeline.TimelineService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -52,8 +54,9 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
     private val reader = ScreenReader.getInstance(ctx)
 
     /** Nothing is played when there is a step it cannot play: what comes after one that is left out proves nothing. */
-    suspend fun run(steps: List<Step>, progress: (String) -> Unit = {}): Result {
-        val unsupported = steps.filterIsInstance<Step.Unsupported>()
+    suspend fun run(flow: Flow, progress: (String) -> Unit = {}): Result {
+        val steps = flow.steps
+        val unsupported = flow.unsupported
         if (unsupported.isNotEmpty()) return Result(false, listOf(
             "Nothing was played, because Dockside cannot play ${unsupported.joinToString { "\"${it.text.take(80)}\" (line ${it.line})" }}. Maestro can: maestro test <the file>"))
         val log = mutableListOf<String>()
@@ -61,7 +64,8 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
             val label = "${index + 1}. ${FlowYaml.line(step)}"
             progress(label)
             val note = try {
-                play(step)
+                // As in Maestro, where the file's app is the one it starts.
+                play(if (step is Step.LaunchApp && step.appId == null) step.copy(appId = flow.appId) else step)
             } catch (e: Failed) {
                 return Result(false, log + "$label: ${e.message}")
             }
@@ -74,14 +78,22 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
      * Plays one step and waits until the screen took it in; throws [Failed] when it did not pass. Returns what is
      * worth telling about it, if anything. [strict]: names an element only as Maestro does, see [find].
      */
-    suspend fun play(step: Step, strict: Boolean = false): String? {
+    suspend fun play(step: Step, strict: Boolean = false): String? = try {
+        perform(step, strict)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Failed) {
+        throw e
+    } catch (e: Exception) {
+        throw Failed(e.message ?: e.toString())
+    }
+
+    private suspend fun perform(step: Step, strict: Boolean): String? {
         TimelineService.getInstance(ctx).note(Lane.INPUT, FlowYaml.line(step), "flow")
         when (step) {
             is Step.TapOn -> {
                 val (at, note) = step.point?.let { it to null } ?: find(query(step.text, step.id), strict)
-                touch(TouchEvent(TouchPhase.DOWN, listOf(at)))
-                delay(if (step.long) LONG_PRESS_MS else TAP_MS)
-                touch(TouchEvent(TouchPhase.UP, listOf(at)))
+                pressed(at) { delay(if (step.long) LONG_PRESS_MS else TAP_MS); at }
                 // A text field needs a moment to take focus before typing reaches it.
                 settle(FOCUS_MS)
                 return note
@@ -134,14 +146,26 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
     private suspend fun touch(event: TouchEvent) = send { it.touch(event) }
 
     private suspend fun swipe(step: Step.Swipe) {
-        touch(TouchEvent(TouchPhase.DOWN, listOf(step.start)))
         val moves = ((step.durationMs ?: SWIPE_MS) / FRAME_MS).coerceIn(4, 200)
-        for (k in 1..moves) {
-            delay(FRAME_MS.toLong())
-            val t = k.toDouble() / moves
-            touch(TouchEvent(TouchPhase.MOVE, listOf(TouchPoint(step.start.x + (step.end.x - step.start.x) * t, step.start.y + (step.end.y - step.start.y) * t))))
+        pressed(step.start) {
+            for (k in 1..moves) {
+                delay(FRAME_MS.toLong())
+                val t = k.toDouble() / moves
+                touch(TouchEvent(TouchPhase.MOVE, listOf(TouchPoint(step.start.x + (step.end.x - step.start.x) * t, step.start.y + (step.end.y - step.start.y) * t))))
+            }
+            step.end
         }
-        touch(TouchEvent(TouchPhase.UP, listOf(step.end)))
+    }
+
+    /** A finger down at [start] while [hold] runs, which returns where it goes up. It also goes up when that is stopped. */
+    private suspend fun pressed(start: TouchPoint, hold: suspend () -> TouchPoint) {
+        touch(TouchEvent(TouchPhase.DOWN, listOf(start)))
+        var end = start
+        try {
+            end = hold()
+        } finally {
+            withContext(NonCancellable) { touch(TouchEvent(TouchPhase.UP, listOf(end))) }
+        }
     }
 
     private suspend fun button(button: HardwareButton) {
@@ -241,7 +265,10 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
         session()
         val runner = AppRunner.getInstance(ctx)
         val running = (runner.state.value as? RunState.Launched)?.appId ?: throw Failed("Dockside can only start the app again once it ran it: use Run App first.")
-        if (step.appId != null && step.appId != running) throw Failed("Dockside plays flows of the app it runs, $running.")
+        // The same app on the other platform too: its flows are played on both.
+        val ours = setOfNotNull(running, runner.identity?.iosBundleId, runner.identity?.androidPackage)
+        val asked = step.appId?.takeIf { "\${" !in it }
+        if (asked != null && asked !in ours) throw Failed("the flow is for $asked, and Dockside runs $running. Change appId in the file if it is meant for this app.")
         val bridge = RuntimeBridge.getInstance(ctx)
         if (!runner.relaunch()) throw Failed("the app could not be started again: is the bundler running?")
         // The old connection ends first.

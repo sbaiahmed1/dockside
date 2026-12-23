@@ -32,6 +32,7 @@ class FlowYamlTest {
             - tapOn: Don't ask   # plain
             - tapOn: 'Don''t ask'
             - tapOn: {id: "save", label: 'Save, please'}
+            - tapOn: {text: 'Don''t, please # 1'}
             - assertVisible: {"text": "a: b, c"}
 
             - tapOn:
@@ -46,7 +47,7 @@ class FlowYamlTest {
         """.trimIndent())
         assertEquals("dev.example", flow.appId)
         assertEquals(listOf(
-            Step.LaunchApp(), Step.TapOn("Don't ask"), Step.TapOn("Don't ask"), Step.TapOn(id = "save"), Step.AssertVisible("a: b, c"),
+            Step.LaunchApp(), Step.TapOn("Don't ask"), Step.TapOn("Don't ask"), Step.TapOn(id = "save"), Step.TapOn("Don't, please # 1"), Step.AssertVisible("a: b, c"),
             Step.TapOn("Next"), Step.WaitUntil(true, null, "list", 5000), Step.Swipe(TouchPoint(0.5, 0.5), TouchPoint(0.5, 0.1)), Step.EraseText(50),
         ), flow.steps)
     }
@@ -58,7 +59,7 @@ class FlowYamlTest {
             Step.Unsupported("repeat: times: 2 commands: - tapOn: Go", 10), Step.Back,
         ), steps("appId: a\nenv:\n  A: b\n---\n- tapOn: Go\n- runFlow: login.yaml\n- tapOn:\n    text: \"Go\"\n    index: 2\n- repeat:\n    times: 2\n    commands:\n      - tapOn: Go\n- back\n"))
         for (one in listOf(
-            "tapOn", "tapOn:\n  text: a", "tapOn:\n    point: 100,200", "tapOn:\n    point: 50%,120%", "tapOn:\n    id: a\n    point: 1%,1%", "launchApp:\n    clearState: true", "launchApp:\n    stopApp: false", "pressKey: Power",
+            "tapOn", "tapOn: \"\"", "assertVisible: \" \"", "tapOn:\n    text: a\n    id: \"\"", "tapOn:\n    text: a\n    retryTapIfNoChange: true", "tapOn:\n  text: a", "tapOn:\n    point: 100,200", "tapOn:\n    point: 50%,120%", "tapOn:\n    id: a\n    point: 1%,1%", "launchApp:\n    clearState: true", "launchApp:\n    stopApp: false", "pressKey: Power",
             "inputText: \${output.name}", "inputText: |\n    a\n    b", "tapOn: \"open", "swipe:\n    from: a\n    direction: UP", "extendedWaitUntil:\n    visible: a", "eraseText: some", "back: now",
         )) assertEquals(one, 1, steps("- $one").filterIsInstance<Step.Unsupported>().size)
     }

@@ -65,6 +65,8 @@ class FlowToolsTest {
     @Test
     fun `lists the flows, and those it cannot play`() {
         assertTrue(call("rn_flow_run").startsWith("No flows yet in "))
+        // Nor does it look at the screen, which there may be none of.
+        assertEquals(1, runBlocking { DocksideTools.call(ctx, "rn_flow_run", buildJsonObject {}).text }.lines().size)
         val dir = recorder.flowsDir()!!.also { it.mkdirs() }
         File(dir, "a.yaml").writeText("appId: a\n---\n- back\n")
         File(dir, "b.yml").writeText("appId: a\n---\n- back\n- runFlow: a.yaml\n")
