@@ -26,6 +26,8 @@ import javax.imageio.ImageIO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 /**
  * Pictures of the device's screen kept under a name in the project (`.dockside/screens/<device>/<name>.png`), and
@@ -39,8 +41,9 @@ class ScreenPictures(private val ctx: DocksideContext) {
      * What changed: the [share] of the picture, [regions] as fractions of the screen, the largest first, and [marked],
      * the screen now with these outlined. [moving]: the share that moved by itself, which was left out. [bar]: the
      * share of the height, at the top, that was left out as the status bar, 0 when more changed there than one does.
+     * [texts]: what happened to the texts, null when they were not saved with the picture or cannot be read.
      */
-    class Comparison(val share: Double, val regions: List<NormalizedRect>, val marked: BufferedImage, val moving: Double, val saved: File, val bar: Double)
+    class Comparison(val share: Double, val regions: List<NormalizedRect>, val marked: BufferedImage, val moving: Double, val saved: File, val bar: Double, val texts: List<String>?)
 
     /** The screen, upright and at the device's own size; replaced in tests. */
     internal var capture: suspend () -> BufferedImage = {
@@ -85,7 +88,9 @@ class ScreenPictures(private val ctx: DocksideContext) {
         val (picture, moving) = still(device)
         val replaced = file.isFile
         val mask = if (moving.isEmpty) null else png(ScreenTour.maskImage(moving, picture.width, picture.height))
-        replace(file, png(picture), listOf(mask(file) to mask))
+        // What the platform tells right after, on a screen that stands still. Without it an older list would be wrong.
+        val told = ScreenReader.getInstance(ctx).read()?.let { json.encodeToString(TextChanges.items(it)).toByteArray() }
+        replace(file, png(picture), listOf(mask(file) to mask, texts(file) to told))
         ctx.editors.written(file.path)
         file to replaced
     }
@@ -100,13 +105,18 @@ class ScreenPictures(private val ctx: DocksideContext) {
             "$name was saved at ${before.width}x${before.height}, and the screen is ${now.width}x${now.height} now: turn the device back, or save it again.")
         mask(file).takeIf { it.isFile }?.let { ImageIO.read(it) }?.let { ignored.or(ScreenTour.maskBits(it)) }
         val moving = ignored.cardinality().toDouble() / (now.width.toLong() * now.height)
+        /** A running clock or counter is no change either. */
+        fun moves(i: ScreenTextItem) = share(ignored, i.frame, now.width, now.height) > MOVES_FROM
+        val old = texts(file).takeIf { it.isFile }?.let { runCatching { json.decodeFromString<List<ScreenTextItem>>(it.readText()) }.getOrNull() }?.filterNot(::moves)
+        val new = if (old == null) null else ScreenReader.getInstance(ctx).read()?.let(TextChanges::items)?.filterNot(::moves)
         val top = statusBar(device, now)
         val rows = (now.height * top).toInt()
         // A clock and a battery are little of it. An app that fills the screen, or has another colour there, is not.
         val bar = if (changedIn(before, now, ignored, rows) <= BAR_CHANGES) top else 0.0
         if (bar > 0) ignored.set(0, rows * now.width)
         val (share, regions) = changes(before, now, ignored)
-        Comparison(share, regions, outlined(now, regions), moving, file, bar)
+        Comparison(share, regions, outlined(now, regions), moving, file, bar,
+            if (old == null || new == null) null else TextChanges.describe(old, new, regions, bar))
     }
 
     /** The screen of [on], and what differs from it a moment later: a spinner or a video is no change. */
@@ -153,6 +163,8 @@ class ScreenPictures(private val ctx: DocksideContext) {
     /** In a folder of its own, so that no picture can have its name. */
     private fun mask(picture: File) = File(picture.parentFile, "$MOVING/${picture.name}")
 
+    private fun texts(picture: File) = File(picture.parentFile, "texts/${picture.nameWithoutExtension}.json")
+
     companion object : ServiceKey<ScreenPictures>(::ScreenPictures) {
         /** Where outlined pictures go: made by this program for its user alone, and gone when it ends. */
         private val results: File by lazy { Files.createTempDirectory("dockside-compare-").toFile().also { it.deleteOnExit() } }
@@ -163,6 +175,7 @@ class ScreenPictures(private val ctx: DocksideContext) {
         private fun digest(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
         private const val MOVING = "moving"
+        private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
         private const val MOVES_WITHIN_MS = 700L
         /** Less than between white and the light grey of a card, more than the noise of a compressed picture. */
         private const val TOLERANCE = 10
@@ -173,6 +186,15 @@ class ScreenPictures(private val ctx: DocksideContext) {
         private const val GROW = 1
         /** How much of the status bar may change for it to be only that. */
         private const val BAR_CHANGES = 0.08
+        /** The share of a text's pixels that move by themselves, from which it does too. */
+        private const val MOVES_FROM = 0.01
+
+        private fun share(bits: BitSet, r: NormalizedRect, width: Int, height: Int): Double {
+            val (left, right) = (r.x * width).toInt().coerceIn(0, width) to ((r.x + r.width) * width).toInt().coerceIn(0, width)
+            val (top, bottom) = (r.y * height).toInt().coerceIn(0, height) to ((r.y + r.height) * height).toInt().coerceIn(0, height)
+            if (right <= left || bottom <= top) return 0.0
+            return (top until bottom).sumOf { y -> bits.get(y * width + left, y * width + right).cardinality() }.toDouble() / ((right - left).toLong() * (bottom - top))
+        }
 
         /** The share of the screen's height that the status bar takes, whose clock is no change. A phone on its side has none on iOS. */
         fun statusBar(device: DeviceDescriptor?, picture: BufferedImage): Double {

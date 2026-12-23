@@ -1,8 +1,10 @@
 package dev.dockside.screen
 
+import dev.dockside.a11y.NativeElement
 import dev.dockside.core.testContext
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DevicePlatform
+import dev.dockside.inspector.NormalizedRect
 import java.awt.Color
 import java.awt.Graphics2D
 import java.awt.image.BufferedImage
@@ -62,6 +64,19 @@ class ScreenPicturesTest {
         assertTrue(runBlocking { pictures.save("Check out/1") }.second)
         shows(picture { fillRect(40, 120, 100, 20); fillRect(200, 600, 20, 8); color = Color(0xF0F0F3); fillRect(40, 300, 300, 200) })
         assertEquals("a light card on white", 1, compare("Check out/1").regions.size)
+    }
+
+    @Test
+    fun `texts are compared also when no pixel changed, but not those that move by themselves`() {
+        fun tells(vararg texts: Pair<String, Double>) { ScreenReader.getInstance(ctx).source = { texts.map { (text, y) -> NativeElement("text", text, "", NormalizedRect(0.1, y, 0.5, 0.05), 80.0, 32.0, false, false) } } }
+        shows(picture { fillRect(40, 400, 100, 20) }, picture { fillRect(40, 410, 100, 20) })
+        tells("Pay" to 0.2, "0:01" to 0.5)
+        runBlocking { pictures.save("pay") }
+        shows(picture { fillRect(40, 405, 100, 20) })
+        tells("Pay now" to 0.2, "0:09" to 0.5)
+        val changed = compare("pay")
+        assertTrue(changed.regions.isEmpty())
+        assertEquals(listOf("changed: \"Pay\" is now \"Pay now\" at 0.350,0.225"), changed.texts)
     }
 
     @Test
