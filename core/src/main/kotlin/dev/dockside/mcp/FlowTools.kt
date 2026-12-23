@@ -40,7 +40,7 @@ object FlowTools {
                 DocksideTools.requireInput(ctx)
                 val dropped = recorder.draft?.size ?: 0
                 recorder.draft = emptyList()
-                recorder.lastAct = null
+                recorder.countFromDraft()
                 "Recording." + if (dropped > 0) " The one before, with ${steps(dropped)}, was not saved and is gone." else ""
             }
             "step" -> { draft(); step(ctx, recorder, args.string("steps")) }
@@ -48,6 +48,7 @@ object FlowTools {
                 val steps = draft()
                 val last = steps.lastOrNull() ?: throw ToolError("There is no step to drop.")
                 recorder.draft = steps.dropLast(1)
+                recorder.countFromDraft()
                 "Dropped ${FlowYaml.line(last)}. ${steps(steps.size - 1)} left. The app stays as it is now."
             }
             "save" -> save(recorder, args.string("name").trim(), draft(), args.boolean("overwrite"))
@@ -70,12 +71,14 @@ object FlowTools {
             val note = try {
                 player.play(step, strict = true)
             } catch (e: FlowPlayer.Failed) {
+                recorder.countFromDraft()
                 val left = steps.size - i - 1
                 lines += "Failed, not kept: ${FlowYaml.line(step)}: ${e.message}" + if (left > 0) " ${steps(left).replaceFirstChar(Char::uppercase)} after it did not run." else ""
                 lines += "The flow has ${steps(recorder.draft.orEmpty().size)}."
                 throw WaitTools.NotMet(lines.joinToString("\n"))
             }
             recorder.draft = recorder.draft.orEmpty() + step
+            recorder.draftActs += recorder.lastAct
             lines += "${recorder.draft.orEmpty().size}. ${FlowYaml.line(step)}: ok" + note?.let { " ($it)" }.orEmpty()
         }
         return lines.joinToString("\n")
