@@ -316,7 +316,7 @@ object FlowYaml {
         for (step in steps) appendLine(write(step))
     }
 
-    private fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\t", "\\t") + "\""
+    private fun quote(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\t", "\\t").replace("\r", "\\u000d") + "\""
     private fun percent(p: TouchPoint) = "\"${(p.x * 100).roundToInt()}%,${(p.y * 100).roundToInt()}%\""
 
     /** `command: "text"`, or the text and ID under it. */

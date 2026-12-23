@@ -66,6 +66,8 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
         val unsupported = flow.unsupported
         if (unsupported.isNotEmpty()) return Result(false, listOf(
             "Nothing was played, because Dockside cannot play ${unsupported.joinToString { "\"${it.text.take(80)}\" (line ${it.line})" }}. Maestro can: maestro test <the file>"))
+        // What another flow did is nothing to this one.
+        recorder.lastAct = null
         val log = mutableListOf<String>()
         for ((index, step) in steps.withIndex()) {
             val label = "${index + 1}. ${FlowYaml.line(step)}"

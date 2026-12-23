@@ -9,4 +9,5 @@ appId: dev.dockside.examples.expoapp
 - waitForAnimationToEnd
 # dockside: - assertNoRequest: {"url": "analytics"}
 # dockside: - assertRequest: {"url": "/products/16", "status": "2xx", "body": "Apple"}
-- assertVisible: "Add to cart.*"
+# In each language of the shop.
+- assertVisible: "Add to cart|In den Warenkorb|Ajouter au panier"

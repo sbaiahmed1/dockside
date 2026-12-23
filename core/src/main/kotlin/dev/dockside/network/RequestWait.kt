@@ -3,6 +3,7 @@ package dev.dockside.network
 import dev.dockside.screen.ElementWait.Companion.seconds
 import dev.dockside.screen.Waited
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Which request: every part that is given must match. */
 data class RequestQuery(val url: String = "", val method: String = "", val status: String = "", val body: String = "") {
@@ -56,10 +57,13 @@ class RequestWait(private val service: NetworkService, private val root: java.io
         val started = System.currentTimeMillis()
         fun recent() = service.all().filter { !it.isWebSocket && it.wallTimeMillis >= started - sinceMs }
         val window = seconds(sinceMs + timeoutMs)
-        // The response body of a request seen over the DevTools protocol is asked for, once.
+        // The response body of a request seen over the DevTools protocol is asked for once, also when there is none.
         val loaded = mutableMapOf<String, String?>()
-        suspend fun holds(r: NetworkRequest) = query.matchesBody(r.requestBody) || query.matchesBody(r.responseBody) ||
-            (r.bodyFromCdp && query.matchesBody(loaded.getOrPut(r.id) { service.loadBody(r) }))
+        suspend fun load(r: NetworkRequest): String? {
+            if (r.id !in loaded) loaded[r.id] = withTimeoutOrNull((started + timeoutMs - System.currentTimeMillis()).coerceAtLeast(LEAST_LOAD_MS)) { service.loadBody(r) }
+            return loaded[r.id]
+        }
+        suspend fun holds(r: NetworkRequest) = query.matchesBody(r.requestBody) || query.matchesBody(r.responseBody) || (r.bodyFromCdp && query.matchesBody(load(r)))
         while (true) {
             val requests = recent()
             if (absent) {
@@ -83,5 +87,7 @@ class RequestWait(private val service: NetworkService, private val root: java.io
     private companion object {
         const val EVERY_MS = 100L
         const val MAX_NEAR = 8
+        /** A body gets this long even when the time is up, so that one look with no time to wait can read it. */
+        const val LEAST_LOAD_MS = 1_000L
     }
 }
