@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** Owns the device list, the selected device and its live session for one project. */
 class DeviceManager internal constructor(private val ctx: DocksideContext, only: List<DeviceProvider>?) : AutoCloseable {
@@ -181,10 +182,19 @@ class DeviceManager internal constructor(private val ctx: DocksideContext, only:
     suspend fun find(id: String): DeviceDescriptor? =
         _devices.value.firstOrNull { it.id == id } ?: withContext(Dispatchers.IO) { list() }.firstOrNull { it.id == id }
 
+    /** The [problems] that are still there: with any, the devices are listed again (their platform may work by now). Selects nothing. */
+    suspend fun recheckProblems(): List<String> {
+        if (problems.value.isNotEmpty()) withTimeoutOrNull(RECHECK_TIMEOUT) { withContext(Dispatchers.IO) { list() } }
+        return problems.value
+    }
+
     private suspend fun list(): List<DeviceDescriptor> {
         val problems = mutableListOf<String>()
         val all = providers.flatMap { provider ->
-            val reason = runCatching { provider.unavailableReason() }.getOrElse { "${provider.platform.displayName}: ${it.message ?: it}" }
+            val reason = runCatching { provider.unavailableReason() }.getOrElse {
+                if (it is CancellationException) throw it
+                "${provider.platform.displayName}: ${it.message ?: it}"
+            }
             if (reason != null) {
                 docksideLog().info("${provider.platform.displayName} devices unavailable: $reason")
                 problems += reason
@@ -364,6 +374,8 @@ class DeviceManager internal constructor(private val ctx: DocksideContext, only:
 
     companion object : ServiceKey<DeviceManager>(::DeviceManager) {
         private const val LAST_DEVICE_KEY = "dockside.lastDevice"
+        /** With the status's other checks, less than the 20 s dockside-mcp gives it. */
+        private val RECHECK_TIMEOUT = 8.seconds
     }
 }
 

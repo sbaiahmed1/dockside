@@ -22,7 +22,9 @@ import java.io.File
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
-class AndroidDeviceProvider : DeviceProvider {
+class AndroidDeviceProvider internal constructor(private val locate: () -> AndroidSdk?) : DeviceProvider {
+    constructor() : this({ AndroidSdk.locate() })
+
     companion object {
         /** Device ids of phones: "phone:" and the adb serial. */
         const val PHONE = "phone:"
@@ -33,7 +35,10 @@ class AndroidDeviceProvider : DeviceProvider {
 
     override val platform = DevicePlatform.ANDROID
 
-    private val sdk: AndroidSdk? by lazy { AndroidSdk.locate() }
+    @Volatile private var found: AndroidSdk? = null
+
+    /** Looked for again until there is one: it may be installed while the editor is open. */
+    private val sdk: AndroidSdk? get() = found ?: locate()?.also { found = it }
 
     override suspend fun unavailableReason(): String? {
         val sdk = sdk ?: return "Android SDK not found. Set ANDROID_HOME."

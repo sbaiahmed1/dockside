@@ -73,6 +73,25 @@ class DeviceManagerTest {
     }
 
     @Test
+    fun `a problem that was solved goes away when checked again, and its devices are listed`() = runBlocking {
+        var reason: String? = "no SDK"
+        val again = DeviceManager(ctx, listOf(object : DeviceProvider by providers.single() {
+            override suspend fun unavailableReason() = reason
+        }))
+        try {
+            again.refresh().join()
+            assertEquals(listOf("no SDK"), again.recheckProblems())
+            assertEquals(emptyList<DeviceDescriptor>(), again.devices.value)
+            reason = null
+            assertEquals(emptyList<String>(), again.recheckProblems())
+            assertEquals(listOf(phone, tablet), again.devices.value)
+            assertEquals(null, again.selected.value)
+        } finally {
+            again.close()
+        }
+    }
+
+    @Test
     fun `showing the device that is shown already waits for its new session`() = runBlocking {
         assertEquals(SessionStatus.Streaming, manager.show(phone, 20.seconds))
         val first = manager.session.value
