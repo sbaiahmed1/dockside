@@ -101,7 +101,7 @@ A flow can also check what the app sent since its last tap, swipe or other step 
 # dockside: - assertNoRequest: {"url": "analytics"}
 ```
 
-`url` is part of the URL or of a GraphQL operation's name, `body` a text in the request or the response, `status` a code or
+`url` is part of the URL or of a GraphQL operation's name, `body` a text in the request or, for `assertRequest`, also in the response, `status` a code or
 `4xx`, `timeout` in milliseconds. These lines are comments, so Maestro skips them: they are checked in Dockside only.
 What the app sends while it starts is not seen.
 

@@ -12,7 +12,7 @@ class FlowYamlTest {
     @Test
     fun `reads what it writes`() {
         val steps = listOf(
-            Step.LaunchApp(), Step.LaunchApp("dev.example"), Step.TapOn(id = "row", text = "It's # \"1\": a\\b"), Step.InputText("a\nb\t{c}"),
+            Step.LaunchApp(), Step.LaunchApp("dev.example"), Step.TapOn(id = "row", text = "It's # \"1\": a\\b"), Step.InputText("a\r\nb\t{c}"),
             Step.InputText("\${APP_PASSWORD}"), Step.PressKey("volume up"), Step.Swipe(TouchPoint(0.5, 0.29), TouchPoint(0.5, 0.1), 900),
             Step.AssertVisible(id = "total"), Step.AssertNotVisible("Loading…"), Step.WaitUntil(false, null, "spinner", 30_000),
             Step.WaitUntil(true, "Done", "status", 5_000), Step.WaitForStill(), Step.WaitForStill(2_000), Step.OpenLink("app://a?b=c#d"),

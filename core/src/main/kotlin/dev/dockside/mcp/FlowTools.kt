@@ -18,17 +18,17 @@ import kotlinx.coroutines.sync.withLock
 /** Maestro flows for agents: a step is kept once it worked on the device, so what is saved has passed. */
 object FlowTools {
     private const val COMMANDS = "launchApp, tapOn, longPressOn, inputText, eraseText, pressKey, swipe, back, assertVisible, assertNotVisible, extendedWaitUntil, waitForAnimationToEnd, openLink"
-    private const val REQUESTS = "Also assertRequest: {url: \"/login\", method: POST, status: 2xx, body: \"text\"} and assertNoRequest, for what the app sent since the last step that did something; Maestro skips these two"
+    private const val REQUESTS = "Also assertRequest: {url: \"/login\", method: POST, status: 2xx, body: \"text\"} and assertNoRequest, for what the app sent since the last step that did something (assertNoRequest not right after launchApp, whose requests are not seen); Maestro skips these two"
 
     val all: List<DocksideTool> get() = listOf(
         tool("rn_flow_record", "Records a UI test as a Maestro flow in the project's .maestro folder, which also runs in CI. start begins; step plays Maestro steps on the device and keeps those that pass; undo drops the last one; save writes the flow; cancel drops it. " +
-            "Begin with launchApp, so that it does not depend on where the app is, and check what the test is for with assertVisible.",
+            "Begin with launchApp, so that it does not depend on where the app is, and check what the test is for with assertVisible. Ask the user first when a step writes to a real server, such as a payment: it does so now and each time the flow plays.",
             str("action", "start, step, undo, save or cancel"),
             str("steps", "With step: Maestro YAML, one or more, such as \"- tapOn: \\\"Save\\\"\" or \"- tapOn:\\n    id: \\\"save\\\"\". text and id are whole, or regular expressions; a point is \"50%,25%\". Commands: $COMMANDS. For a secret, inputText: \"\${NAME}\". $REQUESTS", ""),
             str("name", "With save: the flow's name", ""),
             bool("overwrite", "With save: replace a flow that has this name", false)) { ctx, args -> FlowRecorder.getInstance(ctx).drafting.withLock { record(ctx, args) } },
 
-        tool("rn_flow_run", "Plays a Maestro flow of the project (.maestro) on the device and says which step failed and why. Without name, lists the flows.",
+        tool("rn_flow_run", "Plays a Maestro flow of the project (.maestro) on the device and says which step failed and why. Without name, lists the flows. Ask the user first when it writes to a real server, such as a payment.",
             str("name", "The flow's file name; empty to list them", "")) { ctx, args -> run(ctx, args.string("name").trim()) },
     )
 
@@ -40,6 +40,7 @@ object FlowTools {
                 DocksideTools.requireInput(ctx)
                 val dropped = recorder.draft?.size ?: 0
                 recorder.draft = emptyList()
+                recorder.lastAct = null
                 "Recording." + if (dropped > 0) " The one before, with ${steps(dropped)}, was not saved and is gone." else ""
             }
             "step" -> { draft(); step(ctx, recorder, args.string("steps")) }

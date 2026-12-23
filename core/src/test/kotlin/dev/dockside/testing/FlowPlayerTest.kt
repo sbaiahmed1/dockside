@@ -199,6 +199,14 @@ class FlowPlayerTest {
     }
 
     @Test
+    fun `a flow does not count from what another one did`() {
+        val recorder = FlowRecorder.getInstance(ctx)
+        recorder.lastAct = Step.LaunchApp() to 0L
+        runBlocking { FlowPlayer(ctx).run(Flow(null, listOf(Step.AssertVisible("a")))) }
+        assertNull(recorder.lastAct)
+    }
+
+    @Test
     fun `requests cannot be checked without the app`() {
         assertEquals("the app is not connected, so its requests are not known.", failure(Step.AssertRequest(RequestQuery("/a"), absent = true)))
     }

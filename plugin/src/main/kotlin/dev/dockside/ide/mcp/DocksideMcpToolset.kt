@@ -151,10 +151,10 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_flow_record")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.TRUE)
-    @McpDescription("Records a UI test as a Maestro flow in the project's .maestro folder, which also runs in CI. start begins; step plays Maestro steps on the device and keeps those that pass; undo drops the last one; save writes the flow; cancel drops it. Begin with launchApp, so that it does not depend on where the app is, and check what the test is for with assertVisible. Answers with what is on the screen once it settles.")
+    @McpDescription("Records a UI test as a Maestro flow in the project's .maestro folder, which also runs in CI. start begins; step plays Maestro steps on the device and keeps those that pass; undo drops the last one; save writes the flow; cancel drops it. Begin with launchApp, so that it does not depend on where the app is, and check what the test is for with assertVisible. Ask the user first when a step writes to a real server, such as a payment: it does so now and each time the flow plays. Answers with what is on the screen once it settles.")
     suspend fun flowRecord(
         @McpDescription("start, step, undo, save or cancel") action: String,
-        @McpDescription("With step: Maestro YAML, one or more, such as \"- tapOn: \\\"Save\\\"\" or \"- tapOn:\\n    id: \\\"save\\\"\". text and id are whole, or regular expressions; a point is \"50%,25%\". Commands: launchApp, tapOn, longPressOn, inputText, eraseText, pressKey, swipe, back, assertVisible, assertNotVisible, extendedWaitUntil, waitForAnimationToEnd, openLink. For a secret, inputText: \"\${NAME}\". Also assertRequest: {url: \"/login\", method: POST, status: 2xx, body: \"text\"} and assertNoRequest, for what the app sent since the last step that did something; Maestro skips these two") steps: String = "",
+        @McpDescription("With step: Maestro YAML, one or more, such as \"- tapOn: \\\"Save\\\"\" or \"- tapOn:\\n    id: \\\"save\\\"\". text and id are whole, or regular expressions; a point is \"50%,25%\". Commands: launchApp, tapOn, longPressOn, inputText, eraseText, pressKey, swipe, back, assertVisible, assertNotVisible, extendedWaitUntil, waitForAnimationToEnd, openLink. For a secret, inputText: \"\${NAME}\". Also assertRequest: {url: \"/login\", method: POST, status: 2xx, body: \"text\"} and assertNoRequest, for what the app sent since the last step that did something (assertNoRequest not right after launchApp, whose requests are not seen); Maestro skips these two") steps: String = "",
         @McpDescription("With save: the flow's name") name: String = "",
         @McpDescription("With save: replace a flow that has this name") overwrite: Boolean = false,
         @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true,
@@ -162,7 +162,7 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_flow_run")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.TRUE)
-    @McpDescription("Plays a Maestro flow of the project (.maestro) on the device and says which step failed and why. Without name, lists the flows. Answers with what is on the screen once it settles.")
+    @McpDescription("Plays a Maestro flow of the project (.maestro) on the device and says which step failed and why. Without name, lists the flows. Ask the user first when it writes to a real server, such as a payment. Answers with what is on the screen once it settles.")
     suspend fun flowRun(
         @McpDescription("The flow's file name; empty to list them") name: String = "",
         @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true,
