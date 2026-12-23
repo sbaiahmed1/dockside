@@ -50,6 +50,7 @@ class FlowToolsTest {
         assertEquals("a refused name keeps the recording", 1, recorder.draft?.size)
         call("rn_flow_record", "action" to "save", "name" to "save form", "overwrite" to "true")
         assertEquals(listOf(Step.Back), recorder.parse(file.readText()))
+        assertEquals("nothing else is left there", listOf("save-form.yaml"), file.parentFile.list()?.toList())
     }
 
     @Test

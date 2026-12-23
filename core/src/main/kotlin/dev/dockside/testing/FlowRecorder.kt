@@ -28,6 +28,7 @@ import kotlinx.serialization.json.put
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermissions
 
 /**
  * Records what is done on the device panel (taps, swipes, typing, buttons) as a Maestro flow
@@ -188,9 +189,15 @@ class FlowRecorder(private val ctx: DocksideContext) {
         val file = file(name) ?: return null
         file.parentFile.mkdirs()
         // At once, so that nobody reads half of it.
-        val whole = File(file.parentFile, ".${file.name}.tmp")
-        whole.writeText(yaml(appId(), steps))
-        Files.move(whole.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        val whole = Files.createTempFile(file.parentFile.toPath(), ".flow", ".tmp")
+        try {
+            Files.write(whole, yaml(appId(), steps).toByteArray())
+            // It is made for its owner only, unlike what else is in the project.
+            runCatching { Files.setPosixFilePermissions(whole, PosixFilePermissions.fromString("rw-r--r--")) }
+            Files.move(whole, file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally {
+            Files.deleteIfExists(whole)
+        }
         ctx.editors.written(file.path)
         return file
     }
