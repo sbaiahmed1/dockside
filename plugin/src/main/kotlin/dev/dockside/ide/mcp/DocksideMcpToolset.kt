@@ -73,6 +73,12 @@ class DocksideMcpToolset : McpToolset {
     @McpDescription("Saves a PNG screenshot of the device screen and returns its path (open the file to see it).")
     suspend fun screenshot(): String = run("rn_screenshot")
 
+    @McpTool(name = "rn_screen_compare")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
+    @McpDescription("Compares the device's screen with a picture of it saved earlier under a name, and says which parts changed, with a picture that outlines them. Save one before you change something, to see that nothing else moved. The status bar, and what moves by itself, is left out. Pictures are kept in the project (.dockside/screens), one set per device.")
+    suspend fun screenCompare(@McpDescription("What the picture is called, such as the screen's name") name: String, @McpDescription("Save the screen under this name instead, replacing the one before") save: Boolean = false): String =
+        run("rn_screen_compare", "name" to name, "save" to save)
+
     @McpTool(name = "rn_tap")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Taps the device screen at a point given as fractions of its width and height. Answers with what is on the screen once it settles.")

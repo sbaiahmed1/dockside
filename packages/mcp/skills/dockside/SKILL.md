@@ -23,7 +23,9 @@ What each tool takes is in its own description. This is how to combine them.
    taking a screenshot.
 3. Wait for what loads with `rn_await_element`, naming something only the finished screen has.
 4. Check what the change was for: the text and state in the answer, and `rn_screenshot` for colour, spacing and images.
-5. Read `rn_logs` with level `warn`. A screen that looks right can still log an error.
+5. For a change that should only touch one place, such as a font or a shared component: before it, save the screens that use it
+   with `rn_screen_compare` and `save`; after it, compare each. It names the parts that changed.
+6. Read `rn_logs` with level `warn`. A screen that looks right can still log an error.
 
 Say what you saw, not that it should work. If you could not check something, say which part.
 

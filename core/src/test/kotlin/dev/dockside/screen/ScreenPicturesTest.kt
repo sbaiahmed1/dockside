@@ -1,0 +1,92 @@
+package dev.dockside.screen
+
+import dev.dockside.core.testContext
+import java.awt.Color
+import java.awt.Graphics2D
+import java.awt.image.BufferedImage
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+
+class ScreenPicturesTest {
+    private val ctx = testContext("ScreenPicturesTest")
+    private val pictures = ScreenPictures.getInstance(ctx)
+
+    @After
+    fun close() = ctx.close()
+
+    private fun picture(width: Int = 400, height: Int = 800, draw: Graphics2D.() -> Unit = {}) = BufferedImage(width, height, BufferedImage.TYPE_INT_RGB).also {
+        it.createGraphics().apply { color = Color.WHITE; fillRect(0, 0, width, height); color = Color.BLACK; draw(); dispose() }
+    }
+
+    /** What the device shows, one after the other; the last from then on. */
+    private fun shows(vararg stages: BufferedImage) {
+        val left = ArrayDeque(stages.toList())
+        pictures.capture = { if (left.size > 1) left.removeFirst() else left.first() }
+    }
+
+    private fun compare(name: String) = runBlocking { pictures.compare(name) }
+
+    private fun failure(name: String): String = try {
+        compare(name); fail("expected an error"); ""
+    } catch (e: ScreenPictures.Unusable) {
+        e.message!!
+    }
+
+    @Test
+    fun `finds what changed and where, and leaves the clock out`() {
+        shows(picture { fillRect(40, 100, 100, 20) })
+        val (file, replaced) = runBlocking { pictures.save("Check out/1") }
+        assertTrue(file.path, file.path.endsWith(".dockside/screens/device/Check_out_1.png"))
+        assertFalse(replaced)
+        assertEquals(listOf("Check_out_1"), pictures.names())
+        shows(picture { fillRect(40, 100, 100, 20); fillRect(10, 10, 30, 10) })
+        assertTrue("only the status bar", compare("Check out/1").regions.isEmpty())
+        // The heading moved down by 20, and something new is far from it.
+        shows(picture { fillRect(40, 120, 100, 20); fillRect(200, 600, 20, 8) })
+        val changed = compare("Check out/1")
+        assertEquals(2, changed.regions.size)
+        val heading = changed.regions[0]
+        assertEquals(listOf(0.1, 0.125, 0.25, 0.05), listOf(heading.x, heading.y, heading.width, heading.height))
+        assertEquals(0.5, changed.regions[1].x, 0.001)
+        assertEquals((4000 + 160) / (400.0 * (800 - 56)), changed.share, 0.0001)
+        assertEquals(Color(0xFF2020).rgb, changed.marked.getRGB(39, 98))
+        assertTrue(runBlocking { pictures.save("Check out/1") }.second)
+        shows(picture { fillRect(40, 120, 100, 20); fillRect(200, 600, 20, 8); color = Color(0xF0F0F3); fillRect(40, 300, 300, 200) })
+        assertEquals("a light card on white", 1, compare("Check out/1").regions.size)
+    }
+
+    @Test
+    fun `what moves by itself is no change`() {
+        val a = picture { fillRect(100, 400, 20, 20) }
+        val b = picture { fillRect(140, 400, 20, 20) }
+        shows(a, b)
+        runBlocking { pictures.save("spinner") }
+        assertEquals("its mask is not a picture", listOf("spinner"), pictures.names())
+        shows(picture { fillRect(105, 400, 10, 20) })
+        val same = compare("spinner")
+        assertTrue(same.regions.isEmpty())
+        assertTrue(same.moving > 0)
+        // Saved again while nothing moves: the same place counts.
+        shows(a)
+        runBlocking { pictures.save("spinner") }
+        shows(b)
+        assertEquals("where it was and where it is", 2, compare("spinner").regions.size)
+    }
+
+    @Test
+    fun `says why it cannot compare`() {
+        assertEquals("No picture is saved as home for this device.", failure("home"))
+        shows(picture())
+        runBlocking { pictures.save("home") }
+        assertEquals("No picture is saved as cart for this device. There are: home.", failure("cart"))
+        shows(picture(800, 400))
+        assertEquals("home was saved at 400x800, and the screen is 800x400 now: turn the device back, or save it again.", failure("home"))
+        shows(picture(), picture(800, 400))
+        assertTrue(failure("home").startsWith("The device is turning"))
+    }
+}

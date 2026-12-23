@@ -1,0 +1,170 @@
+package dev.dockside.screen
+
+import dev.dockside.a11y.AccessibilityService
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.host.ServiceKey
+import dev.dockside.device.DeviceDescriptor
+import dev.dockside.device.DeviceManager
+import dev.dockside.device.DevicePlatform
+import dev.dockside.inspector.NormalizedRect
+import dev.dockside.preview.ScreenTour
+import java.awt.BasicStroke
+import java.awt.Color
+import java.awt.image.BufferedImage
+import java.io.File
+import java.util.BitSet
+import javax.imageio.ImageIO
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/**
+ * Pictures of the device's screen kept under a name in the project (`.dockside/screens/<device>/<name>.png`), and
+ * the screen compared with one of them later: did anything besides the heading change?
+ */
+class ScreenPictures(private val ctx: DocksideContext) {
+    /** Why there is nothing to compare. */
+    class Unusable(message: String) : Exception(message)
+
+    /**
+     * What changed: the [share] of the picture, [regions] as fractions of the screen, the largest first, and [marked],
+     * the screen now with these outlined. [moving]: the share that moved by itself, which was left out.
+     */
+    class Comparison(val share: Double, val regions: List<NormalizedRect>, val marked: BufferedImage, val moving: Double, val saved: File)
+
+    /** The screen, upright and at the device's own size; replaced in tests. */
+    internal var capture: suspend () -> BufferedImage = {
+        val session = DeviceManager.getInstance(ctx).session.value ?: throw Unusable("No device is running.")
+        val frame = session.captureFull() ?: session.frames.value ?: throw Unusable("There is no picture of ${session.device.name} yet.")
+        AccessibilityService.Screenshots.upright(frame.image, frame.rotation, maxWidth = Int.MAX_VALUE)
+    }
+
+    private fun device(): DeviceDescriptor? = DeviceManager.getInstance(ctx).selected.value
+
+    fun folder(): File? = ctx.root?.path?.let { File(it, ".dockside/screens/${plain(device()?.name ?: "device")}") }
+
+    private fun plain(name: String) = name.trim().replace(Regex("[^A-Za-z0-9._-]"), "_")
+
+    private fun file(name: String): File = File(folder() ?: throw Unusable("No project is open."), "${plain(name)}.png")
+
+    /** The names there are for this device. */
+    fun names(): List<String> = folder()?.listFiles { f -> f.name.endsWith(".png") && !f.name.endsWith(MOVING) }?.map { it.nameWithoutExtension }?.sorted().orEmpty()
+
+    /** Keeps the screen as [name], replacing the one before; returns its file and whether there was one. */
+    suspend fun save(name: String): Pair<File, Boolean> = withContext(Dispatchers.IO) {
+        val file = file(name)
+        val (picture, moving) = still()
+        val replaced = file.isFile
+        file.parentFile.mkdirs()
+        ImageIO.write(picture, "png", file)
+        val mask = mask(file)
+        if (moving.isEmpty) mask.delete() else ImageIO.write(ScreenTour.maskImage(moving, picture.width, picture.height), "png", mask)
+        ctx.editors.written(file.path)
+        file to replaced
+    }
+
+    suspend fun compare(name: String): Comparison = withContext(Dispatchers.IO) {
+        val file = file(name)
+        val before = file.takeIf { it.isFile }?.let { ImageIO.read(it) } ?: throw Unusable("No picture is saved as $name for ${device()?.name ?: "this device"}." +
+            names().let { if (it.isEmpty()) "" else " There are: ${it.joinToString()}." })
+        val (now, ignored) = still()
+        if (before.width != now.width || before.height != now.height) throw Unusable(
+            "$name was saved at ${before.width}x${before.height}, and the screen is ${now.width}x${now.height} now: turn the device back, or save it again.")
+        mask(file).takeIf { it.isFile }?.let { ImageIO.read(it) }?.let { ignored.or(ScreenTour.maskBits(it)) }
+        val moving = ignored.cardinality().toDouble() / (now.width.toLong() * now.height)
+        val bar = (now.height * statusBar(device(), now)).toInt()
+        ignored.set(0, bar * now.width)
+        val (share, regions) = changes(before, now, ignored)
+        Comparison(share, regions, outlined(now, regions), moving, file)
+    }
+
+    /** The screen, and what differs from it a moment later: a spinner or a video is no change. */
+    private suspend fun still(): Pair<BufferedImage, BitSet> {
+        val first = capture()
+        delay(MOVES_WITHIN_MS)
+        val second = capture()
+        if (first.width != second.width || first.height != second.height) throw Unusable("The device is turning: try again when it stands still.")
+        val bar = (second.height * statusBar(device(), second)).toInt()
+        // The clock may well turn between the two.
+        return second to ScreenTour.movingPixels(first, second).also { it.clear(0, bar * second.width) }
+    }
+
+    private fun mask(picture: File) = File(picture.parentFile, picture.nameWithoutExtension + MOVING)
+
+    companion object : ServiceKey<ScreenPictures>(::ScreenPictures) {
+        private const val MOVING = ".moving.png"
+        private const val MOVES_WITHIN_MS = 700L
+        /** Less than between white and the light grey of a card, more than the noise of a compressed picture. */
+        private const val TOLERANCE = 10
+        /** The screen is looked at in squares of this share of its width. */
+        private const val CELLS = 40
+        /** Fewer pixels than this in a square are noise. */
+        private const val LEAST = 4
+        private const val GROW = 1
+
+        /** The share of the screen's height that the status bar takes, whose clock is no change. A phone on its side has none on iOS. */
+        fun statusBar(device: DeviceDescriptor?, picture: BufferedImage): Double {
+            val wide = picture.width > picture.height
+            val tablet = maxOf(picture.width, picture.height).toDouble() / minOf(picture.width, picture.height) < 1.6
+            return when {
+                device?.platform == DevicePlatform.ANDROID -> if (wide) 0.07 else 0.05
+                tablet -> 0.03
+                else -> if (wide) 0.0 else 0.07
+            }
+        }
+
+        private fun differs(a: Int, b: Int) = a != b &&
+            maxOf(kotlin.math.abs(((a shr 16) and 255) - ((b shr 16) and 255)), kotlin.math.abs(((a shr 8) and 255) - ((b shr 8) and 255)), kotlin.math.abs((a and 255) - (b and 255))) > TOLERANCE
+
+        /** The share of the pixels outside [ignored] that differ, and the boxes around them. */
+        fun changes(before: BufferedImage, now: BufferedImage, ignored: BitSet): Pair<Double, List<NormalizedRect>> {
+            val (w, h) = now.width to now.height
+            val cell = maxOf(1, w / CELLS)
+            val columns = (w + cell - 1) / cell
+            val rows = (h + cell - 1) / cell
+            class Box(var left: Int = Int.MAX_VALUE, var top: Int = Int.MAX_VALUE, var right: Int = -1, var bottom: Int = -1, var count: Int = 0) {
+                fun add(x: Int, y: Int) { left = minOf(left, x); top = minOf(top, y); right = maxOf(right, x); bottom = maxOf(bottom, y); count++ }
+                fun add(b: Box) { left = minOf(left, b.left); top = minOf(top, b.top); right = maxOf(right, b.right); bottom = maxOf(bottom, b.bottom); count += b.count }
+            }
+            val cells = arrayOfNulls<Box>(columns * rows)
+            for (y in 0 until h) for (x in 0 until w) {
+                if (ignored[y * w + x] || !differs(before.getRGB(x, y), now.getRGB(x, y))) continue
+                val i = (y / cell) * columns + x / cell
+                (cells[i] ?: Box().also { cells[i] = it }).add(x, y)
+            }
+            for (i in cells.indices) if ((cells[i]?.count ?: 0) < LEAST) cells[i] = null
+            val regions = mutableListOf<Box>()
+            for (start in cells.indices) {
+                if (cells[start] == null) continue
+                val region = Box()
+                val left = ArrayDeque(listOf(start))
+                while (left.isNotEmpty()) {
+                    val i = left.removeLast()
+                    val box = cells[i] ?: continue
+                    cells[i] = null
+                    region.add(box)
+                    val (row, column) = i / columns to i % columns
+                    for (r in row - 1 - GROW..row + 1 + GROW) for (c in column - 1 - GROW..column + 1 + GROW)
+                        if (r in 0 until rows && c in 0 until columns && cells[r * columns + c] != null) left += r * columns + c
+                }
+                regions += region
+            }
+            val counted = (w.toLong() * h - ignored.cardinality()).coerceAtLeast(1)
+            return regions.sumOf { it.count }.toDouble() / counted to regions.map {
+                NormalizedRect(it.left.toDouble() / w, it.top.toDouble() / h, (it.right - it.left + 1).toDouble() / w, (it.bottom - it.top + 1).toDouble() / h)
+            }.sortedByDescending { it.width * it.height }
+        }
+
+        private fun outlined(picture: BufferedImage, regions: List<NormalizedRect>): BufferedImage =
+            BufferedImage(picture.width, picture.height, BufferedImage.TYPE_INT_RGB).also { out ->
+                out.createGraphics().apply {
+                    drawImage(picture, 0, 0, null)
+                    color = Color(0xFF2020)
+                    val line = maxOf(2, picture.width / 200)
+                    stroke = BasicStroke(line.toFloat())
+                    for (r in regions) drawRect((r.x * picture.width).toInt() - line, (r.y * picture.height).toInt() - line, (r.width * picture.width).toInt() + 2 * line, (r.height * picture.height).toInt() + 2 * line)
+                    dispose()
+                }
+            }
+    }
+}
