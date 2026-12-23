@@ -70,6 +70,9 @@ class RequestWait(private val service: NetworkService, private val root: java.io
             if (absent) {
                 requests.firstOrNull { query.matchesSent(it) && query.matchesBody(it.requestBody) }
                     ?.let { return Waited(false, "It was sent: ${it.line(root)}") }
+                // Bodies are dropped, oldest first, when they take too much memory.
+                if (query.body.isNotBlank()) requests.firstOrNull { query.matchesSent(it) && it.bodyDropped && it.requestBody == null }
+                    ?.let { return Waited(false, "It may have been sent: the body of this one was too much to keep, so it cannot be checked: ${it.line(root)}") }
             } else {
                 requests.firstOrNull { query.matchesAnswer(it) && holds(it) }?.let { return Waited(true, "Answered: ${it.line(root)}") }
             }

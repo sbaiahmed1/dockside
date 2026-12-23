@@ -130,7 +130,7 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
     }
 
     /** The step being played, until it does something. */
-    private var acting: Step? = null
+    @Volatile private var acting: Step? = null
 
     /** Called before the step's first input: not what was sent while an element was looked for, nor by a step that did nothing. */
     private fun acts() {
@@ -160,11 +160,12 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
      */
     private suspend fun send(mirror: Boolean = false, mirrored: (MirrorService) -> Unit = {}, action: suspend (DeviceSession) -> Unit) {
         if (!session().capabilities.interactive) throw Failed("${session().device.name} is shown view only.")
-        acts()
         val done = CompletableDeferred<Unit>()
         devices.input(mirror) { session ->
             // The step failed or was stopped while this waited for its turn.
             if (!done.isActive) return@input
+            // Now that it is its turn: what was sent while it waited is not its doing.
+            acts()
             try {
                 action(session)
                 done.complete(Unit)

@@ -179,6 +179,16 @@ class WaitToolsTest {
         assertTrue((System.nanoTime() - start) / 1_000_000 < 3_000)
     }
 
+    @Test
+    fun `a body that was not kept is no proof that it was not sent`() {
+        send("1", "https://t.example/analytics", "POST", "open")
+        network.all().single().dropBody()
+        val unknown = request(RequestQuery(url = "analytics", body = "open"), absent = true, timeout = 100)
+        assertFalse(unknown.met)
+        assertTrue(unknown.why, unknown.why.startsWith("It may have been sent"))
+        assertTrue("another address", request(RequestQuery(url = "orders", body = "open"), absent = true, timeout = 100).met)
+    }
+
     private fun error(tool: String, args: String): String = try {
         runBlocking { DocksideTools.call(ctx, tool, Json.parseToJsonElement(args).jsonObject) }; fail("expected an error"); ""
     } catch (e: ToolError) {
