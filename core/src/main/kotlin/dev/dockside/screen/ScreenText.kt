@@ -37,6 +37,13 @@ object ScreenText {
     /** The part of [e] on the screen, which is what can be tapped: left, top, right and bottom. */
     private fun shown(e: NativeElement): List<Double> = listOf(e.frame.x, e.frame.y, e.frame.x + e.frame.width, e.frame.y + e.frame.height).map { it.coerceIn(0.0, 1.0) }
 
+    fun contains(e: NativeElement, point: TouchPoint): Boolean = shown(e).let { (left, top, right, bottom) -> point.x in left..right && point.y in top..bottom }
+
+    /** [elements] without those that lie over an earlier one: a button and the text in it are tapped at the same place. */
+    fun apart(elements: List<NativeElement>): List<NativeElement> = elements.fold(emptyList()) { kept, e ->
+        if (kept.any { contains(it, middle(e)) || contains(e, middle(it)) }) kept else kept + e
+    }
+
     /** The middle of what shows of [e]: where to tap it. */
     fun middle(e: NativeElement): TouchPoint = shown(e).let { (left, top, right, bottom) -> TouchPoint((left + right) / 2, (top + bottom) / 2) }
 

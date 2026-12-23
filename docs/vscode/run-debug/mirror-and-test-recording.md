@@ -210,6 +210,11 @@ On `examples/expo-app`:
   asked only on a device whose own tree cannot be read, since it also has the screens that lie under the one shown.
 - The platforms join the texts inside a button into one label ("Forward, Settings"). A recorded flow has the text that was
   tapped, so one part of a label is enough when nothing has the whole text; the log then says what Maestro needs.
+- While a person records, the screen is read all the time, and a tap gets the test ID or the text of the element under it as
+  the platform had it before the tap, if no other element on the screen has the same; otherwise it is a point. A tap within
+  about half a second of the one before is named from React's tree instead, as the screen was not read again yet.
+- An agent's step that names several elements is refused with the list of them. A saved flow plays on the first, as in Maestro.
+- `Flow.warning`: a flow without a check says so when it is saved, in both editors and to an agent.
 - `${NAME}` in a text to type, an element's text or ID, or a link is a secret's name (`secrets/Secrets.kt`), as Maestro takes it with `-e NAME=value`.
 
 ## Gaps, risks, open questions

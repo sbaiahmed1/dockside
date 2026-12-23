@@ -7,6 +7,10 @@ import kotlin.math.roundToInt
 
 /** A flow as read from its file: the app it is for, and its steps, with [Step.Unsupported] for each that Dockside cannot play. */
 data class Flow(val appId: String?, val steps: List<Step>) {
+    /** What to say of a flow that would pass whatever the app shows, null when it checks something. */
+    val warning: String? get() = "It checks nothing: it passes as long as its steps can be done. Add assertVisible with what should be on the screen at the end."
+        .takeIf { steps.none { it is Step.AssertVisible || it is Step.AssertNotVisible || it is Step.WaitUntil } }
+
     val unsupported: List<Step.Unsupported> get() = steps.filterIsInstance<Step.Unsupported>()
 }
 
@@ -278,6 +282,9 @@ object FlowYaml {
 
     /** A variable, which Maestro is given with `-e NAME=value` and Dockside looks up among the user's secrets. */
     val VARIABLE = Regex("""\$\{([A-Za-z0-9_]+)\}""")
+
+    /** [id] as a regular expression that matches it: Maestro takes an ID for one ("row[1]" matches "row1"). */
+    fun idPattern(id: String): String = if (runCatching { Regex(id).matches(id) }.getOrDefault(false)) id else id.replace(Regex("""[\\^$.|?*+()\[\]{}]""")) { "\\" + it.value }
 
     private val KEY = Regex("""^"?([A-Za-z]+)"?\s*:(?=\s|$)""")
 

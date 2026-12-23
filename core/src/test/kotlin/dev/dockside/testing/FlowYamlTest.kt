@@ -59,6 +59,19 @@ class FlowYamlTest {
     }
 
     @Test
+    fun `warns of a flow that checks nothing`() {
+        assertEquals(true, Flow(null, listOf(Step.LaunchApp(), Step.TapOn("Go"))).warning?.startsWith("It checks nothing"))
+        for (check in listOf(Step.AssertVisible("Done"), Step.AssertNotVisible("Error"), Step.WaitUntil(true, "Done", null, 1000))) assertEquals(null, Flow(null, listOf(Step.Back, check)).warning)
+    }
+
+    @Test
+    fun `an ID with signs of a regular expression is written so that it finds itself`() {
+        assertEquals("save.form", FlowYaml.idPattern("save.form"))
+        assertEquals("row\\[1\\]", FlowYaml.idPattern("row[1]"))
+        assertEquals(true, Regex(FlowYaml.idPattern("a(b)*")).matches("a(b)*"))
+    }
+
+    @Test
     fun `says what it cannot play, and where, instead of leaving it out`() {
         assertEquals(listOf(
             Step.Unsupported("env", 2), Step.TapOn("Go"), Step.Unsupported("runFlow: login.yaml", 6), Step.Unsupported("tapOn: text: \"Go\" index: 2", 7),

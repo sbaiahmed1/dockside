@@ -77,7 +77,7 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
 
     /**
      * Plays one step and waits until the screen took it in; throws [Failed] when it did not pass. Returns what is
-     * worth telling about it, if anything. [strict]: names an element only as Maestro does, see [find].
+     * worth telling about it, if anything. [strict]: names an element only as Maestro does, and only one, see [find].
      */
     suspend fun play(step: Step, strict: Boolean = false): String? = try {
         perform(step, strict)
@@ -236,6 +236,12 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
             val visible = ScreenText.visible(elements.orEmpty())
             val whole = pick(visible.filter(query::matches))
             val part = if (whole == null && ms() >= PART_AFTER_MS) pick(visible.filter { hasPart(it, query) }) else null
+            if (strict) {
+                val several = ScreenText.apart(visible.filter(query::matches))
+                if (several.size > 1) throw Failed("${several.size} elements match $query, so it is not certain which one is tapped:\n" +
+                    several.take(MAX_TOLD).joinToString("\n") { "  " + ScreenText.describe(it) } + (if (several.size > MAX_TOLD) "\n  …" else "") +
+                    "\nName it by a test ID only it has, or give both its text and its ID. Without one, add a testID to the component.")
+            }
             if (strict && part != null) throw Failed("no element is called just \"${query.text}\". There is ${ScreenText.describe(part)}: give all of its text, or a test ID.")
             val hit = whole ?: part
             if (hit != null && (hit.frame == before?.frame || ms() >= FIND_MS)) {
@@ -303,6 +309,7 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
         /** An element with the whole text may still be on its way. */
         const val PART_AFTER_MS = 2_000L
         const val EVERY_MS = 100L
+        const val MAX_TOLD = 5
         const val TAP_MS = 60L
         const val LONG_PRESS_MS = 900L
         const val FOCUS_MS = 700L

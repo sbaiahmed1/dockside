@@ -10,7 +10,9 @@ CI with `maestro test`.
 3. Name elements by test ID (`#id` in the screen), else by all of their text. Points and pictures break on another device.
    Where an element has no name of its own, add a `testID` to the component.
 4. After what matters, check it: `- assertVisible: "Order sent"`. Wait for what loads with `extendedWaitUntil`.
-5. Action `save` with a name, then `rn_flow_run` once from the start: a step can lean on something left from before.
+   A flow that checks nothing passes whatever the app shows.
+5. Action `save` with a name, then `rn_flow_run` once from the start: a step can lean on something left from before, or on
+   something you did with another tool in between.
 
 - Type a secret as `- inputText: "${APP_PASSWORD}"`. The flow keeps the name, and CI passes the value with `-e`.
 - A flow that taps "Pay" pays, each time it plays. Ask the user before you record or play one that writes to a real server.

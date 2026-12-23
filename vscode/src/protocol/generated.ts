@@ -1823,6 +1823,7 @@ export interface SaveTestParams {
 export interface SavedTest {
   file?: string;
   error?: string;
+  warning?: string;
 }
 
 export interface ScreenshotParams {

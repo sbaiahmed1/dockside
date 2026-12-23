@@ -103,6 +103,7 @@ export class TestingControl implements vscode.Disposable {
       return undefined;
     }
     await vscode.window.showTextDocument(vscode.Uri.file(saved.file), { preview: false });
+    if (saved.warning) void vscode.window.showWarningMessage(`${path.basename(saved.file)}: ${saved.warning}`);
     return saved.file;
   }
 

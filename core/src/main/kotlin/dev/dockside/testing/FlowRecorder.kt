@@ -1,5 +1,6 @@
 package dev.dockside.testing
 
+import dev.dockside.a11y.NativeElement
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.DeviceManager
@@ -13,7 +14,13 @@ import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProjectDetector
 import dev.dockside.project.RunState
 import dev.dockside.runtime.RuntimeBridge
+import dev.dockside.screen.ElementQuery
+import dev.dockside.screen.ScreenReader
+import dev.dockside.screen.ScreenText
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,8 +42,8 @@ import java.util.UUID
 /**
  * Records what is done on the device panel (taps, swipes, typing, buttons) as a Maestro flow
  * (https://maestro.dev), and plays flows back through Dockside's device input (or with the Maestro
- * CLI when it is installed). Taps are named by the element's test id or text when the app can tell
- * what is under the finger, by screen position otherwise.
+ * CLI when it is installed). Taps are named by the element's test id or text, as the platform tells them, when only
+ * that element has it, by screen position otherwise.
  */
 class FlowRecorder(private val ctx: DocksideContext) {
     private val scope: CoroutineScope get() = ctx.scope
@@ -69,16 +76,32 @@ class FlowRecorder(private val ctx: DocksideContext) {
     private val _steps = MutableStateFlow<List<Step>>(emptyList())
     val steps: StateFlow<List<Step>> = _steps.asStateFlow()
 
-    private var down: Pair<TouchPoint, Long>? = null
+    private class Down(val point: TouchPoint, val at: Long, val screen: List<NativeElement>?)
+    private var down: Down? = null
+    /** What the device showed, and when that was asked. */
+    @Volatile private var seen: Pair<List<NativeElement>, Long>? = null
+    @Volatile private var changedAt = 0L
+    private var looking: Job? = null
     private val order = Mutex()
 
     fun start() {
         _steps.value = emptyList()
         _recording.value = true
+        looking?.cancel()
+        // All the time, as the screen must be known before a tap changes it.
+        looking = scope.launch(Dispatchers.IO) {
+            while (true) {
+                val at = System.currentTimeMillis()
+                ScreenReader.getInstance(ctx).read()?.let { seen = it to at }
+                delay(LOOK_EVERY_MS)
+            }
+        }
     }
 
     fun stop() {
         _recording.value = false
+        looking?.cancel()
+        seen = null
     }
 
     fun add(step: Step) {
@@ -100,11 +123,13 @@ class FlowRecorder(private val ctx: DocksideContext) {
         if (!_recording.value || event.points.size != 1) return
         val point = event.points.single()
         when (event.phase) {
-            TouchPhase.DOWN -> down = point to System.currentTimeMillis()
+            // A screen read while the last action was still changing it is not the one that is tapped.
+            TouchPhase.DOWN -> down = Down(point, System.currentTimeMillis(), seen?.takeIf { it.second > changedAt + SETTLE_MS }?.first)
             TouchPhase.MOVE -> {}
             TouchPhase.UP -> {
-                val (start, at) = down ?: return
+                val (start, at, screen) = down?.let { Triple(it.point, it.at, it.screen) } ?: return
                 down = null
+                changedAt = System.currentTimeMillis()
                 val distance = kotlin.math.hypot(point.x - start.x, point.y - start.y)
                 val held = System.currentTimeMillis() - at
                 if (distance > 0.04) {
@@ -113,7 +138,7 @@ class FlowRecorder(private val ctx: DocksideContext) {
                     // Named by what is under the finger (asked now, before the screen changes).
                     scope.launch {
                         order.withLock {
-                            val name = describe(start)
+                            val name = if (screen == null) describe(start) else name(start, screen)
                             add(Step.TapOn(name?.second, name?.first, if (name == null) start else null, long = held > 600))
                         }
                     }
@@ -124,6 +149,7 @@ class FlowRecorder(private val ctx: DocksideContext) {
 
     fun onKey(key: KeyInput) {
         if (!_recording.value) return
+        changedAt = System.currentTimeMillis()
         when (key) {
             is KeyInput.Text -> add(Step.InputText(key.text))
             is KeyInput.Special -> when (key.key) {
@@ -136,6 +162,7 @@ class FlowRecorder(private val ctx: DocksideContext) {
 
     fun onButton(button: HardwareButton) {
         if (!_recording.value) return
+        changedAt = System.currentTimeMillis()
         when (button) {
             HardwareButton.BACK -> add(Step.Back)
             HardwareButton.HOME -> add(Step.PressKey("Home"))
@@ -143,7 +170,26 @@ class FlowRecorder(private val ctx: DocksideContext) {
         }
     }
 
-    /** The test id (first) or text (second) of what is at [point], or null. */
+    /**
+     * The test id (first) or text (second) that only the element at [point] of [screen] has, or null. As the platform
+     * tells it, since that is where the flow is played from, by Maestro too.
+     */
+    internal fun name(point: TouchPoint, screen: List<NativeElement>): Pair<String?, String?>? {
+        val visible = ScreenText.visible(screen)
+        val under = visible.filter { ScreenText.contains(it, point) }.sortedBy { it.frame.width * it.frame.height }
+        fun only(query: ElementQuery) = ScreenText.apart(visible.filter(query::matches)).size == 1
+        // The button rather than the text in it, but not what lies behind it all.
+        fun button(e: NativeElement) = e.interactive && e.frame.width * e.frame.height < 0.25
+        for (e in under.filter(::button) + under.filterNot(::button)) {
+            val id = e.identifier.takeIf { it.isNotBlank() }?.let(FlowYaml::idPattern)
+            if (id != null && only(ElementQuery(id = id, whole = true))) return id to null
+            val text = e.label.replace('\n', ' ').trim()
+            if (text.isNotEmpty() && text.length <= MAX_NAME && only(ElementQuery(text = text, whole = true))) return null to text
+        }
+        return null
+    }
+
+    /** The same from the app's React tree, for a screen that was not read yet. */
     private suspend fun describe(point: TouchPoint): Pair<String?, String?>? {
         val raw = runCatching {
             RuntimeBridge.getInstance(ctx).callAsync("describeAt", buildJsonObject { put("x", point.x); put("y", point.y) })
@@ -152,7 +198,7 @@ class FlowRecorder(private val ctx: DocksideContext) {
         val text = (raw["label"] as? JsonPrimitive)?.contentOrNull ?: (raw["text"] as? JsonPrimitive)?.contentOrNull
         return when {
             id != null -> id to null
-            !text.isNullOrBlank() && text.length <= 60 -> null to text
+            !text.isNullOrBlank() && text.length <= MAX_NAME -> null to text
             else -> null
         }
     }
@@ -220,5 +266,9 @@ class FlowRecorder(private val ctx: DocksideContext) {
     ).firstOrNull { it.canExecute() }
 
     companion object : ServiceKey<FlowRecorder>(::FlowRecorder) {
+        private const val LOOK_EVERY_MS = 250L
+        /** How long an action may take to change the screen. */
+        private const val SETTLE_MS = 300L
+        private const val MAX_NAME = 100
     }
 }

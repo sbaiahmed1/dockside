@@ -163,6 +163,25 @@ class FlowPlayerTest {
     }
 
     @Test
+    fun `a name that several elements have is refused while recording`() {
+        shows(element("Delete", id = "row", y = 0.2), element("Delete", id = "row", y = 0.4), element("Delete", id = "last", y = 0.6))
+        val message = failure(Step.TapOn("Delete"), strict = true)
+        assertTrue(message, message.startsWith("3 elements match text \"Delete\", so it is not certain which one is tapped:\n  button \"Delete\" #row at 0.200,0.220"))
+        assertTrue(failure(Step.TapOn(id = "row"), strict = true).startsWith("2 elements match id row"))
+        assertTrue(input.isEmpty())
+        play(Step.TapOn("Delete", "last"), strict = true)
+        // A flow that was saved plays as in Maestro, on the first.
+        play(Step.TapOn("Delete"))
+        assertEquals(listOf("DOWN 0.20,0.62", "DOWN 0.20,0.22"), input.filter { it.startsWith("DOWN") })
+    }
+
+    @Test
+    fun `a button and the text in it are one`() {
+        shows(element("Save"), element("Save", interactive = false).let { it.copy(frame = NormalizedRect(0.15, 0.11, 0.05, 0.02)) })
+        assertNull(play(Step.TapOn("Save"), strict = true))
+    }
+
+    @Test
     fun `says why a step failed`() {
         shows(element("Terms", y = 1.4), element("Total"))
         assertEquals("not found: text \"Pay\".", failure(Step.TapOn("Pay")))

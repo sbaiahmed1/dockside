@@ -15,6 +15,7 @@ import dev.dockside.daemon.rpc.RpcConnection
 import dev.dockside.device.DeviceManager
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RunState
+import dev.dockside.testing.Flow
 import dev.dockside.testing.FlowRecorder
 import dev.dockside.testing.FlowYaml
 import dev.dockside.testing.MirrorService
@@ -65,7 +66,7 @@ class TestingDomain(private val context: () -> DocksideContext) : Domain {
                 p.name.isBlank() -> SavedTest(error = "Give the flow a name.")
                 r.steps.value.isEmpty() -> SavedTest(error = "Nothing was recorded.")
                 else -> runCatching { withContext(Dispatchers.IO) { r.save(p.name.trim()) } }.fold(
-                    { file -> file?.let { SavedTest(it.path) } ?: SavedTest(error = "Open a project first.") },
+                    { file -> file?.let { SavedTest(it.path, warning = Flow(null, r.steps.value).warning) } ?: SavedTest(error = "Open a project first.") },
                     { SavedTest(error = it.message ?: "Could not save the flow.") },
                 )
             }
