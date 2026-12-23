@@ -56,7 +56,7 @@ object FlowTools {
 
     private suspend fun step(ctx: DocksideContext, recorder: FlowRecorder, yaml: String): String {
         // A secret as rn_type_text takes it, under the name Maestro can be given it by.
-        val steps = FlowYaml.read(yaml.trim().replace(SECRET) { "\${${it.groupValues[1]}}" }).steps
+        val steps = FlowYaml.read(FlowYaml.withVariables(yaml.trim())).steps
         if (steps.isEmpty()) throw ToolError("Give steps: Maestro YAML such as - tapOn: \"Save\".")
         steps.filterIsInstance<Step.Unsupported>().firstOrNull()?.let {
             throw ToolError("Cannot read \"${it.text}\" (line ${it.line}), so nothing was played. Steps are Maestro YAML, one \"- command\" a line. Commands: $COMMANDS. Points are percentages: \"50%,25%\".")
@@ -114,6 +114,4 @@ object FlowTools {
     }
 
     private fun steps(n: Int) = if (n == 1) "1 step" else "$n steps"
-
-    private val SECRET = Regex("""\{\{\s*secret:([A-Za-z0-9_]+)\s*\}\}""")
 }

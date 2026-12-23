@@ -286,6 +286,11 @@ object FlowYaml {
     /** [id] as a regular expression for it alone: Maestro takes an ID for one ("row[1]" matches "row1", "a.b" also "a-b"). */
     fun idPattern(id: String): String = id.replace(Regex("""[\\^$.|?*+()\[\]{}]""")) { "\\" + it.value }
 
+    private val SECRET = Regex("""\{\{\s*secret:([A-Za-z0-9_]+)\s*\}\}""")
+
+    /** [text] with each `{{secret:NAME}}`, as agents and the screen name a secret, as a [VARIABLE], which Maestro can be given. */
+    fun withVariables(text: String): String = SECRET.replace(text) { "\${${it.groupValues[1]}}" }
+
     private val KEY = Regex("""^"?([A-Za-z]+)"?\s*:(?=\s|$)""")
 
     // ---- Writing ----

@@ -64,6 +64,7 @@ class FlowRecorderTest {
         assertEquals(null to "Edit name", at(0.42))
         assertEquals("the button, not its badge", null to "Cart", at(0.515))
         assertEquals(null, at(0.9))
+        assertEquals("a secret as Maestro takes it", null to "Hi \${CITY}", recorder.name(TouchPoint(0.2, 0.12), listOf(element("Hi {{secret:CITY}}"))))
         assertEquals("the button, not what lies behind it", null to "Cart", recorder.name(TouchPoint(0.2, 0.53), screen))
     }
 
