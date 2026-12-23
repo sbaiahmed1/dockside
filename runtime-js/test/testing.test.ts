@@ -9,6 +9,8 @@ describe("the text of an element in a flow", () => {
     expect(sameText("Total (2)")("total (2)")).toBe(true);
     expect(sameText("Total (2")("Total (2")).toBe(true);
     expect(sameText("a|b")("ab")).toBe(false);
+    expect(sameText("p.a", "p\\.a")("pXa")).toBe(false);
+    expect(sameText("p.a", "p\\.a")("P.A")).toBe(true);
     expect(sameText(".*")(undefined)).toBe(false);
   });
 });

@@ -37,12 +37,12 @@ export async function describeAt(global: any, nx: number, ny: number) {
   return { id: null, text, label: null };
 }
 
-/** Whether a text is the one asked for, as Maestro has it: all of it, in any case, as it is or as a regular expression. */
-export function sameText(wanted: string): (v: unknown) => boolean {
+/** Whether a text is the one asked for, as Maestro has it: all of it, in any case, as it is or as a regular expression (`expression`, when that is written otherwise). */
+export function sameText(wanted: string, expression = wanted): (v: unknown) => boolean {
   const plain = wanted.trim().toLowerCase();
   let pattern: RegExp | null = null;
   try {
-    pattern = new RegExp(`^(?:${wanted.trim()})$`, "is");
+    pattern = new RegExp(`^(?:${expression.trim()})$`, "is");
   } catch {
     // Not one: "Total (2" is only a text.
   }
@@ -50,11 +50,11 @@ export function sameText(wanted: string): (v: unknown) => boolean {
 }
 
 /** Where the first visible element with this test id, accessible label or text is (fractions of the screen). */
-export async function findElement(global: any, query: { text?: string; id?: string }) {
+export async function findElement(global: any, query: { text?: string; pattern?: string; id?: string }) {
   const root = rootHostInstance(global);
   const size = root ? await measureRoot(root) : null;
   if (!size || size.width === 0) return null;
-  const same = sameText(query.id || query.text!);
+  const same = sameText(query.id || query.text!, query.id || query.pattern);
   const matches = (f: AnyFiber) => {
     const p = f.memoizedProps ?? {};
     if (query.id) return same(p.testID);
@@ -83,7 +83,7 @@ export async function findElement(global: any, query: { text?: string; id?: stri
 
 export function installTesting(runtime: Runtime, global: any) {
   runtime.register("describeAt", (args: { x: number; y: number }) => describeAt(global, args.x, args.y));
-  runtime.register("findElement", (args: { text?: string; id?: string }) => findElement(global, args));
+  runtime.register("findElement", (args: { text?: string; pattern?: string; id?: string }) => findElement(global, args));
   runtime.register("localNotification", (args: { title: string; body: string; data?: Record<string, unknown> }) => localNotification(global, args));
 }
 
