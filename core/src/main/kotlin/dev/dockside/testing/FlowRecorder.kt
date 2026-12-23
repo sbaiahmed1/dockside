@@ -26,6 +26,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * Records what is done on the device panel (taps, swipes, typing, buttons) as a Maestro flow
@@ -185,7 +187,10 @@ class FlowRecorder(private val ctx: DocksideContext) {
     fun save(name: String, steps: List<Step> = _steps.value): File? {
         val file = file(name) ?: return null
         file.parentFile.mkdirs()
-        file.writeText(yaml(appId(), steps))
+        // At once, so that nobody reads half of it.
+        val whole = File(file.parentFile, ".${file.name}.tmp")
+        whole.writeText(yaml(appId(), steps))
+        Files.move(whole.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
         ctx.editors.written(file.path)
         return file
     }

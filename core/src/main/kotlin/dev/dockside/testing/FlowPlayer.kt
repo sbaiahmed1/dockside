@@ -93,7 +93,7 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
         when (step) {
             is Step.TapOn -> {
                 val (at, note) = step.point?.let { it to null } ?: find(query(step.text, step.id), strict)
-                pressed(at) { delay(if (step.long) LONG_PRESS_MS else TAP_MS); at }
+                pressed(at) { delay(if (step.long) LONG_PRESS_MS else TAP_MS) }
                 // A text field needs a moment to take focus before typing reaches it.
                 settle(FOCUS_MS)
                 return note
@@ -147,24 +147,23 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
 
     private suspend fun swipe(step: Step.Swipe) {
         val moves = ((step.durationMs ?: SWIPE_MS) / FRAME_MS).coerceIn(4, 200)
-        pressed(step.start) {
+        pressed(step.start) { move ->
             for (k in 1..moves) {
                 delay(FRAME_MS.toLong())
                 val t = k.toDouble() / moves
-                touch(TouchEvent(TouchPhase.MOVE, listOf(TouchPoint(step.start.x + (step.end.x - step.start.x) * t, step.start.y + (step.end.y - step.start.y) * t))))
+                move(TouchPoint(step.start.x + (step.end.x - step.start.x) * t, step.start.y + (step.end.y - step.start.y) * t))
             }
-            step.end
         }
     }
 
-    /** A finger down at [start] while [hold] runs, which returns where it goes up. It also goes up when that is stopped. */
-    private suspend fun pressed(start: TouchPoint, hold: suspend () -> TouchPoint) {
-        touch(TouchEvent(TouchPhase.DOWN, listOf(start)))
-        var end = start
+    /** A finger down at [start] while [hold] runs, which may move it. It goes up where it is then, also when that is stopped. */
+    private suspend fun pressed(start: TouchPoint, hold: suspend (move: suspend (TouchPoint) -> Unit) -> Unit) {
+        var at = start
         try {
-            end = hold()
+            touch(TouchEvent(TouchPhase.DOWN, listOf(at)))
+            hold { to -> at = to; touch(TouchEvent(TouchPhase.MOVE, listOf(to))) }
         } finally {
-            withContext(NonCancellable) { touch(TouchEvent(TouchPhase.UP, listOf(end))) }
+            withContext(NonCancellable) { touch(TouchEvent(TouchPhase.UP, listOf(at))) }
         }
     }
 
