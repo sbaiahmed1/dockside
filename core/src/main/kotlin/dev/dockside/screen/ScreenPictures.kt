@@ -6,12 +6,16 @@ import dev.dockside.core.host.ServiceKey
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
+import dev.dockside.device.android.AndroidDeviceProvider
+import dev.dockside.device.ios.Devicectl
 import dev.dockside.inspector.NormalizedRect
 import dev.dockside.preview.ScreenTour
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Files
 import java.util.BitSet
 import javax.imageio.ImageIO
 import kotlinx.coroutines.Dispatchers
@@ -28,9 +32,10 @@ class ScreenPictures(private val ctx: DocksideContext) {
 
     /**
      * What changed: the [share] of the picture, [regions] as fractions of the screen, the largest first, and [marked],
-     * the screen now with these outlined. [moving]: the share that moved by itself, which was left out.
+     * the screen now with these outlined. [moving]: the share that moved by itself, which was left out. [bar]: the
+     * share of the height, at the top, that was left out as the status bar, 0 when more changed there than one does.
      */
-    class Comparison(val share: Double, val regions: List<NormalizedRect>, val marked: BufferedImage, val moving: Double, val saved: File)
+    class Comparison(val share: Double, val regions: List<NormalizedRect>, val marked: BufferedImage, val moving: Double, val saved: File, val bar: Double)
 
     /** The screen, upright and at the device's own size; replaced in tests. */
     internal var capture: suspend () -> BufferedImage = {
@@ -42,43 +47,63 @@ class ScreenPictures(private val ctx: DocksideContext) {
     /** The device that is shown; replaced in tests. */
     internal var device: () -> DeviceDescriptor? = { DeviceManager.getInstance(ctx).let { it.session.value?.device ?: it.selected.value } }
 
-    /** By the device's name, not its id: a simulator has another one on every Mac, and the pictures are the project's. */
-    fun folder(): File? = ctx.root?.path?.let { File(it, ".dockside/screens/${plain(device()?.name ?: "device")}") }
+    /**
+     * By the device's name: a simulator has another id on every Mac, and the pictures are the project's. Two phones
+     * of one model have the same name though, and are not the same screen.
+     */
+    private fun folder(device: DeviceDescriptor?): File? = ctx.root?.path?.let { root ->
+        val own = device != null && (Devicectl.isPhysical(device) || device.id.startsWith(AndroidDeviceProvider.PHONE))
+        File(root, ".dockside/screens/${plain(device?.name ?: "device")}${if (own) "-" + short(device!!.id) else ""}")
+    }
+
+    /** A few characters that tell [text] from another. */
+    private fun short(text: String) = "%08x".format(text.hashCode())
 
     private fun plain(name: String) = name.trim().replace(Regex("[^A-Za-z0-9._-]"), "_")
 
-    private fun file(name: String): File = File(folder() ?: throw Unusable("No project is open."), "${plain(name)}.png")
+    private fun file(name: String, device: DeviceDescriptor?): File {
+        val plain = plain(name)
+        // "home/cart" is not "home_cart".
+        return File(folder(device) ?: throw Unusable("No project is open."), (if (plain == name.trim()) plain else "$plain-${short(name.trim())}") + ".png")
+    }
 
-    /** The names there are for this device. */
-    fun names(): List<String> = folder()?.listFiles { f -> f.isFile && f.name.endsWith(".png") }?.map { it.nameWithoutExtension }?.sorted().orEmpty()
+    /** The names there are for [device]. */
+    fun names(device: DeviceDescriptor? = device()): List<String> = folder(device)?.listFiles { f -> f.isFile && f.name.endsWith(".png") }?.map { it.nameWithoutExtension }?.sorted().orEmpty()
 
     /** Keeps the screen as [name], replacing the one before; returns its file and whether there was one. */
     suspend fun save(name: String): Pair<File, Boolean> = withContext(Dispatchers.IO) {
-        val file = file(name)
-        val (picture, moving) = still(device())
+        val device = device()
+        val file = file(name, device)
+        val (picture, moving) = still(device)
         val replaced = file.isFile
-        file.parentFile.mkdirs()
-        ImageIO.write(picture, "png", file)
-        val mask = mask(file)
-        if (moving.isEmpty) mask.delete() else mask.also { it.parentFile.mkdirs() }.let { ImageIO.write(ScreenTour.maskImage(moving, picture.width, picture.height), "png", it) }
+        val mask = if (moving.isEmpty) null else png(ScreenTour.maskImage(moving, picture.width, picture.height))
+        // The picture goes first and comes last: should anything fail in between there is none, not one with another's mask.
+        val bytes = png(picture)
+        Files.createDirectories(file.parentFile.toPath())
+        Files.deleteIfExists(file.toPath())
+        put(mask(file), mask)
+        put(file, bytes)
         ctx.editors.written(file.path)
         file to replaced
     }
 
     suspend fun compare(name: String): Comparison = withContext(Dispatchers.IO) {
-        val file = file(name)
         val device = device()
+        val file = file(name, device)
         val before = file.takeIf { it.isFile }?.let { ImageIO.read(it) } ?: throw Unusable("No picture is saved as $name for ${device?.name ?: "this device"}." +
-            names().let { if (it.isEmpty()) "" else " There are: ${it.joinToString()}." })
+            names(device).let { if (it.isEmpty()) "" else " There are: ${it.joinToString()}." })
         val (now, ignored) = still(device)
         if (before.width != now.width || before.height != now.height) throw Unusable(
             "$name was saved at ${before.width}x${before.height}, and the screen is ${now.width}x${now.height} now: turn the device back, or save it again.")
         mask(file).takeIf { it.isFile }?.let { ImageIO.read(it) }?.let { ignored.or(ScreenTour.maskBits(it)) }
         val moving = ignored.cardinality().toDouble() / (now.width.toLong() * now.height)
-        val bar = (now.height * statusBar(device, now)).toInt()
-        ignored.set(0, bar * now.width)
+        val top = statusBar(device, now)
+        val rows = (now.height * top).toInt()
+        // A clock and a battery are little of it. An app that fills the screen, or has another colour there, is not.
+        val bar = if (changedIn(before, now, ignored, rows) <= BAR_CHANGES) top else 0.0
+        if (bar > 0) ignored.set(0, rows * now.width)
         val (share, regions) = changes(before, now, ignored)
-        Comparison(share, regions, outlined(now, regions), moving, file)
+        Comparison(share, regions, outlined(now, regions), moving, file, bar)
     }
 
     /** The screen of [on], and what differs from it a moment later: a spinner or a video is no change. */
@@ -91,6 +116,15 @@ class ScreenPictures(private val ctx: DocksideContext) {
         val bar = (second.height * statusBar(on, second)).toInt()
         // The clock may well turn between the two.
         return second to ScreenTour.movingPixels(first, second).also { it.clear(0, bar * second.width) }
+    }
+
+    private fun png(image: BufferedImage): ByteArray = ByteArrayOutputStream().also { ImageIO.write(image, "png", it) }.toByteArray()
+
+    /** Writes [bytes] to [file], or sees to it that there is none; fails when it cannot. */
+    private fun put(file: File, bytes: ByteArray?) {
+        if (bytes == null) { Files.deleteIfExists(file.toPath()); return }
+        Files.createDirectories(file.parentFile.toPath())
+        Files.write(file.toPath(), bytes)
     }
 
     /** In a folder of its own, so that no picture can have its name. */
@@ -106,6 +140,8 @@ class ScreenPictures(private val ctx: DocksideContext) {
         /** Fewer pixels than this in a square are noise. */
         private const val LEAST = 4
         private const val GROW = 1
+        /** How much of the status bar may change for it to be only that. */
+        private const val BAR_CHANGES = 0.08
 
         /** The share of the screen's height that the status bar takes, whose clock is no change. A phone on its side has none on iOS. */
         fun statusBar(device: DeviceDescriptor?, picture: BufferedImage): Double {
@@ -120,6 +156,14 @@ class ScreenPictures(private val ctx: DocksideContext) {
 
         private fun differs(a: Int, b: Int) = a != b &&
             maxOf(kotlin.math.abs(((a shr 16) and 255) - ((b shr 16) and 255)), kotlin.math.abs(((a shr 8) and 255) - ((b shr 8) and 255)), kotlin.math.abs((a and 255) - (b and 255))) > TOLERANCE
+
+        /** The share of the first [rows] of pixels that differ. */
+        private fun changedIn(before: BufferedImage, now: BufferedImage, ignored: BitSet, rows: Int): Double {
+            if (rows == 0) return 0.0
+            var changed = 0
+            for (y in 0 until rows) for (x in 0 until now.width) if (!ignored[y * now.width + x] && differs(before.getRGB(x, y), now.getRGB(x, y))) changed++
+            return changed.toDouble() / (rows * now.width)
+        }
 
         /** The share of the pixels outside [ignored] that differ, and the boxes around them. */
         fun changes(before: BufferedImage, now: BufferedImage, ignored: BitSet): Pair<Double, List<NormalizedRect>> {

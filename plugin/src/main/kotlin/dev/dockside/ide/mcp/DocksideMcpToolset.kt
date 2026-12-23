@@ -75,7 +75,7 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_screen_compare")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Compares the device's screen with a picture of it saved earlier under a name, and says which parts changed, with a picture that outlines them. Save one before you change something, to see that nothing else moved. The status bar, and what moves by itself, is left out. Pictures are kept in the project (.dockside/screens), one set per device.")
+    @McpDescription("Compares the device's screen with a picture of it saved earlier under a name, and says which parts changed, with a picture that outlines them. Save one before you change something, to see that nothing else moved. The status bar's clock and battery, and what moves by itself, are left out. Pictures are kept in the project (.dockside/screens), one set per device.")
     suspend fun screenCompare(@McpDescription("What the picture is called, such as the screen's name") name: String, @McpDescription("Save the screen under this name instead, replacing the one before") save: Boolean = false): String =
         run("rn_screen_compare", "name" to name, "save" to save)
 

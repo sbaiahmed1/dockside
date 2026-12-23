@@ -77,7 +77,7 @@
         },
         {
             "name": "rn_screen_compare",
-            "description": "Compares the device's screen with a picture of it saved earlier under a name, and says which parts changed, with a picture that outlines them. Save one before you change something, to see that nothing else moved. The status bar, and what moves by itself, is left out. Pictures are kept in the project (.dockside/screens), one set per device.",
+            "description": "Compares the device's screen with a picture of it saved earlier under a name, and says which parts changed, with a picture that outlines them. Save one before you change something, to see that nothing else moved. The status bar's clock and battery, and what moves by itself, are left out. Pictures are kept in the project (.dockside/screens), one set per device.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
