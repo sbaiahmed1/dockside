@@ -12,6 +12,8 @@ import dev.dockside.device.TouchEvent
 import dev.dockside.device.TouchPhase
 import dev.dockside.device.TouchPoint
 import dev.dockside.inspector.NormalizedRect
+import dev.dockside.network.NetworkService
+import dev.dockside.network.RequestWait
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RunState
 import dev.dockside.runtime.BridgeState
@@ -53,6 +55,9 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
     class Failed(message: String) : Exception(message)
 
     private val reader = ScreenReader.getInstance(ctx)
+    private val recorder = FlowRecorder.getInstance(ctx)
+    /** Made now, as it records from then on. */
+    private val network = NetworkService.getInstance(ctx)
 
     /** Nothing is played when there is a step it cannot play: what comes after one that is left out proves nothing. */
     suspend fun run(flow: Flow, progress: (String) -> Unit = {}): Result {
@@ -92,9 +97,12 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
 
     private suspend fun perform(step: Step, strict: Boolean): String? {
         TimelineService.getInstance(ctx).note(Lane.INPUT, FlowYaml.line(step), "flow")
+        if (!looks(step)) recorder.lastAct = step to System.currentTimeMillis()
         when (step) {
             is Step.TapOn -> {
                 val (at, note) = step.point?.let { it to null } ?: find(query(step.text, step.id), strict)
+                // Not what was sent while the element was looked for.
+                recorder.lastAct = step to System.currentTimeMillis()
                 pressed(at) { delay(if (step.long) LONG_PRESS_MS else TAP_MS) }
                 // A text field needs a moment to take focus before typing reaches it.
                 settle(FOCUS_MS)
@@ -112,11 +120,29 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
                 // Maestro goes on after the time as well.
                 ElementWait(reader).idle((step.timeoutMs ?: STILL_MS).toLong())
             }
+            is Step.AssertRequest -> return request(step)
             is Step.LaunchApp -> launch(step)
             is Step.OpenLink -> { session(); DeviceSettingsService.getInstance(ctx).openUrl(fill(step.link)); settle(LAUNCH_SETTLE_MS) }
             is Step.Unsupported -> throw Failed("Dockside cannot play it.")
         }
         return null
+    }
+
+    private fun looks(step: Step) = when (step) {
+        is Step.AssertVisible, is Step.AssertNotVisible, is Step.WaitUntil, is Step.WaitForStill, is Step.AssertRequest, is Step.Unsupported -> true
+        else -> false
+    }
+
+    private suspend fun request(step: Step.AssertRequest): String {
+        if (RuntimeBridge.getInstance(ctx).client == null) throw Failed("the app is not connected, so its requests are not known.")
+        val (act, at) = recorder.lastAct ?: (null to System.currentTimeMillis())
+        // Passing here would prove nothing.
+        if (step.absent && act is Step.LaunchApp) throw Failed("what the app sends while it starts is not seen, so this cannot be checked right after launchApp.")
+        val query = step.query.let { it.copy(url = fill(it.url), body = fill(it.body)) }
+        val waited = RequestWait(network, ctx.root).request(query, step.absent, System.currentTimeMillis() - at,
+            (step.timeoutMs ?: if (step.absent) ABSENT_MS else FIND_MS.toInt()).toLong())
+        if (!waited.met) throw Failed(waited.why)
+        return waited.why
     }
 
     private fun session(): DeviceSession = devices.session.value ?: throw Failed("no device is running.")
@@ -316,6 +342,8 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
         /** An element with the whole text may still be on its way. */
         const val PART_AFTER_MS = 2_000L
         const val EVERY_MS = 100L
+        /** How much longer a request that must not be sent is looked for. */
+        const val ABSENT_MS = 3_000
         const val MAX_TOLD = 5
         const val TAP_MS = 60L
         const val LONG_PRESS_MS = 900L

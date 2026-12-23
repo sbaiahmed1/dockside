@@ -1,6 +1,7 @@
 package dev.dockside.testing
 
 import dev.dockside.device.TouchPoint
+import dev.dockside.network.RequestQuery
 import dev.dockside.testing.FlowRecorder.Step
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -62,6 +63,24 @@ class FlowYamlTest {
     fun `warns of a flow that checks nothing`() {
         assertEquals(true, Flow(null, listOf(Step.LaunchApp(), Step.TapOn("Go"))).warning?.startsWith("It checks nothing"))
         for (check in listOf(Step.AssertVisible("Done"), Step.AssertNotVisible("Error"), Step.WaitUntil(true, "Done", null, 1000))) assertEquals(null, Flow(null, listOf(Step.Back, check)).warning)
+    }
+
+    @Test
+    fun `a request check is a comment to Maestro`() {
+        val steps = listOf(
+            Step.AssertRequest(RequestQuery("/login", "POST", "2xx", "\"user\": \"Ada\"")), Step.AssertRequest(RequestQuery(url = "https://a.b/c?d=1,2"), absent = true, timeoutMs = 500),
+        )
+        val yaml = FlowYaml.write("a", steps)
+        assertEquals("""# dockside: - assertRequest: {"url": "/login", "method": "POST", "status": "2xx", "body": "\"user\": \"Ada\""}""", yaml.lines()[3])
+        assertEquals("""# dockside: - assertNoRequest: {"url": "https://a.b/c?d=1,2", "timeout": 500}""", yaml.lines()[4])
+        assertEquals(steps, steps(yaml))
+        // As an agent gives them.
+        assertEquals(listOf(Step.AssertRequest(RequestQuery("/a")), Step.AssertRequest(RequestQuery("/b", method = "GET"), absent = true)),
+            steps("- assertRequest: /a\n- assertNoRequest:\n    url: /b\n    method: GET"))
+        for (one in listOf("assertRequest", "assertRequest: {status: \"ok\"}", "assertNoRequest: {url: a, status: \"200\"}", "assertRequest: {url: a, header: b}", "assertRequest: {timeout: 5}"))
+            assertEquals(one, 1, steps("- $one").filterIsInstance<Step.Unsupported>().size)
+        assertEquals("what Dockside alone should do is never lost", listOf(Step.Unsupported("assertTraffic: a", 1)), steps("# dockside: - assertTraffic: a"))
+        assertEquals(true, Flow(null, steps).warning?.startsWith("It checks requests only"))
     }
 
     @Test

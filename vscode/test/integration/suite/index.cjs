@@ -1737,6 +1737,9 @@ exports.run = async function () {
           const unknown = await c.request('test.run', { yaml: 'appId: a\n---\n- tapOn: "File-based routing"\n- runFlow: other.yaml\n' });
           assert.ok(!unknown.passed);
           assert.match(unknown.log.join(), /^Nothing was played, because Dockside cannot play "runFlow: other\.yaml" \(line 4\)/);
+          // The sample flow starts the app again and checks what it sends (from the network), which Maestro skips.
+          const shop = await c.request('test.run', { file: path.join(dir, 'shop.yaml') });
+          assert.ok(shop.passed && shop.log.some((l) => l.includes('assertRequest')), JSON.stringify(shop));
           console.log(`      recorded ${replayed.log.join(' | ')}; ran ${passed.log.join(' | ')}; failed ${failed.log[failed.log.length - 1]}`);
         } finally {
           sub2.dispose();

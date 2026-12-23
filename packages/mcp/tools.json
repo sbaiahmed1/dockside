@@ -1304,7 +1304,7 @@
                     },
                     "steps": {
                         "type": "string",
-                        "description": "With step: Maestro YAML, one or more, such as \"- tapOn: \\\"Save\\\"\" or \"- tapOn:\\n    id: \\\"save\\\"\". text and id are whole, or regular expressions; a point is \"50%,25%\". Commands: launchApp, tapOn, longPressOn, inputText, eraseText, pressKey, swipe, back, assertVisible, assertNotVisible, extendedWaitUntil, waitForAnimationToEnd, openLink. For a secret, inputText: \"${NAME}\"",
+                        "description": "With step: Maestro YAML, one or more, such as \"- tapOn: \\\"Save\\\"\" or \"- tapOn:\\n    id: \\\"save\\\"\". text and id are whole, or regular expressions; a point is \"50%,25%\". Commands: launchApp, tapOn, longPressOn, inputText, eraseText, pressKey, swipe, back, assertVisible, assertNotVisible, extendedWaitUntil, waitForAnimationToEnd, openLink. For a secret, inputText: \"${NAME}\". Also assertRequest: {url: \"/login\", method: POST, status: 2xx, body: \"text\"} and assertNoRequest, for what the app sent since the last step that did something; Maestro skips these two",
                         "default": ""
                     },
                     "name": {

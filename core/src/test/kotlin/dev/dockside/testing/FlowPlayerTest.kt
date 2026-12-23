@@ -14,6 +14,7 @@ import dev.dockside.device.SessionCapabilities
 import dev.dockside.device.TouchEvent
 import dev.dockside.device.TouchPoint
 import dev.dockside.inspector.NormalizedRect
+import dev.dockside.network.RequestQuery
 import dev.dockside.screen.ElementQuery
 import dev.dockside.screen.ScreenReader
 import dev.dockside.testing.FlowRecorder.Step
@@ -195,6 +196,11 @@ class FlowPlayerTest {
         ScreenReader.getInstance(ctx).source = { if (reads++ == 0) listOf(element("Save"), element("Save", y = 0.6)) else listOf(element("Save", y = 0.6)) }
         assertNull(play(Step.TapOn("Save"), strict = true))
         assertEquals("DOWN 0.20,0.62", input.first())
+    }
+
+    @Test
+    fun `requests cannot be checked without the app`() {
+        assertEquals("the app is not connected, so its requests are not known.", failure(Step.AssertRequest(RequestQuery("/a"), absent = true)))
     }
 
     @Test

@@ -14,6 +14,9 @@ CI with `maestro test`.
 5. Action `save` with a name, then `rn_flow_run` once from the start: a step can lean on something left from before, or on
    something you did with another tool in between.
 
+- Check what is sent, too: `- assertRequest: {url: "/orders", method: POST, status: 201}` or, such as for analytics without
+  consent, `- assertNoRequest: {url: "analytics"}`. They count from the last step that did something. Only Dockside checks
+  them; CI skips them, so check the screen as well.
 - Type a secret as `- inputText: "${APP_PASSWORD}"`. The flow keeps the name, and CI passes the value with `-e`.
 - A flow that taps "Pay" pays, each time it plays. Ask the user before you record or play one that writes to a real server.
 - A flow failed? Its last line says why. Look at the app before you change the flow: the test may be right.
