@@ -8,6 +8,7 @@ import dev.dockside.device.TouchPoint
 import dev.dockside.inspector.NormalizedRect
 import dev.dockside.screen.ScreenReader
 import dev.dockside.testing.FlowRecorder.Step
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -66,6 +67,34 @@ class FlowRecorderTest {
         assertEquals(null, at(0.9))
         assertEquals("a secret as Maestro takes it", null to "Hi \${CITY}", recorder.name(TouchPoint(0.2, 0.12), listOf(element("Hi {{secret:CITY}}"))))
         assertEquals("the button, not what lies behind it", null to "Cart", recorder.name(TouchPoint(0.2, 0.53), screen))
+        assertEquals("nor when the button has no name of its own", null, recorder.name(TouchPoint(0.2, 0.22), screen))
+    }
+
+    @Test
+    fun `a secret that a person types is saved by its name`() {
+        File(ctx.root!!, ".env.local").writeText("DOCKSIDE_SECRET_PASSWORD=hunter22\n")
+        val recorder = FlowRecorder.getInstance(ctx)
+        val yaml = recorder.yaml("a", listOf(Step.InputText("hunter22"), Step.InputText("HUNTER22"), Step.InputText("Ada")))
+        assertEquals(listOf(Step.InputText("\${PASSWORD}"), Step.InputText("HUNTER22"), Step.InputText("Ada")), recorder.parse(yaml))
+    }
+
+    @Test
+    fun `a screen that can no longer be read names no tap`() {
+        val recorder = FlowRecorder.getInstance(ctx)
+        var elements: List<NativeElement>? = listOf(element("Next"))
+        ScreenReader.getInstance(ctx).source = { elements }
+        recorder.start()
+        try {
+            Thread.sleep(600)
+            elements = null
+            Thread.sleep(600)
+            for (phase in listOf(TouchPhase.DOWN, TouchPhase.UP)) recorder.onTouch(TouchEvent(phase, listOf(TouchPoint(0.2, 0.12))))
+            val end = System.currentTimeMillis() + 10_000
+            while (recorder.steps.value.isEmpty() && System.currentTimeMillis() < end) Thread.sleep(20)
+            assertEquals(listOf(Step.TapOn(point = TouchPoint(0.2, 0.12))), recorder.steps.value)
+        } finally {
+            recorder.stop()
+        }
     }
 
     @Test

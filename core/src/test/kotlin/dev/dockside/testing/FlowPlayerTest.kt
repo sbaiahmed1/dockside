@@ -179,6 +179,10 @@ class FlowPlayerTest {
     fun `a button and the text in it are one`() {
         shows(element("Save"), element("Save", interactive = false).let { it.copy(frame = NormalizedRect(0.15, 0.11, 0.05, 0.02)) })
         assertNull(play(Step.TapOn("Save"), strict = true))
+        // What holds two buttons does not make them one, wherever it is in the list.
+        val holder = element("Save", interactive = false).let { it.copy(frame = NormalizedRect(0.0, 0.0, 0.9, 0.9)) }
+        shows(holder, element("Save"), element("Save", y = 0.3))
+        assertTrue(failure(Step.TapOn("Save"), strict = true).startsWith("2 elements match"))
         // Two buttons that overlap are two.
         shows(element("Save"), element("Save").let { it.copy(frame = NormalizedRect(0.12, 0.11, 0.2, 0.04)) })
         assertTrue(failure(Step.TapOn("Save"), strict = true).startsWith("2 elements match"))

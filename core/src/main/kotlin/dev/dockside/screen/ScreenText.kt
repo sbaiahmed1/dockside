@@ -39,8 +39,11 @@ object ScreenText {
 
     fun contains(e: NativeElement, point: TouchPoint): Boolean = shown(e).let { (left, top, right, bottom) -> point.x in left..right && point.y in top..bottom }
 
-    /** [elements] without those that are one with an earlier one to a finger: a button and the text in it, or what has the same middle. */
-    fun apart(elements: List<NativeElement>): List<NativeElement> = elements.fold(emptyList()) { kept, e -> if (kept.any { one(it, e) }) kept else kept + e }
+    /**
+     * [elements] without those that are one with another to a finger: a button and the text in it, or what has the same
+     * middle, so that a tap on either is the same tap. Buttons first: what holds two of them does not make them one.
+     */
+    fun apart(elements: List<NativeElement>): List<NativeElement> = elements.sortedByDescending { it.interactive }.fold(emptyList()) { kept, e -> if (kept.any { one(it, e) }) kept else kept + e }
 
     private fun one(a: NativeElement, b: NativeElement): Boolean {
         val (p, q) = middle(a) to middle(b)
