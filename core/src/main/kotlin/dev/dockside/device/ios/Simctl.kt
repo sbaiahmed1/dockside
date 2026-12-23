@@ -113,6 +113,27 @@ object Simctl {
         Cli.runOrThrow("xcrun", "simctl", "install", udid, appPath, timeout = 5.minutes)
     }
 
+    /**
+     * Turns on what makes apps tell the accessibility API what they show, for those started from now on. Simulators
+     * have it on, but XCUITest, and so Maestro, leaves it off when it is done: every app started after that looks
+     * empty. Returns whether it was off.
+     */
+    suspend fun exposeApps(udid: String): Boolean = try {
+        isOff(Cli.run("xcrun", "simctl", "spawn", udid, "defaults", "read", ACCESSIBILITY, APPS_EXPOSED, timeout = 15.seconds)) &&
+            Cli.run("xcrun", "simctl", "spawn", udid, "defaults", "write", ACCESSIBILITY, APPS_EXPOSED, "-bool", "true", timeout = 15.seconds).ok
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // No reason not to start the app.
+        false
+    }
+
+    /** Never set is on, as is a simulator that cannot be asked. */
+    internal fun isOff(read: Cli.Result): Boolean = read.ok && read.stdout.trim() == "0"
+
+    private const val ACCESSIBILITY = "com.apple.Accessibility"
+    private const val APPS_EXPOSED = "ApplicationAccessibilityEnabled"
+
     suspend fun launch(udid: String, bundleId: String, args: List<String> = emptyList()) {
         Cli.run(listOf("xcrun", "simctl", "launch", "--terminate-running-process", udid, bundleId) + args, timeout = 2.minutes)
             .orThrow(listOf("xcrun", "simctl", "launch", udid, bundleId))
