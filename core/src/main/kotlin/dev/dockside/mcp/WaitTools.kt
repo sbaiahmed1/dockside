@@ -6,17 +6,14 @@ import dev.dockside.mcp.DocksideTools.bool
 import dev.dockside.mcp.DocksideTools.int
 import dev.dockside.mcp.DocksideTools.str
 import dev.dockside.mcp.DocksideTools.tool
-import dev.dockside.network.NetworkRequest
 import dev.dockside.network.NetworkService
 import dev.dockside.network.RequestQuery
-import dev.dockside.network.line
+import dev.dockside.network.RequestWait
 import dev.dockside.screen.ElementCondition
 import dev.dockside.screen.ElementQuery
 import dev.dockside.screen.ElementWait
-import dev.dockside.screen.ElementWait.Companion.seconds
 import dev.dockside.screen.ScreenReader
 import dev.dockside.screen.Waited
-import kotlinx.coroutines.delay
 
 /** Waits for agents, instead of a screenshot after a screenshot. One that ends without what it waited for is an error, and says why. */
 object WaitTools {
@@ -76,38 +73,7 @@ object WaitTools {
             if (absent && query.status.isNotBlank()) throw ToolError("absent looks at what the app sends: leave status out.")
             val timeout = timeout(args)
             DocksideTools.requireApp(ctx)
-            request(NetworkService.getInstance(ctx), query, absent, args.int("since_ms").coerceIn(0, MAX_TIMEOUT_MS).toLong(), timeout, ctx.root).orFail()
+            RequestWait(NetworkService.getInstance(ctx), ctx.root).request(query, absent, args.int("since_ms").coerceIn(0, MAX_TIMEOUT_MS).toLong(), timeout).orFail()
         },
     )
-
-    internal suspend fun request(service: NetworkService, query: RequestQuery, absent: Boolean, sinceMs: Long, timeoutMs: Long, root: java.io.File?): Waited {
-        val started = System.currentTimeMillis()
-        fun recent() = service.all().filter { !it.isWebSocket && it.wallTimeMillis >= started - sinceMs }
-        val window = seconds(sinceMs + timeoutMs)
-        // The response body of a request seen over the DevTools protocol is asked for, once.
-        val loaded = mutableMapOf<String, String?>()
-        suspend fun holds(r: NetworkRequest) = query.matchesBody(r.requestBody) || query.matchesBody(r.responseBody) ||
-            (r.bodyFromCdp && query.matchesBody(loaded.getOrPut(r.id) { service.loadBody(r) }))
-        while (true) {
-            val requests = recent()
-            if (absent) {
-                requests.firstOrNull { query.matchesSent(it) && query.matchesBody(it.requestBody) }
-                    ?.let { return Waited(false, "It was sent: ${it.line(root)}") }
-            } else {
-                requests.firstOrNull { query.matchesAnswer(it) && holds(it) }?.let { return Waited(true, "Answered: ${it.line(root)}") }
-            }
-            val waited = System.currentTimeMillis() - started
-            if (waited >= timeoutMs) break
-            delay(minOf(EVERY_MS, timeoutMs - waited))
-        }
-        if (absent) return Waited(true, "None was sent in $window: $query. The app sent ${recent().size} other request${if (recent().size == 1) "" else "s"} in that time.")
-        // The closest first: sent as asked but answered otherwise, or not yet.
-        val others = recent().sortedByDescending { query.matchesSent(it) }
-        return Waited(false, "No request with $query was answered in $window." +
-            if (others.isEmpty()) " The app sent none." else " Sent in that time:\n" + others.take(MAX_NEAR).joinToString("\n") { it.line(root) } +
-                if (others.size > MAX_NEAR) "\n(${others.size - MAX_NEAR} more: rn_network_requests)" else "")
-    }
-
-    private const val EVERY_MS = 100L
-    private const val MAX_NEAR = 8
 }

@@ -93,6 +93,18 @@ as a [Maestro](https://maestro.dev) flow in the app's `.maestro` folder. `rn_flo
 editor and `maestro test .maestro/<name>.yaml` in CI. Dockside plays the common commands. A flow with another one is not
 played at all, and the answer names the line.
 
+A flow can also check what the app sent since its last tap, swipe or other step that does something:
+
+```yaml
+- tapOn: "Send"
+# dockside: - assertRequest: {"url": "/orders", "method": "POST", "status": "201"}
+# dockside: - assertNoRequest: {"url": "analytics"}
+```
+
+`url` is part of the URL or of a GraphQL operation's name, `body` a text in the request or the response, `status` a code or
+`4xx`, `timeout` in milliseconds. These lines are comments, so Maestro skips them: they are checked in Dockside only.
+What the app sends while it starts is not seen.
+
 A secret stands in a flow by its name, `${APP_PASSWORD}`. Dockside looks it up as below; give it to Maestro with
 `maestro test -e APP_PASSWORD=… <file>`.
 

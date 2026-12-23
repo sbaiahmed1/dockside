@@ -1,0 +1,12 @@
+# Recorded with Dockside. Run it from the IDE, or with Maestro: maestro test <this file>
+appId: dev.dockside.examples.expoapp
+---
+- launchApp
+- tapOn:
+    id: "tab-shop"
+- assertVisible: "Apple"
+- tapOn: "Apple"
+- waitForAnimationToEnd
+# dockside: - assertNoRequest: {"url": "analytics"}
+# dockside: - assertRequest: {"url": "/products/16", "status": "2xx", "body": "Apple"}
+- assertVisible: "Add to cart.*"

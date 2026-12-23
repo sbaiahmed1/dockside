@@ -215,6 +215,9 @@ On `examples/expo-app`:
   about half a second of the one before is named from React's tree instead, as the screen was not read again yet.
 - An agent's step that names several elements is refused with the list of them. A saved flow plays on the first, as in Maestro.
 - `Flow.warning`: a flow without a check says so when it is saved, in both editors and to an agent.
+- `assertRequest` and `assertNoRequest` (`network/RequestWait.kt`, as in `rn_await_request`) are Dockside's own. A file has them
+  behind `# dockside: `, since Maestro stops at a command it does not know. They look from the last step that did something
+  on, and `assertNoRequest` for 3 s more; right after `launchApp` it is refused, as the app's first requests are not seen.
 - `${NAME}` in a text to type, an element's text or ID, or a link is a secret's name (`secrets/Secrets.kt`), as Maestro takes it with `-e NAME=value`.
 
 ## Gaps, risks, open questions

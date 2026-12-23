@@ -1,6 +1,7 @@
 package dev.dockside.testing
 
 import dev.dockside.device.TouchPoint
+import dev.dockside.network.RequestQuery
 import dev.dockside.testing.FlowRecorder.Step
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -9,7 +10,9 @@ import kotlin.math.roundToInt
 data class Flow(val appId: String?, val steps: List<Step>) {
     /** What to say of a flow that would pass whatever the app shows, null when it checks something. */
     val warning: String? get() = "It checks nothing: it passes as long as its steps can be done. Add assertVisible with what should be on the screen at the end."
-        .takeIf { steps.none { it is Step.AssertVisible || it is Step.AssertNotVisible || it is Step.WaitUntil } }
+        .takeIf { steps.none { it is Step.AssertVisible || it is Step.AssertNotVisible || it is Step.WaitUntil || it is Step.AssertRequest } }
+        ?: "It checks requests only, which Maestro skips: there it passes as long as its steps can be done. Add assertVisible with what should be on the screen at the end."
+            .takeIf { steps.none { it is Step.AssertVisible || it is Step.AssertNotVisible || it is Step.WaitUntil } }
 
     val unsupported: List<Step.Unsupported> get() = steps.filterIsInstance<Step.Unsupported>()
 }
@@ -26,6 +29,8 @@ object FlowYaml {
     /** What [Step.PressKey] can press, as Maestro names it. */
     val KEYS = setOf("enter", "tab", "backspace", "home", "back", "lock", "volume up", "volume down")
     private const val ERASED_BY_DEFAULT = 50
+    /** Before a step that only Dockside knows, so that it is a comment to Maestro, which would stop at it. */
+    private const val OWN = "# dockside: "
 
     /** What is not understood: turned into a [Step.Unsupported] with the step's text. */
     private class Unknown : Exception()
@@ -36,7 +41,7 @@ object FlowYaml {
     }
 
     fun read(yaml: String): Flow {
-        val lines = yaml.lines().mapIndexed { i, text -> Line(i + 1, uncommented(text).trimEnd()) }.filter { it.text.isNotBlank() }
+        val lines = yaml.lines().mapIndexed { i, text -> Line(i + 1, uncommented(text.removePrefix(OWN)).trimEnd()) }.filter { it.text.isNotBlank() }
         val divider = lines.indexOfFirst { it.text == "---" }
         val header = if (divider < 0) emptyList() else lines.take(divider)
         val steps = mutableListOf<Step>()
@@ -114,6 +119,14 @@ object FlowYaml {
             is String -> Step.LaunchApp(value)
             // Without stopping it is another command: it only brings the app to the front.
             else -> options(value, "appId", "stopApp").let { if (it["stopApp"] in setOf(null, "true")) Step.LaunchApp(it["appId"]) else throw Unknown() }
+        }
+        "assertRequest", "assertNoRequest" -> {
+            val absent = command == "assertNoRequest"
+            val o = if (value is String) mapOf("url" to value) else options(value, "url", "method", "status", "body", "timeout")
+            val query = RequestQuery(o["url"].orEmpty(), o["method"].orEmpty(), o["status"].orEmpty(), o["body"].orEmpty())
+            // What is not sent has no status.
+            if (query.isEmpty || !RequestQuery.isStatus(query.status) || (absent && "status" in o)) throw Unknown()
+            Step.AssertRequest(query, absent, o["timeout"]?.let(::whole))
         }
         "openLink" -> Step.OpenLink(value as? String ?: options(value, "link")["link"] ?: throw Unknown())
         else -> throw Unknown()
@@ -311,7 +324,13 @@ object FlowYaml {
         if (id == null) "$command: ${quote(text.orEmpty())}"
         else "$command:" + listOfNotNull("id" to id, text?.let { "text" to it }).joinToString("") { (key, value) -> "\n$indent    $key: ${quote(value)}" }
 
-    fun write(step: Step): String = "- " + when (step) {
+    private fun request(step: Step.AssertRequest): String {
+        val q = step.query
+        val parts = listOf("url" to q.url, "method" to q.method, "status" to q.status, "body" to q.body).filter { it.second.isNotBlank() }.map { (key, value) -> "\"$key\": ${quote(value)}" }
+        return (if (step.absent) "assertNoRequest" else "assertRequest") + ": {" + (parts + listOfNotNull(step.timeoutMs?.let { "\"timeout\": $it" })).joinToString(", ") + "}"
+    }
+
+    fun write(step: Step): String = (if (step is Step.AssertRequest) OWN else "") + "- " + when (step) {
         is Step.TapOn -> (if (step.long) "longPressOn" else "tapOn").let { command ->
             if (step.point != null) "$command:\n    point: ${percent(step.point)}" else element(command, step.text, step.id)
         }
@@ -326,9 +345,10 @@ object FlowYaml {
         is Step.WaitForStill -> "waitForAnimationToEnd" + step.timeoutMs?.let { ":\n    timeout: $it" }.orEmpty()
         is Step.LaunchApp -> "launchApp" + step.appId?.let { ": ${quote(it)}" }.orEmpty()
         is Step.OpenLink -> "openLink: ${quote(step.link)}"
+        is Step.AssertRequest -> request(step)
         is Step.Unsupported -> step.text
     }
 
     /** [step] on one line, for a log. */
-    fun line(step: Step): String = write(step).lines().joinToString(" ") { it.trim() }.removePrefix("- ")
+    fun line(step: Step): String = write(step).lines().joinToString(" ") { it.trim() }.removePrefix(OWN).removePrefix("- ")
 }

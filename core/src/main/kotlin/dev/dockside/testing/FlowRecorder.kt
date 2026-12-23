@@ -10,6 +10,7 @@ import dev.dockside.device.SpecialKey
 import dev.dockside.device.TouchEvent
 import dev.dockside.device.TouchPhase
 import dev.dockside.device.TouchPoint
+import dev.dockside.network.RequestQuery
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProjectDetector
 import dev.dockside.project.RunState
@@ -67,6 +68,11 @@ class FlowRecorder(private val ctx: DocksideContext) {
         /** Quits the app and starts it again. */
         data class LaunchApp(val appId: String? = null) : Step
         data class OpenLink(val link: String) : Step
+        /**
+         * That the app sent a request with [query] since the last step that did something, or that it did not
+         * ([absent]). Dockside's own: a comment in the file, which Maestro skips.
+         */
+        data class AssertRequest(val query: RequestQuery, val absent: Boolean = false, val timeoutMs: Int? = null) : Step
         /** What a file has at [line] that Dockside cannot play. */
         data class Unsupported(val text: String, val line: Int) : Step
     }
@@ -218,6 +224,9 @@ class FlowRecorder(private val ctx: DocksideContext) {
 
     /** Held while [draft] is worked on: an agent may send its next steps before the last are done. */
     val drafting = Mutex()
+
+    /** The last step played that did something, and when it began: what a request is counted from. */
+    @Volatile internal var lastAct: Pair<Step, Long>? = null
 
     // ---- Files ----
 

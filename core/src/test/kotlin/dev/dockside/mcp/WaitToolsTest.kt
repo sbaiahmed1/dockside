@@ -6,6 +6,7 @@ import dev.dockside.core.testContext
 import dev.dockside.inspector.NormalizedRect
 import dev.dockside.network.NetworkService
 import dev.dockside.network.RequestQuery
+import dev.dockside.network.RequestWait
 import dev.dockside.screen.ElementCondition
 import dev.dockside.screen.ElementQuery
 import dev.dockside.screen.ElementWait
@@ -128,14 +129,14 @@ class WaitToolsTest {
     }
 
     private fun request(query: RequestQuery, absent: Boolean = false, since: Long = 3_000, timeout: Long = 2_000): Waited =
-        runBlocking { WaitTools.request(network, query, absent, since, timeout, null) }
+        runBlocking { RequestWait(network, null).request(query, absent, since, timeout) }
 
     @Test
     fun `waits for a request to be answered`() {
         send("1", "https://api.shop.dev/orders", "POST", """{"item":"egg"}""")
         val waited = runBlocking {
             launch { delay(400); answer("1", 201, """{"order":7}""") }
-            WaitTools.request(network, RequestQuery(url = "/orders", method = "post", status = "2xx", body = "\"order\":7"), false, 3_000, 5_000, null)
+            RequestWait(network, null).request(RequestQuery(url = "/orders", method = "post", status = "2xx", body = "\"order\":7"), false, 3_000, 5_000)
         }
         assertTrue(waited.why, waited.met && waited.why.startsWith("Answered: 1\tPOST\t201\t"))
         // One sent before the call counts, unless it is older than asked.
@@ -171,7 +172,7 @@ class WaitToolsTest {
         val start = System.nanoTime()
         val sent = runBlocking {
             launch { delay(200); send("2", "https://t.example/analytics", "POST", "open") }
-            WaitTools.request(network, RequestQuery(url = "analytics", body = "open"), true, 3_000, 10_000, null)
+            RequestWait(network, null).request(RequestQuery(url = "analytics", body = "open"), true, 3_000, 10_000)
         }
         assertFalse(sent.met)
         assertTrue(sent.why, sent.why.startsWith("It was sent: 2\tPOST\tpending"))

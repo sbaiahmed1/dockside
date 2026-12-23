@@ -1,5 +1,9 @@
 package dev.dockside.network
 
+import dev.dockside.screen.ElementWait.Companion.seconds
+import dev.dockside.screen.Waited
+import kotlinx.coroutines.delay
+
 /** Which request: every part that is given must match. */
 data class RequestQuery(val url: String = "", val method: String = "", val status: String = "", val body: String = "") {
     val isEmpty: Boolean get() = url.isBlank() && method.isBlank() && status.isBlank() && body.isBlank()
@@ -41,3 +45,43 @@ fun NetworkRequest.line(root: java.io.File? = null): String =
         initiatorShort(root)?.let { "\tfrom $it" }.orEmpty() +
         graphql.takeIf { it.isNotEmpty() }?.let { ops -> "\tGraphQL ${ops.joinToString(", ") { it.label }}" }.orEmpty() +
         graphqlErrors?.let { "\tGraphQL errors: $it" }.orEmpty()
+
+/** Waits for a request of the app; [root] is the project's, to name the code that sent it. */
+class RequestWait(private val service: NetworkService, private val root: java.io.File?) {
+    /**
+     * Until one with [query] was answered, or with [absent] for the whole time, that none is sent. Those sent up to
+     * [sinceMs] before now count too.
+     */
+    suspend fun request(query: RequestQuery, absent: Boolean, sinceMs: Long, timeoutMs: Long): Waited {
+        val started = System.currentTimeMillis()
+        fun recent() = service.all().filter { !it.isWebSocket && it.wallTimeMillis >= started - sinceMs }
+        val window = seconds(sinceMs + timeoutMs)
+        // The response body of a request seen over the DevTools protocol is asked for, once.
+        val loaded = mutableMapOf<String, String?>()
+        suspend fun holds(r: NetworkRequest) = query.matchesBody(r.requestBody) || query.matchesBody(r.responseBody) ||
+            (r.bodyFromCdp && query.matchesBody(loaded.getOrPut(r.id) { service.loadBody(r) }))
+        while (true) {
+            val requests = recent()
+            if (absent) {
+                requests.firstOrNull { query.matchesSent(it) && query.matchesBody(it.requestBody) }
+                    ?.let { return Waited(false, "It was sent: ${it.line(root)}") }
+            } else {
+                requests.firstOrNull { query.matchesAnswer(it) && holds(it) }?.let { return Waited(true, "Answered: ${it.line(root)}") }
+            }
+            val waited = System.currentTimeMillis() - started
+            if (waited >= timeoutMs) break
+            delay(minOf(EVERY_MS, timeoutMs - waited))
+        }
+        if (absent) return Waited(true, "None was sent in $window: $query. The app sent ${recent().size} other request${if (recent().size == 1) "" else "s"} in that time.")
+        // The closest first: sent as asked but answered otherwise, or not yet.
+        val others = recent().sortedByDescending { query.matchesSent(it) }
+        return Waited(false, "No request with $query was answered in $window." +
+            if (others.isEmpty()) " The app sent none." else " Sent in that time:\n" + others.take(MAX_NEAR).joinToString("\n") { it.line(root) } +
+                if (others.size > MAX_NEAR) "\n(${others.size - MAX_NEAR} more: rn_network_requests)" else "")
+    }
+
+    private companion object {
+        const val EVERY_MS = 100L
+        const val MAX_NEAR = 8
+    }
+}
