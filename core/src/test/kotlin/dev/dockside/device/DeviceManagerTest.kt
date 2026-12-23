@@ -79,13 +79,29 @@ class DeviceManagerTest {
             override suspend fun unavailableReason() = reason
         }))
         try {
-            again.refresh().join()
-            assertEquals(listOf("no SDK"), again.recheckProblems())
+            // Nobody listed the devices before.
+            assertEquals(listOf("no SDK"), again.currentProblems())
             assertEquals(emptyList<DeviceDescriptor>(), again.devices.value)
             reason = null
-            assertEquals(emptyList<String>(), again.recheckProblems())
+            assertEquals(emptyList<String>(), again.currentProblems())
             assertEquals(listOf(phone, tablet), again.devices.value)
             assertEquals(null, again.selected.value)
+        } finally {
+            again.close()
+        }
+    }
+
+    @Test
+    fun `a check that takes too long says so instead of repeating old problems`() = runBlocking {
+        var wait = 0L
+        val again = DeviceManager(ctx, listOf(object : DeviceProvider by providers.single() {
+            override suspend fun unavailableReason(): String { delay(wait); return "no SDK" }
+        }))
+        try {
+            assertEquals(listOf("no SDK"), again.currentProblems())
+            wait = 60_000
+            val problem = again.currentProblems(200.milliseconds).single()
+            assertTrue(problem, problem.startsWith("the devices could not be listed within 200ms"))
         } finally {
             again.close()
         }

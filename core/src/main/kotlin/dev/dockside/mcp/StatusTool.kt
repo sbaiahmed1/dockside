@@ -24,7 +24,7 @@ internal object StatusTool {
         val runner = AppRunner.getInstance(ctx)
         val app = RnProjectDetector.detect(ctx)
         // Before the lines below, which look at the tools as they are now.
-        val problems = devices.recheckProblems()
+        val problems = devices.currentProblems()
         return listOfNotNull(
             if (app == null) "App: no React Native or Expo app found in this project. Open the app's own folder in the editor."
             else "App: ${app.name}" + listOfNotNull(app.reactNativeVersion?.let { "React Native $it" }, app.expoVersion?.let { "Expo $it" }).joinToString().let { if (it.isEmpty()) "" else " ($it)" },
@@ -65,7 +65,7 @@ internal object StatusTool {
         val version = stdout.lineSequence().firstOrNull { it.startsWith("Xcode ") }?.trim()
         if (exitCode == 0 && version != null) return "Xcode: ${version.removePrefix("Xcode ")}"
         val why = stderr.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.removePrefix("xcode-select: error: ")
-        return "Xcode: not usable${why?.let { " ($it)" }.orEmpty()}. iOS simulators need Xcode, selected with sudo xcode-select -s /Applications/Xcode.app."
+        return "Xcode: not usable${why?.let { " ($it)" }.orEmpty()}. iOS simulators need Xcode, selected with sudo xcode-select -s and the path of its Xcode.app."
     }
 
     internal fun android(sdk: AndroidSdk?): String = when {

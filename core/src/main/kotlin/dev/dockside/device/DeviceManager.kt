@@ -182,11 +182,19 @@ class DeviceManager internal constructor(private val ctx: DocksideContext, only:
     suspend fun find(id: String): DeviceDescriptor? =
         _devices.value.firstOrNull { it.id == id } ?: withContext(Dispatchers.IO) { list() }.firstOrNull { it.id == id }
 
-    /** The [problems] that are still there: with any, the devices are listed again (their platform may work by now). Selects nothing. */
-    suspend fun recheckProblems(): List<String> {
-        if (problems.value.isNotEmpty()) withTimeoutOrNull(RECHECK_TIMEOUT) { withContext(Dispatchers.IO) { list() } }
+    /**
+     * The [problems] as they are now: the devices are listed when they never were, and again when there was a problem
+     * (it may be solved). Says so when that takes longer than [timeout], rather than repeat old problems. Selects nothing.
+     */
+    suspend fun currentProblems(timeout: Duration = CHECK_TIMEOUT): List<String> {
+        if (listed && problems.value.isEmpty()) return emptyList()
+        withTimeoutOrNull(timeout) { withContext(Dispatchers.IO) { list() } }
+            ?: return listOf("the devices could not be listed within $timeout. Ask again in a moment.")
         return problems.value
     }
+
+    /** Whether the devices were listed at least once: until then, no [problems] means nothing. */
+    @Volatile private var listed = false
 
     private suspend fun list(): List<DeviceDescriptor> {
         val problems = mutableListOf<String>()
@@ -211,6 +219,7 @@ class DeviceManager internal constructor(private val ctx: DocksideContext, only:
         }
         _devices.value = all
         _problems.value = problems
+        listed = true
         return all
     }
 
@@ -375,7 +384,7 @@ class DeviceManager internal constructor(private val ctx: DocksideContext, only:
     companion object : ServiceKey<DeviceManager>(::DeviceManager) {
         private const val LAST_DEVICE_KEY = "dockside.lastDevice"
         /** With the status's other checks, less than the 20 s dockside-mcp gives it. */
-        private val RECHECK_TIMEOUT = 8.seconds
+        private val CHECK_TIMEOUT = 8.seconds
     }
 }
 
