@@ -24,6 +24,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -219,7 +220,15 @@ class FlowPlayerTest {
         assertSame("nothing was sent to the device", tap, recorder.lastAct)
         failure(Step.TapOn("Pay"))
         assertSame("nothing was tapped", tap, recorder.lastAct)
-        play(Step.EraseText(1))
+        val gate = CompletableDeferred<Unit>()
+        devices.input { gate.await() }
+        runBlocking {
+            val erasing = launch(Dispatchers.IO) { FlowPlayer(ctx, devices).play(Step.EraseText(1)) }
+            delay(300)
+            assertSame("it still waits for its turn", tap, recorder.lastAct)
+            gate.complete(Unit)
+            erasing.join()
+        }
         assertEquals(Step.EraseText(1), recorder.lastAct?.step)
     }
 
