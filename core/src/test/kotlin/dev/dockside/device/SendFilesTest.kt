@@ -1,10 +1,16 @@
 package dev.dockside.device
 
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.File
 
 class SendFilesTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private fun sent(name: String, place: String) = SendFiles.Sent(name, place)
+
     @Test
     fun `tells photos, videos and contacts from other files`() {
         assertEquals(
@@ -27,14 +33,18 @@ class SendFilesTest {
 
     @Test
     fun `never takes the name of a file that is there`() {
-        val there = setOf("a.pdf", "a 2.pdf", "notes", ".env")
-        assertEquals(listOf("b.pdf", "a 3.pdf", "notes 2", ".env 2"), listOf("b.pdf", "a.pdf", "notes", ".env").map { SendFiles.freeName(it, there::contains) })
+        val there = temp.newFolder("there")
+        for (name in listOf("a.pdf", "a 2.pdf", "notes", ".env")) File(there, name).writeText("old")
+        val sent = listOf("b.pdf", "a.pdf", "notes", ".env").map { SendFiles.copyBeside(temp.newFile(it).apply { writeText("new") }, there.toPath()) }
+        assertEquals(listOf("b.pdf", "a 3.pdf", "notes 2", ".env 2"), sent)
+        assertEquals("old", File(there, "a.pdf").readText())
+        assertEquals("new", File(there, "a 3.pdf").readText())
     }
 
     @Test
     fun `says where each file went`() {
-        assertEquals("Added cat.png to Photos.", SendFiles.summary(listOf(File("/x/cat.png") to "Photos")))
-        assertEquals("Added a.png, b.png to Pictures; c.pdf to Download.", SendFiles.summary(listOf(File("a.png") to "Pictures", File("c.pdf") to "Download", File("b.png") to "Pictures")))
-        assertEquals("Added 4 files to Photos.", SendFiles.summary((1..4).map { File("$it.png") to "Photos" }))
+        assertEquals("Added cat.png to Photos.", SendFiles.summary(listOf(sent("cat.png", "Photos"))))
+        assertEquals("Added a.png, b.png to Pictures; c.pdf to Download.", SendFiles.summary(listOf(sent("a.png", "Pictures"), sent("c.pdf", "Download"), sent("b.png", "Pictures"))))
+        assertEquals("Added 4 files to Photos.", SendFiles.summary((1..4).map { sent("$it.png", "Photos") }))
     }
 }
