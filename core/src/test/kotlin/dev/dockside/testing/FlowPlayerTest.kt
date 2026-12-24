@@ -120,7 +120,8 @@ class FlowPlayerTest {
         // Stopped just before a move is sent, it goes up where that move was going: one frame on.
         val moved = input.dropLast(1).last()
         assertTrue("$moved, then ${input.last()}", moved.startsWith("MOVE 0.50,") && input.last().startsWith("UP 0.50,"))
-        assertEquals("where it had got to", moved.substringAfter(',').toDouble(), input.last().substringAfter(',').toDouble(), 0.011)
+        val ahead = moved.substringAfter(',').toDouble() - input.last().substringAfter(',').toDouble()
+        assertTrue("where it had got to: $moved, then ${input.last()}", ahead > -0.001 && ahead < 0.011)
     }
 
     @Test
