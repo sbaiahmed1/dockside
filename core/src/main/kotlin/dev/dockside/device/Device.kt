@@ -22,7 +22,8 @@ enum class TouchPhase { DOWN, MOVE, UP }
 /** A finger position as a fraction (0..1) of the frame as currently displayed (i.e. after rotation). */
 data class TouchPoint(val x: Double, val y: Double)
 
-data class TouchEvent(val phase: TouchPhase, val points: List<TouchPoint>)
+/** [held], on the last event of a press: how long it lasted was asked for, and must be kept even when short. */
+data class TouchEvent(val phase: TouchPhase, val points: List<TouchPoint>, val held: Boolean = false)
 
 enum class HardwareButton(val label: String) {
     HOME("Home"),

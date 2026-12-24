@@ -217,15 +217,39 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
         }
     }
 
-    /** Saves the current frame as PNG and returns the file. */
+    /**
+     * A picture at a moment that must not wait for it, such as the end of a press: the stream comes at full size and rate
+     * until this is closed, [take] keeps its latest frame, and [save] writes it later.
+     */
+    inner class Moment : AutoCloseable {
+        private val demand = dev.dockside.device.StreamDemand.fullRate()
+        private val size = DeviceManager.getInstance(ctx).requestLongSide(FULL_SIZE)
+        private var taken: Frame? = null
+
+        /** A copy: the stream draws over a frame soon after. */
+        fun take() {
+            val frame = DeviceManager.getInstance(ctx).session.value?.frames?.value ?: return
+            // The pixels as they are: drawing is slow the first time.
+            val copy = BufferedImage(frame.image.colorModel, frame.image.copyData(null), frame.image.isAlphaPremultiplied, null)
+            taken = Frame(copy, frame.seq, frame.timestampNanos, frame.rotation)
+        }
+
+        suspend fun save(): File = withContext(Dispatchers.IO) { write(taken ?: error("No device frame to capture.")) }
+
+        override fun close() {
+            size.close()
+            demand.close()
+        }
+    }
+
     /** Saves the screen as PNG: captured at the device's resolution when it can be, else the latest streamed frame. */
     suspend fun screenshot(): File = withContext(Dispatchers.IO) {
         val session = DeviceManager.getInstance(ctx).session.value
         val frame = session?.captureFull() ?: session?.frames?.value ?: error("No device frame to capture.")
-        val file = outputFile("Pictures", "png")
-        ImageIO.write(upright(frame), "png", file)
-        file
+        write(frame)
     }
+
+    private fun write(frame: Frame): File = outputFile("Pictures", "png").also { ImageIO.write(upright(frame), "png", it) }
 
     fun currentImage(): BufferedImage? = DeviceManager.getInstance(ctx).session.value?.frames?.value?.let(::upright)
 

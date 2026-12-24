@@ -43,6 +43,7 @@ class InputToolsTest {
     private inner class FakeSession(device: DeviceDescriptor, scope: CoroutineScope) : BaseDeviceSession(device, scope) {
         override val capabilities = SessionCapabilities(true, false, false, emptySet(), "fake")
         override suspend fun start() { publish(BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB)) }
+        override suspend fun captureFull(): dev.dockside.device.Frame? { delay(2_000); return null }
         override suspend fun touch(event: TouchEvent) { done += "${event.phase}"; at += System.nanoTime() }
         override suspend fun key(input: KeyInput) { done += when (input) { is KeyInput.Text -> input.text; is KeyInput.Special -> input.key.domKey } }
         override suspend fun clearField(text: String): Int? { if (clears) done += "clear, $text" else super.clearField(text); return most }
@@ -97,6 +98,30 @@ class InputToolsTest {
             withTimeout(2.seconds) { press.cancelAndJoin() }
         }
         assertEquals("also when it is stopped", listOf("DOWN", "UP", "DOWN", "UP"), done)
+    }
+
+    @Test
+    fun `takes a picture of the press without making it longer`() {
+        val home = System.getProperty("user.home")
+        val folder = java.nio.file.Files.createTempDirectory("home").toFile()
+        System.setProperty("user.home", folder.path)
+        try {
+            val answer = call("rn_tap", """{"x":0.5,"y":0.5,"screenshot":true,"screen":false}""")
+            assertTrue(answer, answer.startsWith("Tapped (0.5, 0.5). While pressed: ${folder.path}") && answer.endsWith(".png (1x1)"))
+            assertTrue("shorter than a long press: ${at[1] - at[0]}", at[1] - at[0] in 290_000_000..480_000_000)
+        } finally {
+            System.setProperty("user.home", home)
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `keeps a short hold on a phone, where a tap has no length`() {
+        val press = dev.dockside.device.android.AdbSession.Companion::press
+        assertEquals("input tap 5 6", press(5, 6, 5, 6, 300, false))
+        assertEquals("input swipe 5 6 5 6 300", press(5, 6, 5, 6, 300, true))
+        assertEquals("input swipe 5 6 5 6 500", press(5, 6, 5, 6, 500, false))
+        assertEquals("input swipe 5 6 5 60 100", press(5, 6, 5, 60, 100, false))
     }
 
     @Test
