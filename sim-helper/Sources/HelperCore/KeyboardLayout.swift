@@ -71,17 +71,17 @@ public enum KeyboardLayout {
         var map: [Character: [KeyStroke]] = [:]
         data.withUnsafeBytes { buffer in
             guard let layout = buffer.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return }
-            /** What a key types after [dead], an accent that waits, and the accent that waits after it. */
-            func translate(_ key: UInt16, _ modifiers: UInt32, after dead: UInt32) -> (character: Character?, dead: UInt32) {
+            /** What a key types after [dead], an accent that waits, the state after it, and whether an accent waits then. */
+            func translate(_ key: UInt16, _ modifiers: UInt32, after dead: UInt32) -> (character: Character?, state: UInt32, waits: Bool) {
                 var state = dead
                 var length = 0
                 var chars = [UniChar](repeating: 0, count: 4)
                 let status = UCKeyTranslate(layout, key, UInt16(kUCKeyActionDown), modifiers, UInt32(LMGetKbdType()), 0, &state, chars.count, &length, &chars)
                 // The upper half remembers the accent that was used up.
-                let waiting = status == noErr ? state & 0xFFFF : 0
-                guard status == noErr, length > 0 else { return (nil, waiting) }
+                let waits = status == noErr && state & 0xFFFF != 0
+                guard status == noErr, length > 0 else { return (nil, state, waits) }
                 let text = String(utf16CodeUnits: chars, count: length).precomposedStringWithCanonicalMapping
-                return (text.count == 1 ? text.first : nil, waiting)
+                return (text.count == 1 ? text.first : nil, state, waits)
             }
             // Fewer modifiers first: the plainest key that types a character wins.
             let modifiers: [(UInt32, Bool, Bool)] = [(0, false, false), (UInt32(shiftKey >> 8), true, false), (UInt32(optionKey >> 8), false, true), (UInt32((shiftKey | optionKey) >> 8), true, true)]
@@ -91,15 +91,15 @@ public enum KeyboardLayout {
                 for (key, usage) in keys {
                     let stroke = KeyStroke(usage: usage, shift: shift, option: option)
                     let typed = translate(key, state, after: 0)
-                    if typed.dead != 0 { accents.append((stroke, typed.dead)) } else if let c = typed.character, map[c] == nil { map[c] = [stroke] }
+                    if typed.waits { accents.append((stroke, typed.state)) } else if let c = typed.character, map[c] == nil { map[c] = [stroke] }
                 }
             }
             for accent in accents {
                 if let c = translate(spaceKey, 0, after: accent.dead).character, map[c] == nil { map[c] = [accent.stroke, KeyStroke(usage: fixed[" "]!, shift: false, option: false)] }
-                for (state, shift, option) in modifiers.prefix(2) {
+                for (state, shift, option) in modifiers {
                     for (key, usage) in keys {
                         let typed = translate(key, state, after: accent.dead)
-                        if typed.dead == 0, let c = typed.character, map[c] == nil { map[c] = [accent.stroke, KeyStroke(usage: usage, shift: shift, option: option)] }
+                        if !typed.waits, let c = typed.character, map[c] == nil { map[c] = [accent.stroke, KeyStroke(usage: usage, shift: shift, option: option)] }
                     }
                 }
             }
