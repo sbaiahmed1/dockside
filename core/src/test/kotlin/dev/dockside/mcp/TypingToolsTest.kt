@@ -84,7 +84,7 @@ class TypingToolsTest {
         call("rn_press_key", """{"key":"Backspace","screen":false}""")
         assertTrue(call("rn_press_key", """{"key":"Tab","times":3,"screen":false}""").contains("3 times"))
         assertEquals(listOf("Backspace", "Tab", "Tab", "Tab"), done)
-        for (times in listOf("0", "101", "100.9")) assertThrows(ToolError::class.java) { call("rn_press_key", """{"key":"Tab","times":$times,"screen":false}""") }
+        for (times in listOf("0", "101", "100.9", "100.00000000000000001", "1e999999999", "1e-999999999")) assertThrows(ToolError::class.java) { call("rn_press_key", """{"key":"Tab","times":$times,"screen":false}""") }
         assertEquals(4, done.size)
     }
 }

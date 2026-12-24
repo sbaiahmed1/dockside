@@ -7,7 +7,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.doubleOrNull
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import java.io.File
@@ -119,13 +118,17 @@ class ToolArgs(internal val values: JsonObject, private val params: List<ToolPar
     fun double(name: String): Double = raw(name)?.let { it.doubleOrNull ?: it.content.toDoubleOrNull() ?: throw ToolError("$name must be a number.") }
         ?: (default(name) as Number).toDouble()
 
-    fun int(name: String): Int = raw(name)?.let { (it.longOrNull ?: it.content.toDoubleOrNull()?.takeIf { d -> d == kotlin.math.floor(d) }?.toLong())
+    fun int(name: String): Int = raw(name)?.let { whole(it.content)
         // Not wrapped into another number that would pass a check of its range.
         ?.let { n -> if (n in Int.MIN_VALUE..Int.MAX_VALUE) n.toInt() else throw ToolError("$name is out of range.") } ?: throw ToolError("$name must be a whole number.") }
         ?: (default(name) as Number).toInt()
 
+    /** Also `3.0` and `3e2`; null for a fraction, however small, and for what no Long holds. */
+    private fun whole(number: String): Long? = number.toLongOrNull() ?: number.toBigDecimalOrNull()
+        ?.takeIf { it.abs() < LONG_LIMIT && (it.signum() == 0 || it.stripTrailingZeros().scale() <= 0) }?.toLong()
+
     /** A whole number that may pass 2^31, such as a cursor. */
-    fun long(name: String): Long = raw(name)?.let { it.longOrNull ?: it.content.toDoubleOrNull()?.toLong() ?: throw ToolError("$name must be a whole number.") }
+    fun long(name: String): Long = raw(name)?.let { whole(it.content) ?: throw ToolError("$name must be a whole number.") }
         ?: (default(name) as Number).toLong()
 
     fun boolean(name: String): Boolean = raw(name)?.let { it.booleanOrNull ?: it.content.toBooleanStrictOrNull() ?: throw ToolError("$name must be true or false.") }
@@ -146,3 +149,5 @@ class ToolArgs(internal val values: JsonObject, private val params: List<ToolPar
         }
     }
 }
+
+private val LONG_LIMIT = java.math.BigDecimal(Long.MAX_VALUE)

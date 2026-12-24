@@ -13,6 +13,8 @@ import dev.dockside.device.SessionCapabilities
 import dev.dockside.device.TouchEvent
 import dev.dockside.device.TouchPhase
 import dev.dockside.device.displayedToNative
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,8 +70,9 @@ class SimHelperSession(
 
     /** Clockwise quarter turns to show the (always portrait) framebuffer upright. */
     @Volatile private var displayTurns = 0
-    @Volatile var inputReady = false
-        private set
+    /** Whether the helper can send input; null until it said so, which may be after the first frame. */
+    private val input = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+    val inputReady: Boolean get() = input.value == true
 
     override suspend fun start() = withContext(Dispatchers.IO) {
         val started = try {
@@ -133,8 +136,9 @@ class SimHelperSession(
     private fun handleEvent(event: JsonObject) {
         when (event["event"]?.jsonPrimitive?.content) {
             "input" -> {
-                inputReady = event["ready"]?.jsonPrimitive?.boolean == true
-                if (!inputReady) docksideLog().warn("Simulator input unavailable: ${event["message"]}")
+                val ready = event["ready"]?.jsonPrimitive?.boolean == true
+                input.value = ready
+                if (!ready) docksideLog().warn("Simulator input unavailable: ${event["message"]}")
             }
             "fatal" -> fail(event["message"]?.jsonPrimitive?.content ?: "The simulator helper failed.")
             "error" -> docksideLog().warn("Simulator helper: ${event["message"]}")
@@ -202,7 +206,8 @@ class SimHelperSession(
 
     override suspend fun clearField(text: String): Int? = typing.withLock {
         // The helper drops keys without a word when it cannot reach the simulator's keyboard.
-        if (viewOnly || !inputReady) throw UnsupportedOperationException("${device.name} does not take input from Dockside now: nothing was cleared.")
+        val ready = !viewOnly && withTimeoutOrNull(INPUT_WAIT_MS) { input.first { it != null } } == true
+        if (!ready) throw UnsupportedOperationException("${device.name} does not take input from Dockside now: nothing was cleared.")
         val cleared = send(buildJsonObject { put("cmd", "selectAll") }) && press(KeyInput.Special(SpecialKey.BACKSPACE))
         if (cleared && text.isNotEmpty()) kotlinx.coroutines.delay(CLEAR_GAP_MS)
         if (!cleared || text.isNotEmpty() && !press(KeyInput.Text(text))) throw IllegalStateException("The connection to ${device.name} broke while the field was cleared. Look at it before you go on.")
@@ -250,6 +255,9 @@ class SimHelperSession(
     private companion object {
         /** For the field to take the deletion in before the text. */
         private const val CLEAR_GAP_MS = 30L
+
+        /** For the helper to say whether it can send input, while the session starts. */
+        private const val INPUT_WAIT_MS = 5_000L
         const val FRAME = 1
         const val EVENT = 2
     }
