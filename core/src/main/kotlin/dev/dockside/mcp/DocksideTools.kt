@@ -534,7 +534,7 @@ object DocksideTools {
 
         DocksideTool("rn_tap", "Taps the device screen at a point given as fractions of its width and height. With hold_ms, keeps the finger down that long: a long press. With screenshot, takes a picture just before the finger goes up, to see how a control looks while it is pressed.",
             listOf(num("x", "0 = left edge, 1 = right edge"), num("y", "0 = top edge, 1 = bottom edge"),
-                int("hold_ms", "How long the finger stays down, 0 to 3000. React Native takes 500 or more for a long press", 0), bool("screenshot", "Also take a picture while the finger is down (after 300 ms without hold_ms)", false))) { ctx, args ->
+                int("hold_ms", "How long the finger stays down, 0 to 3000. React Native takes 500 or more for a long press", 0), bool("screenshot", "Also take a picture while the finger is down (after 300 ms without hold_ms). Not on a device driven through adb, such as a phone", false))) { ctx, args ->
             val x = fraction(args, "x")
             val y = fraction(args, "y")
             val hold = args.int("hold_ms")
