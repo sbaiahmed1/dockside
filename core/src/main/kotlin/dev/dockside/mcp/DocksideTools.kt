@@ -40,6 +40,7 @@ import dev.dockside.settings.Appearance
 import dev.dockside.settings.DeviceSettingsService
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -677,6 +678,8 @@ object DocksideTools {
             val launched = runner.state.value as? RunState.Launched
             val app = launched?.appId?.takeIf { launched.device.id == device.id } ?: throw ToolError("Dockside has not run the app on ${device.name} yet: call rn_run_app first.")
             val keychain = args.boolean("keychain")
+            val bridge = RuntimeBridge.getInstance(ctx)
+            val before = bridge.state.value
             try {
                 dev.dockside.project.AppData.clear(ctx, device, app, keychain)
             } catch (e: dev.dockside.project.AppData.NotCleared) {
@@ -684,10 +687,8 @@ object DocksideTools {
             }
             val kept = if (device.platform != DevicePlatform.IOS) "" else if (keychain) " The simulator's keychain was emptied, for all its apps." else " What it keeps in the keychain was left."
             if (!runner.relaunch()) return@tool "Cleared the data of $app.$kept It is not running: the bundler is not. Call rn_run_app."
-            val bridge = RuntimeBridge.getInstance(ctx)
-            // The old connection ends first.
-            withTimeoutOrNull(5_000) { while (bridge.state.value is dev.dockside.runtime.BridgeState.Connected) delay(100) }
-            val connected = withTimeoutOrNull(45_000) { while (bridge.state.value !is dev.dockside.runtime.BridgeState.Connected) delay(250); true } == true
+            // Not the connection of the app that was quit, which may not have ended yet.
+            val connected = withTimeoutOrNull(45_000) { bridge.state.first { it is dev.dockside.runtime.BridgeState.Connected && it !== before }; true } == true
             "Cleared the data of $app and started it again.$kept" + if (connected) " The app is connected." else " The app has not connected yet."
         },
 

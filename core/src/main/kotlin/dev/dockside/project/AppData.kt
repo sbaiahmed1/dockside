@@ -25,7 +25,9 @@ object AppData {
         when {
             device.platform == DevicePlatform.ANDROID -> {
                 val adb = DeviceManager.getInstance(ctx).android.adbFor(device) ?: throw NotCleared("${device.name} is not connected.")
-                val result = adb.shell("pm", "clear", appId)
+                // Without a user it is the first one's data, whoever uses the device: the app is started for the current one.
+                val user = adb.shell("am", "get-current-user").stdout.trim().takeIf { it.toIntOrNull() != null }
+                val result = adb.shell("pm", "clear", *(user?.let { arrayOf("--user", it) } ?: emptyArray()), appId)
                 if ("Success" !in result.stdout) throw NotCleared("${device.name} did not clear $appId: ${(result.stdout + result.stderr).trim().ifEmpty { "is it installed?" }}")
             }
             Devicectl.isPhysical(device) -> throw NotCleared("The data of an app on an iPhone or iPad cannot be cleared from the Mac: delete the app there and run it again.")
