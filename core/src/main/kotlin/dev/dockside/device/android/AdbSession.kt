@@ -4,6 +4,7 @@ import dev.dockside.core.host.docksideLog
 import dev.dockside.device.BaseDeviceSession
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.HardwareButton
+import dev.dockside.device.EditKey
 import dev.dockside.device.KeyInput
 import dev.dockside.device.Orientation
 import dev.dockside.device.SessionCapabilities
@@ -128,6 +129,8 @@ class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val ad
     }
 
     private fun typed(text: String) = "input text " + AdbShell.quote(text.replace(" ", "%s"))
+
+    override suspend fun edit(key: EditKey) = send(editCommand(adb, key))
 
     /** In one command, which no other key gets into. */
     override suspend fun clearField(text: String): Int? {

@@ -7,11 +7,12 @@ const ui = vi.hoisted(() => ({
   info: vi.fn(() => Promise.resolve(undefined)),
   status: vi.fn(),
   writeText: vi.fn((_text: string) => Promise.resolve()),
+  readText: vi.fn(() => Promise.resolve('from the Mac')),
 }));
 vi.mock('vscode', () => ({
   commands: { registerCommand: (id: string, run: (...args: unknown[]) => unknown) => { ui.commands.set(id, run); return { dispose() {} }; }, executeCommand: vi.fn() },
   window: { showWarningMessage: ui.warning, showInformationMessage: ui.info, setStatusBarMessage: ui.status },
-  env: { clipboard: { writeText: ui.writeText } },
+  env: { clipboard: { writeText: ui.writeText, readText: ui.readText } },
 }));
 
 import { DeviceSettingsControl } from '../../src/settings/DeviceSettingsControl';
@@ -51,5 +52,42 @@ describe('Copy Device Clipboard', () => {
     await copy({ 'deviceSettings.capabilities': caps, 'deviceSettings.readClipboard': { text: 'x' } });
     expect(ui.warning).toHaveBeenLastCalledWith("Could not write to the Mac's clipboard: denied");
     expect(ui.status).not.toHaveBeenCalled();
+  });
+});
+
+/** Presses ⌘ and a key on the device view, with a daemon that answers [edited]. Returns what it was asked. */
+async function press(key: string, edited: unknown): Promise<unknown> {
+  let asked: unknown;
+  const request = async (method: string, params: unknown) => {
+    if (method === 'deviceSettings.capabilities') return caps;
+    asked = params;
+    if (edited instanceof Error) throw edited;
+    return edited;
+  };
+  new DeviceSettingsControl(() => ({ state: { kind: 'running', connection: { request } } }) as unknown as DaemonClient);
+  await ui.commands.get('dockside.editOnDevice')!(key);
+  return asked;
+}
+
+describe('Shortcuts on the device view', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("pastes the Mac's clipboard, and reads it for nothing else", async () => {
+    expect(await press('paste', {})).toEqual({ key: 'paste', text: 'from the Mac' });
+    expect(ui.readText).toHaveBeenCalledTimes(1);
+    expect(await press('selectAll', {})).toEqual({ key: 'selectAll', text: undefined });
+    expect(ui.readText).toHaveBeenCalledTimes(1);
+    expect(ui.writeText).not.toHaveBeenCalled();
+  });
+
+  it("puts what the app copied on the Mac's clipboard, and leaves that alone when nothing was", async () => {
+    await press('copy', { text: '4711' });
+    expect(ui.writeText).toHaveBeenCalledWith('4711');
+    ui.writeText.mockClear();
+    await press('cut', { problem: 'No text is selected.' });
+    expect(ui.writeText).not.toHaveBeenCalled();
+    expect(ui.status).toHaveBeenLastCalledWith('Could not cut on the device. No text is selected.', 6000);
+    await press('copy', new Error('gone'));
+    expect(ui.warning).toHaveBeenLastCalledWith('Could not copy on the device: gone');
   });
 });

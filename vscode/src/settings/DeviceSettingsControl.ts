@@ -3,7 +3,7 @@
 // InputBox from the Command Palette. A failure is a warning, as the popup's notification.
 import * as vscode from 'vscode';
 import type { DaemonClient } from '../daemon/DaemonClient';
-import type { DeviceSettingsCapabilities, PermissionChange } from '../protocol/generated';
+import type { DeviceSettingsCapabilities, EditShortcut, PermissionChange } from '../protocol/generated';
 import type { RpcConnection } from '../rpc/connection';
 import { BIOMETRIC_ACTIONS, type BiometricAction, isLocale, isUrl, parseCoordinates } from './deviceSettings';
 
@@ -28,6 +28,7 @@ export class DeviceSettingsControl implements vscode.Disposable {
       register('dockside.setPermission', (permission?: string, action?: PermissionChange) => this.setPermission(permission, action)),
       register('dockside.biometrics', (action?: BiometricAction) => this.biometrics(action)),
       register('dockside.sendClipboardToDevice', () => this.sendClipboard()),
+      register('dockside.editOnDevice', (key: EditShortcut) => this.edit(key)),
       register('dockside.copyClipboardFromDevice', () => this.copyClipboard()),
       register('dockside.openUrlOnDevice', (url?: string) => this.openUrl(url)),
     );
@@ -182,6 +183,22 @@ export class DeviceSettingsControl implements vscode.Disposable {
     }
     if (await this.apply('the clipboard', 'display', (c) => c.request('deviceSettings.paste', { text }))) {
       vscode.window.setStatusBarMessage('Clipboard sent to the device', 3000);
+    }
+  }
+
+  /** ⌘A, ⌘C, ⌘X or ⌘V on the device view. */
+  private async edit(key: EditShortcut): Promise<void> {
+    const name = { selectAll: 'select all', copy: 'copy', cut: 'cut', paste: 'paste' }[key];
+    try {
+      const found = await this.capabilities();
+      if (!found) return;
+      const text = key === 'paste' ? await vscode.env.clipboard.readText() : undefined;
+      const done = await found.c.request('deviceSettings.edit', { key, text });
+      if (done.text) await vscode.env.clipboard.writeText(done.text);
+      if (done.problem) vscode.window.setStatusBarMessage(`Could not ${name} on the device. ${done.problem}`, 6000);
+      else if (done.text) vscode.window.setStatusBarMessage(`Copied from the device (${done.text.length} characters)`, 3000);
+    } catch (e) {
+      void vscode.window.showWarningMessage(`Could not ${name} on the device: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 

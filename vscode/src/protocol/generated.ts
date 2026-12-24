@@ -814,9 +814,16 @@ export interface Edit {
 
 export type EditKind = "prop" | "hook" | "classState";
 
+export interface EditOnDevice {
+  key: EditShortcut;
+  text?: string;
+}
+
 export interface EditResult {
   applied: boolean;
 }
+
+export type EditShortcut = "selectAll" | "copy" | "cut" | "paste";
 
 export interface EditValue {
   id: number;
@@ -824,6 +831,11 @@ export interface EditValue {
   index?: number;
   path: unknown[];
   value: unknown;
+}
+
+export interface EditedOnDevice {
+  text?: string;
+  problem?: string;
 }
 
 export interface Edits {
@@ -2335,6 +2347,7 @@ export interface Requests {
   "deviceSettings.paste": { params: PasteText; result: Empty };
   "deviceSettings.openUrl": { params: OpenUrl; result: Empty };
   "deviceSettings.readClipboard": { params: Empty; result: ClipboardText };
+  "deviceSettings.edit": { params: EditOnDevice; result: EditedOnDevice };
   "inspector.getState": { params: Empty; result: InspectMode };
   "inspector.setMode": { params: InspectMode; result: InspectMode };
   "inspector.inspectAt": { params: InspectPoint; result: InspectResult };

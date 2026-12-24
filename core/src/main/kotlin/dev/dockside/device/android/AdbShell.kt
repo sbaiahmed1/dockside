@@ -1,5 +1,6 @@
 package dev.dockside.device.android
 
+import dev.dockside.device.EditKey
 import dev.dockside.core.host.docksideLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -97,3 +98,13 @@ private const val CLEARED_AT_MOST = 300
 
 /** How many characters [CLEAR_FIELD] deletes at most on each side of the cursor, null for all. */
 internal suspend fun clearedAtMost(adb: Adb): Int? = CLEARED_AT_MOST.takeIf { (adb.sdkLevel() ?: 0) < 31 }
+
+/** The shell command of a clipboard shortcut. Throws for Select All on Android 11 and older, which cannot press two keys at once. */
+internal suspend fun editCommand(adb: Adb, key: EditKey): String = when (key) {
+    EditKey.COPY -> "input keyevent KEYCODE_COPY"
+    EditKey.CUT -> "input keyevent KEYCODE_CUT"
+    EditKey.PASTE -> "input keyevent KEYCODE_PASTE"
+    EditKey.SELECT_ALL ->
+        if ((adb.sdkLevel() ?: 0) >= 31) "input keycombination KEYCODE_CTRL_LEFT KEYCODE_A"
+        else throw UnsupportedOperationException("Android 11 and older cannot select all from here.")
+}

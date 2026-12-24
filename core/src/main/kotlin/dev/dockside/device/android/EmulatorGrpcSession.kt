@@ -16,6 +16,7 @@ import dev.dockside.device.BaseDeviceSession
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.HardwareButton
 import dev.dockside.device.ImageRing
+import dev.dockside.device.EditKey
 import dev.dockside.device.KeyInput
 import dev.dockside.device.Orientation
 import dev.dockside.device.PhoneEvent
@@ -230,6 +231,14 @@ class EmulatorGrpcSession(
     }
 
     /** Over adb: the emulator's own API has no way to hold Control. */
+    override suspend fun edit(key: EditKey) = withContext(Dispatchers.IO) {
+        val adb = adb ?: return@withContext super.edit(key)
+        typing.withLock {
+            val result = adb.shell(editCommand(adb, key))
+            check(result.ok) { "${device.name} refused the key: ${result.stderr.trim()}" }
+        }
+    }
+
     override suspend fun clearField(text: String): Int? = withContext(Dispatchers.IO) {
         val adb = adb ?: return@withContext super.clearField(text)
         typing.withLock {

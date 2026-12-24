@@ -4,6 +4,9 @@ import dev.dockside.core.host.DocksideContext
 import dev.dockside.daemon.events.EventHub
 import dev.dockside.daemon.protocol.Choice
 import dev.dockside.daemon.protocol.ClipboardText
+import dev.dockside.daemon.protocol.EditShortcut
+import dev.dockside.daemon.protocol.EditedOnDevice
+import dev.dockside.device.EditKey
 import dev.dockside.daemon.protocol.DeviceSettingsCapabilities
 import dev.dockside.daemon.protocol.DeviceSettingsProtocol
 import dev.dockside.daemon.protocol.LocationChoice
@@ -71,6 +74,15 @@ class DeviceSettingsDomain(private val context: () -> DocksideContext) : Domain 
         connection.handle(p.paste) { q ->
             if (q.text.isEmpty()) invalid("The clipboard is empty.")
             settings().pasteToDevice(q.text); Empty
+        }
+        connection.handle(p.edit) { q ->
+            val key = when (q.key) {
+                EditShortcut.selectAll -> EditKey.SELECT_ALL
+                EditShortcut.copy -> EditKey.COPY
+                EditShortcut.cut -> EditKey.CUT
+                EditShortcut.paste -> EditKey.PASTE
+            }
+            settings().edit(key, q.text.orEmpty()).let { EditedOnDevice(it.text, it.problem) }
         }
         connection.handle(p.readClipboard) { ClipboardText(settings().readClipboard()) }
         connection.handle(p.openUrl) { q ->
