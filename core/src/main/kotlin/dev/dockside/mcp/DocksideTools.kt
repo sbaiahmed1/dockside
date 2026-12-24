@@ -663,9 +663,11 @@ object DocksideTools {
                 "open" -> 180
                 else -> to.toIntOrNull()?.takeIf { it in 0..180 } ?: throw ToolError("Unknown fold $to: use closed, half_open, open, or an angle from 0 to 180.")
             }
-            if (session.unfolded.value == null) throw ToolError("${session.device.name} does not fold.")
+            if (!session.foldable) throw ToolError("${session.device.name} does not fold.")
             try {
-                DeviceManager.getInstance(ctx).fold(session, angle).await()
+                val devices = DeviceManager.getInstance(ctx)
+                // Not while another agent's tap or swipe is under way: it would end on the other screen.
+                devices.finger.withLock { devices.fold(session, angle).await() }
             } catch (e: IllegalStateException) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 throw ToolError("Could not fold ${session.device.name}: ${e.message}")

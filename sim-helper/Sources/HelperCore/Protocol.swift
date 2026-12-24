@@ -108,7 +108,8 @@ public enum Command: Equatable {
             guard let value = object["value"] as? String else { throw HelperError("Missing value") }
             return .orientation(value)
         case "hinge":
-            return .hinge(try number("angle"), id: Int(try number("id")))
+            guard let id = Int(exactly: try number("id")) else { throw HelperError("Invalid id in \(cmd)") }
+            return .hinge(try number("angle"), id: id)
         case "maxSize":
             return .maxSize(width: Int(try number("width")), height: Int(try number("height")))
         case "quality":

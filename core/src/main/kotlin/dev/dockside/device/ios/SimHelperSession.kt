@@ -85,6 +85,8 @@ class SimHelperSession(
     @Volatile private var panel: Panel? = null
     private val _unfolded = MutableStateFlow<Boolean?>(null)
     override val unfolded = _unfolded.asStateFlow()
+    @Volatile override var foldable = false
+        private set
     /** The fold that is waited for, and its number, which the helper's answer has too. */
     private class Folding(val id: Int, val answer: CompletableDeferred<String?>)
     @Volatile private var folding: Folding? = null
@@ -165,6 +167,7 @@ class SimHelperSession(
                 input.value = ready
                 if (!ready) docksideLog().warn("Simulator input unavailable: ${event["message"]}")
             }
+            "foldable" -> foldable = true
             "panel" -> {
                 val inner = event["inner"]?.jsonPrimitive?.boolean == true
                 panel = Panel(event["screen"]?.jsonPrimitive?.int ?: 0, inner)
@@ -296,7 +299,7 @@ class SimHelperSession(
     }
 
     override suspend fun fold(angle: Int) {
-        if (unfolded.value == null) super.fold(angle)
+        if (!foldable) super.fold(angle)
         if (!takesInput()) throw IllegalStateException("${device.name} does not take input from Dockside now.")
         val fold = Folding(folds.incrementAndGet(), CompletableDeferred())
         folding = fold

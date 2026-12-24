@@ -27,5 +27,6 @@ final class PanelsTests: XCTestCase {
         XCTAssertEqual(Panels.nudge(0), 30)
         XCTAssertNil(Panels.nudge(90))
         XCTAssertEqual(try Command.parse(#"{"cmd":"hinge","angle":90,"id":7}"#), .hinge(90, id: 7))
+        for id in ["1.5", "1e300", "\"7\""] { XCTAssertThrowsError(try Command.parse("{\"cmd\":\"hinge\",\"angle\":90,\"id\":\(id)}"), id) }
     }
 }

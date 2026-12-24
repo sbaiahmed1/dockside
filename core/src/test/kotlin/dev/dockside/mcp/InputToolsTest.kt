@@ -203,6 +203,17 @@ class InputToolsTest {
         call("rn_fold", """{"to":"120"}""")
         assertEquals(listOf("fold 180", "fold 0", "fold 90", "fold 120"), done)
         for (to in listOf("", "181", "-1", "ajar")) assertThrows(to, ToolError::class.java) { call("rn_fold", """{"to":"$to"}""") }
+        runBlocking {
+            val before = done.size
+            val finger = DeviceManager.getInstance(ctx).finger
+            finger.lock()
+            val fold = async(kotlinx.coroutines.Dispatchers.IO) { call("rn_fold", """{"to":"open"}""") }
+            kotlinx.coroutines.delay(300)
+            assertEquals("a finger is down", before, done.size)
+            finger.unlock()
+            fold.await()
+            assertEquals("fold 180", done.last())
+        }
         assertEquals("Could not fold Phone: It is stuck.", assertThrows(ToolError::class.java) { call("rn_fold", """{"to":"1"}""") }.message)
     }
 
