@@ -210,13 +210,16 @@ class EmulatorGrpcSession(
     }
 
     override suspend fun key(input: KeyInput) = withContext(Dispatchers.IO) {
-        val event = when (input) {
-            is KeyInput.Special -> KeyboardEvent.newBuilder()
+        val events = when (input) {
+            is KeyInput.Special -> listOf(KeyboardEvent.newBuilder()
                 .setEventType(KeyboardEvent.KeyEventType.keypress)
-                .setKey(input.key.domKey)
-            is KeyInput.Text -> KeyboardEvent.newBuilder().setText(input.text)
+                .setKey(input.key.domKey))
+            is KeyInput.Text -> pieces(input.text).map { KeyboardEvent.newBuilder().setText(it) }
         }
-        blocking.sendKey(event.build())
+        for ((i, event) in events.withIndex()) {
+            if (i > 0) delay(PIECE_GAP_MS)
+            blocking.sendKey(event.build())
+        }
         Unit
     }
 
@@ -297,4 +300,36 @@ class EmulatorGrpcSession(
             }
         }
     }
+}
+
+/**
+ * The most key presses the emulator takes from one message, Shift included. It drops a text that needs more whole and
+ * reports no error: 15 were typed, 16 were not.
+ */
+private const val MAX_PRESSES = 12
+
+/**
+ * About how long the emulator takes to type a piece (some 100 characters a second). Sent at once, a text of 200
+ * characters lost some of them; paced, what is done next hardly overtakes the end of it.
+ */
+private const val PIECE_GAP_MS = 110L
+
+/** [text] in pieces that the emulator types, in order. What no key types is on its own: it would take its neighbours with it. */
+internal fun pieces(text: String): List<String> {
+    val pieces = mutableListOf<StringBuilder>()
+    var left = 0
+    for (code in text.codePoints()) {
+        val presses = when {
+            code > 0x7E -> MAX_PRESSES
+            code.toChar().isUpperCase() || code.toChar() in "~!@#$%^&*()_+{}|:\"<>?" -> 2
+            else -> 1
+        }
+        if (presses > left) {
+            pieces += StringBuilder()
+            left = MAX_PRESSES
+        }
+        pieces.last().appendCodePoint(code)
+        left -= presses
+    }
+    return pieces.map { it.toString() }
 }
