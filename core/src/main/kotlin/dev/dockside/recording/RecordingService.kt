@@ -350,14 +350,14 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
 
     companion object : ServiceKey<RecordingService>(::RecordingService) {
         /** The latest of [frames], copied: the stream draws over a frame once two newer ones are out. Null when it kept doing so for [COPY_NANOS]: the finger is down meanwhile. */
-        internal fun copyOfLatest(frames: kotlinx.coroutines.flow.StateFlow<Frame?>): Frame? {
-            val began = System.nanoTime()
+        internal fun copyOfLatest(frames: kotlinx.coroutines.flow.StateFlow<Frame?>, clock: () -> Long = System::nanoTime): Frame? {
+            val began = clock()
             do {
                 val frame = frames.value ?: return null
                 // The pixels as they are: drawing is slow the first time.
                 val copy = BufferedImage(frame.image.colorModel, frame.image.copyData(null), frame.image.isAlphaPremultiplied, null)
                 if (frames.value.let { it != null && it.seq - frame.seq in 0..1 }) return Frame(copy, frame.seq, frame.timestampNanos, frame.rotation)
-            } while (System.nanoTime() - began < COPY_NANOS)
+            } while (clock() - began < COPY_NANOS)
             return null
         }
 
