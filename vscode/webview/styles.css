@@ -290,6 +290,7 @@ i.download.failed { background: var(--vscode-errorForeground); }
 
 /* Inspect Element */
 .device-screen.inspecting canvas { cursor: crosshair; }
+.device-screen.dropping { outline: 2px solid var(--vscode-focusBorder); outline-offset: -2px; }
 .inspect-outline {
   position: absolute; pointer-events: none; box-sizing: border-box;
   border: 1px solid var(--vscode-focusBorder);

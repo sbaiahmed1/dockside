@@ -178,6 +178,17 @@ and toolbar are new (a webview).
   - extension: `dockside.editOnDevice`. The page holds touches back until the keys and shortcuts before them are answered
     (`webview/device/inputOrder.ts`), as touches take the shorter way. Plugin: `DeviceEditAction`, with the IDE's keymap.
   - A test being recorded takes a paste as typed text; it does not record the other three.
+- [x] **Files onto the device**: files dropped on the screen, or chosen with *Send files to device…*, are added where the
+  app's pickers find them. Nothing on the device is overwritten.
+  - core: `SendFiles`. On a simulator photos, videos and contacts go in with `simctl addmedia`; anything else, and
+    what it refuses, is copied to the folder behind On My iPhone in the Files app. On Android `adb push` puts them in Pictures, Movies
+    or Download, and the media index is told. Not on a physical iPhone, and no folders.
+  - protocol: `deviceSettings.sendFiles`, which answers with where they went.
+  - extension: `dockside.sendFilesToDevice`. The page is given the bytes of a file dropped from the Finder, not its path, so
+    these go through a temporary folder (200 MB at most). Shift must be held: without it VS Code
+    stops the page's events while files are dragged across its window.
+    Plugin: `DeviceDrop`, from the Finder and the Project view.
+  - agents: `rn_send_file`, left out of the list (`rn_more_tools`).
 - [x] **Hardware buttons**: Home, Back, Recent apps, Lock, Volume up, Volume down, shown only when the session's
   `capabilities.buttons` has them.
   - core: unchanged; `FlowRecorder.onButton` and the timeline note stay in core and are called by the daemon's

@@ -580,6 +580,11 @@
         "category": "Dockside"
       },
       {
+        "command": "dockside.sendFilesToDevice",
+        "title": "Send Files to Device…",
+        "category": "Dockside"
+      },
+      {
         "command": "dockside.copyClipboardFromDevice",
         "title": "Copy Device Clipboard",
         "category": "Dockside"
@@ -1230,6 +1235,10 @@
         },
         {
           "command": "dockside.sendClipboardToDevice",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.sendFilesToDevice",
           "when": "dockside.deviceRunning"
         },
         {

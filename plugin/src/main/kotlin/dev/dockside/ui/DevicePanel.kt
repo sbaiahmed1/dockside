@@ -157,6 +157,7 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
         DeviceWindow.register(project, this)
         val settings = dev.dockside.settings.DeviceSettingsService.getInstance(project)
         DeviceEditAction.install(screen, this, uiScope, settings::edit) { statusLabel.text = it }
+        DeviceDrop.install(project, screen, this, uiScope) { statusLabel.text = it }
         val header = JPanel(BorderLayout()).apply {
             border = JBUI.Borders.empty(4, 6)
             add(deviceCombo, BorderLayout.CENTER)

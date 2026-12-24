@@ -37,6 +37,7 @@ dev/dockside/ui/BundlePanel.kt
 dev/dockside/ui/ComponentsPanel.kt
 dev/dockside/ui/CrashesPanel.kt
 dev/dockside/ui/DesignPanel.kt
+dev/dockside/ui/DeviceDrop.kt
 dev/dockside/ui/DeviceEditActions.kt
 dev/dockside/ui/DevicePanel.kt
 dev/dockside/ui/DeviceScreen.kt

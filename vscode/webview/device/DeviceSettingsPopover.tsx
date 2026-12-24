@@ -152,6 +152,7 @@ export function DeviceSettingsPopover({ onClose }: { onClose(): void }) {
         {full && (
           <div className="settings-row">
             <button className="secondary" onClick={() => command('dockside.sendClipboardToDevice')}>Send clipboard to device</button>
+            <button className="secondary" onClick={() => command('dockside.sendFilesToDevice')}>Send files to device…</button>
           </div>
         )}
         <form className="settings-row" onSubmit={(e) => { e.preventDefault(); openUrl(); }}>

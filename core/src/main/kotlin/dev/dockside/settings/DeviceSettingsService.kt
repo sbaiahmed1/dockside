@@ -441,6 +441,9 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
         }
     }
 
+    /** Puts files of this Mac among the device's photos and files (see [SendFiles]). Answers with where they went. */
+    suspend fun sendFiles(files: List<java.io.File>): String = dev.dockside.device.SendFiles.send(ctx, device(), files)
+
     /** Copies text into the device's clipboard, or types it where that is out of reach. */
     suspend fun pasteToDevice(text: String) {
         if (!setClipboard(text)) DeviceManager.getInstance(ctx).input { it.key(KeyInput.Text(text)) }
