@@ -98,6 +98,17 @@ sealed interface SessionStatus {
     data object Closed : SessionStatus
 }
 
+/** What comes from the phone network, from the number [from]. */
+sealed interface PhoneEvent {
+    val from: String
+
+    data class Text(override val from: String, val text: String) : PhoneEvent
+    data class Call(override val from: String) : PhoneEvent
+    /** The call that rings is answered on the device. */
+    data class Answer(override val from: String) : PhoneEvent
+    data class HangUp(override val from: String) : PhoneEvent
+}
+
 /** A live connection to one running device: frames out, input in. */
 interface DeviceSession : AutoCloseable {
     val device: DeviceDescriptor
@@ -116,6 +127,9 @@ interface DeviceSession : AutoCloseable {
      * Does nothing to a field that is empty. Returns how many characters it deletes at most on each side of the cursor, null for all.
      */
     suspend fun clearField(text: String = ""): Int? { throw UnsupportedOperationException("Dockside cannot clear a field on this device.") }
+
+    /** Has the device do as the phone network would: receive a text, or have a call begin or end. */
+    suspend fun phone(event: PhoneEvent) { throw UnsupportedOperationException("Only an Android emulator can be sent calls and texts: ${device.name} is none that Dockside can.") }
     suspend fun button(button: HardwareButton)
     suspend fun rotate(orientation: Orientation)
 
