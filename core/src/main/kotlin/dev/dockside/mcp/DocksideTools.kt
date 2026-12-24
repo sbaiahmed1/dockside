@@ -670,7 +670,7 @@ object DocksideTools {
             }
         },
 
-        tool("rn_clear_app_data", "Empties what the app stored on a simulator or an Android device (not on an iPhone or iPad) and starts it again, as if just installed: files, preferences, databases and caches, and on Android its permissions too. Quicker than installing it again, and signs the user out. On a simulator the keychain and what it shares with other apps (app groups) stay.",
+        tool("rn_clear_app_data", "Empties what the app stored on a simulator or an Android device (not on an iPhone or iPad) and starts it again, as if just installed: files, preferences, databases and caches, and on Android its permissions too. Quicker than installing it again. On a simulator what it shares with other apps (app groups) stays, and so does the keychain unless keychain is true: a sign-in kept there survives.",
             bool("keychain", "On a simulator, also empty the keychain, where sign-in tokens outlive the app. It is that of all its apps: they are signed out too", false)) { ctx, args ->
             val device = requireInput(ctx).device
             val runner = AppRunner.getInstance(ctx)
