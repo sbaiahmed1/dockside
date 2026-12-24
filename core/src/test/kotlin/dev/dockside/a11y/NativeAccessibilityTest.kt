@@ -83,4 +83,15 @@ class NativeAccessibilityTest {
         assertEquals(listOf("native-missing-label", "target-size"), comparison.issues.map { it.rule })
         assertTrue(comparison.issues.all { it.frame == unnamed.frame })
     }
+
+    @Test
+    fun `a dialog's elements are where they are on the screen`() {
+        val nodes = """"nodes":[{"class":"android.widget.FrameLayout","bounds":[28,413,1052,1861]},{"class":"android.widget.Button","text":"Don't allow","clickable":true,"important":true,"bounds":[133,1609,947,1756]}]"""
+        fun middle(json: String) = NativeAccessibility.parseAndroidJson(json).single().frame.let { it.y + it.height / 2 }
+        assertEquals(1682.5 / 2400, middle("""{"density":420,"width":1080,"height":2400,$nodes}"""), 0.001)
+        // Without the display's size, as an older reader tells it, the window is all there is to go by.
+        assertEquals((1682.5 - 413) / 1448, middle("""{"density":420,"width":0,"height":0,$nodes}"""), 0.001)
+        assertEquals(1080 to 2400, NativeAccessibility.displaySize("Physical size: 1440x3200\nOverride size: 1080x2400\n", "<hierarchy rotation=\"0\">"))
+        assertEquals(2400 to 1080, NativeAccessibility.displaySize("Physical size: 1080x2400\n", "<hierarchy rotation=\"1\">"))
+    }
 }
