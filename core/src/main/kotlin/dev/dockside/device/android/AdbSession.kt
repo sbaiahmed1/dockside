@@ -127,12 +127,18 @@ class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val ad
     override suspend fun key(input: KeyInput) {
         when (input) {
             // `input text` needs spaces as %s.
-            is KeyInput.Text -> send("input text " + AdbShell.quote(input.text.replace(" ", "%s")))
+            is KeyInput.Text -> send(typed(input.text))
             is KeyInput.Special -> KEYCODES[input.key]?.let { send("input keyevent $it") }
         }
     }
 
-    override suspend fun clearField() = send(CLEAR_FIELD)
+    private fun typed(text: String) = "input text " + AdbShell.quote(text.replace(" ", "%s"))
+
+    /** In one command, which no other key gets into. */
+    override suspend fun clearField(text: String): Int? {
+        send(if (text.isEmpty()) CLEAR_FIELD else "$CLEAR_FIELD && ${typed(text)}")
+        return clearedAtMost(adb)
+    }
 
     override suspend fun button(button: HardwareButton) {
         val code = when (button) {

@@ -13,6 +13,7 @@ import dev.dockside.device.SessionCapabilities
 import dev.dockside.device.TouchEvent
 import dev.dockside.device.TouchPhase
 import dev.dockside.device.displayedToNative
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -181,7 +182,12 @@ class SimHelperSession(
         send(buildJsonObject { put("cmd", "touch"); put("phase", phase); put("points", points) })
     }
 
-    override suspend fun key(input: KeyInput) {
+    /** One key, text or cleared field at a time. */
+    private val typing = kotlinx.coroutines.sync.Mutex()
+
+    override suspend fun key(input: KeyInput) = typing.withLock { press(input) }
+
+    private suspend fun press(input: KeyInput) {
         if (viewOnly) return
         when (input) {
             is KeyInput.Special -> send(buildJsonObject { put("cmd", "keypress"); put("usage", input.key.hidUsage) })
@@ -191,10 +197,15 @@ class SimHelperSession(
         }
     }
 
-    override suspend fun clearField() {
-        if (viewOnly) return
+    override suspend fun clearField(text: String): Int? = typing.withLock {
+        if (viewOnly) return@withLock null
         send(buildJsonObject { put("cmd", "selectAll") })
-        key(KeyInput.Special(SpecialKey.BACKSPACE))
+        press(KeyInput.Special(SpecialKey.BACKSPACE))
+        if (text.isNotEmpty()) {
+            kotlinx.coroutines.delay(CLEAR_GAP_MS)
+            press(KeyInput.Text(text))
+        }
+        null
     }
 
     override suspend fun button(button: HardwareButton) {
@@ -236,6 +247,8 @@ class SimHelperSession(
     }
 
     private companion object {
+        /** For the field to take the deletion in before the text. */
+        private const val CLEAR_GAP_MS = 30L
         const val FRAME = 1
         const val EVENT = 2
     }

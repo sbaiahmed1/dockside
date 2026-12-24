@@ -125,7 +125,9 @@ public final class SimulatorHelper {
             }
         case .selectAll:
             let commandUsage: UInt64 = 0xE3
-            let a = KeyboardLayout.strokes(for: "a", language: keyboard.language)?.first?.usage ?? 0x04
+            // A layout without a plain "a" takes the shortcuts of the US one.
+            let strokes = KeyboardLayout.strokes(for: "a", language: keyboard.language) ?? []
+            let a = strokes.count == 1 && !strokes[0].shift && !strokes[0].option ? strokes[0].usage : 0x04
             digitizer.send(DTUHIDMessages.keyboard(usage: commandUsage, state: .down))
             digitizer.send(DTUHIDMessages.keyboard(usage: a, state: .down))
             digitizer.send(DTUHIDMessages.keyboard(usage: a, state: .up))

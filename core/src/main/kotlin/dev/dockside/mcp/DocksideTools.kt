@@ -572,15 +572,17 @@ object DocksideTools {
             val session = requireInput(ctx)
             // An unknown secret is refused before the field is emptied.
             val filled = Secrets.of(ctx).fill(text)
-            if (clear) {
-                try { session.clearField() } catch (e: UnsupportedOperationException) { throw ToolError(e.message.orEmpty()) }
-                if (text.isEmpty()) return@tool "Cleared the field."
-                delay(KEY_GAP_MS)
+            val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
+            val cleared = if (!clear) "" else {
+                val most = try { session.clearField(filled) } catch (e: UnsupportedOperationException) { throw ToolError(e.message.orEmpty()) }
+                timeline.note(dev.dockside.timeline.Lane.INPUT, "Cleared the field", "agent")
+                "Cleared the field" + most?.let { " (its last $it characters: this Android cannot select them all)" }.orEmpty() + "."
             }
-            session.key(KeyInput.Text(filled))
+            if (clear && text.isEmpty()) return@tool cleared
+            if (!clear) session.key(KeyInput.Text(filled))
             // The timeline and the answer keep the name of a secret, not its value or its length.
-            dev.dockside.timeline.TimelineService.getInstance(ctx).onKey(KeyInput.Text(text), "agent")
-            (if (clear) "Cleared the field. " else "") + if (Secrets.hasPlaceholder(text)) "Typed $text." else "Typed ${text.length} characters."
+            timeline.onKey(KeyInput.Text(text), "agent")
+            (if (clear) "$cleared " else "") + if (Secrets.hasPlaceholder(text)) "Typed $text." else "Typed ${text.length} characters."
         },
 
         tool("rn_press_key", "Presses a special key: Enter, Escape, Backspace, Tab, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight.", str("key"), int("times", "How often, 1 to $MAX_TIMES", 1)) { ctx, args ->

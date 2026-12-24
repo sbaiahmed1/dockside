@@ -110,8 +110,11 @@ interface DeviceSession : AutoCloseable {
     suspend fun touch(event: TouchEvent)
     suspend fun key(input: KeyInput)
 
-    /** Empties the text field that has the focus, wherever its cursor is. Does nothing to one that is empty. */
-    suspend fun clearField() { throw UnsupportedOperationException("Dockside cannot clear a field on this device.") }
+    /**
+     * Empties the text field that has the focus, wherever its cursor is, then types [text], with no other key in between.
+     * Does nothing to a field that is empty. Returns how many characters it deletes at most, null for all.
+     */
+    suspend fun clearField(text: String = ""): Int? { throw UnsupportedOperationException("Dockside cannot clear a field on this device.") }
     suspend fun button(button: HardwareButton)
     suspend fun rotate(orientation: Orientation)
 
