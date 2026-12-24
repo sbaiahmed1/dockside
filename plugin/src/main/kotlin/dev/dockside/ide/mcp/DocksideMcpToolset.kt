@@ -420,7 +420,7 @@ class DocksideMcpToolset : McpToolset {
     suspend fun phone(
         @McpDescription("text, call, answer (the call that rings) or hang_up") action: String,
         @McpDescription("The number it comes from: digits, with + before them if you like") number: String = "5551234",
-        @McpDescription("With action text: the message. The emulator drops emoji") text: String = "",
+        @McpDescription("With action text: the message. The emulator loses most emoji") text: String = "",
     ): String = run("rn_phone", "action" to action, "number" to number, "text" to text)
 
     @McpTool(name = "rn_send_push")

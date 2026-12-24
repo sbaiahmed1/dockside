@@ -405,7 +405,7 @@ internal object DebugTools {
         },
 
         tool("rn_phone", "Has the Android emulator receive a text message (such as a sign-in code) or a phone call, as from the phone network: to test code autofill, or an app that is interrupted. A call rings in a banner that rn_screen does not list, until answer or hang_up.",
-            str("action", "text, call, answer (the call that rings) or hang_up"), str("number", "The number it comes from: digits, with + before them if you like", "5551234"), str("text", "With action text: the message. The emulator drops emoji", "")) { ctx, args ->
+            str("action", "text, call, answer (the call that rings) or hang_up"), str("number", "The number it comes from: digits, with + before them if you like", "5551234"), str("text", "With action text: the message. The emulator loses most emoji", "")) { ctx, args ->
             val session = DocksideTools.requireInput(ctx)
             val number = args.string("number").filterNot { it in " ()-" }
             if (!Regex("\\+?[0-9]{3,15}").matches(number)) throw ToolError("number must be 3 to 15 digits, with + before them if you like.")
@@ -425,7 +425,7 @@ internal object DebugTools {
                 throw ToolError(e.message.orEmpty())
             }
             when (event) {
-                is PhoneEvent.Text -> "Sent a text from $number${if (event.text.any(Char::isSurrogate)) ", without its emoji: the emulator drops them" else ""}."
+                is PhoneEvent.Text -> "Sent a text from $number." + if (event.text.any(Char::isSurrogate)) " Not as written: the emulator drops or changes characters above U+FFFF, such as most emoji." else ""
                 is PhoneEvent.Call -> "$number is calling."
                 is PhoneEvent.HangUp -> "No call from $number is open now."
                 is PhoneEvent.Answer -> "Answered the call. End it with hang_up and its number."

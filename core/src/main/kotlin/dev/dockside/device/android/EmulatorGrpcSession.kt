@@ -241,8 +241,10 @@ class EmulatorGrpcSession(
 
     override suspend fun phone(event: PhoneEvent) = withContext(Dispatchers.IO) {
         // The emulator takes a text then, and loses it.
-        if (event !is PhoneEvent.HangUp && adb?.shell("settings", "get", "global", "airplane_mode_on")?.stdout?.trim() == "1") {
-            throw IllegalArgumentException("${device.name} is in airplane mode.")
+        if (event !is PhoneEvent.HangUp) {
+            val airplane = adb?.shell("settings", "get", "global", "airplane_mode_on")
+            if (airplane?.ok != true) throw IllegalArgumentException("Could not reach ${device.name} over adb to see whether it is in airplane mode, where it would lose this. Nothing was sent.")
+            if (airplane.stdout.trim() == "1") throw IllegalArgumentException("${device.name} is in airplane mode.")
         }
         if (event is PhoneEvent.Answer) {
             val adb = adb ?: return@withContext super.phone(event)
