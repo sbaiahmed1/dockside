@@ -55,7 +55,7 @@ async function fold(c: Connection): Promise<void> {
     [{ label: 'Closed', angle: 0 }, { label: 'Half Open', angle: 90 }, { label: 'Open', angle: 180 }],
     { title: `Fold ${session.device.name}`, placeHolder: session.unfolded ? 'It shows its inner screen' : 'It shows its outer screen' },
   );
-  if (chosen) await c.request('device.fold', { angle: chosen.angle });
+  if (chosen) await c.request('device.fold', { angle: chosen.angle, device: session.device.id });
 }
 
 async function mirrorTo(c: Connection): Promise<void> {

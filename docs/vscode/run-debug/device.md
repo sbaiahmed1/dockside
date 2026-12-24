@@ -71,7 +71,7 @@ and toolbar are new (a webview).
 | `device.key` | request | `{ session: string, special?: "Enter"\|"Escape"\|"Backspace"\|"Tab"\|"Delete"\|"ArrowLeft"\|"ArrowRight"\|"ArrowUp"\|"ArrowDown", text?: string }` → `{}` |
 | `device.button` | request | `{ session: string, button: "HOME"\|"BACK"\|"APP_SWITCH"\|"LOCK"\|"VOLUME_UP"\|"VOLUME_DOWN" }` → `{}` |
 | `device.rotate` | request | `{ session: string, orientation: "PORTRAIT"\|"LANDSCAPE_LEFT"\|"PORTRAIT_UPSIDE_DOWN"\|"LANDSCAPE_RIGHT" }` → `{}` |
-| `device.fold` | request | `{ angle: number }` → `{}` (0 closed to 180 open; answers once the phone shows the screen for it) |
+| `device.fold` | request | `{ angle: number, device?: string }` → `{}` (0 closed to 180 open; answers once the phone shows the screen for it) |
 | `device.setViewport` | request | `{ session: string, width: number, height: number }` → `{}` (device pixels the webview paints) |
 | `device.setPanelVisible` | request | `{ visible: boolean }` → `{}` (the panel shown or hidden; each frame socket feeds `StreamDemand.setShown` with it and its page's own visibility) |
 | `device.startMirror` | request | `{ id: string }` → `{ session: string, device: DeviceDescriptor }` |
@@ -79,7 +79,7 @@ and toolbar are new (a webview).
 | `device.captureFull` | request | `{ session: string }` → `{ jpegBase64: string, rotation: number }` |
 | `device/list` | event | `{ devices: DeviceDescriptor[], problems: string[] }` |
 | `device/selected` | event | `{ device: DeviceDescriptor \| null, session: string \| null }` |
-| `device/session` | event | `{ session: string, role: "main"\|"mirror", capabilities: SessionCapabilities, status: "starting"\|"streaming"\|"failed"\|"closed", message?: string }` |
+| `device/session` | event | `{ session: string, role: "main"\|"mirror", capabilities: SessionCapabilities, status: "starting"\|"streaming"\|"failed"\|"closed", message?: string, unfolded?: boolean }` (`unfolded` only for a phone that folds) |
 | `device/activity` | event | `{ text: string \| null }` ("Booting iPhone 17 Pro…") |
 | `device/frame` | binary frame (frame WebSocket) | header `{ session, seq, width, height, rotation }` + JPEG bytes |
 

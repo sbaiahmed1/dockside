@@ -119,9 +119,9 @@ data class ButtonPress(val button: Button)
 @Serializable
 data class Rotate(val orientation: Rotation? = null, val turns: Int? = null)
 
-/** The angle of a foldable's hinge, from 0 (closed) to 180 (open). */
+/** The angle of a foldable's hinge, from 0 (closed) to 180 (open). With [device], refused when another one is shown by now. */
 @Serializable
-data class Fold(val angle: Int)
+data class Fold(val angle: Int, val device: String? = null)
 
 /** Whether the Dockside panel is shown (the extension knows it from its view, whatever the page can tell). */
 @Serializable

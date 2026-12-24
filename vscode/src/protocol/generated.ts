@@ -928,6 +928,7 @@ export interface FlowsDir {
 
 export interface Fold {
   angle: number;
+  device?: string;
 }
 
 export interface FollowStatus {
