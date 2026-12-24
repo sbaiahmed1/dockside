@@ -45,6 +45,7 @@ class RpcConnectionTest {
     private val client = MessageWriter(toDaemon)
     private val replies = MessageReader(fromDaemon)
     private val ended = CountDownLatch(1)
+    private val keys = java.util.Collections.synchronizedList(ArrayList<Int>())
     /** Held by the `after` of test.start until a test releases it. */
     private val afterGate = CountDownLatch(1)
 
@@ -53,6 +54,7 @@ class RpcConnectionTest {
         connection.handle(Method("test.forever", EMPTY, EMPTY)) { awaitCancellation() }
         connection.handle(Method("test.start", EMPTY, EMPTY), after = { afterGate.await(10, TimeUnit.SECONDS) }) { Empty }
         connection.handle(Method("test.startFails", EMPTY, EMPTY), after = { }) { throw RpcException(RpcErrors.INTERNAL_ERROR, "no") }
+        connection.handle(Method("test.key", INT, EMPTY), inOrder = true) { keys += it; Empty }
         thread(isDaemon = true) { connection.run(); ended.countDown() }
     }
 
@@ -85,6 +87,14 @@ class RpcConnectionTest {
         assertEquals(RpcErrors.INVALID_REQUEST, errorCode(next()))
         client.write("""{"jsonrpc":"2.0","id":5,"method":"test.add","params":{"a":1,"b":1}}""")
         assertEquals(2, next()["result"]!!.jsonPrimitive.int)
+    }
+
+    @Test
+    fun `keys arrive in the order they were typed`() {
+        val typed = (1..500).toList()
+        typed.forEach { client.write("""{"jsonrpc":"2.0","id":$it,"method":"test.key","params":$it}""") }
+        repeat(typed.size) { next() }
+        assertEquals(typed, keys.toList())
     }
 
     @Test
