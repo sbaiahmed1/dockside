@@ -32,6 +32,20 @@ class AppDataTest {
         assertEquals(listOf(".metadata.plist", "Documents", "Library", "Library/Caches", "Library/Preferences", "SystemData", "SystemData/s", "tmp"), left)
         assertTrue("a link is not followed", Files.exists(outside.resolve("mine.txt")))
         AppData.empty(root.resolve("not there"))
+
+        Files.delete(app.resolve("Documents"))
+        Files.createSymbolicLink(app.resolve("Documents"), outside)
+        AppData.empty(app)
+        assertTrue("a link in place of a folder goes", Files.isDirectory(app.resolve("Documents"), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+        assertTrue(Files.exists(outside.resolve("mine.txt")))
+    }
+
+    @Test
+    fun `goes on only when a step worked or had nothing to do`() {
+        val nothing = "found nothing to terminate"
+        assertTrue(AppData.done(dev.dockside.util.Cli.Result(0, ByteArray(0), ""), nothing))
+        assertTrue(AppData.done(dev.dockside.util.Cli.Result(3, ByteArray(0), "Simulator device failed to terminate a.b.\nfound nothing to terminate"), nothing))
+        assertFalse(AppData.done(dev.dockside.util.Cli.Result(1, ByteArray(0), "Unable to lookup in current state: Shutdown"), nothing))
     }
 
     @Test

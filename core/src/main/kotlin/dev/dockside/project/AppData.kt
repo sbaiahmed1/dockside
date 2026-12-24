@@ -38,9 +38,12 @@ object AppData {
         if (container.isEmpty()) throw NotCleared("$appId is not installed on ${device.name}.")
         val folder = Path.of(container)
         if (!isAppData(folder, device.id)) throw NotCleared("$container does not look like the data of an app, so nothing was deleted.")
-        Cli.run("xcrun", "simctl", "terminate", device.id, appId)
+        // Still running, it would write its data again.
+        val quit = Cli.run("xcrun", "simctl", "terminate", device.id, appId)
+        if (!done(quit, "found nothing to terminate")) throw NotCleared("$appId could not be stopped, so nothing was deleted: ${quit.stderr.trim()}")
         // The simulator's preferences service keeps a copy, and would write it back over the deleted file.
-        Cli.run("xcrun", "simctl", "spawn", device.id, "defaults", "delete", "$container/Library/Preferences/$appId")
+        val preferences = Cli.run("xcrun", "simctl", "spawn", device.id, "defaults", "delete", "$container/Library/Preferences/$appId")
+        if (!done(preferences, "not found")) throw NotCleared("The preferences of $appId could not be cleared, so nothing else was: ${preferences.stderr.trim()}")
         empty(folder)
         if (keychain) {
             val reset = Cli.run("xcrun", "simctl", "keychain", device.id, "reset")
@@ -48,14 +51,24 @@ object AppData {
         }
     }
 
+    /** Whether it worked, or there was nothing to do, which [nothing] says. */
+    internal fun done(result: Cli.Result, nothing: String) = result.ok || nothing in result.stderr + result.stdout
+
     internal fun isAppData(folder: Path, udid: String): Boolean = folder.isAbsolute && folder == folder.normalize() &&
         folder.toString().contains("/Devices/$udid/data/Containers/Data/Application/") && folder.parent.fileName.toString() == "Application"
 
     /** Deletes what is in the app's folders, not the folders that iOS makes for every app. A link is deleted, not followed. */
     internal fun empty(container: Path) {
-        for (name in listOf("Documents", "Library", "tmp")) children(container.resolve(name)).forEach { child ->
+        for (name in listOf("Documents", "Library", "tmp")) container.resolve(name).also(::unlink).let(::children).forEach { child ->
             if (name == "Library" && child.fileName.toString() in KEPT && Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS)) children(child).forEach(::delete) else delete(child)
         }
+    }
+
+    /** A link in place of one of the app's folders becomes an empty folder. */
+    private fun unlink(folder: Path) {
+        if (!Files.isSymbolicLink(folder)) return
+        Files.delete(folder)
+        Files.createDirectory(folder)
     }
 
     private val KEPT = setOf("Caches", "Preferences")
