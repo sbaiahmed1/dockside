@@ -67,9 +67,11 @@ class Secrets internal constructor(
         if (group == null) match.value else shown[group - 1].name
     } ?: text
 
-    /** Whether a value shows in [file], text or not. Read in parts that overlap by more than a value is long. */
+    /** Whether a value shows in [file], text or not. Read in parts that overlap by [overlap], or by more than the longest value takes. */
     fun showIn(file: File, part: Int = 1 shl 20, overlap: Int = 1 shl 14): Boolean {
         if (expression == null) return false
+        // A character takes up to 4 bytes.
+        val shared = maxOf(overlap, shown.maxOf { it.form.length } * 4)
         file.inputStream().buffered().use { input ->
             var kept = ByteArray(0)
             while (true) {
@@ -78,7 +80,7 @@ class Secrets internal constructor(
                 val bytes = kept + read
                 val text = String(bytes, Charsets.UTF_8)
                 if (hide(text) != text) return true
-                kept = bytes.copyOfRange(maxOf(0, bytes.size - overlap), bytes.size)
+                kept = bytes.copyOfRange(maxOf(0, bytes.size - shared), bytes.size)
             }
         }
     }
