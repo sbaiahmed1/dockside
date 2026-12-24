@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.io.IOException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -27,10 +28,10 @@ object SendFiles {
     /** One at a time: simctl adds one after the other anyway. */
     private val sending = Mutex()
 
-    /** What is on the device now: its [name] there, and the [place] it is in. */
-    internal class Sent(val name: String, val place: String)
+    /** What is on the device now: its [name] there, and the [place] it is in. Or [failed], why it is not. */
+    internal class Sent(val name: String, val place: String, val failed: String? = null)
 
-    /** Answers with where they went, for people: "Added cat.png to Photos." */
+    /** Answers with where they went, for people: "Added cat.png to Photos." When some could not be sent, the others are, and [NotSent] says which. */
     suspend fun send(ctx: DocksideContext, device: DeviceDescriptor, files: List<File>): String = withContext(Dispatchers.IO) {
         if (files.isEmpty()) throw NotSent("No files were given.")
         files.firstOrNull { !it.isFile }?.let { throw NotSent(if (it.isDirectory) "${it.name} is a folder: send the files in it." else "There is no file ${it.path}.") }
@@ -42,29 +43,38 @@ object SendFiles {
                 toSimulator(device.id, files)
             }
         }
+        if (sent.any { it.failed != null }) throw NotSent(summary(sent))
         summary(sent)
     }
 
-    /** Photos, videos and contacts go where iOS keeps them, the rest, and what it refuses, to On My iPhone in the Files app. */
+    /** What [action] answers, or that [file] could not be sent, so that the next one still is. */
+    private suspend fun each(file: File, action: suspend () -> Sent): Sent = try {
+        if (!file.canRead()) throw NotSent("${file.name} cannot be read.")
+        action()
+    } catch (e: NotSent) {
+        Sent(file.name, "", e.message)
+    } catch (e: IOException) {
+        Sent(file.name, "", "${file.name} could not be copied: ${e.message ?: e.javaClass.simpleName}")
+    }
+
+    /** Photos, videos and contacts go where iOS keeps them, the rest, and what it refuses, to On My iPhone (or iPad) in the Files app. */
     private suspend fun toSimulator(udid: String, files: List<File>): List<Sent> {
         // One by one: at a broken picture simctl crashes, and leaves out what comes after it.
         val refused = together(files.filter { kind(it.name) != Kind.OTHER })
             .filterNot { Cli.run(listOf("xcrun", "simctl", "addmedia", udid) + it.map(File::getPath), 5.minutes).ok }.flatten()
         val others = files.filter { kind(it.name) == Kind.OTHER || it in refused }
-        val names = HashMap<File, String>()
-        if (others.isNotEmpty()) {
+        val copied = HashMap<File, Sent>()
+        if (others.isNotEmpty()) try {
             val groups = Cli.run("xcrun", "simctl", "get_app_container", udid, FILES_APP, "groups")
             val shared = groups.stdout.lineSequence().map { it.split('\t') }.firstOrNull { it.first() == LOCAL_FILES }?.getOrNull(1)
-                ?: throw NotSent("This simulator has no Files app to put ${others.joinToString { it.name }} in.")
+                ?: throw NotSent("this simulator has no Files app to put it in.")
             val folder = Files.createDirectories(Path.of(shared.trim(), "File Provider Storage"))
-            for (file in others) names[file] = copyBeside(file, folder)
+            for (file in others) copied[file] = each(file) { Sent(copyBeside(file, folder), "Files") }
+        } catch (e: NotSent) {
+            for (file in others) copied[file] = Sent(file.name, "", "${file.name} could not be copied: ${e.message}")
         }
         return files.map { file ->
-            Sent(names[file] ?: file.name, when {
-                file in others -> "Files, On My iPhone"
-                kind(file.name) == Kind.CONTACT -> "Contacts"
-                else -> "Photos"
-            })
+            copied[file] ?: Sent(file.name, if (kind(file.name) == Kind.CONTACT) "Contacts" else "Photos")
         }
     }
 
@@ -80,7 +90,7 @@ object SendFiles {
 
     private suspend fun toAndroid(adb: Adb, files: List<File>): List<Sent> {
         val index = (adb.sdkLevel() ?: 0) >= 30
-        return files.map { file ->
+        return files.map { file -> each(file) {
             val folder = when (kind(file.name)) {
                 Kind.PHOTO -> "Pictures"
                 Kind.VIDEO -> "Movies"
@@ -101,7 +111,7 @@ object SendFiles {
             val indexed = if (index) isIndexed(adb.shell("content call --uri content://media/ --method scan_file --arg ${quote(path)}").stdout)
             else scanned(adb, path)
             Sent(name, if (indexed) folder else "$folder (Android did not index it: the app's pickers may show it only after the device restarts)")
-        }
+        } }
     }
 
     /**
@@ -158,8 +168,12 @@ object SendFiles {
         return sequenceOf(name) + generateSequence(2) { it + 1 }.map { "${name.substring(0, dot)} $it${name.substring(dot)}" }
     }
 
-    internal fun summary(sent: List<Sent>): String = "Added " + sent.groupBy({ it.place }, { it.name })
-        .map { (place, names) -> (if (names.size <= 3) names.joinToString() else "${names.size} files") + " to $place" }.joinToString("; ") + "."
+    internal fun summary(sent: List<Sent>): String {
+        val (there, failed) = sent.partition { it.failed == null }
+        val added = there.groupBy({ it.place }, { it.name })
+            .map { (place, names) -> (if (names.size <= 3) names.joinToString() else "${names.size} files") + " to $place" }.joinToString("; ")
+        return (listOfNotNull(if (there.isEmpty()) null else "Added $added.") + failed.map { it.failed!!.trimEnd('.') + "." }).joinToString(" ")
+    }
 
     private const val FILES_APP = "com.apple.DocumentsApp"
     private const val LOCAL_FILES = "group.com.apple.FileProvider.LocalStorage"

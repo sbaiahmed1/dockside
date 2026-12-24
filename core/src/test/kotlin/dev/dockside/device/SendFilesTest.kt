@@ -45,6 +45,9 @@ class SendFilesTest {
     fun `says where each file went`() {
         assertEquals("Added cat.png to Photos.", SendFiles.summary(listOf(sent("cat.png", "Photos"))))
         assertEquals("Added a.png, b.png to Pictures; c.pdf to Download.", SendFiles.summary(listOf(sent("a.png", "Pictures"), sent("c.pdf", "Download"), sent("b.png", "Pictures"))))
+        val refused = SendFiles.Sent("b.pdf", "", "b.pdf could not be copied: no room")
+        assertEquals("Added a.png to Pictures. b.pdf could not be copied: no room.", SendFiles.summary(listOf(refused, sent("a.png", "Pictures"))))
+        assertEquals("b.pdf could not be copied: no room.", SendFiles.summary(listOf(refused)))
         assertEquals("Added 4 files to Photos.", SendFiles.summary((1..4).map { sent("$it.png", "Photos") }))
     }
 }
