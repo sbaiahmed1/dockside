@@ -680,13 +680,16 @@ object DocksideTools {
             val keychain = args.boolean("keychain")
             val bridge = RuntimeBridge.getInstance(ctx)
             val before = bridge.state.value
-            try {
+            val problem = try {
                 dev.dockside.project.AppData.clear(ctx, device, app, keychain)
             } catch (e: dev.dockside.project.AppData.NotCleared) {
                 throw ToolError(e.message.orEmpty())
             }
             val kept = if (device.platform != DevicePlatform.IOS) "" else if (keychain) " The simulator's keychain was emptied, for all its apps." else " What it keeps in the keychain was left."
-            if (!runner.relaunch()) return@tool "Cleared the data of $app.$kept It is not running: the bundler is not. Call rn_run_app."
+            val started = runner.relaunch()
+            // Said once the app runs again: its data is gone all the same.
+            if (problem != null) throw ToolError("The data of $app was cleared, but the keychain was not: $problem" + if (started) " The app was started again." else "")
+            if (!started) return@tool "Cleared the data of $app.$kept It is not running: the bundler is not. Call rn_run_app."
             // Not the connection of the app that was quit, which may not have ended yet.
             val connected = withTimeoutOrNull(45_000) { bridge.state.first { it is dev.dockside.runtime.BridgeState.Connected && it !== before }; true } == true
             "Cleared the data of $app and started it again.$kept" + if (connected) " The app is connected." else " The app has not connected yet."
