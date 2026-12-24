@@ -91,13 +91,13 @@ class DeviceDomain(
             manager().shutdownSelected()?.join()
             Empty
         }
-        connection.handle(DeviceProtocol.touch) { t ->
+        connection.handle(DeviceProtocol.touch, inOrder = true) { t ->
             val event = TouchEvent(TouchPhase.valueOf(t.phase.name), t.points.map { TouchPoint(it.x.coerceIn(0.0, 1.0), it.y.coerceIn(0.0, 1.0)) })
             input(mirror = false) { it.touch(event) }
             touched(context(), event)
             Empty
         }
-        connection.handle(DeviceProtocol.key) { k ->
+        connection.handle(DeviceProtocol.key, inOrder = true) { k ->
             val key = when {
                 k.key != null -> KeyInput.Special(SpecialKey.valueOf(k.key.name))
                 !k.text.isNullOrEmpty() -> KeyInput.Text(k.text)
@@ -109,7 +109,7 @@ class DeviceDomain(
             TimelineService.getInstance(context()).onKey(key)
             Empty
         }
-        connection.handle(DeviceProtocol.button) { b ->
+        connection.handle(DeviceProtocol.button, inOrder = true) { b ->
             val button = HardwareButton.valueOf(b.button.name)
             input { it.button(button) }
             FlowRecorder.getInstance(context()).onButton(button)

@@ -4,6 +4,7 @@ import dev.dockside.core.host.docksideLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
@@ -21,6 +22,7 @@ import kotlinx.serialization.json.put
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * One JSON-RPC 2.0 peer over a framed stream: answers the requests it has handlers for, each in its own
@@ -52,13 +54,17 @@ class RpcConnection(
     /**
      * Answers [method] with [handler]; [after] runs once the answer is written (to send events that must follow it).
      * Requests that arrive after one with an [after] wait until it has run: a client answers `daemon.hello` with
-     * requests at once, and they must find the events it starts already started.
+     * requests at once, and they must find the events it starts already started. Requests [inOrder] start in the order they
+     * came, for what the user types or touches: up to where a handler first waits, none passes another.
      */
-    fun <P, R> handle(method: Method<P, R>, after: ((R) -> Unit)? = null, handler: suspend (P) -> R) {
+    fun <P, R> handle(method: Method<P, R>, inOrder: Boolean = false, after: ((R) -> Unit)? = null, handler: suspend (P) -> R) {
         handleRaw(method.name) { params -> decodeAndRun(method, params, handler) }
+        if (inOrder) ordered += method.name
         if (after != null) afterReply[method.name] = { result -> after(protocolJson.decodeFromJsonElement(method.result, result)) }
     }
 
+    private val ordered = ConcurrentHashMap.newKeySet<String>()
+    private val oneByOne = Dispatchers.IO.limitedParallelism(1)
     private val afterReply = ConcurrentHashMap<String, (JsonElement) -> Unit>()
 
     /** Done once the last request with an `after` has answered and run it; set by the reading thread only. */
@@ -167,7 +173,7 @@ class RpcConnection(
         }
         val previous = afterDone
         val done = if (afterReply.containsKey(method)) kotlinx.coroutines.CompletableDeferred<Unit>().also { afterDone = it } else null
-        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+        val job = scope.launch(if (method in ordered) oneByOne else EmptyCoroutineContext, start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 previous?.await()
                 val result = handler(params)
