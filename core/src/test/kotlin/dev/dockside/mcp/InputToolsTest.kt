@@ -208,9 +208,12 @@ class InputToolsTest {
         settings.edit(dev.dockside.device.EditKey.SELECT_ALL, host)
         assertEquals(listOf("a", "read", "b", "SELECT_ALL"), done)
         // Given up while it waited: it does not act later.
-        devices.input { delay(300) }
+        val held = kotlinx.coroutines.CompletableDeferred<Unit>()
+        devices.input { held.await() }
         val gone = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { settings.edit(dev.dockside.device.EditKey.SELECT_ALL, host) }
         gone.cancel()
+        gone.join()
+        held.complete(Unit)
         settings.edit(dev.dockside.device.EditKey.PASTE, host)
         assertEquals(listOf("a", "read", "b", "SELECT_ALL", "read"), done)
     }
