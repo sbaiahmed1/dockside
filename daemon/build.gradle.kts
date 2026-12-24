@@ -249,9 +249,9 @@ val stageBundle = tasks.register<Sync>("stageBundle") {
     // The archive is made afterwards by trainClassArchive; Sync must not delete it on the next run.
     preserve { include("dockside.jsa") }
     // With DOCKSIDE_SIGN_IDENTITY on a Mac, every native file the bundle holds is signed for notarization: the
-    // runtime's (Temurin's own signatures are replaced) and the macOS libraries inside the jars (Netty's TLS
-    // library in grpc-netty-shaded, which the notary service finds there too). Without it, Temurin's signatures
-    // stay and the jars are left as they are: enough on the machine that built them.
+    // runtime's (Temurin's own signatures are replaced), the macOS libraries inside the jars (Netty's TLS library in
+    // grpc-netty-shaded) and core's program for the simulator, which the notary service finds there too. Without it,
+    // Temurin's signatures stay and the jars are left as they are: enough on the machine that built them.
     val identity = signIdentity
     val mac = hostTarget.startsWith("darwin")
     val entitlements = layout.projectDirectory.file("runtime.entitlements").asFile
@@ -259,6 +259,9 @@ val stageBundle = tasks.register<Sync>("stageBundle") {
     val scratch = layout.buildDirectory.dir("bundle/signing").map { it.asFile }
     inputs.property("signIdentity", identity)
     inputs.file(entitlements)
+    val simClipboard = "ios/dockside-sim-clipboard"
+    val simClipboardEntitlements = rootProject.file("sim-clipboard/dockside-sim-clipboard.entitlements")
+    inputs.file(simClipboardEntitlements)
     doLast {
         if (!mac || identity.isBlank()) return@doLast
         fun run(cwd: File?, vararg command: String) {
@@ -266,8 +269,8 @@ val stageBundle = tasks.register<Sync>("stageBundle") {
             val out = process.inputStream.readBytes().decodeToString()
             if (process.waitFor() != 0) throw GradleException("${command.joinToString(" ")} failed:\n$out")
         }
-        fun sign(file: File, withEntitlements: Boolean) = run(null, "codesign", "--force", "--options", "runtime",
-            "--timestamp", *(if (withEntitlements) arrayOf("--entitlements", entitlements.path) else emptyArray()),
+        fun sign(file: File, entitlements: File?) = run(null, "codesign", "--force", "--options", "runtime",
+            "--timestamp", *(if (entitlements != null) arrayOf("--entitlements", entitlements.path) else emptyArray()),
             "--sign", identity, file.path)
         fun isMachO(file: File): Boolean {
             if (!file.isFile || file.length() < 4) return false
@@ -275,16 +278,16 @@ val stageBundle = tasks.register<Sync>("stageBundle") {
             return magic in setOf("cffaedfe", "cefaedfe", "feedfacf", "feedface", "cafebabe")
         }
         val root = dir.get()
-        File(root, "runtime").walkTopDown().filter(::isMachO).forEach { sign(it, withEntitlements = it.canExecute()) }
+        File(root, "runtime").walkTopDown().filter(::isMachO).forEach { sign(it, entitlements.takeIf { _ -> it.canExecute() }) }
         val work = scratch.get()
         File(root, "lib").listFiles { f -> f.name.endsWith(".jar") }!!.forEach { jar ->
             val natives = ZipFile(jar).use { zip ->
-                zip.entries().asSequence().map { it.name }.filter { it.endsWith(".jnilib") || it.endsWith(".dylib") }.toList()
+                zip.entries().asSequence().map { it.name }.filter { it.endsWith(".jnilib") || it.endsWith(".dylib") || it == simClipboard }.toList()
             }
             if (natives.isEmpty()) return@forEach
             work.deleteRecursively()
             run(null, "unzip", "-q", "-o", jar.path, *natives.toTypedArray(), "-d", work.path)
-            natives.forEach { sign(File(work, it), withEntitlements = false) }
+            natives.forEach { sign(File(work, it), if (it == simClipboard) simClipboardEntitlements else null) }
             run(work, "zip", "-q", jar.path, *natives.toTypedArray())
         }
     }

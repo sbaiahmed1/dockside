@@ -423,7 +423,10 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
     suspend fun pasteToDevice(text: String) {
         val d = device()
         when (d.platform) {
-            DevicePlatform.IOS -> Cli.run(listOf("xcrun", "simctl", "pbcopy", d.id), stdin = text.toByteArray()).orThrow(listOf("simctl", "pbcopy"))
+            DevicePlatform.IOS -> {
+                if (dev.dockside.device.ios.Devicectl.isPhysical(d)) throw IllegalStateException("Apple's tools can't write the clipboard of a physical iPhone; they write a simulator's.")
+                dev.dockside.device.ios.SimClipboard.write(d.id, text)
+            }
             DevicePlatform.ANDROID -> {
                 // An emulator takes it through its control API.
                 emulatorOf(d)?.let { if (runCatching { it.setClipboard(text) }.isSuccess) return }

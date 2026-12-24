@@ -29,6 +29,8 @@ both IDEs behave the same and a fix in `core` reaches both.
     (`--decode-h264`, used by `plugin/src/main/kotlin/dev/dockside/device/android/PhoneScreens.kt`).
   - `android-helper/` (Java, dexed into `plugin/src/main/resources/android/dockside-a11y.jar` by
     `android-helper/build.sh`): the native accessibility tree on Android.
+  - `sim-clipboard/` (Objective-C, built into `core/src/main/resources/ios/dockside-sim-clipboard` by
+    `sim-clipboard/build.sh`): runs in the simulator to write its clipboard, which `simctl pbcopy` of Xcode 27.3 does not.
   - `runtime-js/` (TypeScript, bundled to `dist/dockside-runtime.js` and copied into the plugin's resources
     under `runtime/`): the code injected into the app. Talks to the IDE through the CDP binding `__dockside`
     and a loopback WebSocket (`runtime-js/src/bridge.ts`, server in
