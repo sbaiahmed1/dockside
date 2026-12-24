@@ -8,10 +8,19 @@ import dev.dockside.core.host.docksideLogger
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.DevicePlatform
+import dev.dockside.device.DeviceSession
+import dev.dockside.device.EditKey
+import dev.dockside.device.KeyInput
 import dev.dockside.device.android.Adb
 import dev.dockside.project.AppRunner
 import dev.dockside.util.Cli
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 enum class Appearance { LIGHT, DARK }
 
@@ -454,6 +463,69 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
         }
     }
 
+    /** What a clipboard shortcut did. [text] is what the app copied, for the host's clipboard. */
+    class Edited(val text: String? = null, val problem: String? = null)
+
+    /**
+     * The device view's ⌘A, ⌘C, ⌘X and ⌘V: the shortcut in the app, with [hostText], the host's clipboard, to paste. After
+     * the keys that were typed before it. Answers with the problem rather than throwing it.
+     */
+    suspend fun edit(key: EditKey, hostText: String = ""): Edited {
+        val manager = DeviceManager.getInstance(ctx)
+        if (manager.session.value == null) return Edited(problem = "No device is running.")
+        if (key == EditKey.PASTE && hostText.isEmpty()) return Edited(problem = "The clipboard holds no text.")
+        val pressed = CompletableDeferred<Result<String?>>()
+        manager.input(mirror = false) { session ->
+            try {
+                pressed.complete(Result.success(press(session, key, hostText)))
+            } catch (e: CancellationException) {
+                pressed.cancel(e)
+                throw e
+            } catch (e: Exception) {
+                pressed.complete(Result.failure(e))
+            }
+        }
+        val before = (withTimeoutOrNull(EDIT_TIMEOUT) { pressed.await() } ?: return Edited(problem = "The device did not answer."))
+            .getOrElse { return Edited(problem = it.message ?: it.toString()) }
+        if (key != EditKey.COPY && key != EditKey.CUT) return Edited()
+        val copied = withTimeoutOrNull(COPY_WAIT) {
+            var now = readClipboard()
+            while (now == before || now.isEmpty()) {
+                delay(100)
+                now = readClipboard()
+            }
+            now
+        }
+        // The same text copied twice looks like no text selected, and the host's clipboard must not be lost to that.
+        return copied?.let { Edited(it) } ?: Edited(problem = "Its clipboard did not change: no text is selected, or it already held this one.")
+    }
+
+    /** Presses the shortcut. Answers with what was on the device's clipboard before it copied. */
+    private suspend fun press(session: DeviceSession, key: EditKey, hostText: String): String? {
+        val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
+        when (key) {
+            EditKey.SELECT_ALL -> session.edit(key)
+            EditKey.PASTE -> {
+                // The clipboard of an Android phone is out of reach: the text is typed.
+                if (session.device.platform == DevicePlatform.ANDROID && emulatorOf(session.device) == null) session.key(KeyInput.Text(hostText))
+                else {
+                    pasteToDevice(hostText)
+                    session.edit(key)
+                }
+                dev.dockside.testing.FlowRecorder.getInstance(ctx).onKey(KeyInput.Text(hostText))
+                timeline.note(dev.dockside.timeline.Lane.INPUT, "Pasted ${hostText.length} characters")
+            }
+            EditKey.COPY, EditKey.CUT -> {
+                // Fails for a phone, before anything is cut there.
+                val before = readClipboard()
+                session.edit(key)
+                timeline.note(dev.dockside.timeline.Lane.INPUT, if (key == EditKey.CUT) "Cut" else "Copied")
+                return before
+            }
+        }
+        return null
+    }
+
     /** The emulator control session of [d], when it is an emulator shown now. */
     private fun emulatorOf(d: DeviceDescriptor): dev.dockside.device.android.EmulatorGrpcSession? =
         (DeviceManager.getInstance(ctx).session.value as? dev.dockside.device.android.EmulatorGrpcSession)?.takeIf { it.device.id == d.id }
@@ -506,6 +578,12 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
             LocationPreset("Tokyo", 35.6762, 139.6503),
             LocationPreset("San Francisco", 37.7749, -122.4194),
         )
+
+        /** With what was typed before it, which may be a long text. */
+        private val EDIT_TIMEOUT = 20.seconds
+
+        /** For an app to put what it copied on the clipboard. */
+        private val COPY_WAIT = 1500.milliseconds
 
         private val ANIMATION_SCALES = listOf("animator_duration_scale", "transition_animation_scale", "window_animation_scale")
     }

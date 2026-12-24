@@ -6,6 +6,7 @@ import dev.dockside.device.BaseDeviceSession
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.HardwareButton
 import dev.dockside.device.HidKeys
+import dev.dockside.device.EditKey
 import dev.dockside.device.KeyInput
 import dev.dockside.device.SpecialKey
 import dev.dockside.device.Orientation
@@ -204,11 +205,18 @@ class SimHelperSession(
         }
     }
 
+    /** The helper drops keys without a word when it cannot reach the simulator's keyboard. */
+    private suspend fun takesInput() = !viewOnly && withTimeoutOrNull(INPUT_WAIT_MS) { input.first { it != null } } == true
+
+    private fun shortcut(key: EditKey) = send(buildJsonObject { put("cmd", "shortcut"); put("key", key.letter.toString()) })
+
+    override suspend fun edit(key: EditKey) = typing.withLock {
+        if (!takesInput() || !shortcut(key)) throw UnsupportedOperationException("${device.name} does not take input from Dockside now.")
+    }
+
     override suspend fun clearField(text: String): Int? = typing.withLock {
-        // The helper drops keys without a word when it cannot reach the simulator's keyboard.
-        val ready = !viewOnly && withTimeoutOrNull(INPUT_WAIT_MS) { input.first { it != null } } == true
-        if (!ready) throw UnsupportedOperationException("${device.name} does not take input from Dockside now: nothing was cleared.")
-        val cleared = send(buildJsonObject { put("cmd", "selectAll") }) && press(KeyInput.Special(SpecialKey.BACKSPACE))
+        if (!takesInput()) throw UnsupportedOperationException("${device.name} does not take input from Dockside now: nothing was cleared.")
+        val cleared = shortcut(EditKey.SELECT_ALL) && press(KeyInput.Special(SpecialKey.BACKSPACE))
         if (cleared && text.isNotEmpty()) kotlinx.coroutines.delay(CLEAR_GAP_MS)
         if (!cleared || text.isNotEmpty() && !press(KeyInput.Text(text))) throw IllegalStateException("The connection to ${device.name} broke while the field was cleared. Look at it before you go on.")
         null

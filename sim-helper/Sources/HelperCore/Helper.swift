@@ -123,14 +123,20 @@ public final class SimulatorHelper {
                     if stroke.shift { digitizer.send(DTUHIDMessages.keyboard(usage: shiftUsage, state: .up)) }
                 }
             }
-        case .selectAll:
+        case let .shortcut(character):
             let commandUsage: UInt64 = 0xE3
-            // A layout without a plain "a" takes the shortcuts of the US one.
-            let strokes = KeyboardLayout.strokes(for: "a", language: keyboard.language) ?? []
-            let a = strokes.count == 1 && !strokes[0].shift && !strokes[0].option ? strokes[0].usage : 0x04
+            // A layout that types it with Shift or Option, or not at all, takes the shortcuts of the US one.
+            func plain(_ language: String) -> UInt64? {
+                let strokes = KeyboardLayout.strokes(for: character, language: language) ?? []
+                return strokes.count == 1 && !strokes[0].shift && !strokes[0].option ? strokes[0].usage : nil
+            }
+            guard let usage = plain(keyboard.language) ?? plain("en") else {
+                Log.info("No key for the shortcut \(character)")
+                return
+            }
             digitizer.send(DTUHIDMessages.keyboard(usage: commandUsage, state: .down))
-            digitizer.send(DTUHIDMessages.keyboard(usage: a, state: .down))
-            digitizer.send(DTUHIDMessages.keyboard(usage: a, state: .up))
+            digitizer.send(DTUHIDMessages.keyboard(usage: usage, state: .down))
+            digitizer.send(DTUHIDMessages.keyboard(usage: usage, state: .up))
             digitizer.send(DTUHIDMessages.keyboard(usage: commandUsage, state: .up))
         case let .button(name):
             guard let usage = DTUHIDMessages.buttonUsage(name) else {

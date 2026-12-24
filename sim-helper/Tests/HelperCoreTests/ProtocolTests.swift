@@ -44,7 +44,8 @@ final class ProtocolTests: XCTestCase {
 
     func testParsesTypeAndMapsCharactersOnTheSimulatorsLayout() throws {
         XCTAssertEqual(try Command.parse(#"{"cmd":"type","text":"Ada"}"#), .type("Ada"))
-        XCTAssertEqual(try Command.parse(#"{"cmd":"selectAll"}"#), .selectAll)
+        XCTAssertEqual(try Command.parse(#"{"cmd":"shortcut","key":"v"}"#), .shortcut("v"))
+        XCTAssertThrowsError(try Command.parse(#"{"cmd":"shortcut","key":"ab"}"#))
         // Whatever the Mac's layout, the simulator's has a key for every letter (with Shift for capitals).
         for language in ["en", "fr", "de"] {
             for c in "abcdefghijklmnopqrstuvwxyz" {

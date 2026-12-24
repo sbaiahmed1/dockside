@@ -2,7 +2,7 @@
 // (hardware buttons, rotation), the screen from the frame socket with touch and keyboard input, and a status
 // line. The webview counterpart of the plugin's DevicePanel and DeviceScreen.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { A11yState, Button, DesignShown, Device, FlavorState, InspectResult, Key, LayoutOverlay, MetroStatus, Rect, RunStatus, Session, TouchAreas } from '../../src/protocol/generated';
+import type { A11yState, Button, DesignShown, Device, EditShortcut, FlavorState, InspectResult, Key, LayoutOverlay, MetroStatus, Rect, RunStatus, Session, TouchAreas } from '../../src/protocol/generated';
 import type { PanelVisible } from '../../src/webview-messages';
 import { command, config, on, onRaw, pageState, request, savePageState } from '../bus';
 import { cssFilter, isVisionMode, matrixValues, VISION_MODES, type VisionMode } from './colorVision';
@@ -23,6 +23,9 @@ const SPECIAL_KEYS: Record<string, Key> = {
   Enter: 'enter', Escape: 'escape', Backspace: 'backspace', Tab: 'tab', Delete: 'delete',
   ArrowRight: 'arrowRight', ArrowLeft: 'arrowLeft', ArrowDown: 'arrowDown', ArrowUp: 'arrowUp',
 };
+
+/** ⌘ and these, for the app's text field: the extension has the Mac's clipboard. */
+const EDIT_KEYS: Record<string, EditShortcut> = { a: 'selectAll', c: 'copy', x: 'cut', v: 'paste' };
 
 interface Placed {
   /** The displayed screen, in CSS pixels of the canvas. */
@@ -123,6 +126,14 @@ export function DeviceView() {
     return () => offs.forEach((off) => off());
   }, []);
   const onKeyDown = (e: React.KeyboardEvent) => {
+    const edit = e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey ? EDIT_KEYS[e.key.toLowerCase()] : undefined;
+    if (edit) {
+      // VS Code would run its own command for it too.
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) command('dockside.editOnDevice', edit);
+      return;
+    }
     if (e.metaKey || e.ctrlKey) return;
     const key = SPECIAL_KEYS[e.key];
     if (key) void request('device.key', { key }).catch(() => undefined);

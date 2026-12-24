@@ -59,6 +59,14 @@ data class DeviceSettingsCapabilities(
 
 @Serializable data class OpenUrl(val url: String)
 
+@Serializable enum class EditShortcut { selectAll, copy, cut, paste }
+
+/** A clipboard shortcut pressed on the device view; [text] is the host's clipboard, to paste. */
+@Serializable data class EditOnDevice(val key: EditShortcut, val text: String? = null)
+
+/** [text] is what the app copied, for the host's clipboard; [problem] says why nothing happened. */
+@Serializable data class EditedOnDevice(val text: String? = null, val problem: String? = null)
+
 /** The JetBrains *Device Settings* popup (requests `deviceSettings.…`); each applies at once, a failure is an error. */
 object DeviceSettingsProtocol {
     val capabilities = Method("deviceSettings.capabilities", EMPTY, DeviceSettingsCapabilities.serializer())
@@ -76,8 +84,10 @@ object DeviceSettingsProtocol {
     val openUrl = Method("deviceSettings.openUrl", OpenUrl.serializer(), EMPTY)
     val readClipboard = Method("deviceSettings.readClipboard", EMPTY, ClipboardText.serializer())
 
+    val edit = Method("deviceSettings.edit", EditOnDevice.serializer(), EditedOnDevice.serializer())
+
     val all = listOf(
         capabilities, setAppearance, setTextSize, setIncreaseContrast, setCleanStatusBar, setLocale, resetLocale,
-        setLocation, setPermission, setBiometricEnrolled, biometricScan, paste, openUrl, readClipboard,
+        setLocation, setPermission, setBiometricEnrolled, biometricScan, paste, openUrl, readClipboard, edit,
     )
 }

@@ -49,6 +49,7 @@ class InputToolsTest {
         override suspend fun touch(event: TouchEvent) { done += "${event.phase}"; at += System.nanoTime() }
         override suspend fun key(input: KeyInput) { done += when (input) { is KeyInput.Text -> input.text; is KeyInput.Special -> input.key.domKey } }
         override suspend fun clearField(text: String): Int? { if (clears) done += "clear, $text" else super.clearField(text); return most }
+        override suspend fun edit(key: dev.dockside.device.EditKey) { if (clears) done += "$key" else super.edit(key) }
         override suspend fun phone(event: dev.dockside.device.PhoneEvent) { if (clears) done += "$event" else super.phone(event) }
         override suspend fun button(button: HardwareButton) {}
         override suspend fun rotate(orientation: Orientation) {}
@@ -152,6 +153,19 @@ class InputToolsTest {
         assertEquals("input swipe 5 6 5 6 300", press(5, 6, 5, 6, 300, true))
         assertEquals("input swipe 5 6 5 6 500", press(5, 6, 5, 6, 500, false))
         assertEquals("input swipe 5 6 5 60 100", press(5, 6, 5, 60, 100, false))
+    }
+
+    @Test
+    fun `selects all in the app, after what was typed before`() {
+        val settings = dev.dockside.settings.DeviceSettingsService.getInstance(ctx)
+        fun edit(key: dev.dockside.device.EditKey, text: String = "") = runBlocking { settings.edit(key, text) }
+        ctx.service(DeviceManager) { error("made above") }.input { it.key(KeyInput.Text("ab")) }
+        assertEquals(null, edit(dev.dockside.device.EditKey.SELECT_ALL).problem)
+        assertEquals(listOf("ab", "SELECT_ALL"), done)
+        assertEquals("The clipboard holds no text.", edit(dev.dockside.device.EditKey.PASTE).problem)
+        clears = false
+        assertEquals("Dockside cannot use the clipboard shortcuts on Phone.", edit(dev.dockside.device.EditKey.SELECT_ALL).problem)
+        assertEquals("nothing more was pressed", 2, done.size)
     }
 
     @Test

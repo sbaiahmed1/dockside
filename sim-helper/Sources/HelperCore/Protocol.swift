@@ -57,7 +57,8 @@ public enum Command: Equatable {
     /** Text, typed with the keys of the Mac's current keyboard layout. */
     case type(String)
     /** Selects all the text of the field that has the focus: Cmd+A, by the key that has the A on the layout in use. */
-    case selectAll
+    /// Command and the key that types a character.
+    case shortcut(Character)
     case key(usage: UInt64, down: Bool)
     case button(name: String)
     case orientation(String)
@@ -94,8 +95,9 @@ public enum Command: Equatable {
         case "type":
             guard let text = object["text"] as? String else { throw HelperError("Missing text") }
             return .type(text)
-        case "selectAll":
-            return .selectAll
+        case "shortcut":
+            guard let key = object["key"] as? String, key.count == 1 else { throw HelperError("Missing key") }
+            return .shortcut(Character(key))
         case "key":
             return .key(usage: UInt64(try number("usage")), down: (object["down"] as? Bool) ?? true)
         case "button":

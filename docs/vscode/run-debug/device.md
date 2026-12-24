@@ -163,6 +163,13 @@ and toolbar are new (a webview).
     keybindings must not steal keys while the screen has focus (see open questions).
   - test: manual: type into the example app's search field, Backspace and Enter.
   - done: in P0 (`device.key`).
+- [x] **Clipboard shortcuts**: ⌘A, ⌘C, ⌘X and ⌘V on the screen act in the app's text field, with the Mac's clipboard.
+  Only when pressed: a background sync would send all that is copied on the Mac, passwords too, to the device.
+  - core: `DeviceSettingsService.edit`, `DeviceSession.edit`. A paste first writes the device's clipboard. An Android
+    phone's clipboard is out of reach, so there a paste types the text, and copying says why it cannot.
+  - protocol: `deviceSettings.edit` with `key` and, to paste, `text`; answers with `text` copied or a `problem`.
+  - extension: `dockside.editOnDevice`, which has the Mac's clipboard. Plugin: `DeviceEditAction`, with the IDE's keymap.
+  - A test being recorded takes a paste as typed text; it does not record the other three.
 - [x] **Hardware buttons**: Home, Back, Recent apps, Lock, Volume up, Volume down, shown only when the session's
   `capabilities.buttons` has them.
   - core: unchanged; `FlowRecorder.onButton` and the timeline note stay in core and are called by the daemon's

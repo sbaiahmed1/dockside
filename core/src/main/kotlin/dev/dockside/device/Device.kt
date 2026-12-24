@@ -50,6 +50,9 @@ sealed interface KeyInput {
     data class Text(val text: String) : KeyInput
 }
 
+/** The shortcuts of a text field: ⌘ and [letter] on iOS, a key of its own or Ctrl on Android. */
+enum class EditKey(val letter: Char) { SELECT_ALL('a'), COPY('c'), CUT('x'), PASTE('v') }
+
 enum class SpecialKey(val domKey: String, val hidUsage: Int) {
     ENTER("Enter", 0x28),
     ESCAPE("Escape", 0x29),
@@ -127,6 +130,9 @@ interface DeviceSession : AutoCloseable {
      * Does nothing to a field that is empty. Returns how many characters it deletes at most on each side of the cursor, null for all.
      */
     suspend fun clearField(text: String = ""): Int? { throw UnsupportedOperationException("Dockside cannot clear a field on this device.") }
+
+    /** Presses a shortcut of the text field that has the focus. */
+    suspend fun edit(key: EditKey) { throw UnsupportedOperationException("Dockside cannot use the clipboard shortcuts on ${device.name}.") }
 
     /** Has the device do as the phone network would: receive a text, or have a call begin or end. */
     suspend fun phone(event: PhoneEvent) { throw UnsupportedOperationException("Only an Android emulator can be sent calls and texts: ${device.name} is none that Dockside can.") }
