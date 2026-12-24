@@ -187,8 +187,9 @@ class SimHelperSession(
             TouchPhase.MOVE -> "move"
             TouchPhase.UP -> "up"
         }
-        send(buildJsonObject { put("cmd", "touch"); put("phase", phase); put("points", points) })
-        touched(event)
+        val sent = send(buildJsonObject { put("cmd", "touch"); put("phase", phase); put("points", points) })
+        // A finger that went down before the helper stopped still goes up.
+        if (sent || event.phase == TouchPhase.UP) touched(event)
     }
 
     /** One key, text or cleared field at a time. */

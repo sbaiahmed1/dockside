@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
@@ -306,8 +307,8 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
             recordingSize = DeviceManager.getInstance(ctx).requestLongSide(FULL_SIZE)
             val out = recorderOut!!
             recordingJob = scope.launch(Dispatchers.IO) { record(shorten) { writeFrame(out, it) } }
+            _recording.value = true
         }
-        _recording.value = true
     }
 
     /**
@@ -319,34 +320,53 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
         val devices = DeviceManager.getInstance(ctx)
         var seen: Frame? = null
         var showed = false
+        var began = 0L
+        fun look(micros: Long) {
+            val frame = devices.session.value?.frames?.value
+            val shows = ctx.settings.state.showTouchesInRecordings && fingers.opacity() > 0
+            if (frame == null || frame === seen && !shows && !showed) return
+            seen = frame
+            showed = shows
+            val image = recordingEncoder.draw(frame, Int.MAX_VALUE, shownFingers())
+            val at = time.of((image.raster.dataBuffer as java.awt.image.DataBufferInt).data, image.width, micros)
+            if (at != null) write(Encoded(at, recordingEncoder.compress()))
+        }
         try {
             while (true) {
-                val began = System.nanoTime()
-                val frame = devices.session.value?.frames?.value
-                val shows = ctx.settings.state.showTouchesInRecordings && fingers.opacity() > 0
-                if (frame != null && (frame !== seen || shows || showed)) {
-                    seen = frame
-                    showed = shows
-                    val image = recordingEncoder.draw(frame, Int.MAX_VALUE, shownFingers())
-                    val at = time.of((image.raster.dataBuffer as java.awt.image.DataBufferInt).data, image.width, began / 1000)
-                    if (at != null) write(Encoded(at, recordingEncoder.compress()))
-                }
+                began = System.nanoTime()
+                look(began / 1000)
                 // Always a little, or a slow Mac would never see that it was cancelled.
                 delay(maxOf(1, RECORDING_INTERVAL_MICROS / 1000 - (System.nanoTime() - began) / 1_000_000))
             }
         } catch (e: java.io.IOException) {
             docksideLog().info("Recording write failed", e)
         } catch (e: CancellationException) {
-            // The last picture stays until the recording was stopped. It may hold a change too small to count as one.
-            if (seen != null) runCatching { write(Encoded(time.end(System.nanoTime() / 1000), recordingEncoder.compress())) }
+            runCatching {
+                // What the screen shows now, not too soon after the picture before it either.
+                val last = maxOf(System.nanoTime() / 1000, began / 1000 + RECORDING_INTERVAL_MICROS)
+                look(last)
+                // It stays until the recording was stopped. It may hold a change too small to count as one.
+                if (seen != null) write(Encoded(time.end(last + RECORDING_INTERVAL_MICROS), recordingEncoder.compress()))
+            }
             throw e
         }
     }
 
+    /** One at a time: a second one must not close the video while the first waits for its last picture. */
+    private val stopping = kotlinx.coroutines.sync.Mutex()
+
     suspend fun stopRecording(): File = withContext(Dispatchers.IO) {
-        synchronized(this@RecordingService) { recordingJob.also { recordingJob = null } }?.cancelAndJoin()
-        val (process, out, file) = synchronized(this@RecordingService) {
+        val (process, out, file) = stopping.withLock { takeRecording() }
+        if (process == null || out == null || file == null) error("Not recording.")
+        runCatching { out.close() }
+        finishEncoder(process, file)
+    }
+
+    private suspend fun takeRecording(): Triple<Process?, DataOutputStream?, File?> {
+        synchronized(this) { recordingJob }?.cancelAndJoin()
+        return synchronized(this) {
             val result = Triple(recorder, recorderOut, recordingFile)
+            recordingJob = null
             recorder = null
             recorderOut = null
             recordingFile = null
@@ -354,12 +374,9 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
             recordingDemand = null
             recordingSize?.close()
             recordingSize = null
+            _recording.value = false
             result
         }
-        _recording.value = false
-        if (process == null || out == null || file == null) error("Not recording.")
-        runCatching { out.close() }
-        finishEncoder(process, file)
     }
 
     private fun startEncoder(file: File): Process {

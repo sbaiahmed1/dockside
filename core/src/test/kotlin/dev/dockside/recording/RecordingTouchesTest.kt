@@ -104,6 +104,18 @@ class RecordingTouchesTest {
     }
 
     @Test
+    fun `a change just before the stop is the end of it, also with still parts cut`() {
+        for (shorten in listOf(false, true)) repeat(5) {
+            runBlocking { session.show(Color.BLUE) }
+            val frames = recorded(shorten) { session.show(Color.RED) }
+            assertTrue(Color(ImageIO.read(ByteArrayInputStream(frames.last().jpeg)).getRGB(50, 50)).red > 200)
+            // The encoder leaves out a picture that comes sooner.
+            val times = frames.map { it.timestampMicros }
+            assertTrue("$times", times.zipWithNext().all { (a, b) -> b - a >= 50_000 })
+        }
+    }
+
+    @Test
     fun `the instant replay shows the tap too`() = runBlocking {
         val recording = RecordingService.getInstance(ctx)
         withTimeout(5_000) { while (recording.replayFrames().none { marked(it.jpeg) }) { tap(0.25, 0.25); delay(150) } }
