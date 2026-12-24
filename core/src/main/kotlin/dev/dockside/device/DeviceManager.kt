@@ -16,6 +16,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -100,11 +101,19 @@ class DeviceManager internal constructor(private val ctx: DocksideContext, only:
     /** Folds the current session's device to [angle], after the input before it. Completes once it did, or fails with why not. */
     fun fold(angle: Int): Deferred<Unit> {
         val done = CompletableDeferred<Unit>()
-        if (_session.value == null) {
+        val wanted = _session.value
+        if (wanted == null) {
             done.completeExceptionally(IllegalStateException("No device is running."))
             return done
         }
+        // Another device, or none, was chosen before its turn came.
+        val gone = scope.launch {
+            _session.first { it !== wanted }
+            done.completeExceptionally(IllegalStateException("${wanted.device.name} is no longer shown."))
+        }
+        done.invokeOnCompletion { gone.cancel() }
         input(mirror = false) { session ->
+            if (session !== wanted) return@input
             try {
                 session.fold(angle)
                 done.complete(Unit)

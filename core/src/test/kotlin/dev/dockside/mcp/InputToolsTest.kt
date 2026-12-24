@@ -207,6 +207,19 @@ class InputToolsTest {
     }
 
     @Test
+    fun `stops waiting for a fold when another device is shown`() = runBlocking {
+        val devices = DeviceManager.getInstance(ctx)
+        val held = kotlinx.coroutines.CompletableDeferred<Unit>()
+        devices.input { held.await() }
+        val fold = devices.fold(180)
+        devices.show(phone.copy(id = "two", name = "Other"), 20.seconds)
+        assertEquals("Phone is no longer shown.", runCatching { kotlinx.coroutines.withTimeout(5_000) { fold.await() } }.exceptionOrNull()?.message)
+        held.complete(Unit)
+        devices.fold(0).await()
+        assertEquals("the other one was not unfolded", listOf("fold 0"), done)
+    }
+
+    @Test
     fun `presses a key as often as asked, up to 100`() {
         call("rn_press_key", """{"key":"Backspace","screen":false}""")
         assertTrue(call("rn_press_key", """{"key":"Tab","times":3,"screen":false}""").contains("3 times"))

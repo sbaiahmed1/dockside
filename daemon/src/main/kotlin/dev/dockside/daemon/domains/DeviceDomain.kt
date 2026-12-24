@@ -130,6 +130,8 @@ class DeviceDomain(
         }
         connection.handle(DeviceProtocol.fold) { f ->
             if (f.angle !in 0..180) throw RpcException(RpcErrors.INVALID_PARAMS, "The angle is 0 to 180.")
+            val session = manager().session.value ?: throw RpcException(RpcErrors.NO_DEVICE, "No device is running. Select one first.")
+            if (f.device != null && f.device != session.device.id) throw RpcException(RpcErrors.INVALID_PARAMS, "Another device was selected meanwhile: ${session.device.name}.")
             try {
                 manager().fold(f.angle).await()
             } catch (e: UnsupportedOperationException) {
@@ -165,7 +167,7 @@ class DeviceDomain(
         m.session.flatMapLatest { s -> s?.let { combine(s.status, s.unfolded) { status, _ -> Session.of(s, status) } } ?: flowOf(null) }
             .onEach { events.send(DeviceProtocol.session, SessionChanged(it)) }.launchIn(ctx.scope)
         m.activity.onEach { events.send(DeviceProtocol.activity, Activity(it)) }.launchIn(ctx.scope)
-        m.mirror.flatMapLatest { s -> s?.status?.map { Session.of(s, it) } ?: flowOf(null) }
+        m.mirror.flatMapLatest { s -> s?.let { combine(s.status, s.unfolded) { status, _ -> Session.of(s, status) } } ?: flowOf(null) }
             .onEach { events.send(DeviceProtocol.mirror, SessionChanged(it)) }.launchIn(ctx.scope)
     }
 

@@ -3,6 +3,7 @@ package dev.dockside.device
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import java.awt.image.BufferedImage
 
@@ -114,7 +115,7 @@ sealed interface PhoneEvent {
     data class HangUp(override val from: String) : PhoneEvent
 }
 
-private val RIGID: StateFlow<Boolean?> = kotlinx.coroutines.flow.MutableStateFlow(null)
+private val RIGID: StateFlow<Boolean?> = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null).asStateFlow()
 
 /** A live connection to one running device: frames out, input in. */
 interface DeviceSession : AutoCloseable {
