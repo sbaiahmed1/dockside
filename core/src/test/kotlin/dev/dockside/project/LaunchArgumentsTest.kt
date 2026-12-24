@@ -18,8 +18,10 @@ class LaunchArgumentsTest {
 
     @Test
     fun `a plain word is typed by what it looks like`() {
-        val typed = listOf("true", "False", "3", "-3", "0.5", "1.0E-7", "2e3", "007", "0612345678", "1.2.3", "99999999999999999999", "Ada").associateWith(LaunchArguments::typed)
-        assertEquals(mapOf("true" to true, "3" to 3L, "-3" to -3L, "0.5" to 0.5, "1.0E-7" to 1.0E-7, "2e3" to 2000.0), typed.filterValues { it !is String })
+        val numbers = mapOf("true" to true, "3" to 3L, "-3" to -3L, "0.5" to 0.5, "1.0E-7" to 1.0E-7, "2e3" to 2000.0)
+        val texts = listOf("False", "007", "0612345678", "1.2.3", "99999999999999999999", "Ada").associateWith { it }
+        val all = numbers + texts
+        assertEquals(all, all.keys.associateWith(LaunchArguments::typed))
     }
 
     @Test
