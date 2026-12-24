@@ -816,7 +816,6 @@ export type EditKind = "prop" | "hook" | "classState";
 
 export interface EditOnDevice {
   key: EditShortcut;
-  text?: string;
 }
 
 export interface EditResult {
@@ -834,7 +833,7 @@ export interface EditValue {
 }
 
 export interface EditedOnDevice {
-  text?: string;
+  copied?: number;
   problem?: string;
 }
 
@@ -2526,6 +2525,8 @@ export interface ReverseRequests {
   "editor.notify": { params: Notice; result: NoticeAnswer };
   "editor.secret": { params: SecretKey; result: SecretValue };
   "editor.storeSecret": { params: StoredSecret; result: Empty };
+  "editor.readClipboard": { params: Empty; result: ClipboardText };
+  "editor.writeClipboard": { params: ClipboardText; result: Empty };
   "editor.startDebugging": { params: DebugTarget; result: DebugSession };
   "editor.stopDebugging": { params: DebugSessionId; result: Empty };
 }

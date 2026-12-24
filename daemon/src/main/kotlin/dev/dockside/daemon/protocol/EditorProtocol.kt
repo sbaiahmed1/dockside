@@ -109,4 +109,6 @@ object EditorProtocol {
     val secret = Method("editor.secret", SecretKey.serializer(), SecretValue.serializer())
     /** Stores a secret in VS Code's SecretStorage; a null value deletes it. */
     val storeSecret = Method("editor.storeSecret", StoredSecret.serializer(), EMPTY)
+    val readClipboard = Method("editor.readClipboard", EMPTY, ClipboardText.serializer())
+    val writeClipboard = Method("editor.writeClipboard", ClipboardText.serializer(), EMPTY)
 }

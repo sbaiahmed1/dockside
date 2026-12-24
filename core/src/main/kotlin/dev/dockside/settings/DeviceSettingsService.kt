@@ -434,8 +434,13 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
         }
     }
 
-    /** Copies text into the device's clipboard. */
+    /** Copies text into the device's clipboard, or types it where that is out of reach. */
     suspend fun pasteToDevice(text: String) {
+        if (!setClipboard(text)) DeviceManager.getInstance(ctx).input { it.key(KeyInput.Text(text)) }
+    }
+
+    /** False when this device has no way to set it. */
+    private suspend fun setClipboard(text: String): Boolean {
         val d = device()
         when (d.platform) {
             DevicePlatform.IOS -> {
@@ -444,14 +449,13 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
             }
             DevicePlatform.ANDROID -> {
                 // An emulator takes it through its control API.
-                emulatorOf(d)?.let { if (runCatching { it.setClipboard(text) }.isSuccess) return }
-                // `cmd clipboard` is not available on every image; typing is the portable fallback.
+                emulatorOf(d)?.let { if (runCatching { it.setClipboard(text) }.isSuccess) return true }
+                // Not available on every image.
                 val result = adb(d).shell("cmd", "clipboard", "set-text", text)
-                if (!result.ok || result.stdout.contains("Unknown") || result.stderr.isNotBlank()) {
-                    DeviceManager.getInstance(ctx).input { it.key(dev.dockside.device.KeyInput.Text(text)) }
-                }
+                if (!result.ok || result.stdout.contains("Unknown") || result.stderr.isNotBlank()) return false
             }
         }
+        return true
     }
 
     /** The text on the device's clipboard (empty when it holds none): from a simulator or an Android emulator. */
@@ -469,76 +473,84 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
         }
     }
 
-    /** What a clipboard shortcut did. [text] is what the app copied, for the host's clipboard. */
-    class Edited(val text: String? = null, val problem: String? = null)
+    /** The clipboard of the Mac, which the host of this service reaches. */
+    interface HostClipboard {
+        suspend fun read(): String
+        suspend fun write(text: String)
+    }
+
+    /** What a clipboard shortcut did. [copied]: how many characters are now on the host's clipboard. */
+    class Edited(val copied: Int? = null, val problem: String? = null)
 
     /**
-     * The device view's ⌘A, ⌘C, ⌘X and ⌘V: the shortcut in the app, with [hostText], the host's clipboard, to paste. After
-     * the keys that were typed before it. Answers with the problem rather than throwing it.
+     * The device view's ⌘A, ⌘C, ⌘X and ⌘V: the shortcut in the app, with the [host]'s clipboard. All of it is one step of
+     * the device's input: keys typed before it come before it, keys typed after it wait, and ⌘V right after ⌘C pastes what
+     * was copied. Answers with the problem rather than throwing it.
      */
-    suspend fun edit(key: EditKey, hostText: String = ""): Edited {
+    suspend fun edit(key: EditKey, host: HostClipboard): Edited {
         val manager = DeviceManager.getInstance(ctx)
         if (manager.session.value == null) return Edited(problem = "No device is running.")
-        if (key == EditKey.PASTE && hostText.isEmpty()) return Edited(problem = "The clipboard holds no text.")
-        val pressed = CompletableDeferred<Result<Pressed>>()
+        val done = CompletableDeferred<Edited>()
         manager.input(mirror = false) { session ->
+            // Nobody waits any more: it must not change the field later.
+            if (!done.isActive) return@input
             try {
-                pressed.complete(Result.success(press(session, key, hostText)))
+                done.complete(press(session, key, host))
             } catch (e: CancellationException) {
-                pressed.cancel(e)
+                done.cancel(e)
                 throw e
             } catch (e: Exception) {
-                pressed.complete(Result.failure(e))
+                done.complete(Edited(problem = e.message ?: e.toString()))
             }
         }
-        val done = (withTimeoutOrNull(EDIT_TIMEOUT) { pressed.await() } ?: return Edited(problem = "The device did not answer."))
-            .getOrElse { return Edited(problem = it.message ?: it.toString()) }
-        if (key != EditKey.COPY && key != EditKey.CUT) return Edited(problem = done.warning)
-        val copied = withTimeoutOrNull(COPY_WAIT) {
+        try {
+            return withTimeoutOrNull(EDIT_TIMEOUT) { done.await() } ?: Edited(problem = "The device did not answer.")
+        } finally {
+            done.cancel()
+        }
+    }
+
+    private suspend fun press(session: DeviceSession, key: EditKey, host: HostClipboard): Edited {
+        when (key) {
+            EditKey.SELECT_ALL -> session.edit(key)
+            EditKey.PASTE -> return paste(session, host.read().ifEmpty { return Edited(problem = "The clipboard holds no text.") })
+            EditKey.COPY, EditKey.CUT -> return copy(session, key, host)
+        }
+        return Edited()
+    }
+
+    private suspend fun paste(session: DeviceSession, text: String): Edited {
+        val ios = session.device.platform == DevicePlatform.IOS
+        val own = ios && appCopies(text)
+        // The clipboard of an Android phone, and of a few emulators, is out of reach: the text is typed.
+        val reached = own || (ios || emulatorOf(session.device) != null) && setClipboard(text)
+        if (reached) session.edit(EditKey.PASTE) else session.key(KeyInput.Text(text))
+        if (ios) delay(PASTE_WAIT)
+        dev.dockside.testing.FlowRecorder.getInstance(ctx).onKey(KeyInput.Text(text))
+        note("Pasted ${text.length} characters")
+        return Edited(problem = PASTE_BY_HAND.takeIf { ios && !own })
+    }
+
+    private suspend fun copy(session: DeviceSession, key: EditKey, host: HostClipboard): Edited {
+        // Fails for a phone, before anything is cut there.
+        val before = readClipboard()
+        session.edit(key)
+        note(if (key == EditKey.CUT) "Cut" else "Copied")
+        val text = withTimeoutOrNull(COPY_WAIT) {
             var now = readClipboard()
-            while (now == done.before || now.isEmpty()) {
+            while (now == before || now.isEmpty()) {
                 delay(100)
                 now = readClipboard()
             }
             now
         }
-        // The same text copied twice looks like no text selected, and the host's clipboard must not be lost to that.
-        return copied?.let { Edited(it) } ?: Edited(problem = "Its clipboard did not change: no text is selected, or it already held this one.")
+            // The same text copied twice looks like no text selected, and the host's clipboard must not be lost to that.
+            ?: return Edited(problem = "Its clipboard did not change: no text is selected, or it already held this one.")
+        host.write(text)
+        return Edited(copied = text.length)
     }
 
-    /** [before]: what was on the device's clipboard when the app was asked to copy. */
-    private class Pressed(val before: String? = null, val warning: String? = null)
-
-    private suspend fun press(session: DeviceSession, key: EditKey, hostText: String): Pressed {
-        val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
-        var warning: String? = null
-        when (key) {
-            EditKey.SELECT_ALL -> session.edit(key)
-            EditKey.PASTE -> {
-                // The clipboard of an Android phone is out of reach: the text is typed.
-                if (session.device.platform == DevicePlatform.ANDROID && emulatorOf(session.device) == null) session.key(KeyInput.Text(hostText))
-                else {
-                    val own = session.device.platform == DevicePlatform.IOS && appCopies(hostText)
-                    if (!own) pasteToDevice(hostText)
-                    session.edit(key)
-                    if (session.device.platform == DevicePlatform.IOS) {
-                        if (!own) warning = PASTE_BY_HAND
-                        delay(PASTE_WAIT)
-                    }
-                }
-                dev.dockside.testing.FlowRecorder.getInstance(ctx).onKey(KeyInput.Text(hostText))
-                timeline.note(dev.dockside.timeline.Lane.INPUT, "Pasted ${hostText.length} characters")
-            }
-            EditKey.COPY, EditKey.CUT -> {
-                // Fails for a phone, before anything is cut there.
-                val before = readClipboard()
-                session.edit(key)
-                timeline.note(dev.dockside.timeline.Lane.INPUT, if (key == EditKey.CUT) "Cut" else "Copied")
-                return Pressed(before)
-            }
-        }
-        return Pressed(warning = warning)
-    }
+    private fun note(what: String) = dev.dockside.timeline.TimelineService.getInstance(ctx).note(dev.dockside.timeline.Lane.INPUT, what)
 
     /**
      * iOS lets an app paste the text that it copied itself. For one from outside it wants a person's consent, and the

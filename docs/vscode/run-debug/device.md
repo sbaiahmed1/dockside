@@ -169,8 +169,11 @@ and toolbar are new (a webview).
     lets an app paste only what it copied itself, or asks the person, which the simulator cannot; so the connected app is
     asked to copy the text (`copyText` in `runtime-js/src/clipboard.ts`), and elsewhere the answer says to choose Paste by
     hand. An Android phone's clipboard is out of reach, so there a paste types the text, and copying says why it cannot.
-  - protocol: `deviceSettings.edit`, which like the keys starts in the order it was sent, with `key` and, to paste, `text`; answers with `text` copied or a `problem`.
-  - extension: `dockside.editOnDevice`, which has the Mac's clipboard. Plugin: `DeviceEditAction`, with the IDE's keymap.
+  - protocol: `deviceSettings.edit`, which like the keys starts in the order it was sent, with `key`; answers with how
+    many characters were `copied`, a `problem`, or neither after another shortcut that worked. The daemon asks for the
+    clipboard (`editor.readClipboard`, `editor.writeClipboard`) when the shortcut has its turn, so ⌘V right after ⌘C
+    pastes what was copied, and keys typed after it wait.
+  - extension: `dockside.editOnDevice`. Plugin: `DeviceEditAction`, with the IDE's keymap.
   - A test being recorded takes a paste as typed text; it does not record the other three.
 - [x] **Hardware buttons**: Home, Back, Recent apps, Lock, Volume up, Volume down, shown only when the session's
   `capabilities.buttons` has them.
