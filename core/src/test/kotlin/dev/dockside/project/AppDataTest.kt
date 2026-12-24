@@ -58,5 +58,8 @@ class AppDataTest {
         val disk = Files.createDirectories(temp.root.toPath().toRealPath().resolve("disk"))
         val link = Files.createSymbolicLink(temp.root.toPath().resolve("Devices"), disk)
         for (root in listOf(disk, link)) assertTrue("simulators kept on another disk", AppData.isAppData(root.resolve("AAA/data/Containers/Data/Application/1"), "AAA", link))
+        val apps = Files.createDirectories(disk.resolve("AAA/data/Containers/Data/Application"))
+        val linked = Files.createSymbolicLink(apps.resolve("2"), Files.createDirectory(temp.root.toPath().resolve("elsewhere")))
+        assertFalse("a link in place of the app's folder", AppData.isAppData(linked, "AAA", disk))
     }
 }

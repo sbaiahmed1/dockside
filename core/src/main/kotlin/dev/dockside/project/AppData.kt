@@ -60,7 +60,7 @@ object AppData {
     private val SIMULATORS = Path.of(System.getProperty("user.home"), "Library/Developer/CoreSimulator/Devices")
 
     /** Whether it is the folder of an app of that simulator, among the [simulators] of this Mac (a folder that may be a link to another disk). */
-    internal fun isAppData(folder: Path, udid: String, simulators: Path = SIMULATORS): Boolean = folder == folder.normalize() &&
+    internal fun isAppData(folder: Path, udid: String, simulators: Path = SIMULATORS): Boolean = folder == folder.normalize() && !Files.isSymbolicLink(folder) &&
         listOfNotNull(simulators, runCatching { simulators.toRealPath() }.getOrNull()).any { folder.parent == it.resolve("$udid/data/Containers/Data/Application") }
 
     /** Deletes what is in the app's folders, not the folders that iOS makes for every app. A link is deleted, not followed. */
