@@ -9,6 +9,7 @@ import dev.dockside.daemon.protocol.EditedOnDevice
 import dev.dockside.device.EditKey
 import dev.dockside.daemon.protocol.DeviceSettingsCapabilities
 import dev.dockside.daemon.protocol.DeviceSettingsProtocol
+import dev.dockside.daemon.protocol.EditorProtocol
 import dev.dockside.daemon.protocol.LocationChoice
 import dev.dockside.daemon.protocol.Platform
 import dev.dockside.daemon.rpc.Empty
@@ -75,6 +76,10 @@ class DeviceSettingsDomain(private val context: () -> DocksideContext) : Domain 
             if (q.text.isEmpty()) invalid("The clipboard is empty.")
             settings().pasteToDevice(q.text); Empty
         }
+        val clipboard = object : DeviceSettingsService.HostClipboard {
+            override suspend fun read() = connection.request(EditorProtocol.readClipboard, Empty).text
+            override suspend fun write(text: String) { connection.request(EditorProtocol.writeClipboard, ClipboardText(text)) }
+        }
         connection.handle(p.edit, inOrder = true) { q ->
             val key = when (q.key) {
                 EditShortcut.selectAll -> EditKey.SELECT_ALL
@@ -82,7 +87,7 @@ class DeviceSettingsDomain(private val context: () -> DocksideContext) : Domain 
                 EditShortcut.cut -> EditKey.CUT
                 EditShortcut.paste -> EditKey.PASTE
             }
-            settings().edit(key, q.text.orEmpty()).let { EditedOnDevice(it.text, it.problem) }
+            settings().edit(key, clipboard).let { EditedOnDevice(it.copied, it.problem) }
         }
         connection.handle(p.readClipboard) { ClipboardText(settings().readClipboard()) }
         connection.handle(p.openUrl) { q ->

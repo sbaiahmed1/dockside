@@ -86,6 +86,11 @@ export function bindEditorRequests(
       else await secrets.store(secretKey(key), value);
       return {};
     }),
+    connection.onRequest('editor.readClipboard', async () => ({ text: await vscode.env.clipboard.readText() })),
+    connection.onRequest('editor.writeClipboard', async ({ text }) => {
+      await vscode.env.clipboard.writeText(text);
+      return {};
+    }),
   ];
   return vscode.Disposable.from(...subscriptions);
 }

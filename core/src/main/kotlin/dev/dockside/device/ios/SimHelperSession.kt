@@ -211,7 +211,8 @@ class SimHelperSession(
     private fun shortcut(key: EditKey) = send(buildJsonObject { put("cmd", "shortcut"); put("key", key.letter.toString()) })
 
     override suspend fun edit(key: EditKey) = typing.withLock {
-        if (!takesInput() || !shortcut(key)) throw UnsupportedOperationException("${device.name} does not take input from Dockside now.")
+        if (!takesInput()) throw UnsupportedOperationException("${device.name} does not take input from Dockside now.")
+        if (!shortcut(key)) throw IllegalStateException("The connection to ${device.name} broke.")
     }
 
     override suspend fun clearField(text: String): Int? = typing.withLock {

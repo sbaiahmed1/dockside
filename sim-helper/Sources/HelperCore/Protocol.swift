@@ -56,8 +56,7 @@ public enum Command: Equatable {
     case keyPress(usage: UInt64, shift: Bool)
     /** Text, typed with the keys of the Mac's current keyboard layout. */
     case type(String)
-    /** Selects all the text of the field that has the focus: Cmd+A, by the key that has the A on the layout in use. */
-    /// Command and the key that types a character.
+    /// Command and the key that types the character on the layout in use, such as "a" to select all the text of a field.
     case shortcut(Character)
     case key(usage: UInt64, down: Bool)
     case button(name: String)

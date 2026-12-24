@@ -61,11 +61,11 @@ data class DeviceSettingsCapabilities(
 
 @Serializable enum class EditShortcut { selectAll, copy, cut, paste }
 
-/** A clipboard shortcut pressed on the device view; [text] is the host's clipboard, to paste. */
-@Serializable data class EditOnDevice(val key: EditShortcut, val text: String? = null)
+/** A clipboard shortcut pressed on the device view. The daemon asks for the clipboard when it needs it (`editor.readClipboard`). */
+@Serializable data class EditOnDevice(val key: EditShortcut)
 
-/** [text] is what the app copied, for the host's clipboard; [problem] says why nothing happened. */
-@Serializable data class EditedOnDevice(val text: String? = null, val problem: String? = null)
+/** [copied]: how many characters the app put on the editor's clipboard; [problem]: what went wrong. Neither after another shortcut that worked. */
+@Serializable data class EditedOnDevice(val copied: Int? = null, val problem: String? = null)
 
 /** The JetBrains *Device Settings* popup (requests `deviceSettings.…`); each applies at once, a failure is an error. */
 object DeviceSettingsProtocol {

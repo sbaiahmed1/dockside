@@ -11,6 +11,7 @@ import com.intellij.openapi.project.DumbAwareAction
 import dev.dockside.device.EditKey
 import dev.dockside.settings.DeviceSettingsService
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -22,23 +23,25 @@ import javax.swing.JComponent
 internal class DeviceEditAction(
     private val key: EditKey,
     private val scope: CoroutineScope,
-    private val edit: suspend (EditKey, String) -> DeviceSettingsService.Edited,
+    private val edit: suspend (EditKey, DeviceSettingsService.HostClipboard) -> DeviceSettingsService.Edited,
     private val status: (String) -> Unit,
 ) : DumbAwareAction() {
     override fun getActionUpdateThread() = ActionUpdateThread.BGT
 
     override fun actionPerformed(e: AnActionEvent) {
-        val text = if (key == EditKey.PASTE) CopyPasteManager.getInstance().getContents<String>(DataFlavor.stringFlavor).orEmpty() else ""
-        scope.launch {
-            val done = edit(key, text)
+        // At once, to stay in order with the keys typed around it.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val done = edit(key, IdeClipboard)
             withContext(Dispatchers.EDT) {
-                done.text?.let {
-                    CopyPasteManager.getInstance().setContents(StringSelection(it))
-                    status("Copied from the device (${it.length} characters)")
-                }
+                done.copied?.let { status("Copied from the device ($it characters)") }
                 done.problem?.let(status)
             }
         }
+    }
+
+    private object IdeClipboard : DeviceSettingsService.HostClipboard {
+        override suspend fun read(): String = withContext(Dispatchers.EDT) { CopyPasteManager.getInstance().getContents<String>(DataFlavor.stringFlavor).orEmpty() }
+        override suspend fun write(text: String) = withContext(Dispatchers.EDT) { CopyPasteManager.getInstance().setContents(StringSelection(text)) }
     }
 
     companion object {
@@ -49,7 +52,7 @@ internal class DeviceEditAction(
 
         fun install(
             screen: JComponent, parent: Disposable, scope: CoroutineScope,
-            edit: suspend (EditKey, String) -> DeviceSettingsService.Edited, status: (String) -> Unit,
+            edit: suspend (EditKey, DeviceSettingsService.HostClipboard) -> DeviceSettingsService.Edited, status: (String) -> Unit,
         ) = IDE_ACTIONS.forEach { (key, id) ->
             val shortcuts = ActionManager.getInstance().getAction(id).shortcutSet
             DeviceEditAction(key, scope, edit, status).registerCustomShortcutSet(shortcuts, screen, parent)

@@ -60,7 +60,7 @@ object Registry {
     val reverse: List<Method<*, *>> = listOf(
         EditorProtocol.unsavedDocuments, EditorProtocol.applyEdits, EditorProtocol.previewCallCount, EditorProtocol.declaredProps,
         EditorProtocol.spreadsProps, EditorProtocol.openLocation, EditorProtocol.showTab, EditorProtocol.notify,
-        EditorProtocol.secret, EditorProtocol.storeSecret,
+        EditorProtocol.secret, EditorProtocol.storeSecret, EditorProtocol.readClipboard, EditorProtocol.writeClipboard,
         DebuggerProtocol.startDebugging, DebuggerProtocol.stopDebugging,
     )
 

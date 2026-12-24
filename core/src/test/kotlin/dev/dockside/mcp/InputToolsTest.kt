@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -41,6 +42,11 @@ class InputToolsTest {
 
     @After
     fun close() = ctx.close()
+
+    private val host = object : dev.dockside.settings.DeviceSettingsService.HostClipboard {
+        override suspend fun read(): String { done += "read"; return "" }
+        override suspend fun write(text: String) {}
+    }
 
     private inner class FakeSession(device: DeviceDescriptor, scope: CoroutineScope) : BaseDeviceSession(device, scope) {
         override val capabilities = SessionCapabilities(true, false, false, emptySet(), "fake")
@@ -158,11 +164,10 @@ class InputToolsTest {
     @Test
     fun `selects all in the app, after what was typed before`() {
         val settings = dev.dockside.settings.DeviceSettingsService.getInstance(ctx)
-        fun edit(key: dev.dockside.device.EditKey, text: String = "") = runBlocking { settings.edit(key, text) }
+        fun edit(key: dev.dockside.device.EditKey) = runBlocking { settings.edit(key, host) }
         ctx.service(DeviceManager) { error("made above") }.input { it.key(KeyInput.Text("ab")) }
         assertEquals(null, edit(dev.dockside.device.EditKey.SELECT_ALL).problem)
         assertEquals(listOf("ab", "SELECT_ALL"), done)
-        assertEquals("The clipboard holds no text.", edit(dev.dockside.device.EditKey.PASTE).problem)
         clears = false
         assertEquals("Dockside cannot use the clipboard shortcuts on Phone.", edit(dev.dockside.device.EditKey.SELECT_ALL).problem)
         assertEquals("nothing more was pressed", 2, done.size)
@@ -190,5 +195,23 @@ class InputToolsTest {
         assertEquals(listOf("Backspace", "Tab", "Tab", "Tab"), done)
         for (times in listOf("0", "101", "100.9", "100.00000000000000001", "1e999999999", "1e-999999999")) assertThrows(ToolError::class.java) { call("rn_press_key", """{"key":"Tab","times":$times,"screen":false}""") }
         assertEquals(4, done.size)
+    }
+
+    @Test
+    fun `a shortcut has its turn among the keys, and reads the clipboard only then`() = runBlocking {
+        val devices = DeviceManager.getInstance(ctx)
+        val settings = dev.dockside.settings.DeviceSettingsService.getInstance(ctx)
+        devices.input { delay(200); it.key(KeyInput.Text("a")) }
+        val pasted = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { settings.edit(dev.dockside.device.EditKey.PASTE, host) }
+        devices.input { it.key(KeyInput.Text("b")) }
+        assertEquals("The clipboard holds no text.", pasted.await().problem)
+        settings.edit(dev.dockside.device.EditKey.SELECT_ALL, host)
+        assertEquals(listOf("a", "read", "b", "SELECT_ALL"), done)
+        // Given up while it waited: it does not act later.
+        devices.input { delay(300) }
+        val gone = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { settings.edit(dev.dockside.device.EditKey.SELECT_ALL, host) }
+        gone.cancel()
+        settings.edit(dev.dockside.device.EditKey.PASTE, host)
+        assertEquals(listOf("a", "read", "b", "SELECT_ALL", "read"), done)
     }
 }

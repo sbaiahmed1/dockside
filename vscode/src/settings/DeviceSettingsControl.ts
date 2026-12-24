@@ -186,17 +186,18 @@ export class DeviceSettingsControl implements vscode.Disposable {
     }
   }
 
-  /** ⌘A, ⌘C, ⌘X or ⌘V on the device view. */
+  /**
+   * ⌘A, ⌘C, ⌘X or ⌘V on the device view. Sent before anything is waited for, so that it stays in order with the keys
+   * typed around it. The daemon asks for the Mac's clipboard when its turn comes.
+   */
   private async edit(key: EditShortcut): Promise<void> {
     const name = { selectAll: 'select all', copy: 'copy', cut: 'cut', paste: 'paste' }[key];
     try {
-      const found = await this.capabilities();
-      if (!found) return;
-      const text = key === 'paste' ? await vscode.env.clipboard.readText() : undefined;
-      const done = await found.c.request('deviceSettings.edit', { key, text });
-      if (done.text) await vscode.env.clipboard.writeText(done.text);
+      const c = this.connection();
+      if (!c) throw new Error('Dockside is not running.');
+      const done = await c.request('deviceSettings.edit', { key });
       if (done.problem) vscode.window.setStatusBarMessage(`Could not ${name} on the device. ${done.problem}`, 6000);
-      else if (done.text) vscode.window.setStatusBarMessage(`Copied from the device (${done.text.length} characters)`, 3000);
+      else if (done.copied) vscode.window.setStatusBarMessage(`Copied from the device (${done.copied} characters)`, 3000);
     } catch (e) {
       void vscode.window.showWarningMessage(`Could not ${name} on the device: ${e instanceof Error ? e.message : String(e)}`);
     }
