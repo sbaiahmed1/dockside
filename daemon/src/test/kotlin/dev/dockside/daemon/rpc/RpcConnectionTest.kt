@@ -112,6 +112,25 @@ class RpcConnectionTest {
     }
 
     @Test
+    fun `keys sent during an after step keep their order, also when one is cancelled`() {
+        val typed = (2..200).toList()
+        client.write("""{"jsonrpc":"2.0","id":1,"method":"test.start"}""")
+        for (id in typed) client.write("""{"jsonrpc":"2.0","id":$id,"method":"test.key","params":$id}""")
+        // The first one waits for the step, and those after it for the first one.
+        client.write("""{"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":100}}""")
+        next()
+        Thread.sleep(100)
+        thread(isDaemon = true) { while (runCatching { replies.read() }.getOrNull() != null) Unit }
+        afterGate.countDown()
+        // More arrive while the first ones are let go.
+        val later = (201..400).toList()
+        for (id in later) client.write("""{"jsonrpc":"2.0","id":$id,"method":"test.key","params":$id}""")
+        val end = System.nanoTime() + 5_000_000_000
+        while (keys.size < typed.size - 1 + later.size && System.nanoTime() < end) Thread.sleep(10)
+        assertEquals(typed - 100 + later, keys.toList())
+    }
+
+    @Test
     fun `a request with an after step that fails does not hold back the next one`() {
         client.write("""{"jsonrpc":"2.0","id":1,"method":"test.startFails"}""")
         client.write("""{"jsonrpc":"2.0","id":2,"method":"test.add","params":{"a":2,"b":2}}""")

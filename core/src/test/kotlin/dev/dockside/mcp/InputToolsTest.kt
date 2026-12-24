@@ -38,6 +38,7 @@ class InputToolsTest {
     private val done = CopyOnWriteArrayList<String>()
     private val at = CopyOnWriteArrayList<Long>()
     private var clears = true
+    private var interactive = true
     private var most: Int? = null
 
     @After
@@ -49,7 +50,7 @@ class InputToolsTest {
     }
 
     private inner class FakeSession(device: DeviceDescriptor, scope: CoroutineScope) : BaseDeviceSession(device, scope) {
-        override val capabilities = SessionCapabilities(true, false, false, emptySet(), "fake")
+        override val capabilities get() = SessionCapabilities(interactive, false, false, emptySet(), "fake")
         override suspend fun start() { publish(BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB)) }
         override suspend fun captureFull(): dev.dockside.device.Frame? { delay(2_000); return null }
         override suspend fun touch(event: TouchEvent) { done += "${event.phase}"; at += System.nanoTime() }
@@ -216,5 +217,36 @@ class InputToolsTest {
         held.complete(Unit)
         settings.edit(dev.dockside.device.EditKey.PASTE, host)
         assertEquals(listOf("a", "read", "b", "SELECT_ALL", "read"), done)
+    }
+
+    @Test
+    fun `a shortcut that nobody waits for any more ends, and lets the input go on`() = runBlocking {
+        val devices = DeviceManager.getInstance(ctx)
+        val settings = dev.dockside.settings.DeviceSettingsService.getInstance(ctx)
+        val asked = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val never = object : dev.dockside.settings.DeviceSettingsService.HostClipboard by host {
+            override suspend fun read(): String { asked.complete(Unit); kotlinx.coroutines.awaitCancellation() }
+        }
+        val gone = async { settings.edit(dev.dockside.device.EditKey.PASTE, never) }
+        asked.await()
+        gone.cancel()
+        gone.join()
+        // One that runs into a time limit of its own.
+        val slow = object : dev.dockside.settings.DeviceSettingsService.HostClipboard by host {
+            override suspend fun read(): String = kotlinx.coroutines.withTimeout(10) { kotlinx.coroutines.awaitCancellation() }
+        }
+        assertEquals("The device did not answer.", settings.edit(dev.dockside.device.EditKey.PASTE, slow).problem)
+        val typed = kotlinx.coroutines.CompletableDeferred<Unit>()
+        devices.input { it.key(KeyInput.Text("a")); typed.complete(Unit) }
+        kotlinx.coroutines.withTimeout(5_000) { typed.await() }
+        assertEquals(listOf("a"), done)
+    }
+
+    @Test
+    fun `a screen that is only shown is not given the clipboard`() = runBlocking {
+        interactive = false
+        val settings = dev.dockside.settings.DeviceSettingsService.getInstance(ctx)
+        assertEquals("Phone does not take input from Dockside now.", settings.edit(dev.dockside.device.EditKey.PASTE, host).problem)
+        assertEquals(emptyList<String>(), done)
     }
 }

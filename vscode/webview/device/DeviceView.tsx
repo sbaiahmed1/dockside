@@ -4,13 +4,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { A11yState, Button, DesignShown, Device, EditShortcut, FlavorState, InspectResult, Key, LayoutOverlay, MetroStatus, Rect, RunStatus, Session, TouchAreas } from '../../src/protocol/generated';
 import type { PanelVisible } from '../../src/webview-messages';
-import { command, config, on, onRaw, pageState, request, savePageState } from '../bus';
+import { command, config, on, onRaw, pageState, request, requestRaw, savePageState } from '../bus';
 import { cssFilter, isVisionMode, matrixValues, VISION_MODES, type VisionMode } from './colorVision';
 import { RouteBar } from '../router/RouteBar';
 import { DeviceSettingsPopover } from './DeviceSettingsPopover';
 import { Icon, ToolbarButton } from '../Toolbar';
 import { type DecodedFrame, FrameSocket } from './frames';
 import { HierarchyMenu } from './HierarchyMenu';
+import { InputOrder } from './inputOrder';
 import { type Box, Latest, pickNote, placeRect } from './inspect';
 import { LayoutLayer } from '../style/LayoutLayer';
 import { type DesignLayer, drawDesign, loadDesign } from '../design/layer';
@@ -125,19 +126,20 @@ export function DeviceView() {
     }, () => undefined);
     return () => offs.forEach((off) => off());
   }, []);
+  const order = useRef(new InputOrder());
   const onKeyDown = (e: React.KeyboardEvent) => {
     const edit = e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey ? EDIT_KEYS[e.key.toLowerCase()] : undefined;
     if (edit) {
       // VS Code would run its own command for it too.
       e.preventDefault();
       e.stopPropagation();
-      if (!e.repeat) command('dockside.editOnDevice', edit);
+      if (!e.repeat) order.current.sent(requestRaw('view.editOnDevice', { key: edit }));
       return;
     }
     if (e.metaKey || e.ctrlKey) return;
     const key = SPECIAL_KEYS[e.key];
-    if (key) void request('device.key', { key }).catch(() => undefined);
-    else if (e.key.length === 1) void request('device.key', { text: e.key }).catch(() => undefined);
+    if (key) order.current.sent(request('device.key', { key }));
+    else if (e.key.length === 1) order.current.sent(request('device.key', { text: e.key }));
     else return;
     e.preventDefault();
   };
@@ -271,7 +273,7 @@ export function DeviceView() {
       <div className="device-screens">
       <div className={inspecting ? 'device-screen inspecting' : 'device-screen'}>
         <Screen slot="main" session={session} visible={panelVisible} interactive={!!caps?.interactive} onFrame={setHasFrame}
-          onKeyDown={onKeyDown} label={selected ? `${selected.name} screen` : 'Device screen'} title={inspecting ? INSPECT_HINT : hint}
+          onKeyDown={onKeyDown} order={order.current} label={selected ? `${selected.name} screen` : 'Device screen'} title={inspecting ? INSPECT_HINT : hint}
           inspecting={inspecting} outline={outline} layout={layout.on ? layout.overlay : undefined} vision={vision} a11yBoxes={a11yBoxes} design={design} touch={touch?.shown ? touch : undefined} renders={renders.on ? renders.shown : undefined}
           onHover={(p) => hover.current.push(p)} onPick={(p, at) => void pick(p, at)} />
         {menu && <HierarchyMenu x={menu.x} y={menu.y} result={menu.result} onClose={closeMenu} onNote={setNote} />}
@@ -327,6 +329,8 @@ interface ScreenProps {
   title?: string;
   onFrame?: (has: boolean) => void;
   onKeyDown?: (e: React.KeyboardEvent) => void;
+  /** Holds touches back until the keys before them have arrived. */
+  order?: InputOrder;
   /** Inspect Element: the pointer inspects instead of touching the device. */
   inspecting?: boolean;
   /** Drawn over the screen, in fractions of the app's root view. */
@@ -348,7 +352,7 @@ interface ScreenProps {
 }
 
 /** One device screen: frames from the frame socket's slot drawn on a canvas, and touch input back. */
-function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown, inspecting = false, outline, layout, vision = 'normal', a11yBoxes = [], design, touch, renders, onHover, onPick }: ScreenProps) {
+function Screen({ slot, session, visible, interactive, label, title, onFrame, onKeyDown, order, inspecting = false, outline, layout, vision = 'normal', a11yBoxes = [], design, touch, renders, onHover, onPick }: ScreenProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const socket = useRef<FrameSocket | undefined>(undefined);
   const placed = useRef<Placed | undefined>(undefined);
@@ -477,7 +481,9 @@ function Screen({ slot, session, visible, interactive, label, title, onFrame, on
     };
     const send = (phase: 'down' | 'move' | 'up', point: { x: number; y: number }) => {
       const points = pinch ? [point, { x: 1 - point.x, y: 1 - point.y }] : [point];
-      socket.current?.send({ t: 'touch', phase, points });
+      const touch = () => socket.current?.send({ t: 'touch', phase, points });
+      if (order) order.touch(touch);
+      else touch();
     };
     const onDown = (e: PointerEvent) => {
       const p = at(e);

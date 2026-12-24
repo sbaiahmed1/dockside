@@ -67,6 +67,9 @@ class RpcConnection(
     private val oneByOne = Dispatchers.IO.limitedParallelism(1)
     private val afterReply = ConcurrentHashMap<String, (JsonElement) -> Unit>()
 
+    /** Done once the last ordered request's handler starts; set by the reading thread only. */
+    private var lastTurn: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     /** Done once the last request with an `after` has answered and run it; set by the reading thread only. */
     private var afterDone: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
@@ -173,9 +176,14 @@ class RpcConnection(
         }
         val previous = afterDone
         val done = if (afterReply.containsKey(method)) kotlinx.coroutines.CompletableDeferred<Unit>().also { afterDone = it } else null
+        val turn = lastTurn.takeIf { method in ordered }
+        val started = if (method in ordered) kotlinx.coroutines.CompletableDeferred<Unit>().also { lastTurn = it } else null
         val job = scope.launch(if (method in ordered) oneByOne else EmptyCoroutineContext, start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 previous?.await()
+                turn?.await()
+                // The next one is resumed on the same single thread: once this handler first waits, or is done.
+                started?.complete(Unit)
                 val result = handler(params)
                 send(buildJsonObject {
                     put("jsonrpc", "2.0")
@@ -190,10 +198,13 @@ class RpcConnection(
             } catch (e: Exception) {
                 log.warn("$method failed", e)
                 sendError(id, RpcErrors.INTERNAL_ERROR, e.message ?: e.toString())
-            } finally {
-                done?.complete(Unit)
-                running.remove(id)
             }
+        }
+        // Also when it was cancelled before it ran. The next one still waits for those before this one.
+        job.invokeOnCompletion {
+            done?.complete(Unit)
+            if (turn == null) started?.complete(Unit) else turn.invokeOnCompletion { started?.complete(Unit) }
+            running.remove(id)
         }
         running[id] = job
         job.start()
