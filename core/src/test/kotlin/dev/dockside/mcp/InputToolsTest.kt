@@ -49,6 +49,7 @@ class InputToolsTest {
         override suspend fun touch(event: TouchEvent) { done += "${event.phase}"; at += System.nanoTime() }
         override suspend fun key(input: KeyInput) { done += when (input) { is KeyInput.Text -> input.text; is KeyInput.Special -> input.key.domKey } }
         override suspend fun clearField(text: String): Int? { if (clears) done += "clear, $text" else super.clearField(text); return most }
+        override suspend fun phone(event: dev.dockside.device.PhoneEvent) { if (clears) done += "$event" else super.phone(event) }
         override suspend fun button(button: HardwareButton) {}
         override suspend fun rotate(orientation: Orientation) {}
     }
@@ -151,6 +152,20 @@ class InputToolsTest {
         assertEquals("input swipe 5 6 5 6 300", press(5, 6, 5, 6, 300, true))
         assertEquals("input swipe 5 6 5 6 500", press(5, 6, 5, 6, 500, false))
         assertEquals("input swipe 5 6 5 60 100", press(5, 6, 5, 60, 100, false))
+    }
+
+    @Test
+    fun `sends calls and texts from a number`() {
+        assertEquals("Sent a text from +33612345678.", call("rn_phone", """{"action":"text","number":"+33 (6) 12-34-56-78","text":"Your code is 1234"}"""))
+        assertEquals("5551234 is calling.", call("rn_phone", """{"action":"call"}"""))
+        assertEquals("No call from 5551234 is open now.", call("rn_phone", """{"action":"hang_up"}"""))
+        assertTrue(call("rn_phone", """{"action":"text","text":"\uD83C\uDF89"}""").contains("without its emoji"))
+        done.removeLast()
+        assertEquals(listOf("Text(from=+33612345678, text=Your code is 1234)", "Call(from=5551234)", "HangUp(from=5551234)"), done)
+        for (args in listOf("""{"action":"text"}""", """{"action":"ring"}""", """{"action":"call","number":"Ada"}""")) assertThrows(args, ToolError::class.java) { call("rn_phone", args) }
+        clears = false
+        assertThrows("a device that has none", ToolError::class.java) { call("rn_phone", """{"action":"call"}""") }
+        assertEquals(3, done.size)
     }
 
     @Test

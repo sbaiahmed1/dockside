@@ -1,5 +1,6 @@
 package dev.dockside.mcp
 
+import dev.dockside.device.PhoneEvent
 import dev.dockside.secrets.Secrets
 import dev.dockside.core.mcp.ToolError
 import dev.dockside.core.host.DocksideContext
@@ -401,6 +402,34 @@ internal object DebugTools {
             val paused = lab.paused.value.firstOrNull { it.id == args.int("id") } ?: throw ToolError("No paused request ${args.int("id")}.")
             lab.release(paused, args.boolean("proceed"))
             if (args.boolean("proceed")) "Released ${paused.url}." else "Failed ${paused.url}."
+        },
+
+        tool("rn_phone", "Has the Android emulator receive a text message (such as a sign-in code) or a phone call, as from the phone network: to test code autofill, or an app that is interrupted. A call rings in a banner that rn_screen does not list, until answer or hang_up.",
+            str("action", "text, call, answer (the call that rings) or hang_up"), str("number", "The number it comes from: digits, with + before them if you like", "5551234"), str("text", "With action text: the message. The emulator drops emoji", "")) { ctx, args ->
+            val session = DocksideTools.requireInput(ctx)
+            val number = args.string("number").filterNot { it in " ()-" }
+            if (!Regex("\\+?[0-9]{3,15}").matches(number)) throw ToolError("number must be 3 to 15 digits, with + before them if you like.")
+            val text = args.string("text")
+            val event = when (args.string("action").trim().lowercase()) {
+                "text" -> PhoneEvent.Text(number, Secrets.of(ctx).fill(text).ifBlank { throw ToolError("Give the message in text.") })
+                "call" -> PhoneEvent.Call(number)
+                "answer" -> PhoneEvent.Answer(number)
+                "hang_up" -> PhoneEvent.HangUp(number)
+                else -> throw ToolError("action must be text, call, answer or hang_up.")
+            }
+            try {
+                session.phone(event)
+            } catch (e: UnsupportedOperationException) {
+                throw ToolError(e.message.orEmpty())
+            } catch (e: IllegalArgumentException) {
+                throw ToolError(e.message.orEmpty())
+            }
+            when (event) {
+                is PhoneEvent.Text -> "Sent a text from $number${if (event.text.any(Char::isSurrogate)) ", without its emoji: the emulator drops them" else ""}."
+                is PhoneEvent.Call -> "$number is calling."
+                is PhoneEvent.HangUp -> "No call from $number is open now."
+                is PhoneEvent.Answer -> "Answered the call. End it with hang_up and its number."
+            }
         },
 
         tool("rn_send_push", "Sends a push notification to the app on the simulator or emulator. data is the JSON payload's custom data.",

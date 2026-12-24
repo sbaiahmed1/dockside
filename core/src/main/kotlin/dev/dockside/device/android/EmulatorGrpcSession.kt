@@ -5,7 +5,10 @@ import com.android.emulator.control.Image
 import com.android.emulator.control.ImageFormat
 import com.android.emulator.control.KeyboardEvent
 import com.android.emulator.control.ParameterValue
+import com.android.emulator.control.PhoneCall
+import com.android.emulator.control.PhoneResponse
 import com.android.emulator.control.PhysicalModelValue
+import com.android.emulator.control.SmsMessage
 import com.android.emulator.control.Touch
 import com.google.protobuf.Empty
 import dev.dockside.core.host.docksideLog
@@ -15,6 +18,7 @@ import dev.dockside.device.HardwareButton
 import dev.dockside.device.ImageRing
 import dev.dockside.device.KeyInput
 import dev.dockside.device.Orientation
+import dev.dockside.device.PhoneEvent
 import dev.dockside.device.SessionCapabilities
 import dev.dockside.device.TouchEvent
 import dev.dockside.device.TouchPhase
@@ -233,6 +237,33 @@ class EmulatorGrpcSession(
             typePieces(text) { blocking.sendKey(KeyboardEvent.newBuilder().setText(it).build()) }
         }
         clearedAtMost(adb)
+    }
+
+    override suspend fun phone(event: PhoneEvent) = withContext(Dispatchers.IO) {
+        // The emulator takes a text then, and loses it.
+        if (event !is PhoneEvent.HangUp && adb?.shell("settings", "get", "global", "airplane_mode_on")?.stdout?.trim() == "1") {
+            throw IllegalArgumentException("${device.name} is in airplane mode.")
+        }
+        if (event is PhoneEvent.Answer) {
+            val adb = adb ?: return@withContext super.phone(event)
+            // 1 is ringing. The key would call the last number again without a call.
+            if (!Regex("mCallState=1\\b").containsMatchIn(adb.shell("dumpsys", "telephony.registry").stdout)) throw IllegalArgumentException("No call is ringing.")
+            check(adb.shell("input", "keyevent", "KEYCODE_CALL").ok) { "${device.name} did not answer the call." }
+            return@withContext
+        }
+        fun call(operation: PhoneCall.Operation) = blocking.sendPhone(PhoneCall.newBuilder().setOperation(operation).setNumber(event.from).build())
+        val answer = when (event) {
+            is PhoneEvent.Text -> blocking.sendSms(SmsMessage.newBuilder().setSrcAddress(event.from).setText(event.text).build())
+            is PhoneEvent.Call -> call(PhoneCall.Operation.InitCall)
+            else -> call(PhoneCall.Operation.DisconnectCall)
+        }.response
+        when (answer) {
+            PhoneResponse.Response.OK -> {}
+            PhoneResponse.Response.BadNumber -> throw IllegalArgumentException("${event.from} is no phone number that the emulator takes.")
+            PhoneResponse.Response.InvalidAction -> throw IllegalArgumentException("There is no call with ${event.from}.")
+            PhoneResponse.Response.RadioOff -> throw IllegalArgumentException("${device.name} is in airplane mode.")
+            else -> throw IllegalArgumentException("${device.name} did not take it ($answer).")
+        }
     }
 
     override suspend fun button(button: HardwareButton) = withContext(Dispatchers.IO) {

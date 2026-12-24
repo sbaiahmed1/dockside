@@ -414,6 +414,15 @@ class DocksideMcpToolset : McpToolset {
         @McpDescription("true: send it on; false: fail it") proceed: Boolean = true,
     ): String = run("rn_network_release", "id" to id, "proceed" to proceed)
 
+    @McpTool(name = "rn_phone")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
+    @McpDescription("Has the Android emulator receive a text message (such as a sign-in code) or a phone call, as from the phone network: to test code autofill, or an app that is interrupted. A call rings in a banner that rn_screen does not list, until answer or hang_up.")
+    suspend fun phone(
+        @McpDescription("text, call, answer (the call that rings) or hang_up") action: String,
+        @McpDescription("The number it comes from: digits, with + before them if you like") number: String = "5551234",
+        @McpDescription("With action text: the message. The emulator drops emoji") text: String = "",
+    ): String = run("rn_phone", "action" to action, "number" to number, "text" to text)
+
     @McpTool(name = "rn_send_push")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Sends a push notification to the app on the simulator or emulator. data is the JSON payload's custom data.")
