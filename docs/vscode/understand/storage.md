@@ -106,6 +106,16 @@ No events: the view reads on **Refresh** and after each change, as today.
   - done: `queryStatus` (unit test); the daemon answers "SQL error: …" (DaemonTest and integration).
 - [x] **MCP tools `rn_storage` and `rn_sqlite`** keep working when VS Code hosts the daemon.
   - done: they still call `StorageService`; only its `set` gained a `(kind, id, key, value)` overload.
+- [x] **The app's files**: **Files** in the picker lists the app's folders (documents, caches, temporary files) with
+      size and date. A folder opens in the table, a file in the editor as a read-only copy, and **Save File As…** copies
+      it to this computer. The app need not run, and nothing on the device is changed.
+  - core: `AppFiles`: a simulator's app folder is on the Mac; on Android `run-as` lists and reads it, for debug builds
+    only. Not on a physical iPhone. Paths and links that lead out of the app's folder are refused.
+  - protocol: `storage.files` (one folder), `storage.copyFile` (to a path, or to Dockside's temporary folder).
+  - extension: `dockside.openAppFile` and `dockside.saveAppFile`, also in a file's context menu.
+  - agents: `rn_app_files`, left out of the list (`rn_more_tools`), returns a folder, a file's text with secrets hidden,
+    or where its copy is.
+  - test: `AppFilesTest`, `DaemonTest`, `storageValues.test.ts`, and the integration check copies `lab.db`.
 
 ## Depends on
 

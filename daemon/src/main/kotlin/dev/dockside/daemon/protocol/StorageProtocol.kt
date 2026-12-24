@@ -50,6 +50,25 @@ data class StorageQueryResult(
     val error: String? = null,
 )
 
+/** A folder of the app's files, relative to its data folder; "" for that one. */
+@Serializable
+data class AppFolder(val path: String = "")
+
+@Serializable
+data class AppFileInfo(val path: String, val folder: Boolean, val size: Long, val modifiedMillis: Long)
+
+/** Folders first; [error] when they could not be read. */
+@Serializable
+data class AppFileList(val files: List<AppFileInfo> = emptyList(), val error: String? = null)
+
+/** Copies the app's file [path] to [to] on this computer, or to a temporary folder to look at it. */
+@Serializable
+data class CopyAppFile(val path: String, val to: String? = null)
+
+/** [path]: where the copy is. */
+@Serializable
+data class CopiedAppFile(val path: String? = null, val error: String? = null)
+
 /** The app's Async Storage, MMKV, SecureStore and expo-sqlite (docs/vscode/understand/storage.md). No events. */
 object StorageProtocol {
     val list = Method("storage.list", EMPTY, StorageContents.serializer())
@@ -59,5 +78,9 @@ object StorageProtocol {
     val watchSecureKey = Method("storage.watchSecureKey", StorageKeyParams.serializer(), StorageResult.serializer())
     val query = Method("storage.query", StorageQueryParams.serializer(), StorageQueryResult.serializer())
 
-    val all = listOf(list, set, watchSecureKey, query)
+    /** These two need no running app. */
+    val files = Method("storage.files", AppFolder.serializer(), AppFileList.serializer())
+    val copyFile = Method("storage.copyFile", CopyAppFile.serializer(), CopiedAppFile.serializer())
+
+    val all = listOf(list, set, watchSecureKey, query, files, copyFile)
 }

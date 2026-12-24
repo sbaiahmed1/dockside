@@ -35,6 +35,7 @@ import dev.dockside.settings.PermissionAction
 import dev.dockside.settings.PushService
 import dev.dockside.settings.TextSize
 import dev.dockside.state.StateService
+import dev.dockside.storage.AppFiles
 import dev.dockside.storage.StorageService
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
@@ -263,6 +264,17 @@ internal object DebugTools {
                 }
                 if (contents.databases.isNotEmpty()) append("SQLite databases (query with rn_sqlite): ${contents.databases.joinToString()}\n")
             }.trimEnd().ifEmpty { "No storage found." }
+        },
+
+        tool("rn_app_files", "The files the app keeps on the device (documents, caches, temporary files) on a simulator or, for a debug build, on Android. With the path of a folder lists it; with that of a file returns its text, or copies it to this computer and returns where when it is not text or longer than max_chars.",
+            str("path", "Relative to the app's data folder, such as Documents or files/log.txt; empty for the top", ""),
+            int("max_chars", "The longest text to return, up to 100000", 20_000)) { ctx, args ->
+            val files = AppFiles.getInstance(ctx)
+            try {
+                appFiles(ctx, files, args.string("path"), args.int("max_chars").coerceIn(1, 100_000))
+            } catch (e: AppFiles.Unreadable) {
+                throw ToolError(e.message.orEmpty())
+            }
         },
 
         tool("rn_sqlite", "Runs SQL on one of the app's SQLite databases (from rn_storage) and returns the rows, tab separated.",
@@ -644,4 +656,26 @@ internal object DebugTools {
             }
         },
     )
+
+    private suspend fun appFiles(ctx: DocksideContext, files: AppFiles, path: String, maxChars: Int): String {
+        val clean = AppFiles.clean(path)
+        // The folder it is in knows whether it is a file.
+        val entry = if (clean.isEmpty()) null else files.list(clean.substringBeforeLast('/', "")).firstOrNull { it.path == clean } ?: throw ToolError("The app has no $clean.")
+        if (entry == null || entry.folder) {
+            val all = files.list(clean)
+            return buildString {
+                all.take(MOST_FILES).forEach { append(if (it.folder) "${it.path}/\n" else "${it.path}\t${it.size} bytes\t${java.time.Instant.ofEpochMilli(it.modifiedMillis)}\n") }
+                if (all.size > MOST_FILES) append("… ${all.size - MOST_FILES} more\n")
+            }.trimEnd().ifEmpty { "The folder is empty." }
+        }
+        val copy = files.copy(clean)
+        // A character is at most 4 bytes.
+        val text = if (entry.size > maxChars * 4L) null else textOf(copy.readBytes())?.let { Secrets.of(ctx).hide(it) }
+        return if (text != null && text.length <= maxChars) text.ifEmpty { "The file is empty." } else "Copied to ${copy.path} (${entry.size} bytes)."
+    }
+
+    /** [bytes] as text, or null when they are not. */
+    internal fun textOf(bytes: ByteArray): String? = runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString() }.getOrNull()?.takeIf { '\u0000' !in it }
+
+    private const val MOST_FILES = 500
 }

@@ -6,7 +6,7 @@
 import * as vscode from 'vscode';
 import type { DaemonClient } from '../daemon/DaemonClient';
 import type { RpcConnection } from '../rpc/connection';
-import { editable, jsonOf, parseValuePath, valuePath } from './values';
+import { editable, fileName, jsonOf, parseValuePath, valuePath } from './values';
 
 export const STORAGE_SCHEME = 'dockside-storage';
 
@@ -46,6 +46,8 @@ export class StorageControl implements vscode.Disposable, vscode.FileSystemProvi
       vscode.commands.registerCommand('dockside.addStorageKey', (t?: Target) => this.add(t)),
       vscode.commands.registerCommand('dockside.editStorageValue', (t?: Target) => this.edit(t)),
       vscode.commands.registerCommand('dockside.deleteStorageKey', (t?: Target) => this.deleteKey(t)),
+      vscode.commands.registerCommand('dockside.openAppFile', (t?: { path?: unknown }) => this.openFile(t)),
+      vscode.commands.registerCommand('dockside.saveAppFile', (t?: { path?: unknown }, to?: vscode.Uri) => this.saveFile(t, to)),
     );
   }
 
@@ -92,6 +94,45 @@ export class StorageControl implements vscode.Disposable, vscode.FileSystemProvi
       await this.set(c, s.kind, s.id, key, value);
     }
     this.post('refresh');
+  }
+
+  /** The path given, or undefined after asking the tab for the file chosen. */
+  private filePath(t: { path?: unknown } | undefined, action: string): string | undefined {
+    if (typeof t?.path === 'string') return t.path;
+    this.showTool('Storage');
+    this.post(action);
+    return undefined;
+  }
+
+  /** A copy of the app's file on this computer. */
+  private async copyFile(path: string, to?: string): Promise<vscode.Uri | undefined> {
+    const c = this.connection();
+    if (!c) return undefined;
+    const r = await c.request('storage.copyFile', { path, to }).catch((e: Error) => ({ path: undefined, error: e.message }));
+    if (r.path) return vscode.Uri.file(r.path);
+    void vscode.window.showWarningMessage(r.error ?? `${path} could not be copied.`);
+    return undefined;
+  }
+
+  /** Opens a read-only copy, in the editor that VS Code has for it (text, a picture). */
+  private async openFile(t: { path?: unknown } | undefined): Promise<void> {
+    const path = this.filePath(t, 'openFile');
+    const copy = path && await this.copyFile(path);
+    if (copy) await vscode.commands.executeCommand('vscode.open', copy);
+  }
+
+  private async saveFile(t: { path?: unknown } | undefined, to: vscode.Uri | undefined): Promise<void> {
+    const path = this.filePath(t, 'saveFile');
+    if (!path) return;
+    const folder = vscode.workspace.workspaceFolders?.[0]?.uri;
+    const target = to instanceof vscode.Uri ? to : await vscode.window.showSaveDialog({
+      title: 'Save File of the App', defaultUri: folder && vscode.Uri.joinPath(folder, fileName(path)),
+    });
+    const saved = target && await this.copyFile(path, target.fsPath);
+    if (!saved) return;
+    void vscode.window.showInformationMessage(`Saved ${fileName(saved.path)}`, 'Reveal').then((choice) => {
+      if (choice === 'Reveal') void vscode.commands.executeCommand('revealFileInOS', saved);
+    });
   }
 
   private async deleteKey(t: Target | undefined): Promise<void> {

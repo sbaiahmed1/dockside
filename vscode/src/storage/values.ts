@@ -1,24 +1,34 @@
 // The Storage tab's rules as data (docs/vscode/understand/storage.md; the plugin's StoragePanel and ValueEditDialog):
 // what the picker lists, how a cell reads on one line, the status after SQL, and the text a value is edited as.
 // Shared by the webview and the extension host; StorageValues in core decides how an edit is saved.
-import type { StorageEntryInfo, StorageQueryResult, StorageStoreInfo } from '../protocol/generated';
+import type { AppFileInfo, StorageEntryInfo, StorageQueryResult, StorageStoreInfo } from '../protocol/generated';
 import { decodeNested, summary } from '../state/json';
 
-/** What the picker shows: a key-value store, or a database. */
-export type Source = { kind: 'store'; store: StorageStoreInfo } | { kind: 'db'; name: string };
+/** What the picker shows: a key-value store, a database, or the app's files. */
+export type Source = { kind: 'store'; store: StorageStoreInfo } | { kind: 'db'; name: string } | { kind: 'files' };
 
 /** A source's id, kept across a refresh: the store's kind and id, or the database's name. */
 export function sourceKey(s: Source): string {
+  if (s.kind === 'files') return 'files:';
   return s.kind === 'db' ? `db:${s.name}` : `${s.store.kind}:${s.store.id ?? ''}`;
 }
 
 export function sourceTitle(s: Source): string {
+  if (s.kind === 'files') return 'Files';
   return s.kind === 'db' ? `SQLite · ${s.name}` : `${s.store.label} (${s.store.entries.length})`;
 }
 
 export function sources(stores: StorageStoreInfo[], databases: string[]): Source[] {
-  return [...stores.map((store): Source => ({ kind: 'store', store })), ...databases.map((name): Source => ({ kind: 'db', name }))];
+  return [...stores.map((store): Source => ({ kind: 'store', store })), ...databases.map((name): Source => ({ kind: 'db', name })), { kind: 'files' }];
 }
+
+export const fileName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
+
+/** The folder that holds [path]; "" for the app's data folder. */
+export const parentOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+
+/** The status line of a folder. */
+export const folderStatus = (folder: string, files: AppFileInfo[]) => `${folder || "The app's data folder"} · ${files.length} item(s)`;
 
 export const NOTHING_FOUND = 'No Async Storage, MMKV, SecureStore or expo-sqlite in the app.';
 

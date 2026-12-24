@@ -721,6 +721,18 @@
         "icon": "$(trash)"
       },
       {
+        "command": "dockside.openAppFile",
+        "title": "Storage: Open File of the App",
+        "category": "Dockside",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "dockside.saveAppFile",
+        "title": "Storage: Save File of the App As…",
+        "category": "Dockside",
+        "icon": "$(desktop-download)"
+      },
+      {
         "command": "dockside.runStoreChecks",
         "title": "Run Store Checks",
         "category": "Dockside",
@@ -1429,6 +1441,14 @@
           "when": "dockside.daemonRunning"
         },
         {
+          "command": "dockside.openAppFile",
+          "when": "dockside.daemonRunning"
+        },
+        {
+          "command": "dockside.saveAppFile",
+          "when": "dockside.daemonRunning"
+        },
+        {
           "command": "dockside.runStoreChecks",
           "when": "dockside.daemonRunning"
         },
@@ -1645,6 +1665,16 @@
           "command": "dockside.deleteStorageKey",
           "when": "webviewId == 'dockside.panel' && webviewSection == 'storageKey'",
           "group": "1_edit@2"
+        },
+        {
+          "command": "dockside.openAppFile",
+          "when": "webviewId == 'dockside.panel' && webviewSection == 'appFile'",
+          "group": "1_file@1"
+        },
+        {
+          "command": "dockside.saveAppFile",
+          "when": "webviewId == 'dockside.panel' && webviewSection == 'appFile'",
+          "group": "1_file@2"
         }
       ],
       "editor/title": [

@@ -2,6 +2,9 @@ package dev.dockside.daemon.domains
 
 import dev.dockside.core.host.DocksideContext
 import dev.dockside.daemon.events.EventHub
+import dev.dockside.daemon.protocol.AppFileInfo
+import dev.dockside.daemon.protocol.AppFileList
+import dev.dockside.daemon.protocol.CopiedAppFile
 import dev.dockside.daemon.protocol.StorageContents
 import dev.dockside.daemon.protocol.StorageEntryInfo
 import dev.dockside.daemon.protocol.StorageProtocol
@@ -10,12 +13,17 @@ import dev.dockside.daemon.protocol.StorageResult
 import dev.dockside.daemon.protocol.StorageStoreInfo
 import dev.dockside.daemon.rpc.RpcConnection
 import dev.dockside.runtime.RuntimeBridge
+import dev.dockside.storage.AppFiles
 import dev.dockside.storage.StorageService
 import dev.dockside.storage.StorageValues
+import kotlinx.coroutines.CancellationException
+import java.io.File
 
 /** The app's storage, read and changed through its own modules (docs/vscode/understand/storage.md). */
 class StorageDomain(private val context: () -> DocksideContext) : Domain {
     private fun service() = StorageService.getInstance(context())
+
+    private fun files() = AppFiles.getInstance(context())
 
     private fun notConnected() = RuntimeBridge.getInstance(context()).client == null
 
@@ -48,6 +56,20 @@ class StorageDomain(private val context: () -> DocksideContext) : Domain {
                 { StorageQueryResult(error = "SQL error: ${it.message}") },
             )
         }
+        connection.handle(StorageProtocol.files) { p ->
+            read({ AppFileList(error = it) }) { AppFileList(files().list(p.path).map { AppFileInfo(it.path, it.folder, it.size, it.modifiedMillis) }) }
+        }
+        connection.handle(StorageProtocol.copyFile) { p ->
+            read({ CopiedAppFile(error = it) }) { CopiedAppFile(files().copy(p.path, p.to?.let(::File)).path) }
+        }
+    }
+
+    private suspend fun <T> read(failed: (String) -> T, block: suspend () -> T): T = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        failed(e.message ?: e.toString())
     }
 
     /** No events: views read on Refresh and after each change, as the plugin does. */

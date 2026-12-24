@@ -1,12 +1,12 @@
 // The Storage tab (docs/vscode/understand/storage.md; the plugin's StoragePanel): the app's Async Storage, MMKV,
 // SecureStore and expo-sqlite databases. A source picker; for a key-value store a Key / Value / Type table with the
 // chosen value below (a tree with JSON inside strings decoded, or Raw); for a database its tables, the rows of the one
-// clicked (or of any SQL), and the chosen row as fields. Add, Edit Value and Delete go through StorageControl.
+// clicked (or of any SQL), and the chosen row as fields; for Files the app's folders, whose files open in the editor. Add, Edit Value and Delete go through StorageControl.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { StorageEntryInfo, StorageQueryResult } from '../../src/protocol/generated';
+import type { AppFileInfo, StorageEntryInfo, StorageQueryResult } from '../../src/protocol/generated';
 import { allOpen, initialOpen } from '../../src/state/json';
 import {
-  cell, emptyValueText, rowsOf, type QueryRows, entryMeta, NOTHING_FOUND, queryStatus, rowFields, sourceKey, sources as sourcesOf, sourceTitle, tableOf, TABLES_SQL,
+  cell, emptyValueText, fileName, folderStatus, formatSize, parentOf, rowsOf, type QueryRows, entryMeta, NOTHING_FOUND, queryStatus, rowFields, sourceKey, sources as sourcesOf, sourceTitle, tableOf, TABLES_SQL,
   tableSql, valueTree, type Source,
 } from '../../src/storage/values';
 import { command, onRaw, request, requestRaw } from '../bus';
@@ -26,6 +26,10 @@ export function StorageView({ active }: { active: boolean }) {
   const [sql, setSql] = useState('');
   const [result, setResult] = useState<QueryRows | undefined>();
   const [row, setRow] = useState<number | undefined>();
+  // The files: the folder shown, the one chosen in it, and how often Refresh was asked.
+  const [folder, setFolder] = useState('');
+  const [file, setFile] = useState<AppFileInfo | undefined>();
+  const [reads, setReads] = useState(0);
 
   const source = all?.find((s) => sourceKey(s) === chosen);
   const store = source?.kind === 'store' ? source.store : undefined;
@@ -35,13 +39,17 @@ export function StorageView({ active }: { active: boolean }) {
 
   const refresh = useCallback(async () => {
     const r = await request('storage.list', {}).catch((e: Error) => ({ stores: undefined, databases: undefined, error: e.message }));
+    setReads((n) => n + 1);
     if (!r.stores) {
       setStatus(r.error ?? 'The app is not connected, or its storage could not be read.');
+      // Its files are read without it.
+      setAll((a) => a ?? [{ kind: 'files' }]);
+      setChosen((c) => c ?? 'files:');
       return;
     }
     const found = sourcesOf(r.stores, r.databases ?? []);
     setAll(found);
-    setStatus(found.length ? undefined : NOTHING_FOUND);
+    setStatus(found.length > 1 ? undefined : NOTHING_FOUND);
     // The same source stays chosen (and with it the same key).
     setChosen((c) => (c && found.some((s) => sourceKey(s) === c) ? c : found[0] && sourceKey(found[0])));
   }, []);
@@ -92,6 +100,10 @@ export function StorageView({ active }: { active: boolean }) {
   const act = useRef<(action: string) => void>(() => undefined);
   act.current = (action) => {
     if (action === 'refresh') return void refresh();
+    if (action === 'saveFile' || action === 'openFile') {
+      if (source?.kind !== 'files' || !file || file.folder) return warn('Choose one of the app\'s files first.');
+      return command(action === 'saveFile' ? 'dockside.saveAppFile' : 'dockside.openAppFile', { path: file.path });
+    }
     if (!store) return warn('Choose Async Storage, an MMKV store or SecureStore first.');
     const target = { kind: store.kind, id: store.id, label: store.label };
     if (action === 'add') return command('dockside.addStorageKey', target);
@@ -108,6 +120,7 @@ export function StorageView({ active }: { active: boolean }) {
         <ToolbarButton icon="add" title="Add (SecureStore: look up a key by name)" disabled={!store} onClick={() => act.current('add')} />
         <ToolbarButton icon="edit" title="Edit Value" disabled={!entry} onClick={() => act.current('edit')} />
         <ToolbarButton icon="trash" title="Delete" disabled={!entry} onClick={() => act.current('delete')} />
+        {source?.kind === 'files' && <ToolbarButton icon="desktop-download" title="Save File As…" disabled={!file || file.folder} onClick={() => act.current('saveFile')} />}
         <select aria-label="Storage" className="storage-pick" value={chosen ?? ''} disabled={!all?.length}
           onChange={(e) => { setChosen(e.target.value); setKey(undefined); setStatus(undefined); }}>
           {!all?.length && <option value="">No storage</option>}
@@ -126,6 +139,7 @@ export function StorageView({ active }: { active: boolean }) {
           <ValueView value={entry.value} />
         </Details>
       )}
+      {source?.kind === 'files' && <Files folder={folder} reads={reads} selected={file?.path} onFolder={setFolder} onSelect={setFile} onStatus={setStatus} />}
       {db && (
         <div className="storage-db">
           <ul className="storage-tables" role="listbox" aria-label="Tables">
@@ -182,6 +196,80 @@ function KeyValues(props: {
             <tr key={e.key} className={e.key === selected ? 'selected' : undefined} data-vscode-context={props.context(e)}
               onClick={() => onSelect(e.key)} onContextMenu={() => onSelect(e.key)} onDoubleClick={() => props.onEdit(e)} title={e.value?.slice(0, 500)}>
               {[e.key, e.value, e.type ?? ''].map((v, c) => <Cell key={c} text={v} keyValue column={c} />)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** A folder of the app's files. A folder opens here, a file in the editor. */
+function Files(props: {
+  folder: string;
+  /** Changes when the folder is to be read again. */
+  reads: number;
+  selected?: string;
+  onFolder(path: string): void;
+  onSelect(file: AppFileInfo | undefined): void;
+  onStatus(text: string): void;
+}) {
+  const { folder, reads, selected, onFolder, onSelect, onStatus } = props;
+  const [files, setFiles] = useState<AppFileInfo[]>([]);
+  const [up, setUp] = useState(false);
+  const shown = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    if (shown.current !== folder) {
+      setFiles([]);
+      setUp(false);
+      onSelect(undefined);
+    }
+    shown.current = folder;
+    void request('storage.files', { path: folder }).catch((e: Error) => ({ files: undefined, error: e.message })).then((r) => {
+      if (!live) return;
+      const found = r.files ?? [];
+      setFiles(found);
+      onStatus(r.error ?? folderStatus(folder, found));
+    });
+    return () => {
+      live = false;
+    };
+  }, [folder, reads, onSelect, onStatus]);
+
+  const open = (f: AppFileInfo) => (f.folder ? onFolder(f.path) : command('dockside.openAppFile', { path: f.path }));
+  const goUp = () => onFolder(parentOf(folder));
+  const choose = (f: AppFileInfo | undefined) => {
+    setUp(false);
+    onSelect(f);
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    const i = files.findIndex((f) => f.path === selected);
+    if (e.key === 'Escape') choose(undefined);
+    else if (e.key === 'ArrowDown') choose(files[Math.min(files.length - 1, i + 1)]);
+    else if (e.key === 'ArrowUp' && i <= 0 && folder) {
+      choose(undefined);
+      setUp(true);
+    } else if (e.key === 'ArrowUp') choose(files[Math.max(0, i - 1)]);
+    else if (e.key === 'Enter' && up) goUp();
+    else if (e.key === 'Enter' && i >= 0) open(files[i]);
+    else if (e.key === 'Backspace' && folder) goUp();
+    else return;
+    e.preventDefault();
+  };
+  return (
+    <div className="storage-table" tabIndex={0} onKeyDown={onKey} onClick={(e) => e.target === e.currentTarget && choose(undefined)}>
+      <table aria-label="Files" style={{ userSelect: 'none' }}>
+        <thead><tr><th>Name</th><th style={{ width: 56 }}>Size</th><th style={{ width: 112 }}>Modified</th></tr></thead>
+        <tbody>
+          {folder && <tr className={up ? 'selected' : undefined} onClick={() => { onSelect(undefined); setUp(true); }} onDoubleClick={goUp}><td colSpan={3}>..</td></tr>}
+          {files.map((f) => (
+            <tr key={f.path} className={f.path === selected ? 'selected' : undefined} title={f.path} onClick={() => choose(f)} onDoubleClick={() => open(f)}
+              onContextMenu={() => choose(f)}
+              data-vscode-context={JSON.stringify({ webviewSection: f.folder ? 'appFolder' : 'appFile', preventDefaultContextMenuItems: true, path: f.path })}>
+              <td>{fileName(f.path)}{f.folder ? '/' : ''}</td>
+              <td className="cell-type">{f.folder ? '' : formatSize(f.size)}</td>
+              <td className="cell-type">{new Date(f.modifiedMillis).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}</td>
             </tr>
           ))}
         </tbody>
