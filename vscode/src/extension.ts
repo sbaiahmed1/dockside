@@ -87,6 +87,8 @@ export function activate(context: vscode.ExtensionContext): DocksideApi {
   panel = new DocksidePanel(context.extensionUri, () => daemon, blocker, daemonChanged.event, {
     'view.l10n': () => l10n.current(),
     'view.eas': () => eas.current(),
+    // Answers once the shortcut is done, which the page's touches wait for.
+    'view.editOnDevice': async (params) => { await vscode.commands.executeCommand('dockside.editOnDevice', (params as { key: string }).key); },
     'view.output': (params) => ({ text: runner.terminals.of((params as { kind: OutputKind }).kind).text() }),
     'view.copy': async (params) => {
       await vscode.env.clipboard.writeText(String((params as { text: string }).text));

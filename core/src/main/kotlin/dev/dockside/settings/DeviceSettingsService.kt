@@ -20,8 +20,12 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -440,8 +444,7 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
     }
 
     /** False when this device has no way to set it. */
-    private suspend fun setClipboard(text: String): Boolean {
-        val d = device()
+    private suspend fun setClipboard(text: String, d: DeviceDescriptor = device()): Boolean {
         when (d.platform) {
             DevicePlatform.IOS -> {
                 if (dev.dockside.device.ios.Devicectl.isPhysical(d)) throw IllegalStateException("Apple's tools can't write the clipboard of a physical iPhone; they write a simulator's.")
@@ -459,8 +462,9 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
     }
 
     /** The text on the device's clipboard (empty when it holds none): from a simulator or an Android emulator. */
-    suspend fun readClipboard(): String {
-        val d = device()
+    suspend fun readClipboard(): String = readClipboard(device())
+
+    private suspend fun readClipboard(d: DeviceDescriptor): String {
         return when (d.platform) {
             DevicePlatform.IOS -> {
                 if (dev.dockside.device.ios.Devicectl.isPhysical(d)) throw IllegalStateException("Apple's tools can't read the clipboard of a physical iPhone; they read a simulator's.")
@@ -494,21 +498,35 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
         manager.input(mirror = false) { session ->
             // Nobody waits any more: it must not change the field later.
             if (!done.isActive) return@input
-            try {
-                done.complete(press(session, key, host))
-            } catch (e: CancellationException) {
-                done.cancel(e)
-                throw e
-            } catch (e: Exception) {
-                done.complete(Edited(problem = e.message ?: e.toString()))
+            // A phone that only shows its screen must not be given the host's clipboard either.
+            if (!session.capabilities.interactive) {
+                done.complete(Edited(problem = "${session.device.name} does not take input from Dockside now."))
+                return@input
+            }
+            // A job of its own: it ends with its caller, and whatever ends it, the device's input goes on.
+            supervisorScope {
+                val step = async { press(session, key, host) }
+                done.invokeOnCompletion { step.cancel() }
+                try {
+                    done.complete(step.await())
+                } catch (e: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    done.complete(Edited(problem = NO_ANSWER))
+                } catch (e: Exception) {
+                    done.complete(Edited(problem = e.message ?: e.toString()))
+                }
             }
         }
         try {
-            return withTimeoutOrNull(EDIT_TIMEOUT) { done.await() } ?: Edited(problem = "The device did not answer.")
+            return withTimeoutOrNull(EDIT_TIMEOUT) { done.await() } ?: Edited(problem = NO_ANSWER)
         } finally {
             done.cancel()
         }
     }
+
+    /** The app and the clipboards are those of the device selected now, which must still be the one the key was pressed on. */
+    private fun checkShown(session: DeviceSession) =
+        check(DeviceManager.getInstance(ctx).session.value === session) { "${session.device.name} is not shown any more." }
 
     private suspend fun press(session: DeviceSession, key: EditKey, host: HostClipboard): Edited {
         when (key) {
@@ -520,10 +538,11 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
     }
 
     private suspend fun paste(session: DeviceSession, text: String): Edited {
+        checkShown(session)
         val ios = session.device.platform == DevicePlatform.IOS
         val own = ios && appCopies(text)
         // The clipboard of an Android phone, and of a few emulators, is out of reach: the text is typed.
-        val reached = own || (ios || emulatorOf(session.device) != null) && setClipboard(text)
+        val reached = own || (ios || emulatorOf(session.device) != null) && setClipboard(text, session.device)
         if (reached) session.edit(EditKey.PASTE) else session.key(KeyInput.Text(text))
         if (ios) delay(PASTE_WAIT)
         dev.dockside.testing.FlowRecorder.getInstance(ctx).onKey(KeyInput.Text(text))
@@ -533,19 +552,20 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
 
     private suspend fun copy(session: DeviceSession, key: EditKey, host: HostClipboard): Edited {
         // Fails for a phone, before anything is cut there.
-        val before = readClipboard()
+        val before = readClipboard(session.device)
         session.edit(key)
         note(if (key == EditKey.CUT) "Cut" else "Copied")
         val text = withTimeoutOrNull(COPY_WAIT) {
-            var now = readClipboard()
+            var now = readClipboard(session.device)
             while (now == before || now.isEmpty()) {
                 delay(100)
-                now = readClipboard()
+                now = readClipboard(session.device)
             }
             now
         }
             // The same text copied twice looks like no text selected, and the host's clipboard must not be lost to that.
             ?: return Edited(problem = "Its clipboard did not change: no text is selected, or it already held this one.")
+        checkShown(session)
         host.write(text)
         return Edited(copied = text.length)
     }
@@ -560,7 +580,9 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
         val answer = RuntimeBridge.getInstance(ctx).callAsync("copyText", buildJsonObject { put("text", text) }, timeoutMillis = 2_000)
         (answer as? JsonPrimitive)?.booleanOrNull == true
     } catch (e: CancellationException) {
-        throw e
+        // Its own time limit ends in one too.
+        currentCoroutineContext().ensureActive()
+        false
     } catch (e: Exception) {
         docksideLog().info("The app did not copy the text itself", e)
         false
@@ -625,6 +647,7 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
         /** iOS fetches the text after the shortcut: a key pressed at once would come before it. */
         private val PASTE_WAIT = 150.milliseconds
 
+        private const val NO_ANSWER = "The device did not answer."
         private const val PASTE_BY_HAND = "The text is on the device's clipboard. If it did not appear, hold the field and choose Paste: iOS lets only your own app, connected to Dockside, paste from here."
 
         /** For an app to put what it copied on the clipboard. */

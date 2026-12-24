@@ -173,7 +173,8 @@ and toolbar are new (a webview).
     many characters were `copied`, a `problem`, or neither after another shortcut that worked. The daemon asks for the
     clipboard (`editor.readClipboard`, `editor.writeClipboard`) when the shortcut has its turn, so ⌘V right after ⌘C
     pastes what was copied, and keys typed after it wait.
-  - extension: `dockside.editOnDevice`. Plugin: `DeviceEditAction`, with the IDE's keymap.
+  - extension: `dockside.editOnDevice`. The page holds touches back until the keys and shortcuts before them are answered
+    (`webview/device/inputOrder.ts`), as touches take the shorter way. Plugin: `DeviceEditAction`, with the IDE's keymap.
   - A test being recorded takes a paste as typed text; it does not record the other three.
 - [x] **Hardware buttons**: Home, Back, Recent apps, Lock, Volume up, Volume down, shown only when the session's
   `capabilities.buttons` has them.
