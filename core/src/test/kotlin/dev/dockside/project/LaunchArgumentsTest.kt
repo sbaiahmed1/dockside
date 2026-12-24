@@ -17,6 +17,12 @@ class LaunchArgumentsTest {
     }
 
     @Test
+    fun `a plain word is typed by what it looks like`() {
+        val typed = listOf("true", "False", "3", "-3", "0.5", "1.0E-7", "2e3", "007", "0612345678", "1.2.3", "99999999999999999999", "Ada").associateWith(LaunchArguments::typed)
+        assertEquals(mapOf("true" to true, "3" to 3L, "-3" to -3L, "0.5" to 0.5, "1.0E-7" to 1.0E-7, "2e3" to 2000.0), typed.filterValues { it !is String })
+    }
+
+    @Test
     fun `what cannot be passed is refused`() {
         for (json in listOf("[1]", "skip", """{"a": null}""", """{"a": {"b": 1}}""", """{"a b": 1}""", """{"-a": 1}""", """{"a;reboot": 1}""", """{"RCT_jsLocation": "x"}""")) {
             assertThrows(json, IllegalArgumentException::class.java) { LaunchArguments.parse(json) }

@@ -17,6 +17,7 @@ data class LaunchArguments(val values: Map<String, Any> = emptyMap()) {
         for ((name, value) in values) {
             require(NAME.matches(name)) { "\"$name\" cannot be the name of a launch argument: use letters, digits, dots, dashes and underscores, and begin with a letter." }
             require(name !in OURS) { "$name is set by Dockside, to point the app at its bundler." }
+            require(value !is Double || value.isFinite()) { "$name is too large a number." }
             require(value is String || value is Boolean || value is Long || value is Double) { "$name must be a text, a number, true or false." }
         }
     }
@@ -58,7 +59,7 @@ data class LaunchArguments(val values: Map<String, Any> = emptyMap()) {
         fun typed(word: String): Any = when {
             word == "true" || word == "false" -> word == "true"
             Regex("-?(0|[1-9][0-9]*)").matches(word) -> word.toLongOrNull() ?: word
-            Regex("-?[0-9]+\\.[0-9]+").matches(word) -> word.toDouble()
+            Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+([eE][-+]?[0-9]+)?|[eE][-+]?[0-9]+)").matches(word) -> word.toDouble().takeIf { it.isFinite() } ?: word
             else -> word
         }
     }
