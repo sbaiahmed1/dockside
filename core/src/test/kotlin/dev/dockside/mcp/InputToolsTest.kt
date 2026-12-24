@@ -89,12 +89,12 @@ class InputToolsTest {
         assertEquals("Held (0.5, 0.5) for 300 ms.", call("rn_tap", """{"x":0.5,"y":0.5,"hold_ms":300,"screen":false}"""))
         assertEquals(listOf("DOWN", "UP"), done)
         assertTrue("held", at[1] - at[0] >= 290_000_000)
-        for (hold in listOf(-1, 3001)) assertThrows(ToolError::class.java) { call("rn_tap", """{"x":0.5,"y":0.5,"hold_ms":$hold,"screen":false}""") }
+        for (hold in listOf("-1", "3001", "-0.5", "0.5")) assertThrows(ToolError::class.java) { call("rn_tap", """{"x":0.5,"y":0.5,"hold_ms":$hold,"screen":false}""") }
         assertEquals(2, done.size)
         runBlocking {
             val press = launch { DocksideTools.call(ctx, "rn_tap", Json.parseToJsonElement("""{"x":0.5,"y":0.5,"hold_ms":3000,"screen":false}""").jsonObject) }
             withTimeout(20.seconds) { while (done.size < 3) delay(5) }
-            press.cancelAndJoin()
+            withTimeout(2.seconds) { press.cancelAndJoin() }
         }
         assertEquals("also when it is stopped", listOf("DOWN", "UP", "DOWN", "UP"), done)
     }

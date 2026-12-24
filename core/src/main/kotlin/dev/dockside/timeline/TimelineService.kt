@@ -141,7 +141,8 @@ class TimelineService(private val ctx: DocksideContext) {
                 val title = when {
                     start.points.size > 1 -> "Pinch"
                     moved -> "Swipe $where → (%.2f, %.2f)".format(Locale.ROOT, point.x, point.y)
-                    now - at > 600 -> "Long press $where"
+                    // As React Native takes it.
+                    now - at >= 500 -> "Long press $where"
                     else -> "Tap $where"
                 }
                 record(TimelineEvent(at, Lane.INPUT, title, source.ifEmpty { null }, end = now))

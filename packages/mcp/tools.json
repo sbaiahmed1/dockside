@@ -122,7 +122,7 @@
                     },
                     "screenshot": {
                         "type": "boolean",
-                        "description": "Also take a picture while the finger is down (after 300 ms without hold_ms)",
+                        "description": "Also take a picture while the finger is down (after 300 ms without hold_ms). Not on a device driven through adb, such as a phone",
                         "default": false
                     },
                     "screen": {
