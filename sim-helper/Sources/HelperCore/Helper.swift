@@ -35,7 +35,7 @@ public final class SimulatorHelper {
     private let panels: Panels?
     private let panelQueue = DispatchQueue(label: "dev.dockside.panels")
     private var checking = false
-    /// Whether the frames of the panel that is lit arrive. Used on the panel queue.
+    /// Whether the panel that is lit is known, and its frames arrive. Used on the panel queue.
     private var capturing = false
     private var retryDelay = 1.0
     private var retrying = false
@@ -48,14 +48,22 @@ public final class SimulatorHelper {
 
     public func start() throws {
         let size = simulator.mainScreenSize
-        if let panel = panels?.active() {
+        if panels != nil { output.event(["event": "foldable"]) }
+        let panel = panels?.active()
+        if let panel {
             simulator.screenID = panel.id
             panelShown(panel)
         }
         try startFrames()
-        capturing = true
         if panels != nil {
-            try simulator.watchScreens(on: panelQueue) { [weak self] in self?.otherPanelChanged() }
+            panelQueue.sync {
+                capturing = panel != nil
+                if !capturing { retry() }
+            }
+            do { try simulator.watchScreens(on: panelQueue) { [weak self] in self?.otherPanelChanged() } } catch {
+                Log.info("The screens cannot be watched, so they are looked at every \(Int(Self.lookInterval)) seconds: \(error)")
+                panelQueue.async { [weak self] in self?.look() }
+            }
         }
         output.event([
             "event": "ready",
@@ -95,6 +103,17 @@ public final class SimulatorHelper {
         }
     }
 
+    private static let lookInterval = 5.0
+
+    /// Follows the panel without being told when it changes.
+    private func look() {
+        panelQueue.asyncAfter(deadline: .now() + Self.lookInterval) { [weak self] in
+            guard let self else { return }
+            self.followPanel()
+            self.look()
+        }
+    }
+
     /// Shows the panel that is lit, on the panel queue.
     @discardableResult private func followPanel() -> Panels.Panel? {
         guard let panel = panels?.active() else { return nil }
@@ -121,7 +140,7 @@ public final class SimulatorHelper {
         return panel
     }
 
-    /// Nothing else would try again: the panel that is lit is not watched.
+    /// Nothing else would try again: only the panel that is dark is watched.
     private func retry() {
         if retrying { return }
         retrying = true

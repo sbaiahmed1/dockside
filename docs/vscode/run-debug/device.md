@@ -79,7 +79,7 @@ and toolbar are new (a webview).
 | `device.captureFull` | request | `{ session: string }` → `{ jpegBase64: string, rotation: number }` |
 | `device/list` | event | `{ devices: DeviceDescriptor[], problems: string[] }` |
 | `device/selected` | event | `{ device: DeviceDescriptor \| null, session: string \| null }` |
-| `device/session` | event | `{ session: { device: DeviceDescriptor, state: "STARTING"\|"STREAMING"\|"FAILED"\|"CLOSED", message?: string, capabilities: SessionCapabilities, unfolded?: boolean } \| null }` (`unfolded` only for a phone that folds) |
+| `device/session` | event | `{ session?: { device: DeviceDescriptor, state: "starting"\|"streaming"\|"failed"\|"closed", message?: string, capabilities: SessionCapabilities, unfolded?: boolean } }` (no `session` when none is open; `unfolded` only for a phone that folds) |
 | `device/activity` | event | `{ text: string \| null }` ("Booting iPhone 17 Pro…") |
 | `device/frame` | binary frame (frame WebSocket) | header `{ session, seq, width, height, rotation }` + JPEG bytes |
 
