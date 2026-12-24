@@ -78,7 +78,7 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
         val file = clean(path).ifEmpty { throw Unreadable("Name a file.") }
         val app = app()
         if (from != null && from != app.source) throw Unreadable("$file was listed for another device or app. Refresh to see the files of this one.")
-        val to = target?.toPath()?.toAbsolutePath() ?: opened.value.resolve(app.device.id.replace(UNSAFE, "_")).resolve(app.id).resolve(file).also { Files.createDirectories(it.parent) }
+        val to = target?.toPath()?.toAbsolutePath() ?: opened.value.resolve(folderOf(app.source)).resolve(file).also { Files.createDirectories(it.parent) }
         // Beside its place first: one that fails halfway leaves what was there.
         val part = to.resolveSibling(".${to.fileName}.${System.nanoTime()}.part")
         try {
@@ -190,7 +190,8 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
         private const val RECORD = '\u001e'
         private const val STAT = "$RECORD%F|%s|%Y|%n"
 
-        private val UNSAFE = Regex("[^A-Za-z0-9._-]")
+        /** The name of a folder for [source] alone: no other has it, and it leads nowhere else. */
+        internal fun folderOf(source: String) = "of-" + java.net.URLEncoder.encode(source, Charsets.UTF_8)
 
         internal fun isPackage(id: String) = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)*").matches(id)
 
