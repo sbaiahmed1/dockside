@@ -319,7 +319,7 @@ object FlowYaml {
     /** [text] with each `{{secret:NAME}}`, as agents and the screen name a secret, as a [VARIABLE], which Maestro can be given. */
     fun withVariables(text: String): String = SECRET.replace(text) { "\${${it.groupValues[1]}}" }
 
-    private val KEY = Regex("""^"?([A-Za-z]+)"?\s*:(?=\s|$)""")
+    private val KEY = Regex("""^"?([A-Za-z][A-Za-z0-9._-]*)"?\s*:(?=\s|$)""")
 
     // ---- Writing ----
 

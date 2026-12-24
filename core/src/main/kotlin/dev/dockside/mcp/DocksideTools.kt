@@ -687,7 +687,7 @@ object DocksideTools {
         tool("rn_run_app", "Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.",
             bool("rebuild", "Force a native rebuild", false),
             str("flavor", "Flavour to run (a name from rn_flavors, e.g. int); empty for the one chosen in the IDE", ""),
-            str("arguments", "JSON object of what to start the app with, such as {\"skipOnboarding\": true, \"user\": \"ada\"}; kept when it is restarted, until the next run. iOS gets them as -name value, Android as extras of its intent: the app has to read them. A text may hold {{secret:NAME}}", "")) { ctx, args ->
+            str("arguments", "JSON object of what to start the app with, such as {\"skipOnboarding\": true, \"user\": \"ada\"}; kept when it is restarted, until the next run. iOS gets them as -name value, Android as extras of its intent: the app has to read them. A text may hold {{secret:NAME}}, whose value answers hide unless it is shorter than 4 characters (6 inside a longer word or number)", "")) { ctx, args ->
             val arguments = try {
                 dev.dockside.project.LaunchArguments.parse(args.string("arguments")).map { Secrets.of(ctx).fill(it) }
             } catch (e: IllegalArgumentException) {

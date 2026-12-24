@@ -83,7 +83,7 @@ class Adb(private val sdk: AndroidSdk, val serial: String) {
             // A nested class has a `$` in its name.
             val started = shell("am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", *extras.toTypedArray(), "-n", AdbShell.quote(activity))
             // `am` says so in its output, and older ones do not fail.
-            if (!started.ok || "Error" in started.stdout + started.stderr) throw IllegalStateException("Could not start $packageName: ${(started.stderr + started.stdout).trim()}")
+            if (!started.ok || Regex("(?m)^Error").containsMatchIn(started.stdout + "\n" + started.stderr)) throw IllegalStateException("Could not start $packageName: ${(started.stderr + started.stdout).trim()}")
             return
         }
         shell("monkey", "-p", packageName, "-c", "android.intent.category.LAUNCHER", "1").orThrow(cmd("monkey", packageName))

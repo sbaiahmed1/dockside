@@ -65,7 +65,7 @@ class AppRunner(private val ctx: DocksideContext) {
         return scope.launch(Dispatchers.IO) {
             this@AppRunner.arguments = arguments
             try {
-                runPipeline(forceRebuild)
+                runPipeline(forceRebuild, arguments)
             } catch (e: CancellationException) {
                 _state.value = RunState.Idle
                 throw e
@@ -82,7 +82,7 @@ class AppRunner(private val ctx: DocksideContext) {
         _state.value = RunState.Idle
     }
 
-    private suspend fun runPipeline(forceRebuild: Boolean) {
+    private suspend fun runPipeline(forceRebuild: Boolean, arguments: LaunchArguments) {
         _state.value = RunState.Working("Looking for the React Native app…")
         val app = RnProjectDetector.detect(ctx)
             ?: throw IllegalStateException("No React Native app found in this project. Set its folder in Settings | Tools | Dockside.")
@@ -132,14 +132,14 @@ class AppRunner(private val ctx: DocksideContext) {
             // Relaunch even when the CLI already did, so the app is pointed at our bundler's port.
             if (appId != null) {
                 _state.value = RunState.Working("Launching $appId…")
-                launch(device, appId, port)
+                launch(device, appId, port, arguments)
             }
         } else {
             _buildNote.value = "${java.time.LocalTime.now().withNano(0)}  No native build needed: the app installed on ${device.name} " +
                 "was built from the same native code (fingerprint ${fingerprint?.take(12)}). JavaScript changes load from the bundler.\n" +
                 "Use Rebuild and Run to force a build."
             _state.value = RunState.Working("Launching ${appId}…")
-            launch(device, appId!!, port)
+            launch(device, appId!!, port, arguments)
         }
         _state.value = RunState.Launched(device, appId)
         if (device.platform == DevicePlatform.ANDROID) keepReverseTunnel(device, port)
@@ -316,13 +316,19 @@ class AppRunner(private val ctx: DocksideContext) {
     /** When Dockside last launched the app on the device [id], 0 before. */
     fun launchedAt(id: String): Long = launches[id] ?: 0
 
-    private suspend fun launch(device: DeviceDescriptor, appId: String, port: Int) {
+    private suspend fun launch(device: DeviceDescriptor, appId: String, port: Int, arguments: LaunchArguments) {
         launchedAt = 0
-        start(device, appId, port)
+        try {
+            start(device, appId, port, arguments)
+        } catch (e: dev.dockside.util.Cli.CliException) {
+            // Its message is the whole command, with what may be a secret in the arguments.
+            if (arguments.values.isEmpty()) throw e
+            throw IllegalStateException("Could not start $appId on ${device.name} (exit code ${e.result.exitCode}).")
+        }
         if (launchedAt > 0) launches[device.id] = launchedAt
     }
 
-    private suspend fun start(device: DeviceDescriptor, appId: String, port: Int) {
+    private suspend fun start(device: DeviceDescriptor, appId: String, port: Int, arguments: LaunchArguments) {
         when (device.platform) {
             DevicePlatform.IOS -> if (dev.dockside.device.ios.Devicectl.isPhysical(device)) {
                 // A device reaches the bundler at this Mac's address on the network. The bundler was checked
@@ -403,7 +409,7 @@ class AppRunner(private val ctx: DocksideContext) {
         this.arguments = arguments
         withContext(Dispatchers.IO) {
             if (launched.device.platform == DevicePlatform.IOS && !dev.dockside.device.ios.Devicectl.isPhysical(launched.device)) runCatching { Simctl.terminate(launched.device.id, appId) }
-            launch(launched.device, appId, port)
+            launch(launched.device, appId, port, arguments)
         }
         return true
     }
