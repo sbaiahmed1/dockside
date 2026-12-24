@@ -33,6 +33,8 @@ import io.grpc.stub.StreamObserver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.image.BufferedImage
@@ -209,16 +211,15 @@ class EmulatorGrpcSession(
         Unit
     }
 
+    /** One key or text at a time: another key must not land between two pieces of a long text. */
+    private val typing = Mutex()
+
     override suspend fun key(input: KeyInput) = withContext(Dispatchers.IO) {
-        val events = when (input) {
-            is KeyInput.Special -> listOf(KeyboardEvent.newBuilder()
-                .setEventType(KeyboardEvent.KeyEventType.keypress)
-                .setKey(input.key.domKey))
-            is KeyInput.Text -> pieces(input.text).map { KeyboardEvent.newBuilder().setText(it) }
-        }
-        for ((i, event) in events.withIndex()) {
-            if (i > 0) delay(PIECE_GAP_MS)
-            blocking.sendKey(event.build())
+        typing.withLock {
+            when (input) {
+                is KeyInput.Special -> blocking.sendKey(KeyboardEvent.newBuilder().setEventType(KeyboardEvent.KeyEventType.keypress).setKey(input.key.domKey).build())
+                is KeyInput.Text -> typePieces(input.text) { blocking.sendKey(KeyboardEvent.newBuilder().setText(it).build()) }
+            }
         }
         Unit
     }
@@ -314,13 +315,26 @@ private const val MAX_PRESSES = 12
  */
 private const val PIECE_GAP_MS = 110L
 
+/** Sends [text] in [pieces], with time in between to type each. One that no key types takes none. */
+internal suspend fun typePieces(text: String, send: suspend (String) -> Unit) {
+    var busy = false
+    for (piece in pieces(text)) {
+        if (busy) delay(PIECE_GAP_MS)
+        send(piece)
+        busy = piece.codePointAt(0) <= LAST_KEY
+    }
+}
+
+/** The last character that a key of the emulator types; those after it, such as é, it ignores. */
+private const val LAST_KEY = 0x7E
+
 /** [text] in pieces that the emulator types, in order. What no key types is on its own: it would take its neighbours with it. */
 internal fun pieces(text: String): List<String> {
     val pieces = mutableListOf<StringBuilder>()
     var left = 0
     for (code in text.codePoints()) {
         val presses = when {
-            code > 0x7E -> MAX_PRESSES
+            code > LAST_KEY -> MAX_PRESSES
             code.toChar().isUpperCase() || code.toChar() in "~!@#$%^&*()_+{}|:\"<>?" -> 2
             else -> 1
         }
