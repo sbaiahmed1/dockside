@@ -422,8 +422,8 @@ object DocksideTools {
         if (!it.capabilities.interactive) throw ToolError("${it.device.name} is shown view only: Dockside cannot tap or type on it.")
     }
 
-    /** A finger down for [ms], then [pressed] while it still is. It goes up whatever happens. */
-    private suspend fun tap(ctx: DocksideContext, point: TouchPoint, ms: Long = TAP_MS, pressed: suspend () -> Unit = {}) {
+    /** A finger down for [ms], then [pressed], which must be quick, while it still is. It goes up whatever happens. */
+    private suspend fun tap(ctx: DocksideContext, point: TouchPoint, ms: Long = TAP_MS, held: Boolean = false, pressed: () -> Unit = {}) {
         val session = requireInput(ctx)
         val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
         try {
@@ -432,9 +432,14 @@ object DocksideTools {
             pressed()
         } finally {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                TouchEvent(TouchPhase.UP, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
+                TouchEvent(TouchPhase.UP, listOf(point), held = held).also { session.touch(it); timeline.onTouch(it, "agent") }
             }
         }
+    }
+
+    private fun pictureAt(file: java.io.File): ToolOutput {
+        val image = javax.imageio.ImageIO.read(file)
+        return ToolOutput("${file.absolutePath} (${image.width}x${image.height})", file)
     }
 
     internal fun requireApp(ctx: DocksideContext) {
@@ -523,9 +528,7 @@ object DocksideTools {
 
         DocksideTool("rn_screenshot", "Saves a PNG screenshot of the device screen and returns its path (open the file to see it).", emptyList()) { ctx, _ ->
             requireSession(ctx)
-            val file = RecordingService.getInstance(ctx).screenshot()
-            val image = javax.imageio.ImageIO.read(file)
-            ToolOutput("${file.absolutePath} (${image.width}x${image.height})", file)
+            pictureAt(RecordingService.getInstance(ctx).screenshot())
         },
 
         DocksideTool("rn_screen_compare", "Compares the device's screen with a picture of it saved earlier under a name, and says which texts changed, moved, appeared or went, and which parts look different, with a picture that outlines them. Save one before you change something, to see that nothing else moved. " +
@@ -545,16 +548,18 @@ object DocksideTools {
             }
             var shot: ToolOutput? = null
             var failed: String? = null
-            tap(ctx, TouchPoint(x, y), if (hold > 0) hold.toLong() else if (picture) PRESSED_MS else TAP_MS) {
-                if (picture) try {
-                    shot = call(ctx, "rn_screenshot", JsonObject(emptyMap()))
+            val ms = if (hold > 0) hold.toLong() else if (picture) PRESSED_MS else TAP_MS
+            if (picture) RecordingService.getInstance(ctx).Moment().use { moment ->
+                tap(ctx, TouchPoint(x, y), ms, held = hold > 0) { moment.take() }
+                try {
+                    shot = pictureAt(moment.save())
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     // It is tapped all the same.
                     failed = e.message ?: e.javaClass.simpleName
                 }
-            }
+            } else tap(ctx, TouchPoint(x, y), ms, held = hold > 0)
             val done = if (hold > 0) "Held ($x, $y) for $hold ms." else "Tapped ($x, $y)."
             ToolOutput(done + shot?.let { " While pressed: ${it.text}" }.orEmpty() + failed?.let { " No picture: $it" }.orEmpty(), shot?.image)
         },

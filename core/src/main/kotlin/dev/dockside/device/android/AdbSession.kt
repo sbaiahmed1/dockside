@@ -102,13 +102,8 @@ class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val ad
                     send("input motionevent UP $x $y")
                     return
                 }
-                val held = (System.currentTimeMillis() - downAt).coerceIn(50, 3000)
-                if (kotlin.math.hypot((x - sx).toDouble(), (y - sy).toDouble()) < MOVE_SLOP && held < 500) {
-                    send("input tap $sx $sy")
-                } else {
-                    // A long press, or a swipe on Android 10 and older.
-                    send("input swipe $sx $sy $x $y $held")
-                }
+                val held = (System.currentTimeMillis() - downAt).coerceIn(if (event.held) 1 else 50, 3000)
+                send(press(sx, sy, x, y, held, exact = event.held))
             }
         }
     }
@@ -164,6 +159,14 @@ class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val ad
     companion object {
         /** Pixels a press may move and still be a tap. */
         private const val MOVE_SLOP = 20
+
+        /**
+         * A press from one point to another, in pixels. `input tap` lifts the finger at once, so a long press, one that is to
+         * last [exact]ly [ms], and a swipe on Android 10 and older are a swipe.
+         */
+        internal fun press(fromX: Int, fromY: Int, toX: Int, toY: Int, ms: Long, exact: Boolean): String =
+            if (!exact && ms < 500 && kotlin.math.hypot((toX - fromX).toDouble(), (toY - fromY).toDouble()) < MOVE_SLOP) "input tap $fromX $fromY"
+            else "input swipe $fromX $fromY $toX $toY $ms"
 
         private val KEYCODES = mapOf(
             SpecialKey.ENTER to "KEYCODE_ENTER", SpecialKey.BACKSPACE to "KEYCODE_DEL", SpecialKey.DELETE to "KEYCODE_FORWARD_DEL",
