@@ -52,6 +52,24 @@ class TextChangesTest {
     }
 
     @Test
+    fun `a reworded text does not hide the others that look different`() {
+        val before = listOf(item("Card", 0.05, height = 0.9), item("Pay", 0.2), item("Terms", 0.4))
+        val now = listOf(before[0], item("Pay now", 0.2), before[2])
+        assertEquals(listOf("changed: \"Pay\" is now \"Pay now\" at 0.300,0.220", "looks different: \"Terms\" at 0.300,0.420"), changes(before, now, NormalizedRect(0.0, 0.0, 1.0, 1.0)))
+    }
+
+    @Test
+    fun `what changes by itself is paired, and not told`() {
+        val before = listOf(item("0:01", 0.2), item("Pay", 0.4))
+        val now = listOf(item("0:09", 0.2), item("Pay", 0.4), item("New", 0.22, x = 0.6, width = 0.1))
+        fun told(moved: (ScreenTextItem) -> Boolean, moves: (ScreenTextItem) -> Boolean) = TextChanges.describe(before, now, emptyList(), 0.07, moved = moved, moves = moves)
+        val new = listOf("appeared: \"New\" at 0.650,0.240")
+        assertEquals(new, told({ it.text == "0:01" }, { false }))
+        assertEquals(new, told({ false }, { it.text == "0:09" }))
+        assertEquals("changed: \"0:01\" is now \"0:09\" at 0.300,0.220", told({ false }, { false }).first())
+    }
+
+    @Test
     fun `a change that no text explains is said to be one of looks, or of no text`() {
         val same = listOf(item("Card", 0.2, height = 0.3), item("Price", 0.3), item("Footer", 0.9))
         assertEquals(listOf("looks different: \"Price\" at 0.300,0.320", "no text there: 0.500,0.750 size 0.200x0.100"),
