@@ -25,6 +25,17 @@ BOOL TNDTry(NS_NOESCAPE void (^block)(void), NSError *_Nullable *_Nullable error
 @property (nonatomic, readonly) float mainScreenScale;
 @property (nonatomic, readonly) NSString *coreSimulatorVersion;
 
+/// The screen IDs of the panels built into the device: two for a foldable, else one, or none when they are not known.
+@property (nonatomic, readonly) NSArray<NSNumber *> *panelIDs;
+/// The panel whose frames are delivered from the next start on; 0 for the main display.
+@property (atomic) uint32_t screenID;
+
+/// Calls `changed` when a panel other than `screenID` presents a frame.
+- (BOOL)watchScreensOnQueue:(dispatch_queue_t)queue
+                    changed:(void (^)(void))changed
+                      error:(NSError *_Nullable *_Nullable)error;
+- (void)stopWatchingScreens;
+
 /// Starts delivering frames of the main display. `frame` is called once per presented frame with the
 /// current framebuffer surface (which may change identity, e.g. after a display remount).
 /// Returns NO if no display could be found.

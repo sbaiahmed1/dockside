@@ -30,16 +30,26 @@ public final class SimulatorHelper {
     private var vendor: DTUHIDConnection?
 
     private let keyboard: SimulatorKeyboard
+    /// Of a foldable, which has two; nil for any other device.
+    private let panels: Panels?
+    private let panelQueue = DispatchQueue(label: "dev.dockside.panels")
+    private var checking = false
 
-    public init(simulator: TNDSimulator, keyboard: SimulatorKeyboard) {
+    public init(simulator: TNDSimulator, keyboard: SimulatorKeyboard, panels: Panels? = nil) {
         self.simulator = simulator
         self.keyboard = keyboard
+        self.panels = panels
     }
 
     public func start() throws {
         let size = simulator.mainScreenSize
-        try simulator.startFrames(on: frameQueue) { [weak self] surface in
-            self?.frameArrived(surface)
+        if let panel = panels?.active() {
+            simulator.screenID = panel.id
+            panelShown(panel)
+        }
+        try startFrames()
+        if panels != nil {
+            try simulator.watchScreens(on: panelQueue) { [weak self] in self?.otherPanelChanged() }
         }
         output.event([
             "event": "ready",
@@ -62,7 +72,79 @@ public final class SimulatorHelper {
         }
     }
 
+    // MARK: Panels
+
+    private func panelShown(_ panel: Panels.Panel) {
+        output.event(["event": "panel", "screen": panel.id, "inner": panel.inner])
+    }
+
+    /// The panel that is dark sends no frames: one from it means that the phone was folded, here or elsewhere.
+    private func otherPanelChanged() {
+        if checking { return }
+        checking = true
+        panelQueue.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self else { return }
+            self.checking = false
+            self.followPanel()
+        }
+    }
+
+    /// Shows the panel that is lit, on the panel queue.
+    @discardableResult private func followPanel() -> Panels.Panel? {
+        guard let panel = panels?.active() else { return nil }
+        if panel.id != simulator.screenID {
+            frameQueue.sync {
+                simulator.stopFrames()
+                simulator.screenID = panel.id
+                panelShown(panel)
+                do { try startFrames() } catch { output.event(["event": "error", "message": "The other screen cannot be shown: \(error)"]) }
+            }
+        }
+        return panel
+    }
+
+    /// Whether the panel that belongs to [angle] is lit, waiting for it a moment.
+    private func settled(at angle: Double, within seconds: Double) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        repeat {
+            let panel = panelQueue.sync { followPanel() }
+            if let panel, Panels.fits(angle: angle, inner: panel.inner) { return true }
+            Thread.sleep(forTimeInterval: 0.1)
+        } while Date() < deadline
+        return false
+    }
+
+    private func fold(to angle: Double) throws {
+        guard panels != nil else { throw HelperError("This device does not fold.") }
+        func turn(_ degrees: Double) throws {
+            if let message = DTUHIDMessages.hinge(degrees) { try vendorConnection().send(message) }
+        }
+        try turn(angle)
+        // Which panel comes in between is up to iOS: give it the time to change.
+        if Panels.nudge(angle) == nil { Thread.sleep(forTimeInterval: 1) }
+        // iOS keeps the panel it shows when the hinge had just stopped half way: move it back a little and again.
+        if !settled(at: angle, within: 1.5), let back = Panels.nudge(angle) {
+            try turn(back)
+            Thread.sleep(forTimeInterval: 0.5)
+            try turn(angle)
+            if !settled(at: angle, within: 3) { throw HelperError("The phone did not change to its other screen.") }
+        }
+    }
+
+    private func vendorConnection() throws -> DTUHIDConnection {
+        if let vendor { return vendor }
+        let connection = try DTUHIDConnection.connect(simulator: simulator, service: DTUHIDService.vendorDefined, attempts: 1)
+        vendor = connection
+        return connection
+    }
+
     // MARK: Frames
+
+    private func startFrames() throws {
+        try simulator.startFrames(on: frameQueue) { [weak self] surface in
+            self?.frameArrived(surface)
+        }
+    }
 
     private func frameArrived(_ surface: IOSurfaceRef) {
         // The framebuffer is updated in place: the image is made when the frame is encoded.
@@ -96,7 +178,7 @@ public final class SimulatorHelper {
             case .up: .end
             }
             let second = points.count > 1 ? (points[1].x, points[1].y) : nil
-            digitizer.send(DTUHIDMessages.digitizer((first.x, first.y), second, phase: mapped))
+            digitizer.send(DTUHIDMessages.digitizer((first.x, first.y), second, phase: mapped, target: panels == nil ? 0 : UInt64(simulator.screenID)))
         case let .key(usage, down):
             digitizer.send(DTUHIDMessages.keyboard(usage: usage, state: down ? .down : .up))
         case let .keyPress(usage, shift):
@@ -160,11 +242,8 @@ public final class SimulatorHelper {
                 }
             }
             do {
-                if vendor == nil {
-                    vendor = try DTUHIDConnection.connect(simulator: simulator, service: DTUHIDService.vendorDefined, attempts: 1)
-                }
                 if let message = DTUHIDMessages.orientation(value) {
-                    vendor?.send(message)
+                    try vendorConnection().send(message)
                     applied = true
                 }
             } catch {
@@ -175,12 +254,20 @@ public final class SimulatorHelper {
             } else {
                 output.event(["event": "error", "message": "Rotation is unavailable: \(failures.joined(separator: "; "))"])
             }
+        case let .hinge(angle):
+            do {
+                try fold(to: angle)
+                output.event(["event": "hinge", "angle": angle])
+            } catch {
+                output.event(["event": "hinge", "angle": angle, "problem": "\(error)"])
+            }
         case .maxSize, .quality:
             break
         }
     }
 
     public func stop() {
+        simulator.stopWatchingScreens()
         simulator.stopFrames()
         digitizer?.cancel()
         vendor?.cancel()

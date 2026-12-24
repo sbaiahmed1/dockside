@@ -41,6 +41,7 @@ class InputToolsTest {
     private var clears = true
     private var interactive = true
     private var most: Int? = null
+    private val folds = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
 
     @After
     fun close() = ctx.close()
@@ -61,6 +62,8 @@ class InputToolsTest {
         override suspend fun phone(event: dev.dockside.device.PhoneEvent) { if (clears) done += "$event" else super.phone(event) }
         override suspend fun button(button: HardwareButton) {}
         override suspend fun rotate(orientation: Orientation) {}
+        override val unfolded get() = folds
+        override suspend fun fold(angle: Int) { if (angle == 1) throw IllegalStateException("It is stuck."); done += "fold $angle"; folds.value = angle >= 90 }
     }
 
     init {
@@ -188,6 +191,19 @@ class InputToolsTest {
         clears = false
         assertThrows("a device that has none", ToolError::class.java) { call("rn_phone", """{"action":"call"}""") }
         assertEquals(3, done.size)
+    }
+
+    @Test
+    fun `folds a phone that does`() {
+        assertThrows("it does not", ToolError::class.java) { call("rn_fold", """{"to":"open"}""") }
+        folds.value = false
+        assertEquals("The hinge of Phone is at 180°. It shows its inner screen.", call("rn_fold", """{"to":"open"}"""))
+        assertEquals("The hinge of Phone is at 0°. It shows its outer screen.", call("rn_fold", """{"to":"Closed"}"""))
+        call("rn_fold", """{"to":"half-open"}""")
+        call("rn_fold", """{"to":"120"}""")
+        assertEquals(listOf("fold 180", "fold 0", "fold 90", "fold 120"), done)
+        for (to in listOf("", "181", "-1", "ajar")) assertThrows(to, ToolError::class.java) { call("rn_fold", """{"to":"$to"}""") }
+        assertEquals("Could not fold Phone: It is stuck.", assertThrows(ToolError::class.java) { call("rn_fold", """{"to":"1"}""") }.message)
     }
 
     @Test

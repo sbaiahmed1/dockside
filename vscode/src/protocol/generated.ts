@@ -926,6 +926,10 @@ export interface FlowsDir {
   dir?: string;
 }
 
+export interface Fold {
+  angle: number;
+}
+
 export interface FollowStatus {
   text?: string;
 }
@@ -1898,6 +1902,7 @@ export interface Session {
   state: SessionState;
   message?: string;
   capabilities: SessionCapabilities;
+  unfolded?: boolean;
 }
 
 export interface SessionCapabilities {
@@ -2335,6 +2340,7 @@ export interface Requests {
   "device.key": { params: KeyPress; result: Empty };
   "device.button": { params: ButtonPress; result: Empty };
   "device.rotate": { params: Rotate; result: Empty };
+  "device.fold": { params: Fold; result: Empty };
   "device.setViewport": { params: Viewport; result: Empty };
   "device.setPanelVisible": { params: PanelVisible; result: Empty };
   "device.startMirror": { params: DeviceId; result: Empty };

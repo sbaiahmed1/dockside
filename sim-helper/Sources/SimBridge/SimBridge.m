@@ -24,6 +24,9 @@
 - (id)ioPorts;
 - (id)descriptor;
 - (unsigned short)displayClass;
+- (id)screenProperties;
+- (unsigned int)screenID;
+- (unsigned int)uiOrientation;
 - (id)framebufferSurface;
 - (id)ioSurface;
 - (void)registerScreenCallbacksWithUUID:(NSUUID *)uuid
@@ -72,6 +75,8 @@ static id TNDGuardedValue(id (^block)(void)) {
 @property (nonatomic, strong) id device;
 @property (nonatomic, strong, nullable) id display;
 @property (nonatomic, strong, nullable) NSUUID *callbackToken;
+/// What is watched by [watchScreensOnQueue:changed:error:], with the token of each.
+@property (nonatomic, strong, nullable) NSArray<NSArray *> *watched;
 @property (nonatomic, assign) BOOL usesScreenCallbacks;
 @property (nonatomic, strong, nullable) dispatch_source_t pollTimer;
 @property (nonatomic, readwrite) NSString *coreSimulatorVersion;
@@ -129,6 +134,7 @@ static id TNDGuardedValue(id (^block)(void)) {
 
 - (void)dealloc {
     [self stopFrames];
+    [self stopWatchingScreens];
     if (_currentSurface) CFRelease(_currentSurface);
 }
 
@@ -152,10 +158,85 @@ static id TNDGuardedValue(id (^block)(void)) {
     return scale;
 }
 
+#pragma mark Panels
+
+static uint32_t TNDScreenID(id display) {
+    __block uint32_t number = 0;
+    TNDTry(^{
+        if ([display respondsToSelector:@selector(screenProperties)]) number = [[display screenProperties] screenID];
+    }, nil);
+    return number;
+}
+
+/// The IO port descriptors of the device's own displays (display class 0) that have a screen ID.
+- (NSArray *)panels {
+    NSMutableArray *found = [NSMutableArray array];
+    TNDTry(^{
+        for (id port in [[self.device io] ioPorts]) {
+            id descriptor = [port descriptor];
+            if (![descriptor respondsToSelector:@selector(framebufferSurface)] || ![descriptor respondsToSelector:@selector(state)]) continue;
+            id state = TNDGuardedValue(^id { return [descriptor performSelector:@selector(state)]; });
+            if (state && [state respondsToSelector:@selector(displayClass)] && [state displayClass] == 0 && TNDScreenID(descriptor) != 0) {
+                [found addObject:descriptor];
+            }
+        }
+    }, nil);
+    return found;
+}
+
+- (NSArray<NSNumber *> *)panelIDs {
+    NSMutableArray *ids = [NSMutableArray array];
+    for (id panel in [self panels]) [ids addObject:@(TNDScreenID(panel))];
+    return ids;
+}
+
+/// Whether a foldable shows its interface in landscape. Its apps then still give the frame they have in portrait as their own.
+- (BOOL)foldableInLandscape {
+    NSArray *panels = [self panels];
+    if (panels.count < 2) return NO;
+    __block unsigned int orientation = 0;
+    TNDTry(^{ orientation = [[panels.firstObject screenProperties] uiOrientation]; }, nil);
+    return orientation == 3 || orientation == 4;
+}
+
+- (BOOL)watchScreensOnQueue:(dispatch_queue_t)queue changed:(void (^)(void))changed error:(NSError **)error {
+    [self stopWatchingScreens];
+    NSMutableArray *watched = [NSMutableArray array];
+    __weak TNDSimulator *weakSelf = self;
+    for (id panel in [self panels]) {
+        uint32_t number = TNDScreenID(panel);
+        NSUUID *token = [NSUUID UUID];
+        BOOL registered = TNDTry(^{
+            [panel registerScreenCallbacksWithUUID:token
+                                     callbackQueue:queue
+                                     frameCallback:^{ if (weakSelf && weakSelf.screenID != number) changed(); }
+                           surfacesChangedCallback:^(id framebuffer, id masked) {}
+                         propertiesChangedCallback:^(id properties) {}];
+        }, error);
+        if (!registered) {
+            self.watched = watched;
+            [self stopWatchingScreens];
+            return NO;
+        }
+        [watched addObject:@[panel, token]];
+    }
+    self.watched = watched;
+    return YES;
+}
+
+- (void)stopWatchingScreens {
+    for (NSArray *pair in self.watched) TNDTry(^{ [pair[0] unregisterScreenCallbacksWithUUID:pair[1]]; }, nil);
+    self.watched = nil;
+}
+
 #pragma mark Frames
 
-/// The main display's IO port descriptor: display class 0, or the first renderable display.
+/// The IO port descriptor of the panel `screenID`, else of the main display: display class 0, or the first renderable display.
 - (nullable id)findMainDisplay:(NSError **)error {
+    uint32_t wanted = self.screenID;
+    if (wanted != 0) {
+        for (id panel in [self panels]) if (TNDScreenID(panel) == wanted) return panel;
+    }
     __block id main = nil;
     __block id fallback = nil;
     BOOL ok = TNDTry(^{
@@ -213,6 +294,7 @@ static id TNDGuardedValue(id (^block)(void)) {
     id display = [self findMainDisplay:error];
     if (!display) return NO;
     self.display = display;
+    [self setSurface:nil];
     NSUUID *token = [NSUUID UUID];
     self.callbackToken = token;
 
@@ -433,6 +515,7 @@ static NSString *TNDString(id value) {
     }
     NSMutableArray<NSDictionary *> *elements = [NSMutableArray array];
     __block NSError *inner = nil;
+    BOOL landscape = [self foldableInLandscape];
     BOOL ok = TNDTry(^{
         TNDAccessibilityDelegate *delegate = [[TNDAccessibilityDelegate alloc] init];
         delegate.device = self.device;
@@ -452,6 +535,7 @@ static NSString *TNDString(id value) {
             if (!element || depth > 60 || elements.count > 2000) return;
             [[element translation] setBridgeDelegateToken:token];
             CGRect frame = [element accessibilityFrame];
+            if (landscape && depth == 0 && frame.size.width < frame.size.height) frame.size = CGSizeMake(frame.size.height, frame.size.width);
             NSString *role = TNDString([element accessibilityRole]);
             NSString *label = TNDString([element accessibilityLabel]);
             NSString *key = [NSString stringWithFormat:@"%@|%@|%.0f,%.0f,%.0f,%.0f", role, label, frame.origin.x, frame.origin.y, frame.size.width, frame.size.height];

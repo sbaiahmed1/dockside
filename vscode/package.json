@@ -115,6 +115,12 @@
         "icon": "$(mute)"
       },
       {
+        "command": "dockside.foldDevice",
+        "title": "Fold Device…",
+        "category": "Dockside",
+        "icon": "$(fold)"
+      },
+      {
         "command": "dockside.rotateDevice",
         "title": "Rotate Device",
         "category": "Dockside",
@@ -1071,6 +1077,10 @@
         },
         {
           "command": "dockside.volumeDown",
+          "when": "dockside.deviceRunning"
+        },
+        {
+          "command": "dockside.foldDevice",
           "when": "dockside.deviceRunning"
         },
         {

@@ -70,7 +70,7 @@ the running app, Xcode and the Android SDK, each with what to do when it is miss
 ## Tools that are not listed, and scripts
 
 Every tool in an agent's list takes up some of its context, so the ones seldom needed are left out: `rn_translations`,
-`rn_app_size`, `rn_release_checks`, `rn_memory`, `rn_send_push`, `rn_phone`, `rn_send_file`, `rn_state_jump`,
+`rn_app_size`, `rn_release_checks`, `rn_memory`, `rn_send_push`, `rn_phone`, `rn_send_file`, `rn_fold`, `rn_state_jump`,
 `rn_app_files`, `rn_inspect_mode` and `rn_status` (part of `dockside_status`). An agent reads about them with `rn_more_tools` and
 runs them as a step of `rn_sequence`. The IDE's own MCP server still lists them all.
 

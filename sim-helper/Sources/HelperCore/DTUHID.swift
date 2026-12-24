@@ -41,8 +41,9 @@ public enum DTUHIDMessages {
         return d
     }
 
-    /// One or two contacts, as normalized top-left coordinates in 0...1 of the unrotated display.
-    public static func digitizer(_ first: (Double, Double), _ second: (Double, Double)?, phase: DigitizerPhase) -> xpc_object_t {
+    /// One or two contacts, as normalized top-left coordinates in 0...1 of the unrotated display. [target] is the
+    /// screen ID of a panel, 0 for the only one.
+    public static func digitizer(_ first: (Double, Double), _ second: (Double, Double)?, phase: DigitizerPhase, target: UInt64 = 0) -> xpc_object_t {
         let payload = xpc_dictionary_create(nil, nil, 0)
         xpc_dictionary_set_value(payload, "pointOne", point(first))
         if let second {
@@ -50,7 +51,7 @@ public enum DTUHIDMessages {
         }
         xpc_dictionary_set_uint64(payload, "eventType", phase.rawValue)
         xpc_dictionary_set_uint64(payload, "edge", 0)
-        xpc_dictionary_set_uint64(payload, "target", 0)
+        xpc_dictionary_set_uint64(payload, "target", target)
         return envelope(type: "IndigoDigitizerEvent", service: DTUHIDService.digitizer, payload: payload)
     }
 
@@ -73,10 +74,19 @@ public enum DTUHIDMessages {
 
     /// The virtual machine's orientation picker: `portrait`, `pud`, `landscape-left`, `landscape-right`.
     public static func orientation(_ value: String) -> xpc_object_t? {
+        control("orientation-picker-control", type: "enum", value: value)
+    }
+
+    /// The hinge of a foldable, in degrees: 0 is closed, 180 flat open.
+    public static func hinge(_ degrees: Double) -> xpc_object_t? {
+        control("hinge-slider-control", type: "range", value: min(max(degrees, 0), 180))
+    }
+
+    private static func control(_ source: String, type: String, value: Any) -> xpc_object_t? {
         let report: [String: Any] = [
             "provider": "com.apple.Virtualization.VirtualMachines",
-            "source": "orientation-picker-control",
-            "type": "enum",
+            "source": source,
+            "type": type,
             "value": value,
         ]
         // The guest decodes this with IOKit's unserializer, so serialize it the same way

@@ -65,12 +65,13 @@ object Simctl {
 
     /**
      * The screen as JPEG, at the simulator's resolution. Written to a file: Xcode 27's simctl writes `-`
-     * as a file of that name in the working folder instead of to its output.
+     * as a file of that name in the working folder instead of to its output. [screen] is the ID of one of a foldable's.
      */
-    suspend fun screenshotJpeg(udid: String): ByteArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    suspend fun screenshotJpeg(udid: String, screen: Int? = null): ByteArray = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val file = java.io.File.createTempFile("dockside-screenshot", ".jpg")
         try {
-            Cli.runOrThrow("xcrun", "simctl", "io", udid, "screenshot", "--type=jpeg", file.path, timeout = 15.seconds)
+            val display = listOfNotNull(screen?.let { "--display=$it" })
+            Cli.runOrThrow("xcrun", "simctl", "io", udid, "screenshot", "--type=jpeg", *display.toTypedArray(), file.path, timeout = 15.seconds)
             file.readBytes().also { if (it.isEmpty()) error("simctl wrote no screenshot.") }
         } finally {
             file.delete()

@@ -14,7 +14,12 @@ import dev.dockside.device.SessionCapabilities
 import dev.dockside.device.TouchEvent
 import dev.dockside.device.TouchPhase
 import dev.dockside.device.displayedToNative
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +33,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -69,10 +75,19 @@ class SimHelperSession(
     private var stdin: OutputStream? = null
     private val writeLock = Any()
 
-    /** Clockwise quarter turns to show the (always portrait) framebuffer upright. */
-    @Volatile private var displayTurns = 0
+    /** Clockwise quarter turns to show the framebuffer upright: it never turns, and a foldable's inner one lies on its side. */
+    private val displayTurns: Int get() = (orientationTurns + if (panel?.inner == true) 1 else 0) % 4
+    @Volatile private var orientationTurns = 0
+
+    /** The screen of a foldable that is lit. */
+    private data class Panel(val screen: Int, val inner: Boolean)
+    @Volatile private var panel: Panel? = null
+    private val _unfolded = MutableStateFlow<Boolean?>(null)
+    override val unfolded = _unfolded.asStateFlow()
+    @Volatile private var folding: CompletableDeferred<String?>? = null
+    @Volatile private var viewport: Pair<Int, Int>? = null
     /** Whether the helper can send input; null until it said so, which may be after the first frame. */
-    private val input = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+    private val input = MutableStateFlow<Boolean?>(null)
     val inputReady: Boolean get() = input.value == true
 
     override suspend fun start() = withContext(Dispatchers.IO) {
@@ -141,6 +156,13 @@ class SimHelperSession(
                 input.value = ready
                 if (!ready) docksideLog().warn("Simulator input unavailable: ${event["message"]}")
             }
+            "panel" -> {
+                val inner = event["inner"]?.jsonPrimitive?.boolean == true
+                panel = Panel(event["screen"]?.jsonPrimitive?.int ?: 0, inner)
+                _unfolded.value = inner
+                viewport?.let { (w, h) -> setViewportSize(w, h) }
+            }
+            "hinge" -> folding?.complete(event["problem"]?.jsonPrimitive?.content)
             "fatal" -> fail(event["message"]?.jsonPrimitive?.content ?: "The simulator helper failed.")
             "error" -> docksideLog().warn("Simulator helper: ${event["message"]}")
         }
@@ -164,12 +186,15 @@ class SimHelperSession(
 
     override suspend fun captureFull(): dev.dockside.device.Frame? {
         if (viewOnly) return null
-        return simulatorScreenshot(device.id)?.let { captured(it, likeStream = true) }
+        // Of a foldable, simctl wants to know which screen, and turns the picture itself.
+        val screen = panel?.screen
+        return simulatorScreenshot(device.id, screen)?.let { captured(it, likeStream = screen == null) }
     }
 
     override fun setViewportSize(width: Int, height: Int) {
         if (width <= 0 || height <= 0) return
-        // Limits apply to the portrait framebuffer.
+        viewport = width to height
+        // Limits apply to the framebuffer, which does not turn.
         val (w, h) = if (displayTurns % 2 == 0) width to height else height to width
         send(buildJsonObject { put("cmd", "maxSize"); put("width", w); put("height", h) })
     }
@@ -245,10 +270,25 @@ class SimHelperSession(
             Orientation.PORTRAIT_UPSIDE_DOWN -> "pud" to 2
             Orientation.LANDSCAPE_RIGHT -> "landscape-right" to 1
         }
-        displayTurns = turns
+        orientationTurns = turns
         send(buildJsonObject { put("cmd", "orientation"); put("value", value) })
         // Re-publish the last frame so the view rotates immediately.
-        frames.value?.let { publish(it.image, turns) }
+        frames.value?.let { publish(it.image, displayTurns) }
+    }
+
+    override suspend fun fold(angle: Int) {
+        if (unfolded.value == null) super.fold(angle)
+        if (!takesInput()) throw IllegalStateException("${device.name} does not take input from Dockside now.")
+        val answer = CompletableDeferred<String?>()
+        folding = answer
+        try {
+            if (!send(buildJsonObject { put("cmd", "hinge"); put("angle", angle) })) throw IllegalStateException("The connection to ${device.name} broke.")
+            withTimeout(FOLD_TIMEOUT_MS) { answer.await() }?.let { throw IllegalStateException(it) }
+        } catch (_: TimeoutCancellationException) {
+            throw IllegalStateException("${device.name} did not finish folding.")
+        } finally {
+            folding = null
+        }
     }
 
     override fun onClose() {
@@ -269,6 +309,9 @@ class SimHelperSession(
 
         /** For the helper to say whether it can send input, while the session starts. */
         private const val INPUT_WAIT_MS = 5_000L
+
+        /** More than the helper takes to try twice. */
+        private const val FOLD_TIMEOUT_MS = 15_000L
         const val FRAME = 1
         const val EVENT = 2
     }

@@ -245,6 +245,8 @@ export function DeviceView() {
         {has('home') && <ToolbarButton icon="home" title="Home" disabled={!caps} onClick={() => press('home')} />}
         {has('back') && <ToolbarButton icon="arrow-left" title="Back" disabled={!caps} onClick={() => press('back')} />}
         {has('appSwitch') && <ToolbarButton icon="multiple-windows" title="App Switcher" disabled={!caps} onClick={() => press('appSwitch')} />}
+        {session?.unfolded !== undefined && session?.unfolded !== null
+          && <ToolbarButton icon="fold" title="Fold: close, half open or open the phone" onClick={() => command('dockside.foldDevice')} />}
         <ToolbarButton icon="discard" title="Rotate Left" disabled={!caps?.rotation} onClick={() => rotate(-1)} />
         <ToolbarButton icon="redo" title="Rotate Right" disabled={!caps?.rotation} onClick={() => rotate(1)} />
         <ToolbarButton icon="layout" title="Layout Overlay: outline every view, and the margin and padding of the selected one" checked={layout.on} disabled={!caps}
