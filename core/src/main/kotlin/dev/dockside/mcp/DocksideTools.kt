@@ -665,7 +665,7 @@ object DocksideTools {
             }
             if (session.unfolded.value == null) throw ToolError("${session.device.name} does not fold.")
             try {
-                DeviceManager.getInstance(ctx).fold(angle).await()
+                DeviceManager.getInstance(ctx).fold(session, angle).await()
             } catch (e: IllegalStateException) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 throw ToolError("Could not fold ${session.device.name}: ${e.message}")

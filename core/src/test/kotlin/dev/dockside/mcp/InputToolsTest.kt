@@ -211,11 +211,13 @@ class InputToolsTest {
         val devices = DeviceManager.getInstance(ctx)
         val held = kotlinx.coroutines.CompletableDeferred<Unit>()
         devices.input { held.await() }
-        val fold = devices.fold(180)
+        val shown = devices.session.value!!
+        val fold = devices.fold(shown, 180)
         devices.show(phone.copy(id = "two", name = "Other"), 20.seconds)
         assertEquals("Phone is no longer shown.", runCatching { kotlinx.coroutines.withTimeout(5_000) { fold.await() } }.exceptionOrNull()?.message)
         held.complete(Unit)
-        devices.fold(0).await()
+        assertEquals("asked for the one that was shown", "Phone is no longer shown.", runCatching { devices.fold(shown, 90).await() }.exceptionOrNull()?.message)
+        devices.fold(devices.session.value!!, 0).await()
         assertEquals("the other one was not unfolded", listOf("fold 0"), done)
     }
 

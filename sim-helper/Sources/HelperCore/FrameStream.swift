@@ -14,6 +14,8 @@ final class FrameStream {
     private var latest: (() -> CIImage?)?
     private var dirty = false
     private var encoding = false
+    /// Goes up when the frames come from another screen.
+    private var source = 0
     private var lastFrame = DispatchTime(uptimeNanoseconds: 0)
     private let minFrameInterval: UInt64 = 1_000_000_000 / 60
 
@@ -22,22 +24,36 @@ final class FrameStream {
     }
 
     func frameArrived(_ image: @escaping () -> CIImage?) {
+        encode { self.latest = image }
+    }
+
+    /// Forgets the frames of the screen shown so far, and sends none of them after what the caller sends next.
+    func changeSource() {
         lock.lock()
-        latest = image
-        dirty = true
-        let start = !encoding
+        source += 1
+        latest = nil
+        dirty = false
+        lock.unlock()
+    }
+
+    private func encode(_ change: () -> Void = {}) {
+        lock.lock()
+        change()
+        dirty = latest != nil
+        let start = dirty && !encoding
         if start { encoding = true }
         lock.unlock()
         if start { encodeQueue.async { [weak self] in self?.drain() } }
     }
 
-    /// Encodes the last frame again (after a size or quality change).
-    private func reencode() {
+    private func isCurrent(_ source: Int) -> Bool {
         lock.lock()
-        let current = latest
-        lock.unlock()
-        if let current { frameArrived(current) }
+        defer { lock.unlock() }
+        return source == self.source
     }
+
+    /// Encodes the last frame again (after a size or quality change).
+    private func reencode() { encode() }
 
     func setMaxSize(width: Int, height: Int) {
         encodeQueue.async { [weak self] in
@@ -63,6 +79,7 @@ final class FrameStream {
                 return
             }
             dirty = false
+            let source = self.source
             lock.unlock()
 
             let now = DispatchTime.now()
@@ -72,7 +89,7 @@ final class FrameStream {
             }
             lastFrame = DispatchTime.now()
             if let image = latest(), let frame = encoder.encode(image: image) {
-                output.send(.frame(width: frame.width, height: frame.height, jpeg: frame.jpeg), sync: true)
+                output.send(.frame(width: frame.width, height: frame.height, jpeg: frame.jpeg), sync: true) { self.isCurrent(source) }
             }
         }
     }

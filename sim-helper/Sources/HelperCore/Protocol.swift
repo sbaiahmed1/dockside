@@ -61,8 +61,8 @@ public enum Command: Equatable {
     case key(usage: UInt64, down: Bool)
     case button(name: String)
     case orientation(String)
-    /// The angle of a foldable's hinge, 0 (closed) to 180 (open).
-    case hinge(Double)
+    /// The angle of a foldable's hinge, 0 (closed) to 180 (open). The answer has its id.
+    case hinge(Double, id: Int)
     case maxSize(width: Int, height: Int)
     case quality(Double)
 
@@ -108,7 +108,7 @@ public enum Command: Equatable {
             guard let value = object["value"] as? String else { throw HelperError("Missing value") }
             return .orientation(value)
         case "hinge":
-            return .hinge(try number("angle"))
+            return .hinge(try number("angle"), id: Int(try number("id")))
         case "maxSize":
             return .maxSize(width: Int(try number("width")), height: Int(try number("height")))
         case "quality":

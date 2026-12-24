@@ -76,7 +76,8 @@ class SimHelperSession(
     private val writeLock = Any()
 
     /** Clockwise quarter turns to show the framebuffer upright: it never turns, and a foldable's inner one lies on its side. */
-    private val displayTurns: Int get() = (orientationTurns + if (panel?.inner == true) 1 else 0) % 4
+    private val displayTurns: Int get() = turnsOf(panel)
+    private fun turnsOf(panel: Panel?) = (orientationTurns + if (panel?.inner == true) 1 else 0) % 4
     @Volatile private var orientationTurns = 0
 
     /** The screen of a foldable that is lit. */
@@ -84,7 +85,10 @@ class SimHelperSession(
     @Volatile private var panel: Panel? = null
     private val _unfolded = MutableStateFlow<Boolean?>(null)
     override val unfolded = _unfolded.asStateFlow()
-    @Volatile private var folding: CompletableDeferred<String?>? = null
+    /** The fold that is waited for, and its number, which the helper's answer has too. */
+    private class Folding(val id: Int, val answer: CompletableDeferred<String?>)
+    @Volatile private var folding: Folding? = null
+    private val folds = java.util.concurrent.atomic.AtomicInteger()
     @Volatile private var viewport: Pair<Int, Int>? = null
     /** Whether the helper can send input; null until it said so, which may be after the first frame. */
     private val input = MutableStateFlow<Boolean?>(null)
@@ -127,13 +131,17 @@ class SimHelperSession(
                 val payload = frames.buffer(length)
                 input.readFully(payload, 0, length)
                 when (type) {
-                    FRAME -> gate.offer(
-                        now = { frames.decode(payload, 8, length - 8)?.let { publish(it, displayTurns, encoded(payload, length)) } },
-                        later = {
-                            val copy = keep.copy(payload, length)
-                            ({ frames.decode(copy, 8, length - 8)?.let { publish(it, displayTurns, encoded(copy, length)) } })
-                        },
-                    )
+                    FRAME -> {
+                        val of = panel
+                        gate.offer(
+                            now = { frames.decode(payload, 8, length - 8)?.let { publish(it, turnsOf(of), encoded(payload, length)) } },
+                            later = {
+                                val copy = keep.copy(payload, length)
+                                // Not once the other screen is lit.
+                                ({ if (of == panel) frames.decode(copy, 8, length - 8)?.let { publish(it, turnsOf(of), encoded(copy, length)) } })
+                            },
+                        )
+                    }
                     EVENT -> handleEvent(Json.parseToJsonElement(String(payload, 0, length, Charsets.UTF_8)).jsonObject)
                 }
             }
@@ -142,6 +150,7 @@ class SimHelperSession(
             docksideLog().info("Simulator helper stream ended", e)
         } finally {
             frames.dispose()
+            helperGone()
         }
         val exit = runCatching { process.waitFor() }.getOrNull()
         if (status.value !is dev.dockside.device.SessionStatus.Closed && status.value !is dev.dockside.device.SessionStatus.Failed) {
@@ -162,10 +171,20 @@ class SimHelperSession(
                 _unfolded.value = inner
                 viewport?.let { (w, h) -> setViewportSize(w, h) }
             }
-            "hinge" -> folding?.complete(event["problem"]?.jsonPrimitive?.content)
-            "fatal" -> fail(event["message"]?.jsonPrimitive?.content ?: "The simulator helper failed.")
+            // A late answer to a fold given up on is not the one waited for.
+            "hinge" -> folding?.takeIf { it.id == event["id"]?.jsonPrimitive?.int }?.answer?.complete(event["problem"]?.jsonPrimitive?.content)
+            "fatal" -> {
+                helperGone()
+                fail(event["message"]?.jsonPrimitive?.content ?: "The simulator helper failed.")
+            }
             "error" -> docksideLog().warn("Simulator helper: ${event["message"]}")
         }
+    }
+
+    /** Nothing more is heard of the helper: what waits for it holds up the input of the next device. */
+    private fun helperGone() {
+        input.compareAndSet(null, false)
+        folding?.answer?.completeExceptionally(IllegalStateException("The connection to ${device.name} broke."))
     }
 
     /** False when it could not be written. */
@@ -279,11 +298,11 @@ class SimHelperSession(
     override suspend fun fold(angle: Int) {
         if (unfolded.value == null) super.fold(angle)
         if (!takesInput()) throw IllegalStateException("${device.name} does not take input from Dockside now.")
-        val answer = CompletableDeferred<String?>()
-        folding = answer
+        val fold = Folding(folds.incrementAndGet(), CompletableDeferred())
+        folding = fold
         try {
-            if (!send(buildJsonObject { put("cmd", "hinge"); put("angle", angle) })) throw IllegalStateException("The connection to ${device.name} broke.")
-            withTimeout(FOLD_TIMEOUT_MS) { answer.await() }?.let { throw IllegalStateException(it) }
+            if (!send(buildJsonObject { put("cmd", "hinge"); put("angle", angle); put("id", fold.id) })) throw IllegalStateException("The connection to ${device.name} broke.")
+            withTimeout(FOLD_TIMEOUT_MS) { fold.answer.await() }?.let { throw IllegalStateException(it) }
         } catch (_: TimeoutCancellationException) {
             throw IllegalStateException("${device.name} did not finish folding.")
         } finally {
@@ -292,6 +311,7 @@ class SimHelperSession(
     }
 
     override fun onClose() {
+        helperGone()
         process?.let(::stopHelper)
     }
 
