@@ -1,7 +1,9 @@
 package dev.dockside.device
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import java.awt.image.BufferedImage
 
 enum class DevicePlatform(val displayName: String) { IOS("iOS"), ANDROID("Android") }
@@ -118,6 +120,8 @@ interface DeviceSession : AutoCloseable {
     val capabilities: SessionCapabilities
     val frames: StateFlow<Frame?>
     val status: StateFlow<SessionStatus>
+    /** Every touch sent to the device, whoever sent it, as fractions of the upright screen. */
+    val touches: Flow<TouchEvent> get() = emptyFlow()
 
     /** Starts streaming. Returns once the first connection attempt completed (frames may follow). */
     suspend fun start()

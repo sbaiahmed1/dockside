@@ -43,9 +43,9 @@ class FrameServerTest {
         val frameFlow = MutableStateFlow<Frame?>(null)
         override val frames: StateFlow<Frame?> = frameFlow
         override val status: StateFlow<SessionStatus> = MutableStateFlow(SessionStatus.Streaming)
-        val touches = LinkedBlockingQueue<TouchEvent>()
+        val received = LinkedBlockingQueue<TouchEvent>()
         override suspend fun start() {}
-        override suspend fun touch(event: TouchEvent) { touches += event }
+        override suspend fun touch(event: TouchEvent) { received += event }
         override suspend fun key(input: KeyInput) {}
         override suspend fun button(button: HardwareButton) {}
         override suspend fun rotate(orientation: Orientation) {}
@@ -142,10 +142,10 @@ class FrameServerTest {
     }
 
     @Test
-    fun `touches, the viewport and visibility come back on the socket`() {
+    fun `received, the viewport and visibility come back on the socket`() {
         val (socket, _) = connect()
         socket.sendText("""{"t":"touch","phase":"down","points":[{"x":0.25,"y":1.5}]}""", true).join()
-        val touch = session.touches.poll(5, TimeUnit.SECONDS)!!
+        val touch = session.received.poll(5, TimeUnit.SECONDS)!!
         assertEquals(TouchPhase.DOWN, touch.phase)
         assertEquals(0.25, touch.points.single().x, 0.0)
         assertEquals(1.0, touch.points.single().y, 0.0)

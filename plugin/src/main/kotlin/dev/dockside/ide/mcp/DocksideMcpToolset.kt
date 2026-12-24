@@ -435,10 +435,11 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_record")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Screen video of the device as MP4: start, stop (returns the file), or replay (saves the last 30 seconds, which are always kept).")
+    @McpDescription("Screen video of the device as MP4: start, stop (returns the file), or replay (saves the last 30 seconds, which are always kept). Shows where the screen is touched.")
     suspend fun record(
         @McpDescription("start, stop or replay") action: String,
-    ): String = run("rn_record", "action" to action)
+        @McpDescription("With start: cut the parts where nothing moves to a second each") shorten: Boolean = false,
+    ): String = run("rn_record", "action" to action, "shorten" to shorten)
 
     @McpTool(name = "rn_device_settings")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)

@@ -62,7 +62,7 @@ encoded by the bundled macOS helper (`dockside-sim-helper --encode`) for both iO
 - A status bar item "● REC" while recording, which stops it on click.
 - Notifications: `vscode.window.showInformationMessage("Recording saved", "Reveal", "Open")` → the `revealFileInOS`
   command or `vscode.env.openExternal(vscode.Uri.file(path))`; failures as `showWarningMessage("Could not save", …)`.
-- No settings (same as JetBrains).
+- Settings `dockside.recording.showTouches` and `dockside.recording.shortenStillParts`; in JetBrains, "Recordings" on the settings page.
 
 ## Sub-features
 
@@ -89,6 +89,11 @@ encoded by the bundled macOS helper (`dockside-sim-helper --encode`) for both iO
   - extension: toggle, context key, status bar item.
   - test: `VideoWriterTests.swift`; core test that the frame protocol written to a fake process matches
     `[length][timestamp][jpeg]`.
+- [x] **Touches and still parts**: recordings and the replay show the fingers (`Fingers.kt`), whoever sent the touch:
+      `DeviceSession.touches`. With `shortenStillParts`, or `shorten` in `rn_record`, a part in which nothing moves
+      lasts a second at most (`VideoTime.kt`); a blinking cursor is not a move.
+  - A recording looks at the screen 15 times a second instead of waiting for frames, which a simulator only sends when
+    its screen changes. So it also shows the screen that the app settles on, and lasts until it is stopped.
 - [x] **Instant replay**: always keep the last 30 s at 10 frames a second, ≤ 1280 px, ≤ 32 MB; drop it when the
       device changes.
   - done: unchanged core buffer; the Recording and Timeline domains both start it with the daemon.

@@ -449,12 +449,12 @@ internal object DebugTools {
             }
         },
 
-        tool("rn_record", "Screen video of the device as MP4: start, stop (returns the file), or replay (saves the last 30 seconds, which are always kept).",
-            str("action", "start, stop or replay")) { ctx, args ->
+        tool("rn_record", "Screen video of the device as MP4: start, stop (returns the file), or replay (saves the last 30 seconds, which are always kept). Shows where the screen is touched.",
+            str("action", "start, stop or replay"), bool("shorten", "With start: cut the parts where nothing moves to a second each", false)) { ctx, args ->
             requireSession(ctx)
             val recording = RecordingService.getInstance(ctx)
             when (args.string("action").lowercase()) {
-                "start" -> { recording.startRecording(); "Recording. Call rn_record with stop to save it." }
+                "start" -> { recording.startRecording(shorten = args.boolean("shorten") || ctx.settings.state.shortenStillParts); "Recording. Call rn_record with stop to save it." }
                 "stop" -> if (!recording.recording.value) throw ToolError("Not recording.") else recording.stopRecording().absolutePath
                 "replay" -> recording.saveReplay().absolutePath
                 else -> throw ToolError("Use start, stop or replay.")

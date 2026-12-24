@@ -33,6 +33,10 @@ class ProjectSettings {
     var flavor: String = ""
     /** Attach the IDE's JavaScript debugger whenever the app connects. */
     var autoAttachDebugger: Boolean = true
+    /** Show where the screen is touched in recordings and the instant replay. */
+    var showTouchesInRecordings: Boolean = true
+    /** Cut the parts of a recording in which nothing moves to a second. */
+    var shortenStillParts: Boolean = false
 
     /** Brings settings saved by an older version up to date. */
     fun migrated(): ProjectSettings = apply {

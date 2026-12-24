@@ -1735,6 +1735,18 @@
           "scope": "resource",
           "description": "Attach the debugger when the app connects."
         },
+        "dockside.recording.showTouches": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "description": "Show where the screen is touched in recordings and the instant replay."
+        },
+        "dockside.recording.shortenStillParts": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Shorten the parts of a recording where nothing moves to one second each. The instant replay keeps its length."
+        },
         "dockside.daemon.path": {
           "type": "string",
           "default": "",

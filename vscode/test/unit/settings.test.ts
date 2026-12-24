@@ -24,6 +24,8 @@ const AS_SETTING: Record<string, string> = {
   customFingerprint: 'dockside.build.fingerprintCommand',
   metroEnv: 'dockside.metro.env',
   autoAttachDebugger: 'dockside.debugger.autoAttach',
+  showTouchesInRecordings: 'dockside.recording.showTouches',
+  shortenStillParts: 'dockside.recording.shortenStillParts',
 };
 const NOT_SETTINGS = new Set([
   'autoMetroPort', // remembered by the daemon (core's Remembered)

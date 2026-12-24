@@ -1938,6 +1938,8 @@ export interface SettingsParams {
   metroEnv?: Record<string, string>;
   flavor?: string;
   autoAttachDebugger?: boolean;
+  showTouchesInRecordings?: boolean;
+  shortenStillParts?: boolean;
   nodePath?: string;
 }
 

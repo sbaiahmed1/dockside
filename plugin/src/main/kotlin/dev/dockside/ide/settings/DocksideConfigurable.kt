@@ -76,6 +76,15 @@ class DocksideConfigurable(private val project: Project) : BoundConfigurable("Do
                     checkBox("Attach the JavaScript debugger when the app starts").bindSelected(state::autoAttachDebugger)
                 }
             }
+            group("Recordings") {
+                row {
+                    checkBox("Show touches").bindSelected(state::showTouchesInRecordings)
+                }
+                row {
+                    checkBox("Shorten the parts where nothing moves").bindSelected(state::shortenStillParts)
+                        .comment("To one second each. The instant replay keeps its length.")
+                }
+            }
             group("AI Agents") {
                 val launch = ClaudeSetup.launch(ClaudeSetup.node(project.dockside))
                 val command = ClaudeSetup.claudeCodeCommand(launch).joinToString(" ") { if (it.contains(' ')) "'$it'" else it }
