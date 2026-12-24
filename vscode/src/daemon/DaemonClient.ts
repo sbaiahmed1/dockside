@@ -87,18 +87,24 @@ export class DaemonClient implements vscode.Disposable {
       if (Date.now() - started > HEALTHY_AFTER_MS) this.crashes = 0;
       this.scheduleRestart();
     });
+    const sent = settingsOf(config);
     try {
       const hello = await connection.request('daemon.hello', {
         protocol: PROTOCOL_VERSION,
         client: { name: 'vscode', version: vscode.version },
         root: this.folder.uri.fsPath,
-        settings: { ...settingsOf(config), flavor: this.context.workspaceState.get<string>(FLAVOR_KEY) },
+        settings: { ...sent, flavor: this.context.workspaceState.get<string>(FLAVOR_KEY) },
         os: process.platform,
       });
       if (this.process !== child) return;
       this.output.appendLine(`Daemon ${hello.daemonVersion} ready in ${Date.now() - started} ms (pid ${child.pid}; ${hello.capabilities.join(', ')})`);
       for (const p of hello.problems ?? []) this.output.appendLine(`Problem: ${p}`);
       this.setState({ kind: 'running', connection, hello, pid: child.pid! });
+      // A setting changed while it started: extension.ts sends changes to a running daemon only.
+      const settings = settingsOf(vscode.workspace.getConfiguration('dockside', this.folder));
+      if (JSON.stringify(settings) !== JSON.stringify(sent)) {
+        await connection.request('settings.update', { settings }).catch((e: Error) => this.output.appendLine(`The settings did not reach the daemon: ${e.message}`));
+      }
     } catch (e) {
       if (this.process !== child) return;
       const message = e instanceof RpcError && e.code === ErrorCodes.protocolMismatch
