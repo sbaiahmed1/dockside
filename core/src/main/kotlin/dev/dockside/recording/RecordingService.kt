@@ -226,8 +226,8 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
         private val size = DeviceManager.getInstance(ctx).requestLongSide(FULL_SIZE)
         private var taken: Frame? = null
 
-        fun take() {
-            taken = copyOfLatest(DeviceManager.getInstance(ctx).session.value?.frames ?: return)
+        fun take(session: dev.dockside.device.DeviceSession) {
+            taken = copyOfLatest(session.frames)
         }
 
         suspend fun save(): File = withContext(Dispatchers.IO) { write(taken ?: error("No device frame to capture.")) }
@@ -349,16 +349,20 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
     }
 
     companion object : ServiceKey<RecordingService>(::RecordingService) {
-        /** The latest of [frames], copied: the stream draws over a frame once two newer ones are out. Null when it kept doing so. */
+        /** The latest of [frames], copied: the stream draws over a frame once two newer ones are out. Null when it kept doing so for [COPY_NANOS]: the finger is down meanwhile. */
         internal fun copyOfLatest(frames: kotlinx.coroutines.flow.StateFlow<Frame?>): Frame? {
-            repeat(5) {
+            val began = System.nanoTime()
+            do {
                 val frame = frames.value ?: return null
                 // The pixels as they are: drawing is slow the first time.
                 val copy = BufferedImage(frame.image.colorModel, frame.image.copyData(null), frame.image.isAlphaPremultiplied, null)
                 if (frames.value.let { it != null && it.seq - frame.seq in 0..1 }) return Frame(copy, frame.seq, frame.timestampNanos, frame.rotation)
-            }
+            } while (System.nanoTime() - began < COPY_NANOS)
             return null
         }
+
+        /** With the press before it, still shorter than a long press. A copy takes a few milliseconds. */
+        internal const val COPY_NANOS = 100_000_000L
 
         const val REPLAY_INTERVAL_MICROS = 1_000_000L / 10
         const val RECORDING_INTERVAL_MICROS = 1_000_000L / 15

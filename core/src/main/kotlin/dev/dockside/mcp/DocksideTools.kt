@@ -12,6 +12,7 @@ import dev.dockside.core.mcp.ToolHints
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DeviceLeases
 import dev.dockside.device.DeviceManager
+import dev.dockside.device.DeviceSession
 import dev.dockside.device.HardwareButton
 import dev.dockside.device.DevicePlatform
 import dev.dockside.device.KeyInput
@@ -423,14 +424,18 @@ object DocksideTools {
         if (!it.capabilities.interactive) throw ToolError("${it.device.name} is shown view only: Dockside cannot tap or type on it.")
     }
 
-    /** A finger down for [ms], then [pressed], which must be quick, while it still is. It goes up whatever happens. */
-    private suspend fun tap(ctx: DocksideContext, point: TouchPoint, ms: Long = TAP_MS, held: Boolean = false, pressed: () -> Unit = {}) = DeviceManager.getInstance(ctx).finger.withLock {
-        val session = requireInput(ctx)
+    /**
+     * A finger down for [ms], then [pressed], which must be quick, while it still is. It goes up whatever happens. Another
+     * device may be shown by the time it is its turn: [check] may refuse the one it is about to press.
+     */
+    private suspend fun tap(ctx: DocksideContext, point: TouchPoint, ms: Long = TAP_MS, held: Boolean = false,
+        check: (DeviceSession) -> Unit = {}, pressed: (DeviceSession) -> Unit = {}) = DeviceManager.getInstance(ctx).finger.withLock {
+        val session = requireInput(ctx).also(check)
         val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
         try {
             TouchEvent(TouchPhase.DOWN, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
             delay(ms)
-            pressed()
+            pressed(session)
         } finally {
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 TouchEvent(TouchPhase.UP, listOf(point), held = held).also { session.touch(it); timeline.onTouch(it, "agent") }
@@ -544,14 +549,13 @@ object DocksideTools {
             val hold = args.int("hold_ms")
             if (hold !in 0..MAX_HOLD_MS) throw ToolError("hold_ms must be from 0 to $MAX_HOLD_MS.")
             val picture = args.boolean("screenshot")
-            if (picture && requireInput(ctx) is dev.dockside.device.android.AdbSession) {
-                throw ToolError("${requireInput(ctx).device.name} is driven through adb, which sends a press once it is over: no picture can be taken during it. Nothing was tapped.")
-            }
             var shot: ToolOutput? = null
             var failed: String? = null
             val ms = if (hold > 0) hold.toLong() else if (picture) PRESSED_MS else TAP_MS
             if (picture) RecordingService.getInstance(ctx).Moment().use { moment ->
-                tap(ctx, TouchPoint(x, y), ms, held = hold > 0) { moment.take() }
+                tap(ctx, TouchPoint(x, y), ms, held = hold > 0, check = {
+                    if (it is dev.dockside.device.android.AdbSession) throw ToolError("${it.device.name} is driven through adb, which sends a press once it is over: no picture can be taken during it. Nothing was tapped.")
+                }) { moment.take(it) }
                 try {
                     shot = pictureAt(moment.save())
                 } catch (e: kotlinx.coroutines.CancellationException) {
