@@ -77,6 +77,8 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
 - `rn_type_text` with `clear` empties the focused field first: Cmd+A and Backspace on a simulator, Ctrl+A and Delete on Android
   (over adb, since the emulator's API cannot hold a key; Android 11 and older delete from the end, up to 300 characters).
   `rn_press_key` takes `times`.
+- `rn_tap` can hold (`hold_ms`) and take its picture while the finger is down. It always lifts the finger: one left down would
+  be in the way of whatever touches the device next. Over adb a press is sent once it is over, so there is no picture there.
 - `rn_clear_app_data` (`project/AppData.kt`) quits the app, empties its data and starts it again. On Android that is `pm clear`,
   which resets its permissions; starting it grants one again, for the local network, without which Android 17 keeps it from the
   bundler. On a simulator it empties `Documents`, `Library` and `tmp` of the

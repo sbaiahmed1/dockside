@@ -422,12 +422,19 @@ object DocksideTools {
         if (!it.capabilities.interactive) throw ToolError("${it.device.name} is shown view only: Dockside cannot tap or type on it.")
     }
 
-    private suspend fun tap(ctx: DocksideContext, point: TouchPoint) {
+    /** A finger down for [ms], then [pressed] while it still is. It goes up whatever happens. */
+    private suspend fun tap(ctx: DocksideContext, point: TouchPoint, ms: Long = TAP_MS, pressed: suspend () -> Unit = {}) {
         val session = requireInput(ctx)
         val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
-        TouchEvent(TouchPhase.DOWN, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
-        delay(60)
-        TouchEvent(TouchPhase.UP, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
+        try {
+            TouchEvent(TouchPhase.DOWN, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
+            delay(ms)
+            pressed()
+        } finally {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                TouchEvent(TouchPhase.UP, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
+            }
+        }
     }
 
     internal fun requireApp(ctx: DocksideContext) {
@@ -472,6 +479,10 @@ object DocksideTools {
     private const val MAX_REGIONS = 8
     private const val MAX_TIMES = 100
     private const val KEY_GAP_MS = 30L
+    private const val TAP_MS = 60L
+    /** Long enough for a pressed style to be drawn, and shorter than a long press. */
+    private const val PRESSED_MS = 300L
+    private const val MAX_HOLD_MS = 3_000
     private fun three(value: Double) = String.format(java.util.Locale.ROOT, "%.3f", value)
     private fun percent(share: Double) = if (share < 0.0001) "Under 0.01 %" else String.format(java.util.Locale.ROOT, "%.2f %%", share * 100)
 
@@ -521,12 +532,31 @@ object DocksideTools {
             "The status bar's clock and battery, and what moves by itself, are left out. Pictures are kept in the project (.dockside/screens), one set per device.",
             listOf(str("name", "What the picture is called, such as the screen's name"), bool("save", "Save the screen under this name instead, replacing the one before", false))) { ctx, args -> compareScreen(ctx, args) },
 
-        tool("rn_tap", "Taps the device screen at a point given as fractions of its width and height.",
-            num("x", "0 = left edge, 1 = right edge"), num("y", "0 = top edge, 1 = bottom edge")) { ctx, args ->
+        DocksideTool("rn_tap", "Taps the device screen at a point given as fractions of its width and height. With hold_ms, keeps the finger down that long: a long press. With screenshot, takes a picture just before the finger goes up, to see how a control looks while it is pressed.",
+            listOf(num("x", "0 = left edge, 1 = right edge"), num("y", "0 = top edge, 1 = bottom edge"),
+                int("hold_ms", "How long the finger stays down, 0 to 3000. React Native takes 500 or more for a long press", 0), bool("screenshot", "Also take a picture while the finger is down (after 300 ms without hold_ms)", false))) { ctx, args ->
             val x = fraction(args, "x")
             val y = fraction(args, "y")
-            tap(ctx, TouchPoint(x, y))
-            "Tapped ($x, $y)."
+            val hold = args.int("hold_ms")
+            if (hold !in 0..MAX_HOLD_MS) throw ToolError("hold_ms must be from 0 to $MAX_HOLD_MS.")
+            val picture = args.boolean("screenshot")
+            if (picture && requireInput(ctx) is dev.dockside.device.android.AdbSession) {
+                throw ToolError("${requireInput(ctx).device.name} is driven through adb, which sends a press once it is over: no picture can be taken during it. Nothing was tapped.")
+            }
+            var shot: ToolOutput? = null
+            var failed: String? = null
+            tap(ctx, TouchPoint(x, y), if (hold > 0) hold.toLong() else if (picture) PRESSED_MS else TAP_MS) {
+                if (picture) try {
+                    shot = call(ctx, "rn_screenshot", JsonObject(emptyMap()))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // It is tapped all the same.
+                    failed = e.message ?: e.javaClass.simpleName
+                }
+            }
+            val done = if (hold > 0) "Held ($x, $y) for $hold ms." else "Tapped ($x, $y)."
+            ToolOutput(done + shot?.let { " While pressed: ${it.text}" }.orEmpty() + failed?.let { " No picture: $it" }.orEmpty(), shot?.image)
         },
 
         tool("rn_alert", "Answers the alert that is open: a permission question or another alert of the system, or the app's own. Press a button by its label, or accept or dismiss one whose buttons the device tells apart (Android's, most permission questions, one with a single button). " +
