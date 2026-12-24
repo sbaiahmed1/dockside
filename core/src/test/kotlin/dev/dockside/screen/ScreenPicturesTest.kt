@@ -91,6 +91,17 @@ class ScreenPicturesTest {
     }
 
     @Test
+    fun `without saved texts the screen's are not asked for`() {
+        shows(picture())
+        val (file, _) = runBlocking { pictures.save("old") }
+        File(file.parentFile, "texts").deleteRecursively()
+        var reads = 0
+        ScreenReader.getInstance(ctx).source = { reads++; emptyList() }
+        assertEquals(null, compare("old").texts)
+        assertEquals(0, reads)
+    }
+
+    @Test
     fun `what moves by itself is no change`() {
         val a = picture { fillRect(100, 400, 20, 20) }
         val b = picture { fillRect(140, 400, 20, 20) }
