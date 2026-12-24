@@ -137,7 +137,7 @@
         },
         {
             "name": "rn_alert",
-            "description": "Answers the alert that is open: a permission question or another alert of the system, or the app's own. Press a button by its label, or accept or dismiss one whose buttons the device tells apart (Android's, most permission questions, one with a single button). Waits for the alert to appear. With neither, reads the alert. Answers with what is on the screen once it settles.",
+            "description": "Answers the alert that is open: a permission question or another alert of the system, or the app's own. Press a button by its label, or accept or dismiss one whose buttons the device tells apart (Android's, most permission questions, one with a single button). Waits for the alert to appear. With neither, reads the alert that is open now. Answers with what is on the screen once it settles.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -153,7 +153,7 @@
                     },
                     "timeout_ms": {
                         "type": "integer",
-                        "description": "How long to wait for the alert, 0 to 120000",
+                        "description": "With button or action: how long to wait for the alert, 0 to 120000",
                         "default": 3000
                     },
                     "screen": {

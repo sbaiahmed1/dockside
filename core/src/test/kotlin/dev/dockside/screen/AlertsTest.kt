@@ -37,6 +37,11 @@ class AlertsTest {
         assertNull("a screen with one more thing on it", alert(location + e("text", "Tab", 10, 800, 60, 40)))
         assertNull("a button across the screen", alert(listOf(e("text", "Welcome", 71, 290, 260, 42), e("button", "Start", 16, 700, 370, 48))))
         assertNull(alert(emptyList()))
+        val page = listOf(e("text", "Ready?", 61, 290, 280, 42), e("button", "Continue", 51, 500, 300, 48))
+        assertNull("a page with its button in the middle", alert(page))
+        assertNull("its text is as wide as the button", alert(listOf(e("text", "Ready?", 57, 290, 288, 42), e("button", "Continue", 57, 500, 288, 48))))
+        val large = listOf(e("text", "Allow “Maps” to use your location?", 48, 100, 306, 249), e("button", "Allow Once", 34, 637, 334, 125), e("button", "Allow While Using App", 34, 770, 334, 187 - 90))
+        assertEquals("with the largest text", 2, alert(large)!!.buttons.size)
     }
 
     @Test
@@ -49,6 +54,10 @@ class AlertsTest {
         assertNull(alert(location, dialog = false))
         val wide = listOf(e("text", "Allow Camera?", 40, 290, 260, 42), e("RadioButton", "Precise", 40, 340, 100, 90), e("button", "DON’T ALLOW", 50, 700, 300, 50, "permission_deny_button"))
         assertEquals(listOf("DON’T ALLOW"), alert(wide, dialog = true)!!.labels)
+        assertNull("an app in a window", alert(listOf(e("button", "Menu", 20, 20, 60, 40), e("text", "Inbox", 100, 200, 200, 40), e("button", "Reply", 100, 300, 90, 40)), dialog = true))
+        val disabled = e("Button", "OK", 200, 700, 90, 50, "button1", enabled = false)
+        val ok = alert(listOf(e("text", "Name?", 40, 290, 260, 42), e("button", "Cancel", 100, 700, 90, 50, "button2"), disabled), dialog = true)!!
+        assertEquals("a disabled button is not mistaken for the other", "OK", ok.button(accept = true)!!.label)
     }
 
     @Test

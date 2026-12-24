@@ -69,8 +69,8 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
   the changed lines when at most 60 % did, always against that numbered whole screen. The whole screen is sent again
   after three such answers, five minutes, or on another device. A client without a session always gets it whole.
 - `rn_alert` (`screen/Alerts.kt`) reads the alert that is open and presses a button by its label. On Android an alert is a
-  window smaller than the screen with a button in it. iOS does not tell, so it is known by its layout: only texts and, under
-  them, buttons of one size in a centred column or row. `accept` and `dismiss` work where the button's identifier says which it is
+  window smaller than the screen that ends with its buttons. iOS does not tell, so it is known by its exact shape: only texts
+  and, under them, a centred column or row of buttons, 288 points wide (334 with an accessibility text size, 270 before iOS 26). `accept` and `dismiss` work where the button's identifier says which it is
   (`permission_deny_button`, `kTCCService…-deny-button`, `button1` and `button2` of an Android alert with two) or there is
   only one; labels are in the device's language,
   and iOS's location question has no identifiers, so there the label is needed.
