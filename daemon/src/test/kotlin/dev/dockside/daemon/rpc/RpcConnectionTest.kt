@@ -118,8 +118,9 @@ class RpcConnectionTest {
         for (id in typed) client.write("""{"jsonrpc":"2.0","id":$id,"method":"test.key","params":$id}""")
         // The first one waits for the step, and those after it for the first one.
         client.write("""{"jsonrpc":"2.0","method":"$/cancelRequest","params":{"id":100}}""")
-        next()
-        Thread.sleep(100)
+        // Answered by the reading thread itself, so the cancellation is read by then.
+        client.write("""{"jsonrpc":"2.0","id":0,"method":"test.nothing"}""")
+        while (next()["id"]!!.jsonPrimitive.int != 0) Unit
         thread(isDaemon = true) { while (runCatching { replies.read() }.getOrNull() != null) Unit }
         afterGate.countDown()
         // More arrive while the first ones are let go.
