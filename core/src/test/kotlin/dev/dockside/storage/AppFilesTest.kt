@@ -80,6 +80,14 @@ class AppFilesTest {
     }
 
     @Test
+    fun `keeps the copies of each device and app apart`() {
+        val sources = listOf("a:b/app", "a_b/app", "a/b/app", "a%3Ab/app", "..", ".", "../../x")
+        val folders = sources.map(AppFiles::folderOf)
+        assertEquals(sources.size, folders.toSet().size)
+        for (folder in folders) assertEquals(File("/tmp/copies"), File("/tmp/copies", folder).toPath().normalize().toFile().parentFile)
+    }
+
+    @Test
     fun `does not wait for ever`() {
         val out = temp.newFile("out")
         fun exit(vararg command: String) = ProcessBuilder(*command).redirectOutput(out).start().let { p -> try { AppFiles.exitOf(p, out, 300.milliseconds) } finally { p.destroyForcibly() } }
