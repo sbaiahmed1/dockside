@@ -29,8 +29,11 @@ public final class SimulatorHelper {
     private var digitizer: DTUHIDConnection?
     private var vendor: DTUHIDConnection?
 
-    public init(simulator: TNDSimulator) {
+    private let keyboard: SimulatorKeyboard
+
+    public init(simulator: TNDSimulator, keyboard: SimulatorKeyboard) {
         self.simulator = simulator
+        self.keyboard = keyboard
     }
 
     public func start() throws {
@@ -105,17 +108,20 @@ public final class SimulatorHelper {
         case let .type(text):
             let shiftUsage: UInt64 = 0xE1
             let optionUsage: UInt64 = 0xE2
+            let language = keyboard.language
             for character in text {
-                guard let stroke = KeyboardLayout.stroke(for: character) else {
-                    Log.info("No key types \(character) on this keyboard layout")
+                guard let strokes = KeyboardLayout.strokes(for: character, language: language) else {
+                    Log.info("No key types \(character) on the keyboard layout of \(language)")
                     continue
                 }
-                if stroke.shift { digitizer.send(DTUHIDMessages.keyboard(usage: shiftUsage, state: .down)) }
-                if stroke.option { digitizer.send(DTUHIDMessages.keyboard(usage: optionUsage, state: .down)) }
-                digitizer.send(DTUHIDMessages.keyboard(usage: stroke.usage, state: .down))
-                digitizer.send(DTUHIDMessages.keyboard(usage: stroke.usage, state: .up))
-                if stroke.option { digitizer.send(DTUHIDMessages.keyboard(usage: optionUsage, state: .up)) }
-                if stroke.shift { digitizer.send(DTUHIDMessages.keyboard(usage: shiftUsage, state: .up)) }
+                for stroke in strokes {
+                    if stroke.shift { digitizer.send(DTUHIDMessages.keyboard(usage: shiftUsage, state: .down)) }
+                    if stroke.option { digitizer.send(DTUHIDMessages.keyboard(usage: optionUsage, state: .down)) }
+                    digitizer.send(DTUHIDMessages.keyboard(usage: stroke.usage, state: .down))
+                    digitizer.send(DTUHIDMessages.keyboard(usage: stroke.usage, state: .up))
+                    if stroke.option { digitizer.send(DTUHIDMessages.keyboard(usage: optionUsage, state: .up)) }
+                    if stroke.shift { digitizer.send(DTUHIDMessages.keyboard(usage: shiftUsage, state: .up)) }
+                }
             }
         case let .button(name):
             guard let usage = DTUHIDMessages.buttonUsage(name) else {

@@ -340,6 +340,7 @@ class AppRunner(private val ctx: DocksideContext) {
                     Simctl.writeAppDefault(device.id, appId, "RCT_jsLocation", "-string", "127.0.0.1:$port")
                     Simctl.writeAppDefault(device.id, appId, "RCT_packager_scheme", "-string", scheme(port))
                 }.onFailure { docksideLog().info("Could not store the bundler location", it) }
+                dev.dockside.device.ios.SimHelper.setKeyboard(device.id)
                 when (Simctl.exposeApps(device.id)) {
                     Simctl.Exposure.ON -> {}
                     Simctl.Exposure.TURNED_ON -> docksideLog().info("Turned on what lets the apps on ${device.name} tell what they show")

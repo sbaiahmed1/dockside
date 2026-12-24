@@ -101,7 +101,8 @@ a platform cannot do it, on the one that can, with the reason noted).
       Device toolbar → Record Test: taps (by test id or text when the app can tell, else by position), long presses, swipes,
       typing and Back become a Maestro flow in .maestro/; Run Test… plays a flow through Dockside's input (Maestro itself is not
       installed here; its CLI runs the same files). Verified with FormLab on both platforms. Fixed on the way: iOS typing
-      used US key codes, so on a French (AZERTY) Mac "Ada" came out "Qdq"; the helper now types with the Mac's layout.
+      used US key codes, so on a French (AZERTY) Mac "Ada" came out "Qdq"; the helper now types with the
+      layout of the Mac's language, which it sets on the simulator before an app starts (an app keeps the one it started with).
 
 ## 6. Project health
 

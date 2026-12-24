@@ -155,6 +155,20 @@ do {
 }
 guard simulator.stateString == "Booted" else { fail("Simulator \(udid) is \(simulator.stateString), not Booted") }
 
+let keyboard = SimulatorKeyboard(udid: udid)
+
+// Keyboard mode: before an app is started, has it read keys with the layout of the Mac's language, and exits.
+if CommandLine.arguments.contains("--keyboard") {
+    let language = KeyboardLayout.macLanguage()
+    do {
+        try keyboard.set(language, on: simulator)
+        print(language)
+        exit(0)
+    } catch {
+        fail("Could not set the keyboard language to \(language): \(error.localizedDescription)")
+    }
+}
+
 // Accessibility mode: prints the frontmost app's accessibility elements as JSON and exits.
 if CommandLine.arguments.contains("--accessibility") {
     do {
@@ -188,7 +202,10 @@ if let snapshotPath = argument("--snapshot") {
     exit(0)
 }
 
-let helper = SimulatorHelper(simulator: simulator)
+// Something else may have set another one meanwhile: apps started from here on read keys like those Dockside started.
+do { try keyboard.set(keyboard.language, on: simulator) } catch { Log.info("Could not set the keyboard language: \(error.localizedDescription)") }
+
+let helper = SimulatorHelper(simulator: simulator, keyboard: keyboard)
 do {
     try helper.start()
 } catch {

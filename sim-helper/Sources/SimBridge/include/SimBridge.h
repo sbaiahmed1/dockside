@@ -41,6 +41,10 @@ BOOL TNDTry(NS_NOESCAPE void (^block)(void), NSError *_Nullable *_Nullable error
 /// `orientation` uses the Purple encoding: 1 portrait, 2 upside down, 3 landscape right, 4 landscape left.
 - (BOOL)sendPurpleOrientation:(uint32_t)orientation error:(NSError *_Nullable *_Nullable)error;
 
+/// Sets the language whose layout the simulator reads hardware keys with, such as "fr". An app takes it when it
+/// starts and keeps it until it ends.
+- (BOOL)setKeyboardLanguage:(NSString *)language error:(NSError *_Nullable *_Nullable)error;
+
 /// The frontmost app's accessibility elements as VoiceOver sees them, in tree order (through
 /// AccessibilityPlatformTranslation, as idb does). Each dictionary has `role`, `roleDescription`,
 /// `label`, `value`, `help`, `identifier`, `enabled`, `depth`, `actions` and `frame` (`x`, `y`,
