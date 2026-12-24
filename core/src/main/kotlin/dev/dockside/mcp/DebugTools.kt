@@ -266,7 +266,7 @@ internal object DebugTools {
             }.trimEnd().ifEmpty { "No storage found." }
         },
 
-        tool("rn_app_files", "The files the app keeps on the device (documents, caches, temporary files) on a simulator or, for a debug build, on Android. With the path of a folder lists it; with that of a file returns its text, or copies it to this computer and returns where when it is not text or longer than max_chars.",
+        tool("rn_app_files", "The files the app keeps on the device (documents, caches, temporary files) on a simulator or, for a debug build, on Android. With the path of a folder lists it; with that of a file returns its text, or copies it to this computer and returns where when it is not text or longer than max_chars. A secret in the text shows as its name (one shorter than 4 characters may still show, and one shorter than 6 inside a longer word or number).",
             str("path", "Relative to the app's data folder, such as Documents or files/log.txt; empty for the top", ""),
             int("max_chars", "The longest text to return, up to 100000", 20_000)) { ctx, args ->
             val files = AppFiles.getInstance(ctx)
@@ -670,8 +670,8 @@ internal object DebugTools {
         }
         val copy = files.copy(clean)
         // A character is at most 4 bytes.
-        val text = if (entry.size > maxChars * 4L) null else textOf(copy.readBytes())?.let { Secrets.of(ctx).hide(it) }
-        return if (text != null && text.length <= maxChars) text.ifEmpty { "The file is empty." } else "Copied to ${copy.path} (${entry.size} bytes)."
+        val text = if (copy.length() > maxChars * 4L) null else textOf(copy.readBytes())?.let { Secrets.of(ctx).hide(it) }
+        return if (text != null && text.length <= maxChars) text.ifEmpty { "The file is empty." } else "Copied to ${copy.path} (${copy.length()} bytes)."
     }
 
     /** [bytes] as text, or null when they are not. */

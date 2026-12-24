@@ -87,6 +87,7 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
     private var folder = ""
     private var files = emptyList<AppFiles.Entry>()
     private var reading: Job? = null
+    private var filesShown = false
 
     init {
         Disposer.register(parent, this)
@@ -210,6 +211,7 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
         reading?.cancel()
         when (val source = picker.selectedItem as? Source) {
             is Source.KeyValue -> {
+                if (filesShown) status.text = ""
                 sqlRow.isVisible = false
                 tablesPane.isVisible = false
                 val selected = selectedKey()
@@ -222,6 +224,7 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
                 if (row != null) table.selectionModel.setSelectionInterval(row, row) else showDetails()
             }
             is Source.Database -> {
+                if (filesShown) status.text = ""
                 sqlRow.isVisible = true
                 tablesPane.isVisible = true
                 shownStore = null
@@ -238,6 +241,7 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
                 showDetails()
             }
         }
+        filesShown = picker.selectedItem is Source.Files
         revalidate()
     }
 

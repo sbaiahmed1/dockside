@@ -425,7 +425,7 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_app_files")
     @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("The files the app keeps on the device (documents, caches, temporary files) on a simulator or, for a debug build, on Android. With the path of a folder lists it; with that of a file returns its text, or copies it to this computer and returns where when it is not text or longer than max_chars.")
+    @McpDescription("The files the app keeps on the device (documents, caches, temporary files) on a simulator or, for a debug build, on Android. With the path of a folder lists it; with that of a file returns its text, or copies it to this computer and returns where when it is not text or longer than max_chars. A secret in the text shows as its name (one shorter than 4 characters may still show, and one shorter than 6 inside a longer word or number).")
     suspend fun appFiles(
         @McpDescription("Relative to the app's data folder, such as Documents or files/log.txt; empty for the top") path: String = "",
         @McpDescription("The longest text to return, up to 100000") max_chars: Int = 20_000,

@@ -29,6 +29,7 @@ class StorageFilesTest : BasePlatformTestCase() {
         val devices = DeviceManager.getInstance(project)
         runBlocking { devices.refresh().join() }
         devices.select(devices.devices.value.first { it.id == wanted })
+        waitFor({ wanted }) { devices.selected.value?.id == wanted }
         // Not run from here: its identifier is the project's.
         DocksideSettings.getInstance(project).state.appRoot = File("../examples/expo-app").canonicalPath
 
