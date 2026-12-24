@@ -13,10 +13,10 @@ on:
     branches: [main, feature/vscodeimplem]
     # A release tag pushed by hand (path filters do not apply to tags); the release workflow starts a run at it.
     tags: ['dockside-vscode@*']
-    paths: ['core/**', 'daemon/**', 'plugin/**', 'vscode/**', 'sim-helper/**', 'runtime-js/**', 'packages/**',
+    paths: ['core/**', 'daemon/**', 'plugin/**', 'vscode/**', 'sim-helper/**', 'sim-clipboard/**', 'runtime-js/**', 'packages/**',
             'gradle/**', '*.gradle.kts', 'gradle.properties', '.github/workflows/vscode.yml']
   pull_request:
-    paths: ['core/**', 'daemon/**', 'plugin/**', 'vscode/**', 'sim-helper/**', 'runtime-js/**', 'packages/**',
+    paths: ['core/**', 'daemon/**', 'plugin/**', 'vscode/**', 'sim-helper/**', 'sim-clipboard/**', 'runtime-js/**', 'packages/**',
             'gradle/**', '*.gradle.kts', 'gradle.properties', '.github/workflows/vscode.yml']
   workflow_dispatch:
 
