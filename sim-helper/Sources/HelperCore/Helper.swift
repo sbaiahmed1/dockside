@@ -123,6 +123,13 @@ public final class SimulatorHelper {
                     if stroke.shift { digitizer.send(DTUHIDMessages.keyboard(usage: shiftUsage, state: .up)) }
                 }
             }
+        case .selectAll:
+            let commandUsage: UInt64 = 0xE3
+            let a = KeyboardLayout.strokes(for: "a", language: keyboard.language)?.first?.usage ?? 0x04
+            digitizer.send(DTUHIDMessages.keyboard(usage: commandUsage, state: .down))
+            digitizer.send(DTUHIDMessages.keyboard(usage: a, state: .down))
+            digitizer.send(DTUHIDMessages.keyboard(usage: a, state: .up))
+            digitizer.send(DTUHIDMessages.keyboard(usage: commandUsage, state: .up))
         case let .button(name):
             guard let usage = DTUHIDMessages.buttonUsage(name) else {
                 Log.info("Unknown button \(name)")

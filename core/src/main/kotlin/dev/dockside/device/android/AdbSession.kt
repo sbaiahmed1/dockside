@@ -132,6 +132,8 @@ class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val ad
         }
     }
 
+    override suspend fun clearField() = send(CLEAR_FIELD)
+
     override suspend fun button(button: HardwareButton) {
         val code = when (button) {
             HardwareButton.HOME -> "KEYCODE_HOME"

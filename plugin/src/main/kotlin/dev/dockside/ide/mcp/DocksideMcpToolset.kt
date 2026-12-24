@@ -104,12 +104,12 @@ class DocksideMcpToolset : McpToolset {
     @McpTool(name = "rn_type_text")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows. For a password or another secret write {{secret:NAME}}: Dockside types its value and shows you only the name (one shorter than 4 characters may still show, and one shorter than 6 inside a longer word or number); an unknown name answers with those there are. Answers with what is on the screen once it settles.")
-    suspend fun typeText(text: String, @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String = run("rn_type_text", "text" to text, "screen" to screen)
+    suspend fun typeText(@McpDescription("The text; may be empty with clear, to only empty the field") text: String, @McpDescription("Empty the field first, instead of typing where its cursor is") clear: Boolean = false, @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String = run("rn_type_text", "text" to text, "clear" to clear, "screen" to screen)
 
     @McpTool(name = "rn_press_key")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Presses a special key: Enter, Escape, Backspace, Tab, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight. Answers with what is on the screen once it settles.")
-    suspend fun pressKey(key: String, @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String = run("rn_press_key", "key" to key, "screen" to screen)
+    suspend fun pressKey(key: String, @McpDescription("How often, 1 to 100") times: Int = 1, @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String = run("rn_press_key", "key" to key, "times" to times, "screen" to screen)
 
     @McpTool(name = "rn_press_button")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
