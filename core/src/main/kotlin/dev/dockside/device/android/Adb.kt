@@ -74,14 +74,25 @@ class Adb(private val sdk: AndroidSdk, val serial: String) {
         run("reverse", "--remove", "tcp:$devicePort")
     }
 
-    suspend fun launch(packageName: String) {
+    /** Starts the app, with the [extras] that `am start` takes. */
+    suspend fun launch(packageName: String, extras: List<String> = emptyList()) {
         shell("am", "force-stop", packageName)
+        if (extras.isNotEmpty()) {
+            val activity = shell("cmd", "package", "resolve-activity", "--brief", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", packageName)
+                .stdout.lineSequence().map { it.trim() }.lastOrNull { it.startsWith("$packageName/") } ?: throw IllegalStateException("$packageName has no activity to start.")
+            // A nested class has a `$` in its name.
+            val started = shell("am", "start", "-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", *extras.toTypedArray(), "-n", AdbShell.quote(activity))
+            // `am` says so in its output, and older ones do not fail.
+            if (!started.ok || "Error" in started.stdout + started.stderr) throw IllegalStateException("Could not start $packageName: ${(started.stderr + started.stdout).trim()}")
+            return
+        }
         shell("monkey", "-p", packageName, "-c", "android.intent.category.LAUNCHER", "1").orThrow(cmd("monkey", packageName))
     }
 
-    suspend fun openUrl(url: String, packageName: String? = null) {
+    suspend fun openUrl(url: String, packageName: String? = null, extras: List<String> = emptyList()) {
         // `adb shell` hands its arguments to the device's shell as one line: unquoted, a `&` in the link ends the command.
         val args = mutableListOf("am", "start", "-a", "android.intent.action.VIEW", "-d", AdbShell.quote(url))
+        args += extras
         if (packageName != null) args += packageName
         shell(*args.toTypedArray()).orThrow(cmd(*args.toTypedArray()))
     }

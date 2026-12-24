@@ -686,7 +686,13 @@ object DocksideTools {
 
         tool("rn_run_app", "Builds (only when native code changed), installs and launches the app on the selected device, and waits for it. For an app with flavours (see rn_flavors), runs the chosen one, or the one given.",
             bool("rebuild", "Force a native rebuild", false),
-            str("flavor", "Flavour to run (a name from rn_flavors, e.g. int); empty for the one chosen in the IDE", "")) { ctx, args ->
+            str("flavor", "Flavour to run (a name from rn_flavors, e.g. int); empty for the one chosen in the IDE", ""),
+            str("arguments", "JSON object of what to start the app with, such as {\"skipOnboarding\": true, \"user\": \"ada\"}; kept when it is restarted, until the next run. iOS gets them as -name value, Android as extras of its intent: the app has to read them. A text may hold {{secret:NAME}}", "")) { ctx, args ->
+            val arguments = try {
+                dev.dockside.project.LaunchArguments.parse(args.string("arguments")).map { Secrets.of(ctx).fill(it) }
+            } catch (e: IllegalArgumentException) {
+                throw ToolError(e.message.orEmpty())
+            }
             val flavor = args.string("flavor")
             if (flavor.isNotBlank()) {
                 try {
@@ -696,7 +702,7 @@ object DocksideTools {
                 }
             }
             val runner = AppRunner.getInstance(ctx)
-            runner.run(forceRebuild = args.boolean("rebuild")).join()
+            runner.run(forceRebuild = args.boolean("rebuild"), arguments = arguments).join()
             when (val state = runner.state.value) {
                 is RunState.Launched -> {
                     // Return once the app's JavaScript is reachable, so logs/inspection work right away.
@@ -705,7 +711,7 @@ object DocksideTools {
                         while (bridge.state.value !is dev.dockside.runtime.BridgeState.Connected) delay(250)
                         true
                     } == true
-                    "Launched ${state.appId} on ${state.device.label}." +
+                    "Launched ${state.appId} on ${state.device.label}${arguments.values.keys.joinToString().let { if (it.isEmpty()) "" else " with $it" }}." +
                         if (connected) " The app is connected." else " The app has not connected to the IDE yet."
                 }
                 is RunState.Failed -> throw ToolError("${state.message}\n${runner.lastBuildOutput.takeLast(3000)}")

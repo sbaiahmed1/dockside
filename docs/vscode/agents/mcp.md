@@ -77,6 +77,9 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
 - `rn_type_text` with `clear` empties the focused field first: Cmd+A and Backspace on a simulator, Ctrl+A and Delete on Android
   (over adb, since the emulator's API cannot hold a key; Android 11 and older delete from the end, up to 300 characters).
   `rn_press_key` takes `times`.
+- `rn_run_app` takes `arguments` (`project/LaunchArguments.kt`), kept by every restart until the next run. iOS gets `-name value`,
+  which React Native's `Settings.get("name")` reads as well, always as a text; Android gets typed extras of the intent, which JavaScript reads only
+  through a native module (such as `react-native-launch-arguments`). In a recorded test they are Maestro's `launchApp: arguments:`.
 - `rn_tap` can hold (`hold_ms`) and take its picture while the finger is down. It always lifts the finger: one left down would
   be in the way of whatever touches the device next. Over adb a press is sent once it is over, so there is no picture there.
 - `rn_clear_app_data` (`project/AppData.kt`) quits the app, empties its data and starts it again. On Android that is `pm clear`,

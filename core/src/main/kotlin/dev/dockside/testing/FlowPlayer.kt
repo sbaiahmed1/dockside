@@ -338,7 +338,7 @@ class FlowPlayer internal constructor(private val ctx: DocksideContext, private 
         val asked = step.appId?.takeIf { "\${" !in it }
         if (asked != null && asked !in ours) throw Failed("the flow is for $asked, and Dockside runs $running. Change appId in the file if it is meant for this app.")
         acts()
-        if (!runner.relaunch()) throw Failed("the app could not be started again: is the bundler running?")
+        if (!runner.relaunch(step.arguments.map { Secrets.of(ctx).fill(it) })) throw Failed("the app could not be started again: is the bundler running?")
         // The old connection ends first.
         withTimeoutOrNull(DISCONNECT_MS) { while (bridge.state.value is BridgeState.Connected) delay(EVERY_MS) }
         withTimeoutOrNull(LAUNCH_MS) { while (bridge.state.value !is BridgeState.Connected) delay(EVERY_MS); true } ?: throw Failed("the app did not connect again within ${LAUNCH_MS / 1000} s.")

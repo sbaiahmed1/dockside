@@ -2,6 +2,7 @@ package dev.dockside.testing
 
 import dev.dockside.device.TouchPoint
 import dev.dockside.network.RequestQuery
+import dev.dockside.project.LaunchArguments
 import dev.dockside.testing.FlowRecorder.Step
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -118,7 +119,12 @@ object FlowYaml {
             null -> Step.LaunchApp(null)
             is String -> Step.LaunchApp(value)
             // Without stopping it is another command: it only brings the app to the front.
-            else -> options(value, "appId", "stopApp").let { if (it["stopApp"] in setOf(null, "true")) Step.LaunchApp(it["appId"]) else throw Unknown() }
+            else -> {
+                val arguments = (value as? Map<*, *>)?.get("arguments")
+                val o = options((value as? Map<*, *>)?.minus("arguments"), "appId", "stopApp")
+                if (o["stopApp"] !in setOf(null, "true")) throw Unknown()
+                Step.LaunchApp(o["appId"], if (arguments == null) LaunchArguments.NONE else launchArguments(arguments))
+            }
         }
         "assertRequest", "assertNoRequest" -> {
             val absent = command == "assertNoRequest"
@@ -163,6 +169,12 @@ object FlowYaml {
         }
     }
 
+    private fun launchArguments(value: Any): LaunchArguments = try {
+        LaunchArguments((value as? Map<*, *> ?: throw Unknown()).entries.associate { (k, v) -> k as String to (v ?: throw Unknown()) })
+    } catch (e: IllegalArgumentException) {
+        throw Unknown()
+    }
+
     private fun whole(text: String) = text.toIntOrNull()?.takeIf { it >= 0 } ?: throw Unknown()
 
     /** `50%,25%`; Maestro also takes pixels, which are another place on every device. */
@@ -176,15 +188,15 @@ object FlowYaml {
     // ---- The YAML itself: scalars, and maps in blocks or in braces ----
 
     /** What follows a key: a String, a Map, or null for nothing. [inline] is on its line, [below] the lines indented under it. */
-    private fun value(inline: String, below: List<Line>): Any? {
+    private fun value(inline: String, below: List<Line>, leaf: (String) -> Any = ::scalar): Any? {
         val text = inline.trim()
-        if (text.isEmpty()) return if (below.isEmpty()) null else block(below)
+        if (text.isEmpty()) return if (below.isEmpty()) null else block(below, leaf)
         // A text that goes on under its first line.
         if (below.isNotEmpty()) throw Unknown()
-        return if (text.startsWith("{")) braces(text) else scalar(text)
+        return if (text.startsWith("{")) braces(text, leaf) else leaf(text)
     }
 
-    private fun block(lines: List<Line>): Map<String, Any?> {
+    private fun block(lines: List<Line>, leaf: (String) -> Any): Map<String, Any?> {
         val indent = lines.first().indent
         val map = linkedMapOf<String, Any?>()
         var i = 0
@@ -195,14 +207,14 @@ object FlowYaml {
             val key = KEY.find(text)?.groupValues?.get(1) ?: throw Unknown()
             var next = i + 1
             while (next < lines.size && lines[next].indent > indent) next++
-            if (map.put(key, value(text.substringAfter(':'), lines.subList(i + 1, next))) != null) throw Unknown()
+            if (map.put(key, value(text.substringAfter(':'), lines.subList(i + 1, next), if (key == "arguments") ::typed else leaf)) != null) throw Unknown()
             i = next
         }
         return map
     }
 
     /** `{text: "Save", id: save}`, also as JSON writes it; not nested. */
-    private fun braces(text: String): Map<String, Any?> {
+    private fun braces(text: String, leaf: (String) -> Any): Map<String, Any?> {
         if (!text.endsWith("}")) throw Unknown()
         val map = linkedMapOf<String, Any?>()
         for (part in outsideQuotes(text.substring(1, text.length - 1), ',')) {
@@ -211,7 +223,7 @@ object FlowYaml {
             if (sides.size != 2) throw Unknown()
             val value = sides[1].trim()
             if (value.startsWith("{") || value.startsWith("[")) throw Unknown()
-            map[scalar(sides[0])] = scalar(value)
+            map[scalar(sides[0])] = leaf(value)
         }
         return map
     }
@@ -240,6 +252,9 @@ object FlowYaml {
 
     /** A text, whose `${NAME}` is a variable. Any other `${…}` is JavaScript, which only Maestro runs. */
     private fun scalar(raw: String): String = text(raw).also { if ("\${" in it.replace(VARIABLE, "")) throw Unknown() }
+
+    /** A launch argument: only without quotes is it a number, or true or false. */
+    private fun typed(raw: String): Any = raw.trim().let { if (it.startsWith("\"") || it.startsWith("'")) scalar(it) else LaunchArguments.typed(scalar(it)) }
 
     private fun text(raw: String): String {
         val text = raw.trim()
@@ -343,7 +358,10 @@ object FlowYaml {
         is Step.AssertNotVisible -> element("assertNotVisible", step.text, step.id)
         is Step.WaitUntil -> "extendedWaitUntil:\n    ${element(if (step.visible) "visible" else "notVisible", step.text, step.id, "    ")}\n    timeout: ${step.timeoutMs}"
         is Step.WaitForStill -> "waitForAnimationToEnd" + step.timeoutMs?.let { ":\n    timeout: $it" }.orEmpty()
-        is Step.LaunchApp -> "launchApp" + step.appId?.let { ": ${quote(it)}" }.orEmpty()
+        is Step.LaunchApp -> if (step.arguments.values.isEmpty()) "launchApp" + step.appId?.let { ": ${quote(it)}" }.orEmpty() else {
+            "launchApp:" + step.appId?.let { "\n    appId: ${quote(it)}" }.orEmpty() + "\n    arguments:" +
+                step.arguments.values.entries.joinToString("") { (k, v) -> "\n      $k: ${if (v is String) quote(v) else v}" }
+        }
         is Step.OpenLink -> "openLink: ${quote(step.link)}"
         is Step.AssertRequest -> request(step)
         is Step.Unsupported -> step.text

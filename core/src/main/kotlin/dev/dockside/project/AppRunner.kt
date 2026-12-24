@@ -56,10 +56,14 @@ class AppRunner(private val ctx: DocksideContext) {
 
     val isRunning: Boolean get() = job?.isActive == true
 
-    fun run(forceRebuild: Boolean = false): Job {
+    /** What the app was last started with; [relaunch] starts it with the same. */
+    @Volatile private var arguments = LaunchArguments.NONE
+
+    fun run(forceRebuild: Boolean = false, arguments: LaunchArguments = LaunchArguments.NONE): Job {
         job?.cancel()
         _buildProcess.value?.stop()
         return scope.launch(Dispatchers.IO) {
+            this@AppRunner.arguments = arguments
             try {
                 runPipeline(forceRebuild)
             } catch (e: CancellationException) {
@@ -330,7 +334,7 @@ class AppRunner(private val ctx: DocksideContext) {
                     throw IllegalStateException("The bundler does not answer at $host:$port, where ${device.name} looks for it. Run the app again.")
                 }
                 launchedAt = System.currentTimeMillis()
-                dev.dockside.device.ios.Devicectl.launch(device, appId, listOf("-RCT_jsLocation", "$host:$port", "-RCT_packager_scheme", scheme(port)), devClientUrl(host, port))
+                dev.dockside.device.ios.Devicectl.launch(device, appId, listOf("-RCT_jsLocation", "$host:$port", "-RCT_packager_scheme", scheme(port)) + arguments.ios(), devClientUrl(host, port))
             } else {
                 // Point the app at our bundler even if it was built for another port: as a launch
                 // argument (it takes precedence over stored preferences) and in the app's own
@@ -347,7 +351,7 @@ class AppRunner(private val ctx: DocksideContext) {
                     Simctl.Exposure.OFF -> docksideLog().warn("The apps on ${device.name} are kept from telling what they show, and it could not be turned on")
                 }
                 launchedAt = System.currentTimeMillis()
-                Simctl.launch(device.id, appId, listOf("-RCT_jsLocation", "127.0.0.1:$port", "-RCT_packager_scheme", scheme(port)))
+                Simctl.launch(device.id, appId, listOf("-RCT_jsLocation", "127.0.0.1:$port", "-RCT_packager_scheme", scheme(port)) + arguments.ios())
                 devClientUrl("127.0.0.1", port)?.let { url -> runCatching { Simctl.openUrl(device.id, url) }.onFailure { docksideLog().info("Could not open $url", it) } }
             }
             DevicePlatform.ANDROID -> {
@@ -367,8 +371,8 @@ class AppRunner(private val ctx: DocksideContext) {
                 // A development build opens on the bundler from its link; it must start from that link (a link
                 // delivered to a launcher that is still starting is ignored), so no plain launch before it.
                 val url = devClientUrl("localhost", port)
-                if (url == null || runCatching { adb.openUrl(url, appId) }.onFailure { docksideLog().info("Could not open $url", it) }.isFailure) {
-                    adb.launch(appId)
+                if (url == null || runCatching { adb.openUrl(url, appId, arguments.android()) }.onFailure { docksideLog().info("Could not open $url", it) }.isFailure) {
+                    adb.launch(appId, arguments.android())
                 }
             }
         }
@@ -389,12 +393,14 @@ class AppRunner(private val ctx: DocksideContext) {
 
     /**
      * Quits the launched app and starts it again, pointed at the running bundler (for settings the
-     * app reads only when it starts, such as the layout direction). False when nothing is launched.
+     * app reads only when it starts, such as the layout direction), with the [arguments] it had unless
+     * others are given. False when nothing is launched.
      */
-    suspend fun relaunch(): Boolean {
+    suspend fun relaunch(arguments: LaunchArguments = this.arguments): Boolean {
         val launched = _state.value as? RunState.Launched ?: return false
         val appId = launched.appId ?: return false
         val port = MetroService.getInstance(ctx).port ?: return false
+        this.arguments = arguments
         withContext(Dispatchers.IO) {
             if (launched.device.platform == DevicePlatform.IOS && !dev.dockside.device.ios.Devicectl.isPhysical(launched.device)) runCatching { Simctl.terminate(launched.device.id, appId) }
             launch(launched.device, appId, port)
