@@ -141,15 +141,18 @@ class SimHelperSession(
         }
     }
 
-    private fun send(command: JsonObject) {
-        val out = stdin ?: return
+    /** False when it could not be written. */
+    private fun send(command: JsonObject): Boolean {
+        val out = stdin ?: return false
         val line = (command.toString() + "\n").toByteArray()
         synchronized(writeLock) {
-            try {
+            return try {
                 out.write(line)
                 out.flush()
+                true
             } catch (e: Exception) {
                 docksideLog().info("Could not write to the simulator helper", e)
+                false
             }
         }
     }
@@ -185,11 +188,11 @@ class SimHelperSession(
     /** One key, text or cleared field at a time. */
     private val typing = kotlinx.coroutines.sync.Mutex()
 
-    override suspend fun key(input: KeyInput) = typing.withLock { press(input) }
+    override suspend fun key(input: KeyInput) { typing.withLock { press(input) } }
 
-    private suspend fun press(input: KeyInput) {
-        if (viewOnly) return
-        when (input) {
+    private fun press(input: KeyInput): Boolean {
+        if (viewOnly) return false
+        return when (input) {
             is KeyInput.Special -> send(buildJsonObject { put("cmd", "keypress"); put("usage", input.key.hidUsage) })
             // The helper types with the keys of the Mac's keyboard layout, which the simulator applies
             // (US key codes would give "Qdq" for "Ada" on a French layout).
@@ -198,13 +201,11 @@ class SimHelperSession(
     }
 
     override suspend fun clearField(text: String): Int? = typing.withLock {
-        if (viewOnly) return@withLock null
-        send(buildJsonObject { put("cmd", "selectAll") })
-        press(KeyInput.Special(SpecialKey.BACKSPACE))
-        if (text.isNotEmpty()) {
-            kotlinx.coroutines.delay(CLEAR_GAP_MS)
-            press(KeyInput.Text(text))
-        }
+        // The helper drops keys without a word when it cannot reach the simulator's keyboard.
+        if (viewOnly || !inputReady) throw UnsupportedOperationException("${device.name} does not take input from Dockside now: nothing was cleared.")
+        val cleared = send(buildJsonObject { put("cmd", "selectAll") }) && press(KeyInput.Special(SpecialKey.BACKSPACE))
+        if (cleared && text.isNotEmpty()) kotlinx.coroutines.delay(CLEAR_GAP_MS)
+        if (!cleared || text.isNotEmpty() && !press(KeyInput.Text(text))) throw IllegalStateException("The connection to ${device.name} broke while the field was cleared. Look at it before you go on.")
         null
     }
 
