@@ -92,7 +92,7 @@ object DocksideTools {
         "- rn_flow_record keeps the steps you play as a Maestro test in the project; rn_flow_run plays one.\n" +
         "- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, " +
         "rn_component_tree, rn_state and rn_timeline read the app.\n" +
-        "- rn_more_tools describes the tools that are not listed: translations, app size, release checks, memory, push notifications, calls and texts, state history and whether the setup works.\n" +
+        "- rn_more_tools describes the tools that are not listed: translations, app size, release checks, memory, push notifications, calls and texts, the app's files, state history and whether the setup works.\n" +
         "- Some tools change the app's data or the project's files: rn_clear_app_data, rn_storage and rn_sqlite writes, rn_evaluate_js, " +
         "rn_state_jump, rn_component_edit, rn_app_command and rn_translations with a value."
 
@@ -109,7 +109,7 @@ object DocksideTools {
             "rn_inspect_at", "rn_current_route", "rn_previews", "rn_component_tree", "rn_component_details",
             "rn_state", "rn_crashes", "rn_native_logs", "rn_app_tools", "rn_app_panel", "rn_timeline",
             "rn_cpu_profile", "rn_performance", "rn_memory", "rn_release_checks", "rn_device_clipboard",
-            "rn_await_element", "rn_await_idle", "rn_await_request", "rn_more_tools", "rn_status",
+            "rn_await_element", "rn_await_idle", "rn_await_request", "rn_more_tools", "rn_status", "rn_app_files",
         ).forEach { put(it, readOnly) }
         // Change the device or the app's screen, not data: safe, and the same call twice lands in the same place.
         val settles = ToolHints(readOnly = false, destructive = false, idempotent = true, openWorld = false)
@@ -143,7 +143,7 @@ object DocksideTools {
      * Seldom needed while working on an app, so left out of the list that every agent reads: `rn_more_tools`
      * describes them, `rn_sequence` runs them, and `dockside-mcp call` does for scripts.
      */
-    private val UNLISTED = setOf("rn_translations", "rn_app_size", "rn_release_checks", "rn_memory", "rn_send_push", "rn_phone", "rn_state_jump", "rn_inspect_mode", "rn_status")
+    private val UNLISTED = setOf("rn_translations", "rn_app_size", "rn_release_checks", "rn_memory", "rn_send_push", "rn_phone", "rn_state_jump", "rn_inspect_mode", "rn_status", "rn_app_files")
 
     private fun hinted(tool: DocksideTool): DocksideTool {
         val hints = HINTS[tool.name] ?: return tool

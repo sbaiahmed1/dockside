@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { JSON_TEXT } from '../../src/state/json';
 import {
-  cell, editable, emptyValueText, entryMeta, NOTHING_FOUND, parseValuePath, queryStatus, rowFields, rowsOf, sourceKey, sources, sourceTitle,
+  cell, editable, emptyValueText, entryMeta, fileName, folderStatus, NOTHING_FOUND, parentOf, parseValuePath, queryStatus, rowFields, rowsOf, sourceKey, sources, sourceTitle,
   tableOf, tableSql, valuePath, valueTree,
 } from '../../src/storage/values';
 
@@ -14,11 +14,18 @@ const stores = [
 ];
 
 describe('storage sources', () => {
-  it('lists the stores with their counts, then the databases', () => {
+  it('lists the stores with their counts, then the databases and the files', () => {
     const all = sources(stores, ['shop.db']);
-    expect(all.map(sourceTitle)).toEqual(['Async Storage (2)', 'MMKV · mmkv.default (1)', 'SecureStore (keys the app used) (0)', 'SQLite · shop.db']);
-    expect(all.map(sourceKey)).toEqual(['asyncStorage:', 'mmkv:mmkv.default', 'secureStore:', 'db:shop.db']);
+    expect(all.map(sourceTitle)).toEqual(['Async Storage (2)', 'MMKV · mmkv.default (1)', 'SecureStore (keys the app used) (0)', 'SQLite · shop.db', 'Files']);
+    expect(all.map(sourceKey)).toEqual(['asyncStorage:', 'mmkv:mmkv.default', 'secureStore:', 'db:shop.db', 'files:']);
     expect(NOTHING_FOUND).toBe('No Async Storage, MMKV, SecureStore or expo-sqlite in the app.');
+  });
+
+  it('names a file, its folder and what a folder holds', () => {
+    expect([fileName('Documents/a b/x.txt'), fileName('tmp')]).toEqual(['x.txt', 'tmp']);
+    expect([parentOf('Documents/a b/x.txt'), parentOf('tmp')]).toEqual(['Documents/a b', '']);
+    expect(folderStatus('', [])).toBe("The app's data folder · 0 item(s)");
+    expect(folderStatus('tmp', [{ path: 'tmp/x', folder: false, size: 1, modifiedMillis: 0 }])).toBe('tmp · 1 item(s)');
   });
 
   it('decodes a redux-persist value, slices marked as JSON strings', () => {

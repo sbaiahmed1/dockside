@@ -423,6 +423,14 @@ class DocksideMcpToolset : McpToolset {
         @McpDescription("With action text: the message. The emulator loses most emoji") text: String = "",
     ): String = run("rn_phone", "action" to action, "number" to number, "text" to text)
 
+    @McpTool(name = "rn_app_files")
+    @McpToolHints(readOnlyHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
+    @McpDescription("The files the app keeps on the device (documents, caches, temporary files) on a simulator or, for a debug build, on Android. With the path of a folder lists it; with that of a file returns its text, or copies it to this computer and returns where when it is not text or longer than max_chars.")
+    suspend fun appFiles(
+        @McpDescription("Relative to the app's data folder, such as Documents or files/log.txt; empty for the top") path: String = "",
+        @McpDescription("The longest text to return, up to 100000") max_chars: Int = 20_000,
+    ): String = run("rn_app_files", "path" to path, "max_chars" to max_chars)
+
     @McpTool(name = "rn_send_push")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Sends a push notification to the app on the simulator or emulator. data is the JSON payload's custom data.")

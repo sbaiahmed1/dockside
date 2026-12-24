@@ -779,6 +779,10 @@ class DaemonTest {
         assertEquals(notConnected, error(6))
         client.write("""{"jsonrpc":"2.0","id":7,"method":"storage.query","params":{"db":"shop.db","sql":"  "}}""")
         assertEquals("SQL error: no statement.", error(7))
+        client.write("""{"jsonrpc":"2.0","id":9,"method":"storage.files","params":{"path":"../other"}}""")
+        assertEquals("../other is not a path in the app's folder.", error(9))
+        client.write("""{"jsonrpc":"2.0","id":10,"method":"storage.copyFile","params":{"path":"/"}}""")
+        assertEquals("Name a file.", error(10))
         client.write("""{"jsonrpc":"2.0","id":8,"method":"storage.query","params":{"db":"shop.db","sql":"SELECT 1"}}""")
         assertEquals(notConnected, error(8))
 

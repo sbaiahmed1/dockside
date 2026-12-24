@@ -19,31 +19,38 @@ import com.intellij.ui.components.JBTextField
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
 import dev.dockside.host.getInstance
+import dev.dockside.storage.AppFiles
 import dev.dockside.storage.StorageService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.awt.BorderLayout
 import javax.swing.DefaultComboBoxModel
 import javax.swing.JButton
 import javax.swing.JPanel
 import javax.swing.table.DefaultTableModel
 
-/** The Storage tab: the app's Async Storage, MMKV, SecureStore and SQLite databases, viewed and edited. */
+/** The Storage tab: the app's Async Storage, MMKV, SecureStore and SQLite databases, viewed and edited, and its files. */
 class StoragePanel(private val project: Project, parent: Disposable) : SimpleToolWindowPanel(true, true), Disposable {
     private val service = StorageService.getInstance(project)
     // IntelliJ's UI dispatcher, non-modal: dialogs can be opened from these coroutines.
     private val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.EDT + com.intellij.openapi.application.ModalityState.nonModal().asContextElement())
 
-    /** What the picker shows: a key-value store, or a database. */
+    /** What the picker shows: a key-value store, a database, or the app's files. */
     private sealed interface Source {
         data class KeyValue(val store: StorageService.Store) : Source {
             override fun toString() = "${store.label} (${store.entries.size})"
         }
         data class Database(val name: String) : Source {
             override fun toString() = "SQLite · $name"
+        }
+        data object Files : Source {
+            override fun toString() = "Files"
         }
     }
 
@@ -76,6 +83,11 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
     }
     private var shownStore: String? = null
 
+    /** The folder shown, and what is in it: the rows after the one that leads back up. */
+    private var folder = ""
+    private var files = emptyList<AppFiles.Entry>()
+    private var reading: Job? = null
+
     init {
         Disposer.register(parent, this)
         val toolbar = ActionManager.getInstance().createActionToolbar("DocksideStorage", DefaultActionGroup().apply {
@@ -100,6 +112,14 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
                 override fun actionPerformed(e: AnActionEvent) = delete()
                 override fun update(e: AnActionEvent) {
                     e.presentation.isEnabled = picker.selectedItem is Source.KeyValue && table.selectedRow >= 0
+                }
+                override fun getActionUpdateThread() = ActionUpdateThread.EDT
+            })
+            add(object : DumbAwareAction("Save File As…", "Copy the selected file of the app to this computer", AllIcons.Actions.Download) {
+                override fun actionPerformed(e: AnActionEvent) = saveFile()
+                override fun update(e: AnActionEvent) {
+                    e.presentation.isVisible = picker.selectedItem is Source.Files
+                    e.presentation.isEnabled = selectedFile()?.folder == false
                 }
                 override fun getActionUpdateThread() = ActionUpdateThread.EDT
             })
@@ -130,10 +150,11 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
         table.rowHeight = JBUI.scale(24)
         table.setDefaultRenderer(Any::class.java, CellRenderer())
         table.selectionModel.addListSelectionListener { if (!it.valueIsAdjusting) showDetails() }
-        // Double-click a value: edit it.
+        // Double-click a value: edit it. A folder or a file: open it.
         table.addMouseListener(object : java.awt.event.MouseAdapter() {
             override fun mouseClicked(e: java.awt.event.MouseEvent) {
-                if (e.clickCount == 2 && picker.selectedItem is Source.KeyValue && table.selectedRow >= 0) edit()
+                if (e.clickCount != 2 || table.selectedRow < 0) return
+                if (picker.selectedItem is Source.KeyValue) edit() else if (picker.selectedItem is Source.Files) openFile()
             }
             // A click below the rows clears the selection (and hides the details).
             override fun mousePressed(e: java.awt.event.MouseEvent) {
@@ -144,6 +165,14 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
         table.getInputMap(javax.swing.JComponent.WHEN_FOCUSED).put(javax.swing.KeyStroke.getKeyStroke("ESCAPE"), "docksideClearSelection")
         table.actionMap.put("docksideClearSelection", object : javax.swing.AbstractAction() {
             override fun actionPerformed(e: java.awt.event.ActionEvent) = table.clearSelection()
+        })
+        val enter = javax.swing.KeyStroke.getKeyStroke("ENTER")
+        val usual = table.getInputMap(javax.swing.JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).get(enter)?.let(table.actionMap::get)
+        table.getInputMap(javax.swing.JComponent.WHEN_FOCUSED).put(enter, "docksideOpenFile")
+        table.actionMap.put("docksideOpenFile", object : javax.swing.AbstractAction() {
+            override fun actionPerformed(e: java.awt.event.ActionEvent) {
+                if (picker.selectedItem is Source.Files) openFile() else usual?.actionPerformed(e)
+            }
         })
         // Clicks below the last row reach the table, not only its viewport.
         table.fillsViewportHeight = true
@@ -159,22 +188,26 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
     fun refresh() {
         uiScope.launch {
             val contents = runCatching { service.list() }.getOrNull()
+            val model = picker.model as DefaultComboBoxModel<Source>
             if (contents == null) {
                 status.text = "The app is not connected, or its storage could not be read."
+                // Its files are read without it.
+                if (model.getIndexOf(Source.Files) < 0) model.addElement(Source.Files) else if (picker.selectedItem is Source.Files) showFiles(folder)
                 return@launch
             }
             val selected = picker.selectedItem?.toString()?.substringBefore(" (")
-            val model = picker.model as DefaultComboBoxModel<Source>
             model.removeAllElements()
             contents.stores.forEach { model.addElement(Source.KeyValue(it)) }
             contents.databases.forEach { model.addElement(Source.Database(it)) }
+            model.addElement(Source.Files)
             (0 until model.size).firstOrNull { model.getElementAt(it).toString().substringBefore(" (") == selected }?.let { picker.selectedIndex = it }
-            status.text = if (model.size == 0) "No Async Storage, MMKV, SecureStore or expo-sqlite in the app." else ""
+            status.text = if (model.size == 1) "No Async Storage, MMKV, SecureStore or expo-sqlite in the app." else ""
             showSource()
         }
     }
 
     private fun showSource() {
+        reading?.cancel()
         when (val source = picker.selectedItem as? Source) {
             is Source.KeyValue -> {
                 sqlRow.isVisible = false
@@ -194,6 +227,12 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
                 shownStore = null
                 loadTables(source.name)
             }
+            is Source.Files -> {
+                sqlRow.isVisible = false
+                tablesPane.isVisible = false
+                shownStore = null
+                showFiles(folder)
+            }
             null -> {
                 table.model = DefaultTableModel()
                 showDetails()
@@ -202,9 +241,78 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
         revalidate()
     }
 
+    private fun showFiles(path: String) {
+        reading?.cancel()
+        if (path != folder || table.columnCount != FILE_COLUMNS.size || table.getColumnName(0) != FILE_COLUMNS[0]) listFiles(path, emptyList())
+        reading = uiScope.launch {
+            try {
+                listFiles(path, AppFiles.getInstance(project).list(path))
+                status.text = "${path.ifEmpty { "The app's data folder" }} · ${files.size} item(s)"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                listFiles(path, emptyList())
+                status.text = e.message
+            }
+        }
+    }
+
+    private fun listFiles(path: String, found: List<AppFiles.Entry>) {
+        val selected = selectedFile()?.path
+        folder = path
+        files = found
+        val up = if (path.isEmpty()) emptyList() else listOf(arrayOf<Any?>("..", "", ""))
+        table.model = readOnly(FILE_COLUMNS, up + found.map {
+            arrayOf<Any?>(it.name + if (it.folder) "/" else "", if (it.folder) "" else NetworkPanel.formatSize(it.size), com.intellij.util.text.DateFormatUtil.formatDateTime(it.modifiedMillis))
+        })
+        sizeColumns(listOf(0.6, 0.15, 0.25))
+        val row = found.indexOfFirst { it.path == selected }
+        if (row >= 0) (row + up.size).let { table.selectionModel.setSelectionInterval(it, it) }
+        showDetails()
+    }
+
+    /** The file or folder selected; null for the row that leads back up too. */
+    private fun selectedFile(): AppFiles.Entry? =
+        if (picker.selectedItem is Source.Files) files.getOrNull(table.selectedRow - if (folder.isEmpty()) 0 else 1) else null
+
+    private fun openFile() {
+        val file = selectedFile()
+        when {
+            file == null -> if (table.selectedRow == 0 && folder.isNotEmpty()) showFiles(folder.substringBeforeLast('/', ""))
+            file.folder -> showFiles(file.path)
+            else -> copyFile(file, null) { copy ->
+                val opened = withContext(Dispatchers.IO) { com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByIoFile(copy) }
+                // Read again: an open editor shows what the app has now.
+                opened?.refresh(true, false)
+                if (opened != null) com.intellij.openapi.fileEditor.FileEditorManager.getInstance(project).openFile(opened, true)
+            }
+        }
+    }
+
+    private fun saveFile() {
+        val file = selectedFile()?.takeIf { !it.folder } ?: return
+        val descriptor = com.intellij.openapi.fileChooser.FileSaverDescriptor("Save File of the App", "Copies ${file.name} to this computer")
+        val target = com.intellij.openapi.fileChooser.FileChooserFactory.getInstance().createSaveFileDialog(descriptor, project)
+            .save(null as java.nio.file.Path?, file.name)?.file ?: return
+        copyFile(file, target) { status.text = "Saved ${it.path}" }
+    }
+
+    private fun copyFile(file: AppFiles.Entry, target: java.io.File?, then: suspend (java.io.File) -> Unit) {
+        uiScope.launch {
+            try {
+                then(AppFiles.getInstance(project).copy(file.path, target))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                status.text = e.message
+            }
+        }
+    }
+
     private fun loadTables(db: String) {
         uiScope.launch {
             val result = runCatching { service.query(db, "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY name") }.getOrNull()
+            if ((picker.selectedItem as? Source.Database)?.name != db) return@launch
             tables.clear()
             result?.rows?.mapNotNull { it.firstOrNull() }?.forEach(tables::addElement)
             if (sql.text.isBlank() && tables.size() > 0) tableList.selectedIndex = 0 else runSql()
@@ -215,7 +323,9 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
         val db = (picker.selectedItem as? Source.Database)?.name ?: return
         val text = sql.text.trim().ifEmpty { return }
         uiScope.launch {
-            runCatching { service.query(db, text) }
+            val answer = runCatching { service.query(db, text) }
+            if ((picker.selectedItem as? Source.Database)?.name != db) return@launch
+            answer
                 .onSuccess { r ->
                     if (r.changes != null) {
                         status.text = "${r.changes} row(s) changed"
@@ -232,7 +342,8 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
 
     /** The selected key's value, or the selected row as fields. */
     private fun showDetails() {
-        val row = table.selectedRow
+        // A file opens in the editor.
+        val row = if (picker.selectedItem is Source.Files) -1 else table.selectedRow
         if (details.isVisible != (row >= 0)) {
             details.isVisible = row >= 0
             details.parent?.revalidate()
@@ -262,7 +373,7 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
                     table.getColumnName(c) to (if (v == null) kotlinx.serialization.json.JsonNull else JsonTree.decodeNested(kotlinx.serialization.json.JsonPrimitive(v)))
                 }))
             }
-            null -> valueView.showMessage("")
+            is Source.Files, null -> valueView.showMessage("")
         }
     }
 
@@ -286,6 +397,7 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
             val keyValue = picker.selectedItem is Source.KeyValue
             val text = value as String?
             when {
+                picker.selectedItem is Source.Files -> append(text.orEmpty(), if (column == 0) com.intellij.ui.SimpleTextAttributes.REGULAR_ATTRIBUTES else com.intellij.ui.SimpleTextAttributes.GRAYED_ATTRIBUTES)
                 text == null -> append(if (keyValue) "null" else "NULL", com.intellij.ui.SimpleTextAttributes.GRAYED_ITALIC_ATTRIBUTES)
                 keyValue && column == 0 -> append(text, com.intellij.ui.SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES)
                 keyValue && column == 2 -> append(text, com.intellij.ui.SimpleTextAttributes.GRAYED_ATTRIBUTES)
@@ -358,4 +470,7 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
 
     override fun dispose() = uiScope.cancel()
 
+    private companion object {
+        val FILE_COLUMNS = arrayOf("Name", "Size", "Modified")
+    }
 }

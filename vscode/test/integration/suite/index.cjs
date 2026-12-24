@@ -1607,6 +1607,15 @@ exports.run = async function () {
         const changed = await c.request('storage.query', { db: 'lab.db', sql: "UPDATE notes SET text = 'Buy oat milk' WHERE text = 'Buy milk'" });
         assert.strictEqual(changed.changes, 1);
         assert.match((await c.request('storage.query', { db: 'lab.db', sql: 'SELECT * FROM nope' })).error, /^SQL error: /);
+        // The app's files: the folders, and a copy of a file that keeps its bytes.
+        const top = await c.request('storage.files', {});
+        assert.ok(top.files?.some((f) => f.folder && (f.path === 'Documents' || f.path === 'files')), JSON.stringify(top));
+        const dir = top.files.some((f) => f.path === 'databases') ? 'files/SQLite' : 'Documents/SQLite';
+        const lab = (await c.request('storage.files', { path: dir })).files.find((f) => f.path === `${dir}/lab.db`);
+        assert.ok(lab && !lab.folder && lab.size > 0, JSON.stringify(lab));
+        const copied = await c.request('storage.copyFile', { path: lab.path });
+        assert.strictEqual(require('node:fs').readFileSync(copied.path).subarray(0, 15).toString(), 'SQLite format 3', copied.error);
+        assert.match((await c.request('storage.files', { path: '../..' })).error, /not a path in the app's folder/);
         console.log(`      user saved compact; token found; notes ${notes.rows.length} rows, 1 changed`);
       } finally {
         await c.request('preview.close', {}).catch(() => undefined);

@@ -202,6 +202,22 @@ export interface AppCommandInfo {
   location?: SourceLocation;
 }
 
+export interface AppFileInfo {
+  path: string;
+  folder: boolean;
+  size: number;
+  modifiedMillis: number;
+}
+
+export interface AppFileList {
+  files?: AppFileInfo[];
+  error?: string;
+}
+
+export interface AppFolder {
+  path?: string;
+}
+
 export interface AppPanelInfo {
   name: string;
   description?: string;
@@ -488,6 +504,16 @@ export interface ComponentId {
 export interface ComponentRef {
   id: number;
   name: string;
+}
+
+export interface CopiedAppFile {
+  path?: string;
+  error?: string;
+}
+
+export interface CopyAppFile {
+  path: string;
+  to?: string;
 }
 
 export interface Count {
@@ -2443,6 +2469,8 @@ export interface Requests {
   "storage.set": { params: StorageSetParams; result: StorageResult };
   "storage.watchSecureKey": { params: StorageKeyParams; result: StorageResult };
   "storage.query": { params: StorageQueryParams; result: StorageQueryResult };
+  "storage.files": { params: AppFolder; result: AppFileList };
+  "storage.copyFile": { params: CopyAppFile; result: CopiedAppFile };
   "appTools.list": { params: Empty; result: AppToolsList };
   "appTools.run": { params: AppRunParams; result: AppToolResult };
   "appTools.read": { params: AppReadParams; result: AppToolResult };
