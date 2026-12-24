@@ -181,7 +181,7 @@ and toolbar are new (a webview).
 - [x] **Files onto the device**: files dropped on the screen, or chosen with *Send files to device…*, are added where the
   app's pickers find them. Nothing on the device is overwritten.
   - core: `SendFiles`. On a simulator photos, videos and contacts go in with `simctl addmedia`; anything else, and
-    what it refuses, is copied to the folder behind On My iPhone in the Files app. On Android `adb push` puts them in Pictures, Movies
+    what it refuses, is copied to the folder behind On My iPhone (or iPad) in the Files app. On Android `adb push` puts them in Pictures, Movies
     or Download, and the media index is told. Not on a physical iPhone, and no folders.
   - protocol: `deviceSettings.sendFiles`, which answers with where they went.
   - extension: `dockside.sendFilesToDevice`. The page is given the bytes of a file dropped from the Finder, not its path, so
