@@ -41,6 +41,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.awt.image.BufferedImage
 import java.awt.image.DataBufferInt
 import java.util.concurrent.TimeUnit
@@ -248,17 +249,28 @@ class EmulatorGrpcSession(
         }
         if (event is PhoneEvent.Answer) {
             val adb = adb ?: return@withContext super.phone(event)
-            // 1 is ringing. The key would call the last number again without a call.
-            if (!Regex("mCallState=1\\b").containsMatchIn(adb.shell("dumpsys", "telephony.registry").stdout)) throw IllegalArgumentException("No call is ringing.")
+            suspend fun state() = callState(adb.shell("dumpsys", "telephony.registry").stdout)
+            // Without a call the key opens the dialer, which may call the last number again.
+            if (state() != RINGING) throw IllegalArgumentException("No call is ringing.")
             check(adb.shell("input", "keyevent", "KEYCODE_CALL").ok) { "${device.name} did not answer the call." }
+            // The key is taken whether or not the call is answered.
+            var now = state()
+            withTimeoutOrNull(3_000) { while (now == RINGING) { delay(100); now = state() } }
+            if (now != ANSWERED) throw IllegalArgumentException(if (now == RINGING) "${device.name} did not answer the call: it still rings." else "The call ended before it was answered.")
             return@withContext
         }
-        fun call(operation: PhoneCall.Operation) = blocking.sendPhone(PhoneCall.newBuilder().setOperation(operation).setNumber(event.from).build())
-        val answer = when (event) {
-            is PhoneEvent.Text -> blocking.sendSms(SmsMessage.newBuilder().setSrcAddress(event.from).setText(event.text).build())
-            is PhoneEvent.Call -> call(PhoneCall.Operation.InitCall)
-            else -> call(PhoneCall.Operation.DisconnectCall)
-        }.response
+        fun emulator() = blocking.withDeadlineAfter(5, TimeUnit.SECONDS)
+        fun call(operation: PhoneCall.Operation) = emulator().sendPhone(PhoneCall.newBuilder().setOperation(operation).setNumber(event.from).build())
+        val answer = try {
+            when (event) {
+                is PhoneEvent.Text -> emulator().sendSms(SmsMessage.newBuilder().setSrcAddress(event.from).setText(event.text).build())
+                is PhoneEvent.Call -> call(PhoneCall.Operation.InitCall)
+                else -> call(PhoneCall.Operation.DisconnectCall)
+            }.response
+        } catch (e: io.grpc.StatusRuntimeException) {
+            if (e.status.code != io.grpc.Status.Code.DEADLINE_EXCEEDED) throw e
+            throw IllegalArgumentException("${device.name} did not reply within 5 seconds, so it may or may not have taken it.")
+        }
         when (answer) {
             PhoneResponse.Response.OK -> {}
             PhoneResponse.Response.BadNumber -> throw IllegalArgumentException("${event.from} is no phone number that the emulator takes.")
@@ -390,4 +402,13 @@ internal fun pieces(text: String): List<String> {
         left -= presses
     }
     return pieces.map { it.toString() }
+}
+
+private const val RINGING = 1
+private const val ANSWERED = 2
+
+/** What `dumpsys telephony.registry` tells of the calls, which it lists for each SIM: [RINGING] when one does, else [ANSWERED] when one is, else 0. */
+internal fun callState(registry: String): Int {
+    val states = Regex("mCallState=(\\d+)").findAll(registry).map { it.groupValues[1].toInt() }.toSet()
+    return listOf(RINGING, ANSWERED).firstOrNull { it in states } ?: 0
 }
