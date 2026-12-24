@@ -135,6 +135,12 @@ class InputToolsTest {
         val frames = object : StateFlow<dev.dockside.device.Frame?> by state { override val value get() = frame(reads.removeFirst()) }
         assertEquals(4L, dev.dockside.recording.RecordingService.copyOfLatest(frames)?.seq)
         assertTrue(reads.isEmpty())
+        // A stream too fast to copy from does not keep the finger down.
+        var seq = 0L
+        val fast = object : StateFlow<dev.dockside.device.Frame?> by state { override val value get() = frame(seq).also { seq += 3 } }
+        val began = System.nanoTime()
+        assertEquals(null, dev.dockside.recording.RecordingService.copyOfLatest(fast))
+        assertTrue(System.nanoTime() - began < 2 * dev.dockside.recording.RecordingService.COPY_NANOS)
     }
 
     @Test
