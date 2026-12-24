@@ -4,6 +4,7 @@ import dev.dockside.core.host.DocksideContext
 import dev.dockside.core.host.NoticeAction
 import dev.dockside.core.host.NoticeLevel
 import dev.dockside.core.host.ServiceKey
+import dev.dockside.core.host.docksideLog
 import dev.dockside.core.host.docksideLogger
 import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DeviceManager
@@ -13,6 +14,7 @@ import dev.dockside.device.EditKey
 import dev.dockside.device.KeyInput
 import dev.dockside.device.android.Adb
 import dev.dockside.project.AppRunner
+import dev.dockside.runtime.RuntimeBridge
 import dev.dockside.util.Cli
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -21,6 +23,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 enum class Appearance { LIGHT, DARK }
 
@@ -474,7 +480,7 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
         val manager = DeviceManager.getInstance(ctx)
         if (manager.session.value == null) return Edited(problem = "No device is running.")
         if (key == EditKey.PASTE && hostText.isEmpty()) return Edited(problem = "The clipboard holds no text.")
-        val pressed = CompletableDeferred<Result<String?>>()
+        val pressed = CompletableDeferred<Result<Pressed>>()
         manager.input(mirror = false) { session ->
             try {
                 pressed.complete(Result.success(press(session, key, hostText)))
@@ -485,12 +491,12 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
                 pressed.complete(Result.failure(e))
             }
         }
-        val before = (withTimeoutOrNull(EDIT_TIMEOUT) { pressed.await() } ?: return Edited(problem = "The device did not answer."))
+        val done = (withTimeoutOrNull(EDIT_TIMEOUT) { pressed.await() } ?: return Edited(problem = "The device did not answer."))
             .getOrElse { return Edited(problem = it.message ?: it.toString()) }
-        if (key != EditKey.COPY && key != EditKey.CUT) return Edited()
+        if (key != EditKey.COPY && key != EditKey.CUT) return Edited(problem = done.warning)
         val copied = withTimeoutOrNull(COPY_WAIT) {
             var now = readClipboard()
-            while (now == before || now.isEmpty()) {
+            while (now == done.before || now.isEmpty()) {
                 delay(100)
                 now = readClipboard()
             }
@@ -500,17 +506,25 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
         return copied?.let { Edited(it) } ?: Edited(problem = "Its clipboard did not change: no text is selected, or it already held this one.")
     }
 
-    /** Presses the shortcut. Answers with what was on the device's clipboard before it copied. */
-    private suspend fun press(session: DeviceSession, key: EditKey, hostText: String): String? {
+    /** [before]: what was on the device's clipboard when the app was asked to copy. */
+    private class Pressed(val before: String? = null, val warning: String? = null)
+
+    private suspend fun press(session: DeviceSession, key: EditKey, hostText: String): Pressed {
         val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
+        var warning: String? = null
         when (key) {
             EditKey.SELECT_ALL -> session.edit(key)
             EditKey.PASTE -> {
                 // The clipboard of an Android phone is out of reach: the text is typed.
                 if (session.device.platform == DevicePlatform.ANDROID && emulatorOf(session.device) == null) session.key(KeyInput.Text(hostText))
                 else {
-                    pasteToDevice(hostText)
+                    val own = session.device.platform == DevicePlatform.IOS && appCopies(hostText)
+                    if (!own) pasteToDevice(hostText)
                     session.edit(key)
+                    if (session.device.platform == DevicePlatform.IOS) {
+                        if (!own) warning = PASTE_BY_HAND
+                        delay(PASTE_WAIT)
+                    }
                 }
                 dev.dockside.testing.FlowRecorder.getInstance(ctx).onKey(KeyInput.Text(hostText))
                 timeline.note(dev.dockside.timeline.Lane.INPUT, "Pasted ${hostText.length} characters")
@@ -520,10 +534,24 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
                 val before = readClipboard()
                 session.edit(key)
                 timeline.note(dev.dockside.timeline.Lane.INPUT, if (key == EditKey.CUT) "Cut" else "Copied")
-                return before
+                return Pressed(before)
             }
         }
-        return null
+        return Pressed(warning = warning)
+    }
+
+    /**
+     * iOS lets an app paste the text that it copied itself. For one from outside it wants a person's consent, and the
+     * simulator refuses a key press without asking.
+     */
+    private suspend fun appCopies(text: String): Boolean = try {
+        val answer = RuntimeBridge.getInstance(ctx).callAsync("copyText", buildJsonObject { put("text", text) }, timeoutMillis = 2_000)
+        (answer as? JsonPrimitive)?.booleanOrNull == true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        docksideLog().info("The app did not copy the text itself", e)
+        false
     }
 
     /** The emulator control session of [d], when it is an emulator shown now. */
@@ -581,6 +609,11 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
 
         /** With what was typed before it, which may be a long text. */
         private val EDIT_TIMEOUT = 20.seconds
+
+        /** iOS fetches the text after the shortcut: a key pressed at once would come before it. */
+        private val PASTE_WAIT = 150.milliseconds
+
+        private const val PASTE_BY_HAND = "The text is on the device's clipboard. If it did not appear, hold the field and choose Paste: iOS lets only your own app, connected to Dockside, paste from here."
 
         /** For an app to put what it copied on the clipboard. */
         private val COPY_WAIT = 1500.milliseconds
