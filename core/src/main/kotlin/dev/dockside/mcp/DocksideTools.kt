@@ -13,6 +13,7 @@ import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.DeviceLeases
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.HardwareButton
+import dev.dockside.device.DevicePlatform
 import dev.dockside.device.KeyInput
 import dev.dockside.device.Orientation
 import dev.dockside.device.SessionStatus
@@ -89,7 +90,7 @@ object DocksideTools {
         "- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, " +
         "rn_component_tree, rn_state and rn_timeline read the app.\n" +
         "- rn_more_tools describes the tools that are not listed: translations, app size, release checks, memory, push notifications, state history and whether the setup works.\n" +
-        "- Some tools change the app's data or the project's files: rn_storage and rn_sqlite writes, rn_evaluate_js, " +
+        "- Some tools change the app's data or the project's files: rn_clear_app_data, rn_storage and rn_sqlite writes, rn_evaluate_js, " +
         "rn_state_jump, rn_component_edit, rn_app_command and rn_translations with a value."
 
     /**
@@ -124,7 +125,7 @@ object DocksideTools {
         val writes = ToolHints(readOnly = false, destructive = true, openWorld = false)
         listOf(
             "rn_storage", "rn_sqlite", "rn_state_jump", "rn_component_edit", "rn_translations", "rn_device_settings",
-            "rn_network_mocks", "rn_screen_compare",
+            "rn_network_mocks", "rn_screen_compare", "rn_clear_app_data",
         ).forEach { put(it, writes) }
         // Run the app's own code, which may do anything, including reach the network. A sequence may run
         // any of the tools above as a step, so it takes the hints of the riskiest.
@@ -270,7 +271,7 @@ object DocksideTools {
     }
 
     /** The tools that drive the device, or wait for its screen, and answer with what is on it afterwards. */
-    private val SHOWS_SCREEN = setOf("rn_tap", "rn_alert", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_rotate", "rn_navigate", "rn_await_element", "rn_await_idle", "rn_flow_record", "rn_flow_run")
+    private val SHOWS_SCREEN = setOf("rn_clear_app_data", "rn_tap", "rn_alert", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_rotate", "rn_navigate", "rn_await_element", "rn_await_idle", "rn_flow_record", "rn_flow_run")
 
     private val WAITS = setOf("rn_await_element", "rn_await_idle", "rn_await_request")
 
@@ -667,6 +668,27 @@ object DocksideTools {
                 is RunState.Failed -> throw ToolError("${state.message}\n${runner.lastBuildOutput.takeLast(3000)}")
                 else -> state.toString()
             }
+        },
+
+        tool("rn_clear_app_data", "Empties what the app stored on the selected device and starts it again, as if just installed: files, preferences, databases and caches, and on Android its permissions too. Quicker than installing it again, and signs the user out unless the sign-in is in a simulator's keychain.",
+            bool("keychain", "On a simulator, also empty the keychain, where sign-in tokens outlive the app. It is that of all its apps: they are signed out too", false)) { ctx, args ->
+            val device = requireInput(ctx).device
+            val runner = AppRunner.getInstance(ctx)
+            val launched = runner.state.value as? RunState.Launched
+            val app = launched?.appId?.takeIf { launched.device.id == device.id } ?: throw ToolError("Dockside has not run the app on ${device.name} yet: call rn_run_app first.")
+            val keychain = args.boolean("keychain")
+            try {
+                dev.dockside.project.AppData.clear(ctx, device, app, keychain)
+            } catch (e: dev.dockside.project.AppData.NotCleared) {
+                throw ToolError(e.message.orEmpty())
+            }
+            val kept = if (device.platform != DevicePlatform.IOS) "" else if (keychain) " The simulator's keychain was emptied, for all its apps." else " What it keeps in the keychain was left."
+            if (!runner.relaunch()) return@tool "Cleared the data of $app.$kept It is not running: the bundler is not. Call rn_run_app."
+            val bridge = RuntimeBridge.getInstance(ctx)
+            // The old connection ends first.
+            withTimeoutOrNull(5_000) { while (bridge.state.value is dev.dockside.runtime.BridgeState.Connected) delay(100) }
+            val connected = withTimeoutOrNull(45_000) { while (bridge.state.value !is dev.dockside.runtime.BridgeState.Connected) delay(250); true } == true
+            "Cleared the data of $app and started it again.$kept" + if (connected) " The app is connected." else " The app has not connected yet."
         },
 
         tool("rn_more_tools", "Describes the tools that are not listed, with their arguments: the app's translations, the size of a build, checks before a store release, memory, push notifications, going back in the state's history, Inspect Element, and whether the setup works.") { _, _ -> moreTools() },

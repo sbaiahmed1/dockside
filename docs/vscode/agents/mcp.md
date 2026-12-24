@@ -77,6 +77,9 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
 - `rn_type_text` with `clear` empties the focused field first: Cmd+A and Backspace on a simulator, Ctrl+A and Delete on Android
   (over adb, since the emulator's API cannot hold a key; Android 11 and older delete from the end, up to 300 characters).
   `rn_press_key` takes `times`.
+- `rn_clear_app_data` (`project/AppData.kt`): `pm clear` on Android; on a simulator it empties `Documents`, `Library` and `tmp` of the
+  app's data container (not app groups, which other apps may share). The keychain stays unless asked, since `simctl` can
+  only reset that of the whole simulator. Not for a physical iPhone, which has no such command.
 - In `rn_sequence` the next step runs once the screen settles, within 1 s, instead of after a fixed 300 ms (`wait_ms` sets
   a fixed pause). Steps that only read are not waited for, and two taps at the same point are 80 ms apart, a double tap.
 - `core/…/mcp/WaitTools.kt` waits so that an agent does not take one screenshot after another. A wait that ends without
