@@ -159,8 +159,9 @@ class InputToolsTest {
         assertEquals("Sent a text from +33612345678.", call("rn_phone", """{"action":"text","number":"+33 (6) 12-34-56-78","text":"Your code is 1234"}"""))
         assertEquals("5551234 is calling.", call("rn_phone", """{"action":"call"}"""))
         assertEquals("No call from 5551234 is open now.", call("rn_phone", """{"action":"hang_up"}"""))
-        assertTrue(call("rn_phone", """{"action":"text","text":"\uD83C\uDF89"}""").contains("without its emoji"))
-        done.removeLast()
+        assertTrue(call("rn_phone", """{"action":"text","text":"\uD83C\uDF89"}""").contains("Not as written"))
+        assertEquals("one that arrives", "Sent a text from 5551234.", call("rn_phone", """{"action":"text","text":"\u263A\uFE0F"}"""))
+        repeat(2) { done.removeLast() }
         assertEquals(listOf("Text(from=+33612345678, text=Your code is 1234)", "Call(from=5551234)", "HangUp(from=5551234)"), done)
         for (args in listOf("""{"action":"text"}""", """{"action":"ring"}""", """{"action":"call","number":"Ada"}""")) assertThrows(args, ToolError::class.java) { call("rn_phone", args) }
         clears = false
