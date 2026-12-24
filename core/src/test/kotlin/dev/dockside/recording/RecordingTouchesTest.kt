@@ -138,6 +138,19 @@ class RecordingTouchesTest {
         assertEquals("then at its own pace", 1_300_000L, time.of(screen, width, 10_300_000))
         assertEquals(2_300_000L, time.end(60_000_000))
 
+        // In landscape a cursor takes twice as much of the height.
+        val turned = VideoTime(shorten = true)
+        val wide = IntArray(400 * 200)
+        fun line(x: IntRange, y: IntRange) = wide.copyOf().also { for (i in y) for (j in x) it[i * 400 + j] = 0x202020 }
+        turned.of(wide, 400, 0)
+        assertNull("a cursor in large text", turned.of(line(50..51, 40..65), 400, 2_000_000))
+        assertEquals("a wider change", 1_000_000L, turned.of(line(50..56, 40..65), 400, 3_000_000))
+
+        val early = VideoTime(shorten = true)
+        assertEquals("a clock below 0", -20_000_000L, early.of(screen, width, -20_000_000))
+        assertEquals(-19_000_000L, early.of(with(5, 100), width, -10_000_000))
+        assertEquals(-18_000_000L, early.end(-1_000_000))
+
         val whole = VideoTime(shorten = false)
         assertEquals(0L, whole.of(screen, width, 0))
         assertEquals(10_000_000L, whole.of(screen, width, 10_000_000))

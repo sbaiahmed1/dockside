@@ -10,7 +10,8 @@ import kotlin.math.abs
 internal class VideoTime(private val shorten: Boolean) {
     private var last: IntArray? = null
     private var width = 0
-    private var writtenMicros = -1L
+    /** Of any sign, as the clock is. */
+    private var writtenMicros: Long? = null
     private var cutMicros = 0L
 
     /** The time of the picture [pixels] taken at [micros], or null to leave it out because it is as the one before. */
@@ -25,10 +26,14 @@ internal class VideoTime(private val shorten: Boolean) {
     }
 
     /** The time of the video's end, for the last picture to stay until then. */
-    fun end(micros: Long): Long = if (shorten && writtenMicros >= 0) minOf(micros, writtenMicros + STILL_MICROS) - cutMicros else micros - cutMicros
+    fun end(micros: Long): Long {
+        val written = writtenMicros
+        return (if (shorten && written != null) minOf(micros, written + STILL_MICROS) else micros) - cutMicros
+    }
 
     private fun at(micros: Long): Long {
-        if (shorten && writtenMicros >= 0) cutMicros += maxOf(0, micros - writtenMicros - STILL_MICROS)
+        val written = writtenMicros
+        if (shorten && written != null) cutMicros += maxOf(0, micros - written - STILL_MICROS)
         writtenMicros = micros
         return micros - cutMicros
     }
@@ -37,8 +42,8 @@ internal class VideoTime(private val shorten: Boolean) {
         val then = last ?: return true
         if (then.size != now.size || w != width) return true
         val height = now.size / w
-        val maxWide = maxOf(2, (w * CURSOR_WIDTH).toInt())
-        val maxHigh = maxOf(2, (height * CURSOR_HEIGHT).toInt())
+        val maxWide = maxOf(2, (minOf(w, height) * CURSOR_WIDTH).toInt())
+        val maxHigh = maxOf(2, (maxOf(w, height) * CURSOR_HEIGHT).toInt())
         var left = w
         var right = -1
         var top = -1
@@ -65,8 +70,9 @@ internal class VideoTime(private val shorten: Boolean) {
         /** A simulator's frames are JPEGs, in which a change blurs what is around it. Left out, a cursor's change is 6 to 8 of 1206 pixels wide; with it, 34. */
         const val NOISE = 16
         const val STILL_MICROS = 1_000_000L
-        /** Of the screen's width and height: a text cursor's change, without [NOISE], is smaller. */
+        /** Of the screen's short side: a text cursor's change, without [NOISE], is thinner, whichever way the device is turned. */
         const val CURSOR_WIDTH = 0.015
-        const val CURSOR_HEIGHT = 0.05
+        /** Of its long side: also a cursor in the largest accessibility text is shorter. */
+        const val CURSOR_HEIGHT = 0.08
     }
 }
