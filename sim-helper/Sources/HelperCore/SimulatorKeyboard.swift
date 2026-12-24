@@ -22,10 +22,21 @@ public struct SimulatorKeyboard {
     /** What the apps that run read keys with, as far as known: else as if something like Simulator had set the Mac's. */
     public var language: String { known ?? KeyboardLayout.macLanguage() }
 
-    /** Sets [language] for the apps started from now on. */
+    /** Sets [language] for the apps started from now on, or leaves both the simulator and what is noted as they were. */
     public func set(_ language: String, on simulator: TNDSimulator) throws {
-        try simulator.setKeyboardLanguage(language)
+        try set(language) { try simulator.setKeyboardLanguage($0) }
+    }
+
+    func set(_ language: String, apply: (String) throws -> Void) throws {
+        let before = known
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // Noted first: a simulator that reads other keys than are noted gets the wrong letters.
         try language.write(to: file, atomically: true, encoding: .utf8)
+        do {
+            try apply(language)
+        } catch {
+            if let before { try? before.write(to: file, atomically: true, encoding: .utf8) } else { try? FileManager.default.removeItem(at: file) }
+            throw error
+        }
     }
 }

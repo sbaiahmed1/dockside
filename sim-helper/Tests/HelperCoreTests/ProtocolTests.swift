@@ -67,6 +67,16 @@ final class ProtocolTests: XCTestCase {
         let keyboard = SimulatorKeyboard(udid: "A", folder: folder)
         XCTAssertNil(keyboard.known)
         XCTAssertEqual(keyboard.language, KeyboardLayout.macLanguage())
+        struct Refused: Error {}
+        XCTAssertThrowsError(try keyboard.set("de") { _ in throw Refused() })
+        XCTAssertNil(keyboard.known)
+        try keyboard.set("de") { XCTAssertEqual($0, "de") }
+        XCTAssertThrowsError(try keyboard.set("en") { _ in throw Refused() })
+        XCTAssertEqual(keyboard.known, "de", "as before what failed")
+        // A folder in place of the file cannot be written: the simulator is left alone.
+        let blocked = SimulatorKeyboard(udid: "B", folder: folder)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("B/x"), withIntermediateDirectories: true)
+        XCTAssertThrowsError(try blocked.set("fr") { _ in XCTFail("set though it was not noted") })
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try "fr\n".write(to: folder.appendingPathComponent("A"), atomically: true, encoding: .utf8)
         XCTAssertEqual(keyboard.language, "fr")
