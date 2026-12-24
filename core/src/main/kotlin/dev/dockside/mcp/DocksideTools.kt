@@ -712,7 +712,9 @@ object DocksideTools {
                         true
                     } == true
                     "Launched ${state.appId} on ${state.device.label}${arguments.values.keys.joinToString().let { if (it.isEmpty()) "" else " with $it" }}." +
-                        if (connected) " The app is connected." else " The app has not connected to the IDE yet."
+                        (if (connected) " The app is connected." else " The app has not connected to the IDE yet.") +
+                        (if (arguments.values.isEmpty() || !runner.startedByBuild) "" else " Its build started it once before, without them." +
+                            if (dev.dockside.device.ios.Devicectl.isPhysical(state.device)) "" else " If its first start matters, call rn_clear_app_data: it starts again as new, with them.")
                 }
                 is RunState.Failed -> throw ToolError("${state.message}\n${runner.lastBuildOutput.takeLast(3000)}")
                 else -> state.toString()

@@ -53,16 +53,21 @@ data class LaunchArguments(val values: Map<String, Any> = emptyMap()) {
                 ?: throw IllegalArgumentException("The arguments must be a JSON object, such as {\"skipOnboarding\": true, \"user\": \"ada\"}.")
             return LaunchArguments(read.mapValues { (name, v) ->
                 val value = v as? JsonPrimitive
+                // Even a whole number, 0, to the JSON library.
+                require(value == null || value.isString || value.doubleOrNull?.let { vanished(value.content, it) } != true) { "$name is too small a number." }
                 (if (value == null || value.isString) value?.content else value.booleanOrNull ?: value.longOrNull ?: value.doubleOrNull)
                     ?: throw IllegalArgumentException("$name must be a text, a number, true or false.")
             })
         }
 
+        /** Whether [written], which is not zero, is too small for a double and was [read] as zero. */
+        private fun vanished(written: String, read: Double) = read == 0.0 && written.substringBefore('e').substringBefore('E').any { it in '1'..'9' }
+
         /** A plain word of YAML as what it stands for. */
         fun typed(word: String): Any = when {
             word == "true" || word == "false" -> word == "true"
             Regex("-?(0|[1-9][0-9]*)").matches(word) -> word.toLongOrNull() ?: word
-            Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+([eE][-+]?[0-9]+)?|[eE][-+]?[0-9]+)").matches(word) -> word.toDouble().takeIf { it.isFinite() } ?: word
+            Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+([eE][-+]?[0-9]+)?|[eE][-+]?[0-9]+)").matches(word) -> word.toDouble().takeIf { it.isFinite() && !vanished(word, it) } ?: word
             else -> word
         }
     }

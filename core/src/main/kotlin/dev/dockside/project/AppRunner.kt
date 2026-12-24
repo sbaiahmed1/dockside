@@ -61,6 +61,10 @@ class AppRunner(private val ctx: DocksideContext) {
     /** What the app was last started with; [relaunch] starts it with the same. */
     @Volatile private var arguments = LaunchArguments.NONE
 
+    /** Whether the last run built the app with Expo's or React Native's CLI, which starts it too, without [arguments], and has no option not to. */
+    @Volatile var startedByBuild = false
+        private set
+
     /** One start at a time, so that [arguments] are those of the last. */
     private val starting = Mutex()
 
@@ -122,6 +126,7 @@ class AppRunner(private val ctx: DocksideContext) {
         }
 
         val mode = metro.effectiveMode(app)
+        startedByBuild = !upToDate && mode != BuildMode.CUSTOM
         if (!upToDate) {
             _state.value = RunState.Working("Building the ${device.platform.displayName} app… (see the Build output)")
             cache.invalidate(device.platform, device.id)
