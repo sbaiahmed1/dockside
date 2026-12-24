@@ -35,6 +35,7 @@ object DocksideIcons {
     @JvmField val Back = load("back")
     @JvmField val RecentApps = load("recentApps")
     @JvmField val Rotate = load("rotate")
+    @JvmField val Fold = load("fold")
     @JvmField val Lock = load("lock")
     @JvmField val VolumeDown = load("volumeDown")
     @JvmField val VolumeUp = load("volumeUp")

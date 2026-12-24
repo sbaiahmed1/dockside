@@ -115,7 +115,7 @@ object DocksideTools {
         val settles = ToolHints(readOnly = false, destructive = false, idempotent = true, openWorld = false)
         listOf(
             "rn_select_device", "rn_navigate", "rn_set_appearance", "rn_inspect_mode", "rn_preview_close",
-            "rn_network_conditions", "rn_flavors",
+            "rn_network_conditions", "rn_flavors", "rn_fold",
         ).forEach { put(it, settles) }
         val acts = ToolHints(readOnly = false, destructive = false, openWorld = false)
         listOf(
@@ -143,7 +143,7 @@ object DocksideTools {
      * Seldom needed while working on an app, so left out of the list that every agent reads: `rn_more_tools`
      * describes them, `rn_sequence` runs them, and `dockside-mcp call` does for scripts.
      */
-    private val UNLISTED = setOf("rn_translations", "rn_app_size", "rn_release_checks", "rn_memory", "rn_send_push", "rn_phone", "rn_send_file", "rn_state_jump", "rn_inspect_mode", "rn_status", "rn_app_files")
+    private val UNLISTED = setOf("rn_translations", "rn_app_size", "rn_release_checks", "rn_memory", "rn_send_push", "rn_phone", "rn_send_file", "rn_fold", "rn_state_jump", "rn_inspect_mode", "rn_status", "rn_app_files")
 
     private fun hinted(tool: DocksideTool): DocksideTool {
         val hints = HINTS[tool.name] ?: return tool
@@ -651,6 +651,27 @@ object DocksideTools {
             session.button(hardware)
             dev.dockside.timeline.TimelineService.getInstance(ctx).note(dev.dockside.timeline.Lane.INPUT, "Button $button", "agent")
             "Pressed $button."
+        },
+
+        tool("rn_fold", "Folds or unfolds a foldable iPhone simulator (iPhone Duo): it then shows its outer or its inner screen, of another size. rn_screen and taps are about the one shown. A hinge stopped half way may keep the screen it had.",
+            str("to", "closed, half_open, open, or the angle of the hinge from 0 (closed) to 180 (open)")) { ctx, args ->
+            val session = requireSession(ctx)
+            val to = args.string("to").trim()
+            val angle = when (to.lowercase().replace('-', '_').replace(' ', '_')) {
+                "closed" -> 0
+                "half_open" -> 90
+                "open" -> 180
+                else -> to.toIntOrNull()?.takeIf { it in 0..180 } ?: throw ToolError("Unknown fold $to: use closed, half_open, open, or an angle from 0 to 180.")
+            }
+            if (session.unfolded.value == null) throw ToolError("${session.device.name} does not fold.")
+            try {
+                DeviceManager.getInstance(ctx).fold(angle).await()
+            } catch (e: IllegalStateException) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                throw ToolError("Could not fold ${session.device.name}: ${e.message}")
+            }
+            dev.dockside.timeline.TimelineService.getInstance(ctx).note(dev.dockside.timeline.Lane.INPUT, "Fold to $angle°", "agent")
+            "The hinge of ${session.device.name} is at $angle°. It shows its ${if (session.unfolded.value == true) "inner" else "outer"} screen."
         },
 
         tool("rn_rotate", "Rotates the device: to portrait, landscape_left, landscape_right or portrait_upside_down, or a quarter turn clockwise from where it is when orientation is empty. Returns the orientation it is in now.",

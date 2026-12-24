@@ -33,6 +33,7 @@ export function registerDeviceCommands(daemon: () => DaemonClient | undefined): 
     ...Object.entries(BUTTONS).map(([command, button]) =>
       vscode.commands.registerCommand(command, withDaemon((c) => c.request('device.button', { button })))),
     vscode.commands.registerCommand('dockside.rotateDevice', withDaemon((c) => c.request('device.rotate', { turns: 1 }))),
+    vscode.commands.registerCommand('dockside.foldDevice', withDaemon(fold)),
     vscode.commands.registerCommand('dockside.refreshDevices', withDaemon((c) => c.request('device.refresh', {}))),
     vscode.commands.registerCommand('dockside.startDevice', withDaemon(async (c) => {
       const { selected } = await c.request('device.getState', {});
@@ -42,6 +43,19 @@ export function registerDeviceCommands(daemon: () => DaemonClient | undefined): 
     vscode.commands.registerCommand('dockside.mirrorToDevice', withDaemon((c) => mirrorTo(c))),
     vscode.commands.registerCommand('dockside.stopMirror', withDaemon((c) => c.request('device.stopMirror', {}))),
   );
+}
+
+async function fold(c: Connection): Promise<void> {
+  const { session } = await c.request('device.getState', {});
+  if (session?.unfolded === undefined || session.unfolded === null) {
+    void vscode.window.showInformationMessage('Only a foldable iPhone simulator (iPhone Duo) folds. Select one first.');
+    return;
+  }
+  const chosen = await vscode.window.showQuickPick(
+    [{ label: 'Closed', angle: 0 }, { label: 'Half Open', angle: 90 }, { label: 'Open', angle: 180 }],
+    { title: `Fold ${session.device.name}`, placeHolder: session.unfolded ? 'It shows its inner screen' : 'It shows its outer screen' },
+  );
+  if (chosen) await c.request('device.fold', { angle: chosen.angle });
 }
 
 async function mirrorTo(c: Connection): Promise<void> {

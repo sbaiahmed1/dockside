@@ -97,6 +97,25 @@ class DeviceManager internal constructor(private val ctx: DocksideContext, only:
         return done
     }
 
+    /** Folds the current session's device to [angle], after the input before it. Completes once it did, or fails with why not. */
+    fun fold(angle: Int): Deferred<Unit> {
+        val done = CompletableDeferred<Unit>()
+        if (_session.value == null) {
+            done.completeExceptionally(IllegalStateException("No device is running."))
+            return done
+        }
+        input(mirror = false) { session ->
+            try {
+                session.fold(angle)
+                done.complete(Unit)
+            } catch (e: Exception) {
+                done.completeExceptionally(e)
+                if (e is kotlinx.coroutines.CancellationException) throw e
+            }
+        }
+        return done
+    }
+
     /** The size the device panel paints the main screen at, in device pixels. */
     @Volatile private var panelViewport: Pair<Int, Int>? = null
     /** Larger frames asked for (a recording, the instant replay): the longest side each needs. */

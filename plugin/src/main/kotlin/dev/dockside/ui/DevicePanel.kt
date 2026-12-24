@@ -755,6 +755,7 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
         add(buttonAction(HardwareButton.HOME, DocksideIcons.Home))
         add(buttonAction(HardwareButton.BACK, DocksideIcons.Back))
         add(buttonAction(HardwareButton.APP_SWITCH, DocksideIcons.RecentApps))
+        add(foldActions())
         add(object : DumbAwareAction("Rotate", "Rotate the device", DocksideIcons.Rotate) {
             override fun actionPerformed(e: AnActionEvent) {
                 manager.turn { it.next() }
@@ -766,6 +767,34 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
 
             override fun getActionUpdateThread() = ActionUpdateThread.BGT
         })
+    }
+
+    /** For a foldable only. */
+    private fun foldActions(): AnAction = object : DefaultActionGroup() {
+        override fun update(e: AnActionEvent) {
+            e.presentation.isVisible = manager.session.value?.unfolded?.value != null
+        }
+        override fun getActionUpdateThread() = ActionUpdateThread.BGT
+    }.apply {
+        isPopup = true
+        templatePresentation.text = "Fold"
+        templatePresentation.description = "Fold or unfold the phone"
+        templatePresentation.icon = DocksideIcons.Fold
+        for ((name, angle) in listOf("Closed" to 0, "Half Open" to 90, "Open" to 180)) {
+            add(object : DumbAwareAction(name) {
+                override fun actionPerformed(e: AnActionEvent) {
+                    uiScope.launch {
+                        try {
+                            manager.fold(angle).await()
+                        } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Dockside")
+                                .createNotification("Could not fold the phone", e.message ?: e.toString(), com.intellij.notification.NotificationType.WARNING).notify(project)
+                        }
+                    }
+                }
+            })
+        }
     }
 
     private fun buttonAction(button: HardwareButton, icon: javax.swing.Icon): AnAction =

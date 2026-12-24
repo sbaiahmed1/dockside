@@ -126,6 +126,12 @@ class DocksideMcpToolset : McpToolset {
     @McpDescription("Presses a hardware button: home, back (Android), app_switch (Android), lock, volume_up, volume_down. Answers with what is on the screen once it settles.")
     suspend fun pressButton(button: String, @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String = run("rn_press_button", "button" to button, "screen" to screen)
 
+    @McpTool(name = "rn_fold")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, idempotentHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
+    @McpDescription("Folds or unfolds a foldable iPhone simulator (iPhone Duo): it then shows its outer or its inner screen, of another size. rn_screen and taps are about the one shown. A hinge stopped half way may keep the screen it had.")
+    suspend fun fold(@McpDescription("closed, half_open, open, or the angle of the hinge from 0 (closed) to 180 (open)") to: String): String =
+        run("rn_fold", "to" to to)
+
     @McpTool(name = "rn_rotate")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Rotates the device: to portrait, landscape_left, landscape_right or portrait_upside_down, or a quarter turn clockwise from where it is when orientation is empty. Returns the orientation it is in now. Answers with what is on the screen once it settles.")

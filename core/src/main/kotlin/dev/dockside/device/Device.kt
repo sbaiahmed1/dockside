@@ -114,6 +114,8 @@ sealed interface PhoneEvent {
     data class HangUp(override val from: String) : PhoneEvent
 }
 
+private val RIGID: StateFlow<Boolean?> = kotlinx.coroutines.flow.MutableStateFlow(null)
+
 /** A live connection to one running device: frames out, input in. */
 interface DeviceSession : AutoCloseable {
     val device: DeviceDescriptor
@@ -122,6 +124,8 @@ interface DeviceSession : AutoCloseable {
     val status: StateFlow<SessionStatus>
     /** Every touch sent to the device, whoever sent it, as fractions of the upright screen. */
     val touches: Flow<TouchEvent> get() = emptyFlow()
+    /** Whether a foldable shows its inner screen, false while it shows the outer one; null for a device that does not fold. */
+    val unfolded: StateFlow<Boolean?> get() = RIGID
 
     /** Starts streaming. Returns once the first connection attempt completed (frames may follow). */
     suspend fun start()
@@ -142,6 +146,9 @@ interface DeviceSession : AutoCloseable {
     suspend fun phone(event: PhoneEvent) { throw UnsupportedOperationException("Only an Android emulator can be sent calls and texts: ${device.name} is none that Dockside can.") }
     suspend fun button(button: HardwareButton)
     suspend fun rotate(orientation: Orientation)
+
+    /** Moves the hinge of a foldable to [angle], 0 (closed) to 180 (open), and returns once it shows the screen for it. */
+    suspend fun fold(angle: Int) { throw UnsupportedOperationException("${device.name} does not fold.") }
 
     /** Hint about how large the frames will be painted, in device pixels, so streams can be scaled. */
     fun setViewportSize(width: Int, height: Int) {}

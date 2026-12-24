@@ -205,7 +205,7 @@ if let snapshotPath = argument("--snapshot") {
 // Something else may have set another one meanwhile: apps started from here on read keys like those Dockside started.
 do { try keyboard.set(keyboard.language, on: simulator) } catch { Log.info("Could not set the keyboard language: \(error.localizedDescription)") }
 
-let helper = SimulatorHelper(simulator: simulator, keyboard: keyboard)
+let helper = SimulatorHelper(simulator: simulator, keyboard: keyboard, panels: simulator.panelIDs.count > 1 ? Panels(udid: udid, developerDir: developerDirectory()) : nil)
 do {
     try helper.start()
 } catch {

@@ -53,6 +53,8 @@ data class Session(
     /** Why it failed. */
     val message: String? = null,
     val capabilities: SessionCapabilities,
+    /** Whether a foldable shows its inner screen; missing for a device that does not fold. */
+    val unfolded: Boolean? = null,
 ) {
     companion object {
         fun of(session: DeviceSession, status: SessionStatus) = Session(
@@ -67,6 +69,7 @@ data class Session(
             capabilities = session.capabilities.let { c ->
                 SessionCapabilities(c.interactive, c.multiTouch, c.rotation, c.buttons.map { Button.valueOf(it.name) }.sorted(), c.backend)
             },
+            unfolded = session.unfolded.value,
         )
     }
 }
@@ -116,6 +119,10 @@ data class ButtonPress(val button: Button)
 @Serializable
 data class Rotate(val orientation: Rotation? = null, val turns: Int? = null)
 
+/** The angle of a foldable's hinge, from 0 (closed) to 180 (open). */
+@Serializable
+data class Fold(val angle: Int)
+
 /** Whether the Dockside panel is shown (the extension knows it from its view, whatever the page can tell). */
 @Serializable
 data class PanelVisible(val visible: Boolean)
@@ -134,6 +141,8 @@ object DeviceProtocol {
     val key = Method("device.key", KeyPress.serializer(), EMPTY)
     val button = Method("device.button", ButtonPress.serializer(), EMPTY)
     val rotate = Method("device.rotate", Rotate.serializer(), EMPTY)
+    /** Answers once the device shows the screen that belongs to the angle. */
+    val fold = Method("device.fold", Fold.serializer(), EMPTY)
     val setViewport = Method("device.setViewport", Viewport.serializer(), EMPTY)
     /**
      * The panel shown or hidden. A frame socket counts as showing the device only while the panel is shown and its

@@ -71,6 +71,7 @@ and toolbar are new (a webview).
 | `device.key` | request | `{ session: string, special?: "Enter"\|"Escape"\|"Backspace"\|"Tab"\|"Delete"\|"ArrowLeft"\|"ArrowRight"\|"ArrowUp"\|"ArrowDown", text?: string }` → `{}` |
 | `device.button` | request | `{ session: string, button: "HOME"\|"BACK"\|"APP_SWITCH"\|"LOCK"\|"VOLUME_UP"\|"VOLUME_DOWN" }` → `{}` |
 | `device.rotate` | request | `{ session: string, orientation: "PORTRAIT"\|"LANDSCAPE_LEFT"\|"PORTRAIT_UPSIDE_DOWN"\|"LANDSCAPE_RIGHT" }` → `{}` |
+| `device.fold` | request | `{ angle: number }` → `{}` (0 closed to 180 open; answers once the phone shows the screen for it) |
 | `device.setViewport` | request | `{ session: string, width: number, height: number }` → `{}` (device pixels the webview paints) |
 | `device.setPanelVisible` | request | `{ visible: boolean }` → `{}` (the panel shown or hidden; each frame socket feeds `StreamDemand.setShown` with it and its page's own visibility) |
 | `device.startMirror` | request | `{ id: string }` → `{ session: string, device: DeviceDescriptor }` |
@@ -93,7 +94,7 @@ and toolbar are new (a webview).
   `<canvas>` screen, a status line.
 - Commands: `dockside.selectDevice` (QuickPick of `device.list`), `dockside.refreshDevices`, `dockside.bootDevice`,
   `dockside.shutdownDevice`, `dockside.pressHome`, `dockside.pressBack`, `dockside.pressAppSwitch`,
-  `dockside.pressLock`, `dockside.volumeUp`, `dockside.volumeDown`, `dockside.rotateDevice`,
+  `dockside.pressLock`, `dockside.volumeUp`, `dockside.volumeDown`, `dockside.rotateDevice`, `dockside.foldDevice`,
   `dockside.mirrorToDevice`, `dockside.stopMirror`.
 - Status bar item: the selected device name, click runs `dockside.selectDevice`.
 - `onDidChangeVisibility` of the `WebviewView` → `device.setVisible`.
@@ -204,6 +205,17 @@ and toolbar are new (a webview).
   - extension: *Rotate* button, enabled when `capabilities.rotation`; the canvas swaps width and height.
   - test: manual: rotate on both, tap a button in landscape and check it lands.
   - done: `device.rotate` also takes `turns` (quarter turns from the current orientation, kept per session in the daemon), used by the toolbar and `dockside.rotateDevice`.
+- [x] **Fold and unfold the iPhone Duo**: a *Fold* menu (Closed, Half Open, Open), shown only for a phone that folds.
+  - device: the simulator has a framebuffer for each of its two screens. `sim-helper` moves the hinge the way Device Hub
+    does (`hinge-slider-control`), shows the screen that is lit and sends touches to it. CoreSimulator does not say which one
+    is lit, `devicectl device info displays` does: it is asked when the dark screen presents a frame, so folds made in
+    Device Hub are followed too.
+  - a hinge that stopped half way about a second ago does not change screens when it is then closed: the helper moves it
+    back a little and tries again.
+  - the inner framebuffer lies on its side: one more quarter turn in the frame's `rotation`.
+  - core: `DeviceSession.unfolded` and `fold(angle)`; protocol: `device.fold`, `unfolded` of the session.
+  - agents: `rn_fold`, left out of the list (`rn_more_tools`).
+  - not on foldable Android emulators.
 - [x] **StreamDemand: webview visibility → 2 fps**: full rate only while a Dockside device view is visible, or a
   holder (recording, motion watch) asked for it.
   - core: `StreamDemand` unchanged apart from the `Handle` type.

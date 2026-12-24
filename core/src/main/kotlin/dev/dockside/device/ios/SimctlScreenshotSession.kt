@@ -60,6 +60,6 @@ class SimctlScreenshotSession(device: DeviceDescriptor, parent: CoroutineScope) 
 }
 
 /** The simulator's screen at full resolution (`simctl io screenshot`), or null. */
-internal suspend fun simulatorScreenshot(udid: String): java.awt.image.BufferedImage? = runCatching {
-    javax.imageio.ImageIO.read(Simctl.screenshotJpeg(udid).inputStream())
+internal suspend fun simulatorScreenshot(udid: String, screen: Int? = null): java.awt.image.BufferedImage? = runCatching {
+    javax.imageio.ImageIO.read(Simctl.screenshotJpeg(udid, screen).inputStream())
 }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }.getOrNull()
