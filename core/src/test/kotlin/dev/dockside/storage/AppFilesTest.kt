@@ -21,9 +21,9 @@ class AppFilesTest {
 
     @Test
     fun `reads what Android's stat prints`() {
-        val found = AppFiles.parse("directory|4096|1798081346|./files\r\nregular file|6|1798089501|./files/a|b it's.bin\nregular empty file|0|1798089501|./cache/none\nstat: no\n")
+        val found = AppFiles.parse("\u001edirectory|4096|1798081346|./files\n\u001eregular file|6|1798089501|./files/a|b it's.bin\n\u001eregular empty file|0|1798089501|./cache/two\nlines\n")
         assertEquals(
-            listOf(AppFiles.Entry("files", true, 4096, 1798081346000), AppFiles.Entry("files/a|b it's.bin", false, 6, 1798089501000), AppFiles.Entry("cache/none", false, 0, 1798089501000)),
+            listOf(AppFiles.Entry("files", true, 4096, 1798081346000), AppFiles.Entry("files/a|b it's.bin", false, 6, 1798089501000), AppFiles.Entry("cache/two\nlines", false, 0, 1798089501000)),
             found,
         )
         assertEquals("a|b it's.bin", found[1].name)
@@ -51,6 +51,21 @@ class AppFilesTest {
         Files.createSymbolicLink(app.resolve("out"), other)
         assertEquals(mine.toRealPath(), AppFiles.inside(app, "in"))
         assertThrows(AppFiles.Unreadable::class.java) { AppFiles.inside(app, "out") }
+    }
+
+    @Test
+    fun `finds the package that is installed`() {
+        val id = "com.example.app"
+        assertEquals(id, AppFiles.installed(id, "package:com.example.app.debug\npackage:com.example.app\n"))
+        assertEquals("$id.debug", AppFiles.installed(id, "package:com.example.apple\npackage:com.example.app.debug\npackage:com.example.app.debug.test\n"))
+        assertEquals("which one is not known", id, AppFiles.installed(id, "package:com.example.app.debug\npackage:com.example.app.qa\n"))
+        assertEquals(id, AppFiles.installed(id, ""))
+    }
+
+    @Test
+    fun `keeps to the folder on Android too`() {
+        assertEquals(listOf(true, true, false, false), listOf("/data/user/0/app", "/data/user/0/app/files/a", "/data/user/0/app2/a", "/sdcard/a").map { AppFiles.within("/data/user/0/app", it) })
+        assertEquals("a folder that could not be read", false, AppFiles.within("", "/sdcard/a"))
     }
 
     @Test

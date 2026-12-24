@@ -1614,7 +1614,10 @@ exports.run = async function () {
         const lab = (await c.request('storage.files', { path: dir })).files.find((f) => f.path === `${dir}/lab.db`);
         assert.ok(lab && !lab.folder && lab.size > 0, JSON.stringify(lab));
         const copied = await c.request('storage.copyFile', { path: lab.path });
-        assert.strictEqual(require('node:fs').readFileSync(copied.path).subarray(0, 15).toString(), 'SQLite format 3', copied.error);
+        assert.ok(copied.path, copied.error);
+        const bytes = require('node:fs').readFileSync(copied.path);
+        assert.strictEqual(bytes.subarray(0, 15).toString(), 'SQLite format 3');
+        assert.strictEqual(bytes.length, lab.size);
         assert.match((await c.request('storage.files', { path: '../..' })).error, /not a path in the app's folder/);
         console.log(`      user saved compact; token found; notes ${notes.rows.length} rows, 1 changed`);
       } finally {

@@ -8,6 +8,7 @@ import dev.dockside.device.DevicePlatform
 import dev.dockside.device.android.Adb
 import dev.dockside.device.android.AdbShell.Companion.quote
 import dev.dockside.device.ios.Devicectl
+import dev.dockside.project.AppIdentity
 import dev.dockside.project.AppIdentityResolver
 import dev.dockside.project.AppRunner
 import dev.dockside.project.RnProjectDetector
@@ -33,15 +34,20 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
 
     class Unreadable(message: String) : Exception(message)
 
+    /** Read from the project, which takes a second or two: kept until the top folder is listed again. */
+    @Volatile private var identity: AppIdentity? = null
+
     /** Where files are copied to be looked at. */
     private val opened = lazy { Files.createTempDirectory("dockside-files") }
 
     /** What is in the folder [path] ("" for the app's data folder): folders first, by name. */
     suspend fun list(path: String = ""): List<Entry> = withContext(Dispatchers.IO) {
         val folder = clean(path)
+        if (folder.isEmpty()) identity = null
         val found = when (val app = app()) {
             is OnMac -> onMac(app.container, folder)
             is OnAndroid -> {
+                app.contain(folder)
                 val result = app.runAs("find ${quote("./$folder")} -maxdepth 1 -mindepth 1 -exec stat -c ${quote(STAT)} {} +")
                 // What the app may not read is left out, as long as something is found.
                 if (!result.ok && result.stdout.isBlank()) throw Unreadable(app.why(result, folder))
@@ -61,7 +67,10 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
         try {
             when (app) {
                 is OnMac -> inside(app.container, file).let { if (Files.isDirectory(it)) throw Unreadable("$file is a folder.") else Files.copy(it, part) }
-                is OnAndroid -> app.cat(file, part)
+                is OnAndroid -> {
+                    app.contain(file)
+                    app.cat(file, part)
+                }
             }
             Files.move(part, to, StandardCopyOption.REPLACE_EXISTING)
         } finally {
@@ -77,6 +86,15 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
     private class OnAndroid(override val id: String, val adb: Adb, val device: DeviceDescriptor) : App {
         private fun command(line: String) = "run-as $id $line"
         suspend fun runAs(line: String) = adb.shell(command(line))
+
+        /** A link that leads out of the app's folder is not followed. */
+        suspend fun contain(path: String) {
+            if (path.isEmpty()) return
+            val root = runAs("readlink -f .").stdout.trim()
+            // Nothing there: the command after this one says so.
+            val real = runAs("readlink -f ${quote("./$path")}").stdout.trimEnd('\n').ifEmpty { return }
+            if (!within(root, real)) throw Unreadable("$path is a link to a file that is not the app's.")
+        }
 
         /** Straight into the file: it may be larger than the memory there is. */
         suspend fun cat(file: String, to: Path) {
@@ -111,10 +129,12 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
         val devices = DeviceManager.getInstance(ctx)
         val device = devices.selected.value ?: throw Unreadable("No device is selected.")
         // Installed earlier, it has files before Dockside has run it.
-        val id = AppRunner.getInstance(ctx).identity?.idFor(device.platform)
-            ?: RnProjectDetector.detect(ctx)?.let { AppIdentityResolver.resolve(ctx, it).idFor(device.platform) }
-            ?: throw Unreadable("Run the app first so its identifier is known.")
-        if (device.platform == DevicePlatform.ANDROID) return OnAndroid(id, devices.android.adbFor(device) ?: throw Unreadable("${device.name} is not connected."), device)
+        val id = (AppRunner.getInstance(ctx).identity ?: identity ?: RnProjectDetector.detect(ctx)?.let { AppIdentityResolver.resolve(ctx, it) }?.also { identity = it })
+            ?.idFor(device.platform) ?: throw Unreadable("Run the app first so its identifier is known.")
+        if (device.platform == DevicePlatform.ANDROID) {
+            val adb = devices.android.adbFor(device) ?: throw Unreadable("${device.name} is not connected.")
+            return OnAndroid(installed(id, adb.shell("pm", "list", "packages", id).stdout), adb, device)
+        }
         if (Devicectl.isPhysical(device)) throw Unreadable("Dockside shows the files of an app on a simulator or on Android, not on a physical iPhone.")
         val container = Cli.run("xcrun", "simctl", "get_app_container", device.id, id, "data").stdout.trim()
         if (container.isEmpty()) throw Unreadable("$id is not installed on ${device.name}.")
@@ -126,8 +146,17 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
     }
 
     companion object : ServiceKey<AppFiles>(::AppFiles) {
-        /** Kind, size, time in seconds, path: the path last, as it may hold anything. */
-        private const val STAT = "%F|%s|%Y|%n"
+        /** Kind, size, time in seconds, path: the path last, as it may hold anything, a new line too; so each starts with [RECORD]. */
+        private const val RECORD = '\u001e'
+        private const val STAT = "$RECORD%F|%s|%Y|%n"
+
+        /** The package that is there: [id], or the only one with a suffix, as a debug build may have (`.debug`). */
+        internal fun installed(id: String, packages: String): String {
+            val found = packages.lineSequence().map { it.trim().removePrefix("package:") }.filter { it == id || it.startsWith("$id.") && !it.endsWith(".test") }.toList()
+            return if (id in found) id else found.singleOrNull() ?: id
+        }
+
+        internal fun within(root: String, path: String) = root.isNotEmpty() && (path == root || path.startsWith("$root/"))
 
         /** [path] without a leading or a double slash. One that would leave the app's folder is refused. */
         internal fun clean(path: String): String {
@@ -136,10 +165,10 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
             return names.joinToString("/")
         }
 
-        internal fun parse(stat: String): List<Entry> = stat.lineSequence().mapNotNull { line ->
-            val (kind, size, time, path) = line.trimEnd('\r').split('|', limit = 4).takeIf { it.size == 4 } ?: return@mapNotNull null
+        internal fun parse(stat: String): List<Entry> = stat.split(RECORD).drop(1).mapNotNull { line ->
+            val (kind, size, time, path) = line.removeSuffix("\n").split('|', limit = 4).takeIf { it.size == 4 } ?: return@mapNotNull null
             Entry(clean(path), folder = kind == "directory", size.toLongOrNull() ?: 0, (time.toLongOrNull() ?: 0) * 1000)
-        }.toList()
+        }
 
         internal fun onMac(container: Path, folder: String): List<Entry> {
             val at = inside(container, folder)

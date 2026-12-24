@@ -218,6 +218,8 @@ function Files(props: {
   const [files, setFiles] = useState<AppFileInfo[]>([]);
   const [up, setUp] = useState(false);
   const shown = useRef<string | undefined>(undefined);
+  const chosen = useRef(selected);
+  chosen.current = selected;
   useEffect(() => {
     let live = true;
     if (shown.current !== folder) {
@@ -230,6 +232,7 @@ function Files(props: {
       if (!live) return;
       const found = r.files ?? [];
       setFiles(found);
+      if (!found.some((f) => f.path === chosen.current)) onSelect(undefined);
       onStatus(r.error ?? folderStatus(folder, found));
     });
     return () => {
