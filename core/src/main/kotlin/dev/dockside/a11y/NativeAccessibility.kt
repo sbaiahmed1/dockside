@@ -128,7 +128,7 @@ object NativeAccessibility {
     )
 
     /** A `uiautomator dump --compressed` (nodes important for accessibility), with the screen density. */
-    fun parseAndroid(xml: String, density: Int, overlays: Boolean = false): List<NativeElement> {
+    fun parseAndroid(xml: String, density: Int, overlays: Boolean = false, display: Pair<Int, Int>? = null): List<NativeElement> {
         val nodes = NODE.findAll(xml).mapNotNull { m ->
             val a = ATTRIBUTE.findAll(m.groupValues[1]).associate { it.groupValues[1] to unescape(it.groupValues[2]) }
             AndroidNode(
@@ -139,7 +139,7 @@ object NativeAccessibility {
                 resourceId = a["resource-id"].orEmpty(),
             )
         }.toList()
-        return fromAndroidNodes(nodes, density, overlays)
+        return fromAndroidNodes(nodes, density, overlays, display)
     }
 
     /** The output of Dockside's Android dumper (`android-helper`, run with app_process). */
@@ -160,12 +160,15 @@ object NativeAccessibility {
                 focusable = n.flag("focusable"), enabled = n.flag("enabled"), resourceId = n.str("resourceId"),
             )
         }
-        return fromAndroidNodes(nodes, density, overlays)
+        fun size(k: String) = root[k]?.jsonPrimitive?.int?.takeIf { it > 0 }
+        return fromAndroidNodes(nodes, density, overlays, size("width")?.let { w -> size("height")?.let { h -> w to h } })
     }
 
-    private fun fromAndroidNodes(nodes: List<AndroidNode>, density: Int, overlays: Boolean): List<NativeElement> {
+    /** [display]: its size in pixels. The first node is the active window, which is smaller when it is a dialog. */
+    private fun fromAndroidNodes(nodes: List<AndroidNode>, density: Int, overlays: Boolean, display: Pair<Int, Int>?): List<NativeElement> {
         val scale = density / 160.0
-        val screen = nodes.firstOrNull()?.bounds ?: return emptyList()
+        val window = nodes.firstOrNull()?.bounds ?: return emptyList()
+        val screen = display?.let { (w, h) -> Box(0.0, 0.0, w.toDouble(), h.toDouble()) } ?: window
         val (sw, sh) = screen.width to screen.height
         if (sw <= 0 || sh <= 0) return emptyList()
         val parsed = nodes.drop(1).mapNotNull { n ->
@@ -322,6 +325,13 @@ object NativeAccessibility {
         if ("dumped to" !in dump.stdout) return null
         val xml = adb.shell("cat", path).stdout
         val density = Regex("(\\d+)").findAll(adb.shell("wm", "density").stdout).lastOrNull()?.value?.toIntOrNull() ?: 160
-        return if ("<node" in xml) parseAndroid(xml, density, overlays) else null
+        return if ("<node" in xml) parseAndroid(xml, density, overlays, displaySize(adb.shell("wm", "size").stdout, xml)) else null
+    }
+
+    /** From `wm size`, whose last line is the size in use, for the way the device was turned when [xml] was dumped. */
+    internal fun displaySize(wmSize: String, xml: String): Pair<Int, Int>? {
+        val (w, h) = Regex("(\\d+)x(\\d+)").findAll(wmSize).lastOrNull()?.destructured?.let { (w, h) -> w.toInt() to h.toInt() } ?: return null
+        val turned = Regex("rotation=\"(\\d)\"").find(xml)?.groupValues?.get(1)?.toInt()?.let { it % 2 == 1 } == true
+        return if (turned) h to w else w to h
     }
 }

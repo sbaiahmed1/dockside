@@ -39,8 +39,7 @@ public final class Dump {
                 }
                 StringBuilder out = new StringBuilder();
                 out.append("{\"density\":").append(Resources.getSystem().getDisplayMetrics().densityDpi);
-                out.append(",\"width\":").append(Resources.getSystem().getDisplayMetrics().widthPixels);
-                out.append(",\"height\":").append(Resources.getSystem().getDisplayMetrics().heightPixels);
+                writeDisplay(out);
                 out.append(",\"nodes\":[");
                 if (focused != null) {
                     boolean[] first = {true};
@@ -58,8 +57,7 @@ public final class Dump {
             }
             StringBuilder out = new StringBuilder();
             out.append("{\"density\":").append(Resources.getSystem().getDisplayMetrics().densityDpi);
-            out.append(",\"width\":").append(Resources.getSystem().getDisplayMetrics().widthPixels);
-            out.append(",\"height\":").append(Resources.getSystem().getDisplayMetrics().heightPixels);
+            writeDisplay(out);
             out.append(",\"nodes\":[");
             boolean[] first = {true};
             if (root != null) write(root, 0, out, first);
@@ -74,6 +72,22 @@ public final class Dump {
             thread.quitSafely();
         }
         System.exit(0);
+    }
+
+    /**
+     * The size of the whole display as it is turned now, which the window that is read may be smaller than (a dialog).
+     * The system's own display metrics are empty here, as no app runs. Left out when it cannot be told.
+     */
+    private static void writeDisplay(StringBuilder out) {
+        try {
+            Class<?> global = Class.forName("android.hardware.display.DisplayManagerGlobal");
+            Object info = global.getMethod("getDisplayInfo", int.class).invoke(global.getMethod("getInstance").invoke(null), 0);
+            int width = info.getClass().getField("logicalWidth").getInt(info);
+            int height = info.getClass().getField("logicalHeight").getInt(info);
+            out.append(",\"width\":").append(width).append(",\"height\":").append(height);
+        } catch (Throwable ignored) {
+            // The window's own bounds are used instead.
+        }
     }
 
     private static UiAutomation create(Looper looper) throws Exception {
