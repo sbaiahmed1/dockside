@@ -51,9 +51,12 @@ class AppDataTest {
     @Test
     fun `deletes only in the data folder of an app on that simulator`() {
         val base = "/Users/me/Library/Developer/CoreSimulator/Devices"
-        assertTrue(AppData.isAppData(Path.of("$base/AAA/data/Containers/Data/Application/1-2"), "AAA"))
-        for (path in listOf("$base/BBB/data/Containers/Data/Application/1-2", "$base/AAA/data/Containers/Data/Application", "$base/AAA/data/Containers/Data/Application/..", "$base/AAA/data", "/", "relative")) {
-            assertFalse(path, AppData.isAppData(Path.of(path), "AAA"))
+        assertTrue(AppData.isAppData(Path.of("$base/AAA/data/Containers/Data/Application/1-2"), "AAA", Path.of(base)))
+        for (path in listOf("/tmp$base/AAA/data/Containers/Data/Application/1-2", "/Volumes/x/Devices/AAA/data/Containers/Data/Application/1-2", "$base/AAA/data/Containers/Data/Application/1-2/Documents", "$base/BBB/data/Containers/Data/Application/1-2", "$base/AAA/data/Containers/Data/Application", "$base/AAA/data/Containers/Data/Application/..", "$base/AAA/data", "/", "relative")) {
+            assertFalse(path, AppData.isAppData(Path.of(path), "AAA", Path.of(base)))
         }
+        val disk = Files.createDirectories(temp.root.toPath().toRealPath().resolve("disk"))
+        val link = Files.createSymbolicLink(temp.root.toPath().resolve("Devices"), disk)
+        for (root in listOf(disk, link)) assertTrue("simulators kept on another disk", AppData.isAppData(root.resolve("AAA/data/Containers/Data/Application/1"), "AAA", link))
     }
 }
