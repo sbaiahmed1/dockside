@@ -71,6 +71,24 @@ application {
     applicationDefaultJvmArgs = listOf("--sun-misc-unsafe-memory-access=allow", "-Xlog:disable", "-Xlog:all=warning:stderr")
 }
 
+// JAVA_HOME is how the extension gives the launcher the bundled runtime. What the daemon starts must not inherit it: a
+// Gradle build would compile with a runtime that has no compiler. The extension passes the user's own along.
+tasks.startScripts {
+    doLast {
+        val exec = "exec \"\$JAVACMD\" \"\$@\""
+        val script = unixScript.readText()
+        check(script.split(exec).size == 2) { "Gradle's start script changed: put the user's JAVA_HOME back in another place." }
+        unixScript.writeText(script.replace(exec, """
+            |if [ -n "${'$'}{DOCKSIDE_USER_JAVA_HOME+set}" ] ; then
+            |    if [ -n "${'$'}DOCKSIDE_USER_JAVA_HOME" ] ; then JAVA_HOME=${'$'}DOCKSIDE_USER_JAVA_HOME ; export JAVA_HOME ; else unset JAVA_HOME ; fi
+            |    unset DOCKSIDE_USER_JAVA_HOME
+            |fi
+            |
+            |$exec
+        """.trimMargin().trim()))
+    }
+}
+
 // The daemon as the VS Code extension ships it (docs/vscode/foundations/daemon-packaging.md): the launcher and
 // jars of installDist, a runtime made by jlink, and a class data archive (AppCDS) made by a training run.
 // `./gradlew :daemon:bundle` writes build/bundle/<target>/daemon. Only the host's target can be built: the JDK

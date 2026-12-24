@@ -35,6 +35,9 @@ export function resolveLaunch(extensionPath: string, settings: LaunchSettings, o
     throw new Error(`The Dockside daemon was not found. Build it with \`./gradlew :daemon:installDist\` or set dockside.daemon.path.`);
   }
   const env: NodeJS.ProcessEnv = { ...(options.env ?? process.env) };
+  // JAVA_HOME below is the daemon's own. The launcher puts this one back for what the daemon starts: a Gradle build
+  // cannot compile with the bundled runtime.
+  env.DOCKSIDE_USER_JAVA_HOME = env.JAVA_HOME ?? '';
   const bundled = path.join(extensionPath, 'daemon');
   const runtime = path.join(bundled, 'runtime');
   const jvmArgs = [...settings.jvmArgs];
