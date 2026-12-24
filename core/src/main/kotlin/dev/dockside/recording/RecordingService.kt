@@ -6,17 +6,22 @@ import dev.dockside.core.host.docksideLog
 import dev.dockside.device.DeviceManager
 import dev.dockside.device.Frame
 import dev.dockside.device.ios.SimHelper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.image.BufferedImage
@@ -35,13 +40,13 @@ import javax.imageio.ImageWriteParam
  *
  * The instant replay keeps the last 30 seconds within [MAX_REPLAY_BYTES]: 10 frames a second, at
  * most [REPLAY_LONG_SIDE] pixels on the long side, each turned upright, scaled and converted in one
- * draw into a reused image and encoded by a reused writer. An explicit recording gets full-size
- * frames at 15 a second. The replay is dropped when the device changes and when the project closes.
+ * draw into a reused image and encoded by a reused writer. An explicit recording looks at the screen
+ * 15 times a second, full size. Both show the fingers on the screen. The replay is dropped when the device changes and when the project closes.
  */
 class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
     private val scope: CoroutineScope get() = ctx.scope
 
-    private class Encoded(val timestampMicros: Long, val jpeg: ByteArray, val wallMillis: Long = System.currentTimeMillis())
+    internal class Encoded(val timestampMicros: Long, val jpeg: ByteArray, val wallMillis: Long = System.currentTimeMillis())
 
     /** A frame of the instant replay: when it was shown (wall clock, ms) and the picture as JPEG. */
     class ReplayFrame(val wallMillis: Long, val jpeg: ByteArray)
@@ -57,12 +62,13 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
     /** A recording gets every frame, even with the device window hidden. */
     private var recordingDemand: AutoCloseable? = null
     private var recordingSize: AutoCloseable? = null
+    private var recordingJob: Job? = null
+    private val fingers = Fingers()
     private var lastFrameMicros = 0L
     private var trailing: Pair<Frame, Long>? = null
-    private var trailingJob: kotlinx.coroutines.Job? = null
+    private var trailingJob: Job? = null
 
     // Before init, which starts the frame collector that uses them.
-    private var lastRecordedMicros = 0L
     private val replayEncoder = JpegEncoder(REPLAY_QUALITY)
     private val recordingEncoder = JpegEncoder(RECORDING_QUALITY)
 
@@ -85,18 +91,25 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
                 .conflate()
                 .collect(::onFrame)
         }
+        @OptIn(ExperimentalCoroutinesApi::class)
+        scope.launch(Dispatchers.Default) {
+            DeviceManager.getInstance(ctx).session.collectLatest { session ->
+                fingers.clear()
+                session?.touches?.onEach(fingers::on)?.collectLatest {
+                    if (!ctx.settings.state.showTouchesInRecordings) return@collectLatest
+                    // A device sends no frame while its screen stays the same: the fingers need their own.
+                    do {
+                        val shown = fingers.opacity() > 0
+                        session.frames.value?.let { onFrame(Frame(it.image, it.seq, System.nanoTime(), it.rotation)) }
+                        delay(REPLAY_INTERVAL_MICROS / 1000)
+                    } while (shown)
+                }
+            }
+        }
     }
 
     internal fun onFrame(frame: Frame) {
         val micros = frame.timestampNanos / 1000
-        val recording = synchronized(this) { recorderOut != null }
-        if (recording && micros - lastRecordedMicros >= RECORDING_INTERVAL_MICROS) {
-            lastRecordedMicros = micros
-            val jpeg = runCatching { recordingEncoder.encode(frame, Int.MAX_VALUE) }.getOrNull()
-            if (jpeg != null) synchronized(this) {
-                recorderOut?.let { out -> runCatching { writeFrame(out, Encoded(micros, jpeg)) }.onFailure { docksideLog().info("Recording write failed", it) } }
-            }
-        }
         val arrived = System.currentTimeMillis()
         synchronized(replayEncoder) {
             if (micros - lastFrameMicros < REPLAY_INTERVAL_MICROS) {
@@ -123,7 +136,7 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
         val micros = frame.timestampNanos / 1000
         if (micros <= lastFrameMicros) return
         lastFrameMicros = micros
-        val jpeg = runCatching { replayEncoder.encode(frame, REPLAY_LONG_SIDE) }.getOrNull() ?: return
+        val jpeg = runCatching { replayEncoder.encode(frame, REPLAY_LONG_SIDE, shownFingers()) }.getOrNull() ?: return
         synchronized(replay) {
             replay.addLast(Encoded(micros, jpeg, wallMillis))
             replayBytes += jpeg.size
@@ -132,6 +145,8 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
             }
         }
     }
+
+    private fun shownFingers(): Fingers? = fingers.takeIf { ctx.settings.state.showTouchesInRecordings }
 
     /** The instant replay's frames (the last 30 seconds), oldest first. */
     fun replayFrames(): List<ReplayFrame> = synchronized(replay) { replay.map { ReplayFrame(it.wallMillis, it.jpeg) } }
@@ -163,7 +178,14 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
         private val buffer = ByteArrayOutputStream(256 * 1024)
 
         @Synchronized
-        fun encode(frame: Frame, longSide: Int): ByteArray {
+        fun encode(frame: Frame, longSide: Int, fingers: Fingers? = null): ByteArray {
+            draw(frame, longSide, fingers)
+            return compress()
+        }
+
+        /** Draws [frame] upright with the [fingers]: the picture that [compress] encodes, valid until the next one. */
+        @Synchronized
+        fun draw(frame: Frame, longSide: Int, fingers: Fingers? = null): BufferedImage {
             val turns = Math.floorMod(frame.rotation, 4)
             val src = frame.image
             val uprightW = if (turns % 2 == 0) src.width else src.height
@@ -181,9 +203,20 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
                 val dw = if (turns % 2 == 0) w else h
                 val dh = if (turns % 2 == 0) h else w
                 g.drawImage(src, -dw / 2, -dh / 2, dw, dh, null)
+                g.transform = java.awt.geom.AffineTransform()
+                fingers?.draw(g, w, h)
             } finally {
                 g.dispose()
             }
+            return out
+        }
+
+        /** The picture last drawn, as JPEG. */
+        @Synchronized
+        fun compress(): ByteArray {
+            val out = canvas ?: error("Nothing was drawn.")
+            val w = out.width
+            val h = out.height
             val bytes = rgb?.takeIf { it.width == w && it.height == h } ?: rgbBytes(w, h).also { rgb = it }
             val pixels = (out.raster.dataBuffer as java.awt.image.DataBufferInt).data
             val dst = (bytes.raster.dataBuffer as java.awt.image.DataBufferByte).data
@@ -259,7 +292,8 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
         finishEncoder(process, file)
     }
 
-    fun startRecording() {
+    /** Records until [stopRecording]. With [shorten], parts in which nothing moves are cut to a second. */
+    fun startRecording(shorten: Boolean = ctx.settings.state.shortenStillParts) {
         synchronized(this) {
             if (recorder != null) return
             val file = outputFile("Movies", "mp4", prefix = "Recording")
@@ -270,11 +304,47 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
             recordingDemand = dev.dockside.device.StreamDemand.fullRate()
             // The device's own size: the stream is otherwise only as large as the panel.
             recordingSize = DeviceManager.getInstance(ctx).requestLongSide(FULL_SIZE)
+            val out = recorderOut!!
+            recordingJob = scope.launch(Dispatchers.IO) { record(shorten) { writeFrame(out, it) } }
         }
         _recording.value = true
     }
 
+    /**
+     * Looks at the screen [RECORDING_INTERVAL_MICROS] apart, until cancelled. It does not wait for frames: the last one of
+     * a quick change would come too soon after the one before it, and the video would not show the screen the app settles on.
+     */
+    internal suspend fun record(shorten: Boolean, write: (Encoded) -> Unit) {
+        val time = VideoTime(shorten)
+        val devices = DeviceManager.getInstance(ctx)
+        var seen: Frame? = null
+        var showed = false
+        try {
+            while (true) {
+                val began = System.nanoTime()
+                val frame = devices.session.value?.frames?.value
+                val shows = ctx.settings.state.showTouchesInRecordings && fingers.opacity() > 0
+                if (frame != null && (frame !== seen || shows || showed)) {
+                    seen = frame
+                    showed = shows
+                    val image = recordingEncoder.draw(frame, Int.MAX_VALUE, shownFingers())
+                    val at = time.of((image.raster.dataBuffer as java.awt.image.DataBufferInt).data, image.width, began / 1000)
+                    if (at != null) write(Encoded(at, recordingEncoder.compress()))
+                }
+                // Always a little, or a slow Mac would never see that it was cancelled.
+                delay(maxOf(1, RECORDING_INTERVAL_MICROS / 1000 - (System.nanoTime() - began) / 1_000_000))
+            }
+        } catch (e: java.io.IOException) {
+            docksideLog().info("Recording write failed", e)
+        } catch (e: CancellationException) {
+            // The last picture stays until the recording was stopped. It may hold a change too small to count as one.
+            if (seen != null) runCatching { write(Encoded(time.end(System.nanoTime() / 1000), recordingEncoder.compress())) }
+            throw e
+        }
+    }
+
     suspend fun stopRecording(): File = withContext(Dispatchers.IO) {
+        synchronized(this@RecordingService) { recordingJob.also { recordingJob = null } }?.cancelAndJoin()
         val (process, out, file) = synchronized(this@RecordingService) {
             val result = Triple(recorder, recorderOut, recordingFile)
             recorder = null
@@ -339,6 +409,7 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
 
     override fun close() {
         synchronized(this) {
+            recordingJob?.cancel()
             runCatching { recorderOut?.close() }
             recorder?.destroy()
             recordingDemand?.close()

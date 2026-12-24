@@ -71,6 +71,7 @@ class AdbSession(device: DeviceDescriptor, scope: CoroutineScope, private val ad
      */
     override suspend fun touch(event: TouchEvent) {
         val p = event.points.firstOrNull() ?: return
+        touched(event)
         val (x, y) = pixels(p.x, p.y)
         when (event.phase) {
             TouchPhase.DOWN -> {

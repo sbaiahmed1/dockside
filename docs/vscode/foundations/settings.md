@@ -63,6 +63,8 @@ Title "Dockside". Scopes as defined by VS Code (verified with Context7: `applica
 | `dockside.metro.port` | integer 0 to 65535, `0` (automatic: reuse this project's bundler on 8081 to 8181, else a free port) | `resource` | `metroPort` |
 | `dockside.metro.env` | object of strings, `{}` | `resource` | `metroEnv` |
 | `dockside.debugger.autoAttach` | boolean, `true` | `resource` | `autoAttachDebugger` |
+| `dockside.recording.showTouches` | boolean, `true` | `resource` | `showTouchesInRecordings` |
+| `dockside.recording.shortenStillParts` | boolean, `false` | `resource` | `shortenStillParts` |
 | `dockside.inspector.followEditorCursor` | boolean, `true` | `window` | `dockside.followEditorCursor` |
 | `dockside.diagnostics.accessibility` | boolean, `true` | `resource` | `DocksideAccessibility` inspection |
 | `dockside.diagnostics.hardcodedText` | boolean, `true` | `resource` | `DocksideHardcodedText` inspection |

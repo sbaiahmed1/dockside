@@ -214,7 +214,7 @@ class EmulatorGrpcSession(
             )
         }
         blocking.sendTouch(builder.build())
-        Unit
+        touched(event)
     }
 
     /** One key or text at a time: another key must not land between two pieces of a long text. */

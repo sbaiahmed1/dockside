@@ -1077,13 +1077,18 @@
         },
         {
             "name": "rn_record",
-            "description": "Screen video of the device as MP4: start, stop (returns the file), or replay (saves the last 30 seconds, which are always kept).",
+            "description": "Screen video of the device as MP4: start, stop (returns the file), or replay (saves the last 30 seconds, which are always kept). Shows where the screen is touched.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "action": {
                         "type": "string",
                         "description": "start, stop or replay"
+                    },
+                    "shorten": {
+                        "type": "boolean",
+                        "description": "With start: cut the parts where nothing moves to a second each",
+                        "default": false
                     }
                 },
                 "required": [

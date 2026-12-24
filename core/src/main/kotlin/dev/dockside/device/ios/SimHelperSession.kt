@@ -188,6 +188,7 @@ class SimHelperSession(
             TouchPhase.UP -> "up"
         }
         send(buildJsonObject { put("cmd", "touch"); put("phase", phase); put("points", points) })
+        touched(event)
     }
 
     /** One key, text or cleared field at a time. */

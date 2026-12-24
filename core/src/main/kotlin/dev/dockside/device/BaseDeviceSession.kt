@@ -3,8 +3,11 @@ package dev.dockside.device
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.job
 import java.awt.image.BufferedImage
@@ -23,6 +26,12 @@ abstract class BaseDeviceSession(
 
     protected val _status = MutableStateFlow<SessionStatus>(SessionStatus.Starting)
     final override val status: StateFlow<SessionStatus> = _status.asStateFlow()
+
+    private val _touches = MutableSharedFlow<TouchEvent>(extraBufferCapacity = 256)
+    final override val touches: Flow<TouchEvent> = _touches.asSharedFlow()
+
+    /** Subclasses tell it each touch they send. */
+    protected fun touched(event: TouchEvent) { _touches.tryEmit(event) }
 
     private val seq = AtomicLong()
 

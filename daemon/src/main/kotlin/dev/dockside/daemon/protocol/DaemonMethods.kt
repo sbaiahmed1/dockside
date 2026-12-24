@@ -36,6 +36,8 @@ data class SettingsParams(
      */
     val flavor: String? = null,
     val autoAttachDebugger: Boolean? = null,
+    val showTouchesInRecordings: Boolean? = null,
+    val shortenStillParts: Boolean? = null,
     /** The Node interpreter to run the project's CLIs with; empty or absent: the first `node` on PATH. */
     val nodePath: String? = null,
 ) {
@@ -50,6 +52,8 @@ data class SettingsParams(
         this@SettingsParams.metroEnv?.let { metroEnv = it.toMutableMap() }
         this@SettingsParams.flavor?.let { flavor = it }
         this@SettingsParams.autoAttachDebugger?.let { autoAttachDebugger = it }
+        this@SettingsParams.showTouchesInRecordings?.let { showTouchesInRecordings = it }
+        this@SettingsParams.shortenStillParts?.let { shortenStillParts = it }
     }
 
     companion object {
@@ -64,6 +68,8 @@ data class SettingsParams(
             customFingerprint = settings.customFingerprint,
             metroEnv = settings.metroEnv.toMap(),
             autoAttachDebugger = settings.autoAttachDebugger,
+            showTouchesInRecordings = settings.showTouchesInRecordings,
+            shortenStillParts = settings.shortenStillParts,
             nodePath = nodePath,
         )
     }
