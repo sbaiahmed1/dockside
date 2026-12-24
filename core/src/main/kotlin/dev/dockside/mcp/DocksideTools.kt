@@ -526,10 +526,10 @@ object DocksideTools {
         },
 
         tool("rn_alert", "Answers the alert that is open: a permission question or another alert of the system, or the app's own. Press a button by its label, or accept or dismiss one whose buttons the device tells apart (Android's, most permission questions, one with a single button). " +
-            "Waits for the alert to appear. With neither, reads the alert.",
+            "Waits for the alert to appear. With neither, reads the alert that is open now.",
             str("button", "The label of the button to press, or a part that only one has", ""),
             str("action", "accept or dismiss, instead of a label", ""),
-            int("timeout_ms", "How long to wait for the alert, 0 to ${WaitTools.MAX_TIMEOUT_MS}", 3_000)) { ctx, args ->
+            int("timeout_ms", "With button or action: how long to wait for the alert, 0 to ${WaitTools.MAX_TIMEOUT_MS}", 3_000)) { ctx, args ->
             val button = args.string("button").trim()
             val action = args.string("action").trim().lowercase()
             if (button.isNotEmpty() && action.isNotEmpty()) throw ToolError("Give button or action, not both.")

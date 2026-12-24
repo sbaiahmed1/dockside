@@ -87,11 +87,11 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_alert")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Answers the alert that is open: a permission question or another alert of the system, or the app's own. Press a button by its label, or accept or dismiss one whose buttons the device tells apart (Android's, most permission questions, one with a single button). Waits for the alert to appear. With neither, reads the alert. Answers with what is on the screen once it settles.")
+    @McpDescription("Answers the alert that is open: a permission question or another alert of the system, or the app's own. Press a button by its label, or accept or dismiss one whose buttons the device tells apart (Android's, most permission questions, one with a single button). Waits for the alert to appear. With neither, reads the alert that is open now. Answers with what is on the screen once it settles.")
     suspend fun alert(
         @McpDescription("The label of the button to press, or a part that only one has") button: String = "",
         @McpDescription("accept or dismiss, instead of a label") action: String = "",
-        @McpDescription("How long to wait for the alert, 0 to 120000") timeout_ms: Int = 3_000,
+        @McpDescription("With button or action: how long to wait for the alert, 0 to 120000") timeout_ms: Int = 3_000,
         @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true,
     ): String = run("rn_alert", "button" to button, "action" to action, "timeout_ms" to timeout_ms, "screen" to screen)
 

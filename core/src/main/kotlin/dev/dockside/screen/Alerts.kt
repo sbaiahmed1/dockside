@@ -45,30 +45,48 @@ class DeviceAlert(val texts: List<String>, val buttons: List<NativeElement>) {
         fun of(screen: NativeScreen): DeviceAlert? {
             if (screen.dialog == false) return null
             val elements = ScreenText.visible(screen.elements)
-            val buttons = elements.filter { it.interactive && it.label.isNotBlank() && isButton(it) }
+            // A disabled one counts too: without it, the button next to it would pass for the only one.
+            val buttons = elements.filter { it.label.isNotBlank() && isButton(it) }
             if (buttons.isEmpty()) return null
-            if (screen.dialog == null && !laidOutAsAlert(elements, buttons)) return null
-            return DeviceAlert(elements.filter { !it.interactive && it.label.isNotBlank() }.map { it.label.trim() }, buttons)
+            if (!(if (screen.dialog == true) buttonsLast(elements, buttons) else laidOutAsAlert(elements, buttons))) return null
+            return DeviceAlert(elements.filter { it !in buttons && !it.interactive && it.label.isNotBlank() }.map { it.label.trim() }, buttons)
         }
 
-        private fun isButton(e: NativeElement) = ScreenText.role(e.role).let { "radio" !in it && "check" !in it && "switch" !in it && "text" !in it && "field" !in it }
+        private fun isButton(e: NativeElement) = ScreenText.role(e.role).let { role -> (e.interactive || "button" in role) && NOT_BUTTONS.none { it in role } }
+
+        private val NOT_BUTTONS = listOf("radio", "check", "switch", "toggle", "text", "field")
+
+        /** An app in a window of its own (Android's freeform mode) is smaller than the screen too, but goes on beside and below its first buttons. */
+        private fun buttonsLast(elements: List<NativeElement>, buttons: List<NativeElement>): Boolean {
+            val first = buttons.minOf { it.frame.y }
+            return buttons.size <= MAX_BUTTONS && elements.all { it in buttons || it.frame.y + it.frame.height / 2 <= first }
+        }
 
         /**
-         * iOS does not say that something is an alert, but while one is open its elements are all there is: texts, then
-         * buttons of one size in a column or a row, in the middle of the screen's width.
+         * iOS does not say that something is an alert, but while one is open its elements are all there is, and it always
+         * has the same shape: texts, then buttons in a column or a row in the middle of the screen's width, both of a
+         * width that depends only on the iOS version and on whether its text size is an accessibility one.
          */
         private fun laidOutAsAlert(elements: List<NativeElement>, buttons: List<NativeElement>): Boolean {
-            fun same(a: Double, b: Double) = abs(a - b) < 0.005
-            val first = buttons.first().frame
-            if (elements.none { !it.interactive && it.label.isNotBlank() } || buttons.any { !same(it.frame.width, first.width) || !same(it.frame.height, first.height) }) return false
-            if (!buttons.all { same(it.frame.x, first.x) } && !(buttons.size == 2 && same(buttons[1].frame.y, first.y))) return false
+            val first = buttons.first()
+            // Points to a fraction of the screen's width.
+            val point = first.frame.width / first.widthPt.coerceAtLeast(1.0)
+            fun same(a: Double, b: Double) = abs(a - b) <= 1.5 * point
+            val column = buttons.all { same(it.frame.x, first.frame.x) && same(it.frame.width, first.frame.width) }
+            val row = buttons.size == 2 && buttons.all { abs(it.frame.y - first.frame.y) < 0.002 && same(it.frame.width, first.frame.width) }
+            if (!column && !row) return false
             val left = buttons.minOf { it.frame.x }
             val right = buttons.maxOf { it.frame.x + it.frame.width }
-            if (right - left > MAX_WIDTH || !same(left, 1 - right)) return false
-            return elements.all { it in buttons || it.frame.x >= left - 0.005 && it.frame.x + it.frame.width <= right + 0.005 && it.frame.y < buttons.minOf { b -> b.frame.y } }
+            if (!same(left, 1 - right) || WIDTHS.none { same(right - left, it * point) }) return false
+            val texts = elements.filter { it !in buttons && !it.interactive && it.label.isNotBlank() }
+            return texts.isNotEmpty() && texts.all { TEXT_INSETS.any { inset -> same(it.frame.x, left + inset * point) && same(it.frame.x + it.frame.width, right - inset * point) } } &&
+                elements.all { it in buttons || it.frame.y < buttons.minOf { b -> b.frame.y } }
         }
 
-        private const val MAX_WIDTH = 0.85
+        /** Of the buttons together, in points: iOS 26 and later, the same with an accessibility text size, and before. */
+        private val WIDTHS = listOf(288.0, 334.0, 270.0)
+        private val TEXT_INSETS = listOf(14.0, 16.0)
+        private const val MAX_BUTTONS = 4
     }
 }
 
