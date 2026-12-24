@@ -22,6 +22,7 @@ class FlowYamlTest {
         """.trimIndent()
         val step = Step.LaunchApp("dev.example", dev.dockside.project.LaunchArguments(mapOf("onboarded" to true, "retries" to 3L, "ratio" to 0.5, "user" to "42", "name" to "Ada L")))
         assertEquals(listOf(step), steps(yaml))
+        assertEquals("a log has no values", "launchApp: \"dev.example\" with onboarded, retries, ratio, user, name", FlowYaml.line(step))
         assertEquals("written so that it reads the same", listOf(step), steps(FlowYaml.write(step).trim().let { if (it.startsWith("- ")) it else "- $it" }))
         assertEquals(listOf(Step.LaunchApp(null, dev.dockside.project.LaunchArguments(mapOf("a" to 1L, "b" to "1")))), steps("- launchApp:\n    arguments: {a: 1, b: \"1\"}"))
         val odd = Step.LaunchApp(null, dev.dockside.project.LaunchArguments(mapOf("a_b.c-2" to 1.0E-7, "big" to 1.0E30)))

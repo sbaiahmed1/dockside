@@ -367,6 +367,8 @@ object FlowYaml {
         is Step.Unsupported -> step.text
     }
 
-    /** [step] on one line, for a log. */
-    fun line(step: Step): String = write(step).lines().joinToString(" ") { it.trim() }.removePrefix(OWN).removePrefix("- ")
+    /** [step] on one line, for a log: with the names of an app's arguments, whose values may be a password. */
+    fun line(step: Step): String = if (step is Step.LaunchApp && step.arguments.values.isNotEmpty()) {
+        "launchApp" + step.appId?.let { ": ${quote(it)}" }.orEmpty() + " with ${step.arguments.values.keys.joinToString()}"
+    } else write(step).lines().joinToString(" ") { it.trim() }.removePrefix(OWN).removePrefix("- ")
 }

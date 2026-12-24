@@ -28,15 +28,15 @@ class LaunchArgumentsTest {
 
     @Test
     fun `a plain word is typed by what it looks like`() {
-        val numbers = mapOf("true" to true, "3" to 3L, "-3" to -3L, "0.5" to 0.5, "1.0E-7" to 1.0E-7, "2e3" to 2000.0)
-        val texts = listOf("False", "007", "0612345678", "1.2.3", "99999999999999999999", "Ada").associateWith { it }
+        val numbers = mapOf("true" to true, "3" to 3L, "-3" to -3L, "0.5" to 0.5, "1.0E-7" to 1.0E-7, "2e3" to 2000.0, "0e5" to 0.0)
+        val texts = listOf("False", "007", "0612345678", "1.2.3", "99999999999999999999", "1e-999", "Ada").associateWith { it }
         val all = numbers + texts
         assertEquals(all, all.keys.associateWith(LaunchArguments::typed))
     }
 
     @Test
     fun `what cannot be passed is refused`() {
-        for (json in listOf("[1]", "skip", """{"a": null}""", """{"a": {"b": 1}}""", """{"a b": 1}""", """{"-a": 1}""", """{"a;reboot": 1}""", """{"RCT_jsLocation": "x"}""")) {
+        for (json in listOf("[1]", "skip", """{"a": null}""", """{"a": {"b": 1}}""", """{"a b": 1}""", """{"-a": 1}""", """{"a;reboot": 1}""", """{"RCT_jsLocation": "x"}""", """{"a": 1e-999}""", """{"a": 1e999}""")) {
             assertThrows(json, IllegalArgumentException::class.java) { LaunchArguments.parse(json) }
         }
     }
