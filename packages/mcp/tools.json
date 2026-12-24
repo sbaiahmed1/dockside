@@ -390,7 +390,7 @@
         },
         {
             "name": "rn_clear_app_data",
-            "description": "Empties what the app stored on a simulator or an Android device (not on an iPhone or iPad) and starts it again, as if just installed: files, preferences, databases and caches, and on Android its permissions too. Quicker than installing it again, and signs the user out. On a simulator the keychain and what it shares with other apps (app groups) stay. Answers with what is on the screen once it settles.",
+            "description": "Empties what the app stored on a simulator or an Android device (not on an iPhone or iPad) and starts it again, as if just installed: files, preferences, databases and caches, and on Android its permissions too. Quicker than installing it again. On a simulator what it shares with other apps (app groups) stays, and so does the keychain unless keychain is true: a sign-in kept there survives. Answers with what is on the screen once it settles.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
