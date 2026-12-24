@@ -117,7 +117,10 @@ class FlowPlayerTest {
             withTimeout(20.seconds) { while (input.size < 20) delay(5) }
             swipe.cancelAndJoin()
         }
-        assertEquals("where it had got to", input.dropLast(1).last().removePrefix("MOVE "), input.last().removePrefix("UP "))
+        // Stopped just before a move is sent, it goes up where that move was going: one frame on.
+        val moved = input.dropLast(1).last()
+        assertTrue("$moved, then ${input.last()}", moved.startsWith("MOVE 0.50,") && input.last().startsWith("UP 0.50,"))
+        assertEquals("where it had got to", moved.substringAfter(',').toDouble(), input.last().substringAfter(',').toDouble(), 0.011)
     }
 
     @Test
