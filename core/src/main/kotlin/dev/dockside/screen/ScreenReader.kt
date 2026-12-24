@@ -59,6 +59,16 @@ class ScreenReader(private val ctx: DocksideContext) {
         devices.session.value?.device?.let { devices.android.takeIf { _ -> it.platform == DevicePlatform.ANDROID }?.adbFor(it) }?.let { NativeAccessibility.holder(it) }
     }
 
+    /** [blocked], or null when even that cannot be told. */
+    private suspend fun blocker(): String? = try {
+        blocked()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        docksideLog().info("Could not tell what keeps the screen from being read", e)
+        null
+    }
+
     private val memory = ScreenMemory()
 
     suspend fun read(): List<NativeElement>? = try {
@@ -114,7 +124,7 @@ class ScreenReader(private val ctx: DocksideContext) {
 
     /** The settled screen for the agent that is calling: whole, or only what changed since what it was last sent. */
     suspend fun describe(whole: Boolean = false, atLeastMs: Long = 0, acted: Boolean = true): String {
-        val screen = settled(settleMs, atLeastMs = atLeastMs, firstMs = FIRST_READ_MS, acted = acted) ?: return "Screen: could not be read${blocked()?.let { ", because $it is running on the device and keeps the connection that reads it. Wait until it ends, or stop it" } ?: ""}. Use rn_screenshot."
+        val screen = settled(settleMs, atLeastMs = atLeastMs, firstMs = FIRST_READ_MS, acted = acted) ?: return "Screen: could not be read${blocker()?.let { ", because $it is running on the device and keeps the connection that reads it. Wait until it ends, or stop it" } ?: ""}. Use rn_screenshot."
         val device = DeviceManager.getInstance(ctx).session.value?.device?.id.orEmpty()
         if (screen.lines.isEmpty()) whyEmpty(device)?.let { return it }
         return memory.answer(currentCoroutineContext()[McpSession]?.id, device, screen, whole)

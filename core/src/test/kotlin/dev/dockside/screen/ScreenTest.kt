@@ -235,4 +235,21 @@ class ScreenTest {
             ctx.close()
         }
     }
+
+    @Test
+    fun `a screen that cannot be read says what keeps it, if that can be told`() {
+        val ctx = dev.dockside.core.testContext("blocked")
+        try {
+            val reader = ScreenReader.getInstance(ctx)
+            reader.source = { null }
+            reader.settleMs = 100
+            fun told() = kotlinx.coroutines.runBlocking { reader.describe() }
+            reader.blocked = { "com.example.test" }
+            assertTrue(told().startsWith("Screen: could not be read, because com.example.test is running on the device"))
+            reader.blocked = { throw java.io.IOException("adb is gone") }
+            assertEquals("Screen: could not be read. Use rn_screenshot.", told())
+        } finally {
+            ctx.close()
+        }
+    }
 }
