@@ -20,6 +20,7 @@
 - (CGSize)mainScreenSize;
 - (float)mainScreenScale;
 - (unsigned int)lookup:(NSString *)service error:(NSError **)error;
+- (BOOL)setKeyboardLanguage:(NSString *)language error:(NSError **)error;
 - (id)ioPorts;
 - (id)descriptor;
 - (unsigned short)displayClass;
@@ -322,6 +323,14 @@ typedef void (*TNDEnableSim2Host)(xpc_connection_t);
 
 static void TNDWriteUInt32(uint8_t *buffer, size_t offset, uint32_t value) {
     memcpy(buffer + offset, &value, sizeof(value)); // little-endian host
+}
+
+- (BOOL)setKeyboardLanguage:(NSString *)language error:(NSError **)error {
+    __block BOOL ok = NO;
+    __block NSError *refused = nil;
+    if (!TNDTry(^{ ok = [self.device setKeyboardLanguage:language error:&refused]; }, error)) return NO;
+    if (!ok && error) *error = refused ?: TNDError(@"The simulator did not take the keyboard language");
+    return ok;
 }
 
 - (BOOL)sendPurpleOrientation:(uint32_t)orientation error:(NSError **)error {

@@ -2,10 +2,10 @@ import Carbon
 import Foundation
 
 /**
- * Typing text the way the simulator reads keys: it applies the Mac's keyboard layout (Simulator's
- * "Use the Same Keyboard Language as macOS"), so a character is sent as the key that produces it on
- * that layout (on AZERTY, "a" is the key US keyboards call Q). Built from the current input source
- * with UCKeyTranslate.
+ * Typing text the way the simulator reads keys: with the layout of a language, that of the Mac when an app like
+ * Simulator sets it. A character is sent as the key that produces it on that layout (on AZERTY, "a" is the key US
+ * keyboards call Q), found with UCKeyTranslate. The layout is the usual one of the language, as the simulator knows
+ * no other, whichever variant the Mac has (Dvorak, British).
  */
 public struct KeyStroke: Equatable {
     public let usage: UInt64
@@ -24,42 +24,87 @@ public enum KeyboardLayout {
         0x29: 0x33, 0x2A: 0x31, 0x2B: 0x36, 0x2C: 0x38, 0x2D: 0x11, 0x2E: 0x10, 0x2F: 0x37, 0x32: 0x35,
     ]
 
+    private static let spaceKey: UInt16 = 0x31
+
     /** Keys that do not depend on the layout. */
     static let fixed: [Character: UInt64] = ["\n": 0x28, "\r": 0x28, "\t": 0x2B, " ": 0x2C]
 
-    nonisolated(unsafe) private static var cached: (id: String, map: [Character: KeyStroke])?
+    nonisolated(unsafe) private static var cached: (language: String, map: [Character: [KeyStroke]])?
 
-    /** The stroke for [c] on the Mac's current layout, or nil when no key (with Shift or Option) types it. */
-    public static func stroke(for c: Character) -> KeyStroke? {
-        if let usage = fixed[c] { return KeyStroke(usage: usage, shift: false, option: false) }
-        return currentMap()[c]
+    /** The language of the Mac's current layout, such as "fr". */
+    public static func macLanguage() -> String {
+        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let raw = TISGetInputSourceProperty(source, kTISPropertyInputSourceLanguages) else { return "en" }
+        let languages = Unmanaged<CFArray>.fromOpaque(raw).takeUnretainedValue() as? [String]
+        return languages?.first ?? "en"
     }
 
-    static func currentMap() -> [Character: KeyStroke] {
-        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue() else { return [:] }
-        let id = (TISGetInputSourceProperty(source, kTISPropertyInputSourceID)).map { Unmanaged<CFString>.fromOpaque($0).takeUnretainedValue() as String } ?? ""
-        if let cached, cached.id == id { return cached.map }
+    /**
+     * The strokes for [c] on the layout of [language], or nil when no keys type it. One with Shift or Option, or two:
+     * an accent that waits for its letter (a dead key), and the letter, or a space for the accent alone.
+     */
+    public static func strokes(for c: Character, language: String) -> [KeyStroke]? {
+        if let usage = fixed[c] { return [KeyStroke(usage: usage, shift: false, option: false)] }
+        return map(language: language)[Character(String(c).precomposedStringWithCanonicalMapping)]
+    }
+
+    /** The layout people of [language] usually have: the Mac's own list names it, installed or not. */
+    private static func source(language: String) -> TISInputSource? {
+        if let id = usual[language] {
+            let filter = [kTISPropertyInputSourceID as String: id] as CFDictionary
+            if let found = (TISCreateInputSourceList(filter, true)?.takeRetainedValue() as? [TISInputSource])?.first { return found }
+        }
+        return TISCopyInputSourceForLanguage(language as CFString)?.takeRetainedValue() ?? TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue()
+    }
+
+    /** Those for which the Mac may answer with a variant that the user added. */
+    private static let usual = [
+        "en": "com.apple.keylayout.US", "fr": "com.apple.keylayout.French", "de": "com.apple.keylayout.German",
+        "es": "com.apple.keylayout.Spanish-ISO", "it": "com.apple.keylayout.Italian-Pro", "pt": "com.apple.keylayout.Portuguese",
+    ]
+
+    static func map(language: String) -> [Character: [KeyStroke]] {
+        if let cached, cached.language == language { return cached.map }
+        guard let source = source(language: language) else { return [:] }
         guard let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return [:] }
         let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data
-        var map: [Character: KeyStroke] = [:]
+        var map: [Character: [KeyStroke]] = [:]
         data.withUnsafeBytes { buffer in
             guard let layout = buffer.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return }
+            /** What a key types after [dead], an accent that waits, and the accent that waits after it. */
+            func translate(_ key: UInt16, _ modifiers: UInt32, after dead: UInt32) -> (character: Character?, dead: UInt32) {
+                var state = dead
+                var length = 0
+                var chars = [UniChar](repeating: 0, count: 4)
+                let status = UCKeyTranslate(layout, key, UInt16(kUCKeyActionDown), modifiers, UInt32(LMGetKbdType()), 0, &state, chars.count, &length, &chars)
+                // The upper half remembers the accent that was used up.
+                let waiting = status == noErr ? state & 0xFFFF : 0
+                guard status == noErr, length > 0 else { return (nil, waiting) }
+                let text = String(utf16CodeUnits: chars, count: length).precomposedStringWithCanonicalMapping
+                return (text.count == 1 ? text.first : nil, waiting)
+            }
             // Fewer modifiers first: the plainest key that types a character wins.
             let modifiers: [(UInt32, Bool, Bool)] = [(0, false, false), (UInt32(shiftKey >> 8), true, false), (UInt32(optionKey >> 8), false, true), (UInt32((shiftKey | optionKey) >> 8), true, true)]
+            let keys = virtualToHID.sorted { $0.key < $1.key }
+            var accents: [(stroke: KeyStroke, dead: UInt32)] = []
             for (state, shift, option) in modifiers {
-                for (virtualKey, usage) in virtualToHID.sorted(by: { $0.key < $1.key }) {
-                    var deadKeys: UInt32 = 0
-                    var length = 0
-                    var chars = [UniChar](repeating: 0, count: 4)
-                    let status = UCKeyTranslate(layout, virtualKey, UInt16(kUCKeyActionDown), state, UInt32(LMGetKbdType()),
-                                                OptionBits(kUCKeyTranslateNoDeadKeysBit), &deadKeys, chars.count, &length, &chars)
-                    guard status == noErr, length == 1 else { continue }
-                    let character = Character(String(utf16CodeUnits: chars, count: 1))
-                    if map[character] == nil { map[character] = KeyStroke(usage: usage, shift: shift, option: option) }
+                for (key, usage) in keys {
+                    let stroke = KeyStroke(usage: usage, shift: shift, option: option)
+                    let typed = translate(key, state, after: 0)
+                    if typed.dead != 0 { accents.append((stroke, typed.dead)) } else if let c = typed.character, map[c] == nil { map[c] = [stroke] }
+                }
+            }
+            for accent in accents {
+                if let c = translate(spaceKey, 0, after: accent.dead).character, map[c] == nil { map[c] = [accent.stroke, KeyStroke(usage: fixed[" "]!, shift: false, option: false)] }
+                for (state, shift, option) in modifiers.prefix(2) {
+                    for (key, usage) in keys {
+                        let typed = translate(key, state, after: accent.dead)
+                        if typed.dead == 0, let c = typed.character, map[c] == nil { map[c] = [accent.stroke, KeyStroke(usage: usage, shift: shift, option: option)] }
+                    }
                 }
             }
         }
-        cached = (id, map)
+        cached = (language, map)
         return map
     }
 }

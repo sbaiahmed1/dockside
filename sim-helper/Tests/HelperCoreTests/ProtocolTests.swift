@@ -42,13 +42,35 @@ final class ProtocolTests: XCTestCase {
         XCTAssertEqual(FrameEncoder.scale(width: 1000, height: 2000, maxWidth: 0, maxHeight: 0), 1)
     }
 
-    func testParsesTypeAndMapsLettersOnTheCurrentLayout() throws {
+    func testParsesTypeAndMapsCharactersOnTheSimulatorsLayout() throws {
         XCTAssertEqual(try Command.parse(#"{"cmd":"type","text":"Ada"}"#), .type("Ada"))
-        // Whatever the Mac's layout, every letter has a key (with Shift for capitals).
-        for c in "abcdefghijklmnopqrstuvwxyz" {
-            XCTAssertNotNil(KeyboardLayout.stroke(for: c), "no key for \(c)")
-            XCTAssertEqual(KeyboardLayout.stroke(for: Character(c.uppercased()))?.shift, true, "\(c) shifted")
+        // Whatever the Mac's layout, the simulator's has a key for every letter (with Shift for capitals).
+        for language in ["en", "fr", "de"] {
+            for c in "abcdefghijklmnopqrstuvwxyz" {
+                XCTAssertEqual(KeyboardLayout.strokes(for: c, language: language)?.count, 1, "\(language): no key for \(c)")
+                XCTAssertEqual(KeyboardLayout.strokes(for: Character(c.uppercased()), language: language)?.first?.shift, true, "\(c) shifted")
+            }
+            for c in (33...126).map({ Character(UnicodeScalar($0)!) }) {
+                XCTAssertNotNil(KeyboardLayout.strokes(for: c, language: language), "\(language) cannot type \(c)")
+            }
+            XCTAssertEqual(KeyboardLayout.strokes(for: " ", language: language), [KeyStroke(usage: 0x2C, shift: false, option: false)])
         }
-        XCTAssertEqual(KeyboardLayout.stroke(for: " "), KeyStroke(usage: 0x2C, shift: false, option: false))
+        // "a" is the key that US keyboards call Q on a French one.
+        XCTAssertEqual(KeyboardLayout.strokes(for: "a", language: "fr"), [KeyStroke(usage: 0x14, shift: false, option: false)])
+        XCTAssertEqual(KeyboardLayout.strokes(for: "a", language: "en"), [KeyStroke(usage: 0x04, shift: false, option: false)])
+        XCTAssertEqual(KeyboardLayout.strokes(for: "ê", language: "en")?.count, 2)
+    }
+
+    func testRemembersTheLanguageOfASimulator() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let keyboard = SimulatorKeyboard(udid: "A", folder: folder)
+        XCTAssertNil(keyboard.known)
+        XCTAssertEqual(keyboard.language, KeyboardLayout.macLanguage())
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try "fr\n".write(to: folder.appendingPathComponent("A"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(keyboard.language, "fr")
+        try "../x".write(to: folder.appendingPathComponent("A"), atomically: true, encoding: .utf8)
+        XCTAssertNil(keyboard.known)
     }
 }
