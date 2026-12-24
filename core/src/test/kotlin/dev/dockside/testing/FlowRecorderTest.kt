@@ -74,6 +74,8 @@ class FlowRecorderTest {
     fun `a secret that a person types is saved by its name`() {
         File(ctx.root!!, ".env.local").writeText("DOCKSIDE_SECRET_FLOW_TEST_LOGIN=hunter22\n")
         val recorder = FlowRecorder.getInstance(ctx)
+        val launch = recorder.yaml("a", listOf(Step.LaunchApp(null, dev.dockside.project.LaunchArguments(mapOf("pass" to "hunter22", "tries" to 3L)))))
+        assertTrue(launch, "hunter22" !in launch && "\${FLOW_TEST_LOGIN}" in launch && "tries: 3" in launch)
         val yaml = recorder.yaml("a", listOf(Step.InputText("hunter22"), Step.InputText("HUNTER22"), Step.InputText("{{secret:X}}")))
         assertEquals(listOf(Step.InputText("\${FLOW_TEST_LOGIN}"), Step.InputText("HUNTER22"), Step.InputText("{{secret:X}}")), recorder.parse(yaml))
     }

@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 sealed interface RunState {
@@ -59,11 +61,13 @@ class AppRunner(private val ctx: DocksideContext) {
     /** What the app was last started with; [relaunch] starts it with the same. */
     @Volatile private var arguments = LaunchArguments.NONE
 
+    /** One start at a time, so that [arguments] are those of the last. */
+    private val starting = Mutex()
+
     fun run(forceRebuild: Boolean = false, arguments: LaunchArguments = LaunchArguments.NONE): Job {
         job?.cancel()
         _buildProcess.value?.stop()
         return scope.launch(Dispatchers.IO) {
-            this@AppRunner.arguments = arguments
             try {
                 runPipeline(forceRebuild, arguments)
             } catch (e: CancellationException) {
@@ -316,7 +320,10 @@ class AppRunner(private val ctx: DocksideContext) {
     /** When Dockside last launched the app on the device [id], 0 before. */
     fun launchedAt(id: String): Long = launches[id] ?: 0
 
-    private suspend fun launch(device: DeviceDescriptor, appId: String, port: Int, arguments: LaunchArguments) {
+    /** Starts the app with [given], or with what it was last started with, once [before] is done. */
+    private suspend fun launch(device: DeviceDescriptor, appId: String, port: Int, given: LaunchArguments?, before: suspend () -> Unit = {}) = starting.withLock {
+        val arguments = given ?: arguments
+        before()
         launchedAt = 0
         try {
             start(device, appId, port, arguments)
@@ -325,6 +332,7 @@ class AppRunner(private val ctx: DocksideContext) {
             if (arguments.values.isEmpty()) throw e
             throw IllegalStateException("Could not start $appId on ${device.name} (exit code ${e.result.exitCode}).")
         }
+        this.arguments = arguments
         if (launchedAt > 0) launches[device.id] = launchedAt
     }
 
@@ -361,6 +369,8 @@ class AppRunner(private val ctx: DocksideContext) {
                 devClientUrl("127.0.0.1", port)?.let { url -> runCatching { Simctl.openUrl(device.id, url) }.onFailure { docksideLog().info("Could not open $url", it) } }
             }
             DevicePlatform.ANDROID -> {
+                // First, as it refuses what Android cannot take.
+                val extras = arguments.android()
                 val adb = DeviceManager.getInstance(ctx).android.adbFor(device) ?: return
                 adb.reverse(port)
                 // Builds made for the default port still reach our bundler.
@@ -377,8 +387,9 @@ class AppRunner(private val ctx: DocksideContext) {
                 // A development build opens on the bundler from its link; it must start from that link (a link
                 // delivered to a launcher that is still starting is ignored), so no plain launch before it.
                 val url = devClientUrl("localhost", port)
-                if (url == null || runCatching { adb.openUrl(url, appId, arguments.android()) }.onFailure { docksideLog().info("Could not open $url", it) }.isFailure) {
-                    adb.launch(appId, arguments.android())
+                // The exception's message is the whole command, with what may be a secret in the arguments.
+                if (url == null || runCatching { adb.openUrl(url, appId, extras) }.onFailure { docksideLog().info("Could not open $url", it.takeIf { extras.isEmpty() }) }.isFailure) {
+                    adb.launch(appId, extras)
                 }
             }
         }
@@ -402,14 +413,14 @@ class AppRunner(private val ctx: DocksideContext) {
      * app reads only when it starts, such as the layout direction), with the [arguments] it had unless
      * others are given. False when nothing is launched.
      */
-    suspend fun relaunch(arguments: LaunchArguments = this.arguments): Boolean {
+    suspend fun relaunch(arguments: LaunchArguments? = null): Boolean {
         val launched = _state.value as? RunState.Launched ?: return false
         val appId = launched.appId ?: return false
         val port = MetroService.getInstance(ctx).port ?: return false
-        this.arguments = arguments
         withContext(Dispatchers.IO) {
-            if (launched.device.platform == DevicePlatform.IOS && !dev.dockside.device.ios.Devicectl.isPhysical(launched.device)) runCatching { Simctl.terminate(launched.device.id, appId) }
-            launch(launched.device, appId, port, arguments)
+            launch(launched.device, appId, port, arguments) {
+                if (launched.device.platform == DevicePlatform.IOS && !dev.dockside.device.ios.Devicectl.isPhysical(launched.device)) runCatching { Simctl.terminate(launched.device.id, appId) }
+            }
         }
         return true
     }
