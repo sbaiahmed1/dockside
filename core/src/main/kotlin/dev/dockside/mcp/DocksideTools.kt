@@ -42,6 +42,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
@@ -423,7 +424,7 @@ object DocksideTools {
     }
 
     /** A finger down for [ms], then [pressed], which must be quick, while it still is. It goes up whatever happens. */
-    private suspend fun tap(ctx: DocksideContext, point: TouchPoint, ms: Long = TAP_MS, held: Boolean = false, pressed: () -> Unit = {}) {
+    private suspend fun tap(ctx: DocksideContext, point: TouchPoint, ms: Long = TAP_MS, held: Boolean = false, pressed: () -> Unit = {}) = DeviceManager.getInstance(ctx).finger.withLock {
         val session = requireInput(ctx)
         val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
         try {
@@ -535,7 +536,7 @@ object DocksideTools {
             "The status bar's clock and battery, and what moves by itself, are left out. Pictures are kept in the project (.dockside/screens), one set per device.",
             listOf(str("name", "What the picture is called, such as the screen's name"), bool("save", "Save the screen under this name instead, replacing the one before", false))) { ctx, args -> compareScreen(ctx, args) },
 
-        DocksideTool("rn_tap", "Taps the device screen at a point given as fractions of its width and height. With hold_ms, keeps the finger down that long: a long press. With screenshot, takes a picture just before the finger goes up, to see how a control looks while it is pressed.",
+        DocksideTool("rn_tap", "Taps the device screen at a point given as fractions of its width and height. With hold_ms, keeps the finger down that long, such as 600 for a long press. With screenshot, takes a picture just before the finger goes up, to see how a control looks while it is pressed.",
             listOf(num("x", "0 = left edge, 1 = right edge"), num("y", "0 = top edge, 1 = bottom edge"),
                 int("hold_ms", "How long the finger stays down, 0 to 3000. React Native takes 500 or more for a long press", 0), bool("screenshot", "Also take a picture while the finger is down (after 300 ms without hold_ms). Not on a device driven through adb, such as a phone", false))) { ctx, args ->
             val x = fraction(args, "x")
@@ -589,16 +590,18 @@ object DocksideTools {
             num("fromX"), num("fromY"), num("toX"), num("toY"), int("durationMs", "Duration in milliseconds", 300)) { ctx, args ->
             val fromX = fraction(args, "fromX"); val fromY = fraction(args, "fromY")
             val toX = fraction(args, "toX"); val toY = fraction(args, "toY")
-            val session = requireInput(ctx)
             val steps = (args.int("durationMs") / 16).coerceIn(4, 120)
             val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
-            TouchEvent(TouchPhase.DOWN, listOf(TouchPoint(fromX, fromY))).also { session.touch(it); timeline.onTouch(it, "agent") }
-            for (i in 1..steps) {
-                delay(16)
-                val t = i.toDouble() / steps
-                session.touch(TouchEvent(TouchPhase.MOVE, listOf(TouchPoint(fromX + (toX - fromX) * t, fromY + (toY - fromY) * t))))
+            DeviceManager.getInstance(ctx).finger.withLock {
+                val session = requireInput(ctx)
+                TouchEvent(TouchPhase.DOWN, listOf(TouchPoint(fromX, fromY))).also { session.touch(it); timeline.onTouch(it, "agent") }
+                for (i in 1..steps) {
+                    delay(16)
+                    val t = i.toDouble() / steps
+                    session.touch(TouchEvent(TouchPhase.MOVE, listOf(TouchPoint(fromX + (toX - fromX) * t, fromY + (toY - fromY) * t))))
+                }
+                TouchEvent(TouchPhase.UP, listOf(TouchPoint(toX, toY))).also { session.touch(it); timeline.onTouch(it, "agent") }
             }
-            TouchEvent(TouchPhase.UP, listOf(TouchPoint(toX, toY))).also { session.touch(it); timeline.onTouch(it, "agent") }
             "Swiped."
         },
 

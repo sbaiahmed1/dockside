@@ -15,6 +15,8 @@ import dev.dockside.device.TouchEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -113,6 +115,26 @@ class InputToolsTest {
             System.setProperty("user.home", home)
             folder.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `presses one after the other`() = runBlocking {
+        val press = Json.parseToJsonElement("""{"x":0.5,"y":0.5,"hold_ms":100,"screen":false}""").jsonObject
+        val swipe = Json.parseToJsonElement("""{"fromX":0.5,"fromY":0.5,"toX":0.5,"toY":0.1,"durationMs":64,"screen":false}""").jsonObject
+        listOf("rn_tap" to press, "rn_swipe" to swipe, "rn_tap" to press).map { (tool, args) -> launch { DocksideTools.call(ctx, tool, args) } }.forEach { it.join() }
+        assertEquals("$done", List(3) { listOf("DOWN", "UP") }.flatten(), done.filter { it != "MOVE" })
+    }
+
+    @Test
+    fun `copies a frame again when the stream drew over it`() {
+        val image = BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB)
+        fun frame(seq: Long) = dev.dockside.device.Frame(image, seq, 0)
+        // Read before and after each copy: the first copy took too long, the second did not.
+        val reads = ArrayDeque(listOf(1L, 3L, 4L, 5L))
+        val state = MutableStateFlow<dev.dockside.device.Frame?>(null)
+        val frames = object : StateFlow<dev.dockside.device.Frame?> by state { override val value get() = frame(reads.removeFirst()) }
+        assertEquals(4L, dev.dockside.recording.RecordingService.copyOfLatest(frames)?.seq)
+        assertTrue(reads.isEmpty())
     }
 
     @Test

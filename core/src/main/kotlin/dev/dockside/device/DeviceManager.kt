@@ -133,6 +133,9 @@ class DeviceManager internal constructor(private val ctx: DocksideContext, only:
     val activity: StateFlow<String?> = _activity.asStateFlow()
 
     private val selectionMutex = Mutex()
+
+    /** Held from a finger down to its going up by what presses for agents: the device has one finger for all of them. */
+    val finger = Mutex()
     @Volatile private var selectJob: Job? = null
 
     /** Input is applied strictly in order (a touch's down/move/up must not be reordered). */

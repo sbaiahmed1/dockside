@@ -103,7 +103,7 @@
         },
         {
             "name": "rn_tap",
-            "description": "Taps the device screen at a point given as fractions of its width and height. With hold_ms, keeps the finger down that long: a long press. With screenshot, takes a picture just before the finger goes up, to see how a control looks while it is pressed. Answers with what is on the screen once it settles.",
+            "description": "Taps the device screen at a point given as fractions of its width and height. With hold_ms, keeps the finger down that long, such as 600 for a long press. With screenshot, takes a picture just before the finger goes up, to see how a control looks while it is pressed. Answers with what is on the screen once it settles.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
