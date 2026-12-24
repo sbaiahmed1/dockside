@@ -770,7 +770,12 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
     }
 
     /** For a foldable only. */
-    private fun foldActions(): AnAction = object : DefaultActionGroup() {
+    private fun foldActions(): AnAction = object : com.intellij.openapi.actionSystem.ActionGroup() {
+        // Made as the menu opens: a device selected while it is open is not the one that folds.
+        override fun getChildren(e: AnActionEvent?): Array<AnAction> {
+            val session = manager.session.value ?: return emptyArray()
+            return arrayOf(foldAction("Closed", session, 0), foldAction("Half Open", session, 90), foldAction("Open", session, 180))
+        }
         override fun update(e: AnActionEvent) {
             e.presentation.isVisible = manager.session.value?.unfolded?.value != null
         }
@@ -780,20 +785,19 @@ class DevicePanel(private val project: Project, parent: Disposable) : SimpleTool
         templatePresentation.text = "Fold"
         templatePresentation.description = "Fold or unfold the phone"
         templatePresentation.icon = DocksideIcons.Fold
-        for ((name, angle) in listOf("Closed" to 0, "Half Open" to 90, "Open" to 180)) {
-            add(object : DumbAwareAction(name) {
-                override fun actionPerformed(e: AnActionEvent) {
-                    uiScope.launch {
-                        try {
-                            manager.fold(angle).await()
-                        } catch (e: Exception) {
-                            if (e is kotlinx.coroutines.CancellationException) throw e
-                            com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Dockside")
-                                .createNotification("Could not fold the phone", e.message ?: e.toString(), com.intellij.notification.NotificationType.WARNING).notify(project)
-                        }
-                    }
+    }
+
+    private fun foldAction(name: String, session: dev.dockside.device.DeviceSession, angle: Int): AnAction = object : DumbAwareAction(name) {
+        override fun actionPerformed(e: AnActionEvent) {
+            uiScope.launch {
+                try {
+                    manager.fold(session, angle).await()
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    com.intellij.notification.NotificationGroupManager.getInstance().getNotificationGroup("Dockside")
+                        .createNotification("Could not fold the phone", e.message ?: e.toString(), com.intellij.notification.NotificationType.WARNING).notify(project)
                 }
-            })
+            }
         }
     }
 

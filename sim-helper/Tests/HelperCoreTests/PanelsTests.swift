@@ -26,6 +26,6 @@ final class PanelsTests: XCTestCase {
         XCTAssertTrue(Panels.fits(angle: 90, inner: false) && Panels.fits(angle: 90, inner: true))
         XCTAssertEqual(Panels.nudge(0), 30)
         XCTAssertNil(Panels.nudge(90))
-        XCTAssertEqual(try Command.parse(#"{"cmd":"hinge","angle":90}"#), .hinge(90))
+        XCTAssertEqual(try Command.parse(#"{"cmd":"hinge","angle":90,"id":7}"#), .hinge(90, id: 7))
     }
 }

@@ -98,14 +98,9 @@ class DeviceManager internal constructor(private val ctx: DocksideContext, only:
         return done
     }
 
-    /** Folds the current session's device to [angle], after the input before it. Completes once it did, or fails with why not. */
-    fun fold(angle: Int): Deferred<Unit> {
+    /** Folds the device of [wanted] to [angle], after the input before it. Completes once it did, or fails with why not, such as that it is no longer the one shown. */
+    fun fold(wanted: DeviceSession, angle: Int): Deferred<Unit> {
         val done = CompletableDeferred<Unit>()
-        val wanted = _session.value
-        if (wanted == null) {
-            done.completeExceptionally(IllegalStateException("No device is running."))
-            return done
-        }
         // Another device, or none, was chosen before its turn came.
         val gone = scope.launch {
             _session.first { it !== wanted }

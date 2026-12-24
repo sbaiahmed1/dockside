@@ -133,7 +133,7 @@ class DeviceDomain(
             val session = manager().session.value ?: throw RpcException(RpcErrors.NO_DEVICE, "No device is running. Select one first.")
             if (f.device != null && f.device != session.device.id) throw RpcException(RpcErrors.INVALID_PARAMS, "Another device was selected meanwhile: ${session.device.name}.")
             try {
-                manager().fold(f.angle).await()
+                manager().fold(session, f.angle).await()
             } catch (e: UnsupportedOperationException) {
                 throw RpcException(RpcErrors.INVALID_PARAMS, e.message.orEmpty())
             }

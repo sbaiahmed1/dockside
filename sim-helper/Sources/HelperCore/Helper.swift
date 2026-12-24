@@ -7,9 +7,10 @@ import SimBridge
 final class OutputWriter {
     private let queue = DispatchQueue(label: "dev.dockside.output")
 
-    func send(_ message: OutputMessage, sync: Bool = false) {
+    /// [wanted] is asked when it is this message's turn.
+    func send(_ message: OutputMessage, sync: Bool = false, if wanted: @escaping () -> Bool = { true }) {
         let data = message.encoded()
-        let write = { FileHandle.standardOutput.write(data) }
+        let write = { if wanted() { FileHandle.standardOutput.write(data) } }
         if sync { queue.sync(execute: write) } else { queue.async(execute: write) }
     }
 
@@ -34,6 +35,10 @@ public final class SimulatorHelper {
     private let panels: Panels?
     private let panelQueue = DispatchQueue(label: "dev.dockside.panels")
     private var checking = false
+    /// Whether the frames of the panel that is lit arrive. Used on the panel queue.
+    private var capturing = false
+    private var retryDelay = 1.0
+    private var retrying = false
 
     public init(simulator: TNDSimulator, keyboard: SimulatorKeyboard, panels: Panels? = nil) {
         self.simulator = simulator
@@ -48,6 +53,7 @@ public final class SimulatorHelper {
             panelShown(panel)
         }
         try startFrames()
+        capturing = true
         if panels != nil {
             try simulator.watchScreens(on: panelQueue) { [weak self] in self?.otherPanelChanged() }
         }
@@ -92,15 +98,39 @@ public final class SimulatorHelper {
     /// Shows the panel that is lit, on the panel queue.
     @discardableResult private func followPanel() -> Panels.Panel? {
         guard let panel = panels?.active() else { return nil }
-        if panel.id != simulator.screenID {
-            frameQueue.sync {
-                simulator.stopFrames()
-                simulator.screenID = panel.id
-                panelShown(panel)
-                do { try startFrames() } catch { output.event(["event": "error", "message": "The other screen cannot be shown: \(error)"]) }
+        let changed = panel.id != simulator.screenID
+        if changed || !capturing {
+            capturing = frameQueue.sync {
+                if changed {
+                    simulator.stopFrames()
+                    simulator.screenID = panel.id
+                    // Its event comes after the last frame of the other panel, and before the first of this one.
+                    stream.changeSource()
+                    panelShown(panel)
+                }
+                do {
+                    try startFrames()
+                    return true
+                } catch {
+                    output.event(["event": "error", "message": "The other screen cannot be shown: \(error)"])
+                    return false
+                }
             }
+            if capturing { retryDelay = 1 } else { retry() }
         }
         return panel
+    }
+
+    /// Nothing else would try again: the panel that is lit is not watched.
+    private func retry() {
+        if retrying { return }
+        retrying = true
+        panelQueue.asyncAfter(deadline: .now() + retryDelay) { [weak self] in
+            guard let self else { return }
+            self.retrying = false
+            self.retryDelay = min(self.retryDelay * 2, 30)
+            if !self.capturing, self.followPanel() == nil { self.retry() }
+        }
     }
 
     /// Whether the panel that belongs to [angle] is lit, waiting for it a moment.
@@ -254,12 +284,12 @@ public final class SimulatorHelper {
             } else {
                 output.event(["event": "error", "message": "Rotation is unavailable: \(failures.joined(separator: "; "))"])
             }
-        case let .hinge(angle):
+        case let .hinge(angle, id):
             do {
                 try fold(to: angle)
-                output.event(["event": "hinge", "angle": angle])
+                output.event(["event": "hinge", "id": id])
             } catch {
-                output.event(["event": "hinge", "angle": angle, "problem": "\(error)"])
+                output.event(["event": "hinge", "id": id, "problem": "\(error)"])
             }
         case .maxSize, .quality:
             break

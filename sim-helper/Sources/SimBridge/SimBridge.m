@@ -315,7 +315,7 @@ static uint32_t TNDScreenID(id display) {
             [display registerScreenCallbacksWithUUID:token
                                        callbackQueue:queue
                                        frameCallback:deliver
-                             surfacesChangedCallback:^(id framebuffer, id masked) { [weakSelf setSurface:framebuffer]; }
+                             surfacesChangedCallback:^(id framebuffer, id masked) { if ([weakSelf.callbackToken isEqual:token]) [weakSelf setSurface:framebuffer]; }
                            propertiesChangedCallback:^(id properties) {}];
         }, &screenError);
         if (registered) {
@@ -327,7 +327,7 @@ static uint32_t TNDScreenID(id display) {
     }
 
     // Old-style callbacks.
-    void (^surfaceChanged)(id) = ^(id surface) { [weakSelf setSurface:surface]; };
+    void (^surfaceChanged)(id) = ^(id surface) { if ([weakSelf.callbackToken isEqual:token]) [weakSelf setSurface:surface]; };
     BOOL plural = TNDTry(^{ [display registerCallbackWithUUID:token ioSurfacesChangeCallback:surfaceChanged]; }, nil);
     BOOL singular = TNDTry(^{ [display registerCallbackWithUUID:token ioSurfaceChangeCallback:surfaceChanged]; }, nil);
     BOOL damage = (plural || singular) && TNDTry(^{
