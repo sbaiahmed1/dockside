@@ -24,12 +24,15 @@ data class LaunchArguments(val values: Map<String, Any> = emptyMap()) {
 
     fun ios(): List<String> = values.flatMap { (name, value) -> listOf("-$name", "$value") }
 
-    /** Options of `am start`, quoted for the device's shell. */
+    /** Options of `am start`, quoted for the device's shell. It reads a number as a float, smaller than what iOS takes. */
     fun android(): List<String> = values.flatMap { (name, value) ->
         val option = when (value) {
             is Boolean -> "--ez"
             is Long -> if (value in Int.MIN_VALUE..Int.MAX_VALUE) "--ei" else "--el"
-            is Double -> "--ef"
+            is Double -> "--ef".also {
+                val read = value.toFloat()
+                if (read.isInfinite() || read == 0f && value != 0.0) throw IllegalStateException("$name is too ${if (read == 0f) "small" else "large"} a number for Android.")
+            }
             else -> "--es"
         }
         listOf(option, name, AdbShell.quote("$value"))
