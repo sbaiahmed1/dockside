@@ -11,7 +11,7 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Writes a simulator's clipboard with a small program that runs in it (`sim-clipboard/`). `simctl pbcopy` of Xcode 27.3
- * answers that it worked and copies nothing, so it is only asked when the program cannot run, and then checked.
+ * answers that it worked and copies nothing, so it is only asked when the program did not do it. Both are checked.
  */
 object SimClipboard {
     private const val RESOURCE = "/ios/dockside-sim-clipboard"
@@ -21,13 +21,14 @@ object SimClipboard {
         val program = program()
         if (program != null) {
             val result = Cli.run(listOf("xcrun", "simctl", "spawn", udid, program.path), stdin = text.toByteArray(), timeout = 20.seconds)
-            if (result.ok) return
-            docksideLog().info("The clipboard program ended with ${result.exitCode} on $udid: ${result.stderr.trim().take(500)}")
+            if (result.ok && holds(udid, text)) return
+            docksideLog().info("The clipboard program ended with ${result.exitCode} on $udid and did not copy: ${result.stderr.trim().take(500)}")
         }
         Cli.run(listOf("xcrun", "simctl", "pbcopy", udid), stdin = text.toByteArray()).orThrow(listOf("simctl", "pbcopy"))
-        val now = Cli.run("xcrun", "simctl", "pbpaste", udid)
-        if (!now.ok || now.stdout.trim() != text.trim()) throw IllegalStateException("The simulator did not take the text on its clipboard.")
+        if (!holds(udid, text)) throw IllegalStateException("The simulator did not take the text on its clipboard.")
     }
+
+    private suspend fun holds(udid: String, text: String) = Cli.run("xcrun", "simctl", "pbpaste", udid).let { it.ok && it.stdout == text }
 
     /** The program as a file, which `simctl` needs; null when it cannot be written. */
     internal fun program(folder: File = File(Dockside.host.systemDir, "sim-clipboard")): File? {
