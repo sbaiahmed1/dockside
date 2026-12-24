@@ -25,4 +25,9 @@ class EmulatorTextTest {
     fun `what no key types is on its own, and not cut in two`() {
         assertEquals(listOf("d", "é", "j", "à", " vu ", "\uD83D\uDE80", " now"), pieces("déjà vu \uD83D\uDE80 now"))
     }
+
+    @Test
+    fun `knows whether a call rings on any SIM`() {
+        assertEquals(listOf(0, 1, 2, 1, 0), listOf("mCallState=0\n", "mCallState=0\n mCallState=1\n", "mCallState=2\n mCallState=0", "mCallState=2\n mCallState=1", "").map(::callState))
+    }
 }
