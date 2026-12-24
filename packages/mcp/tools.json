@@ -103,7 +103,7 @@
         },
         {
             "name": "rn_tap",
-            "description": "Taps the device screen at a point given as fractions of its width and height. Answers with what is on the screen once it settles.",
+            "description": "Taps the device screen at a point given as fractions of its width and height. With hold_ms, keeps the finger down that long: a long press. With screenshot, takes a picture just before the finger goes up, to see how a control looks while it is pressed. Answers with what is on the screen once it settles.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -114,6 +114,16 @@
                     "y": {
                         "type": "number",
                         "description": "0 = top edge, 1 = bottom edge"
+                    },
+                    "hold_ms": {
+                        "type": "integer",
+                        "description": "How long the finger stays down, 0 to 3000. React Native takes 500 or more for a long press",
+                        "default": 0
+                    },
+                    "screenshot": {
+                        "type": "boolean",
+                        "description": "Also take a picture while the finger is down (after 300 ms without hold_ms)",
+                        "default": false
                     },
                     "screen": {
                         "type": "boolean",

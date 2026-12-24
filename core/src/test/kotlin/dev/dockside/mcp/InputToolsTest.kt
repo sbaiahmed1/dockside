@@ -13,7 +13,11 @@ import dev.dockside.device.Orientation
 import dev.dockside.device.SessionCapabilities
 import dev.dockside.device.TouchEvent
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.After
@@ -25,10 +29,11 @@ import java.awt.image.BufferedImage
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration.Companion.seconds
 
-class TypingToolsTest {
+class InputToolsTest {
     private val ctx = testContext("typing")
     private val phone = DeviceDescriptor("one", "Phone", DevicePlatform.IOS, "27.3", running = true)
     private val done = CopyOnWriteArrayList<String>()
+    private val at = CopyOnWriteArrayList<Long>()
     private var clears = true
     private var most: Int? = null
 
@@ -38,7 +43,7 @@ class TypingToolsTest {
     private inner class FakeSession(device: DeviceDescriptor, scope: CoroutineScope) : BaseDeviceSession(device, scope) {
         override val capabilities = SessionCapabilities(true, false, false, emptySet(), "fake")
         override suspend fun start() { publish(BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB)) }
-        override suspend fun touch(event: TouchEvent) {}
+        override suspend fun touch(event: TouchEvent) { done += "${event.phase}"; at += System.nanoTime() }
         override suspend fun key(input: KeyInput) { done += when (input) { is KeyInput.Text -> input.text; is KeyInput.Special -> input.key.domKey } }
         override suspend fun clearField(text: String): Int? { if (clears) done += "clear, $text" else super.clearField(text); return most }
         override suspend fun button(button: HardwareButton) {}
@@ -77,6 +82,21 @@ class TypingToolsTest {
         clears = false
         assertThrows(ToolError::class.java) { call("rn_type_text", """{"text":"ab","clear":true,"screen":false}""") }
         assertTrue("$done", done.isEmpty())
+    }
+
+    @Test
+    fun `holds the finger as long as asked, and always lifts it`() {
+        assertEquals("Held (0.5, 0.5) for 300 ms.", call("rn_tap", """{"x":0.5,"y":0.5,"hold_ms":300,"screen":false}"""))
+        assertEquals(listOf("DOWN", "UP"), done)
+        assertTrue("held", at[1] - at[0] >= 290_000_000)
+        for (hold in listOf(-1, 3001)) assertThrows(ToolError::class.java) { call("rn_tap", """{"x":0.5,"y":0.5,"hold_ms":$hold,"screen":false}""") }
+        assertEquals(2, done.size)
+        runBlocking {
+            val press = launch { DocksideTools.call(ctx, "rn_tap", Json.parseToJsonElement("""{"x":0.5,"y":0.5,"hold_ms":3000,"screen":false}""").jsonObject) }
+            withTimeout(20.seconds) { while (done.size < 3) delay(5) }
+            press.cancelAndJoin()
+        }
+        assertEquals("also when it is stopped", listOf("DOWN", "UP", "DOWN", "UP"), done)
     }
 
     @Test
