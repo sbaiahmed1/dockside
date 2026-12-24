@@ -66,7 +66,7 @@ class FlowRecorder(private val ctx: DocksideContext) {
         data class WaitUntil(val visible: Boolean, val text: String?, val id: String?, val timeoutMs: Int) : Step
         data class WaitForStill(val timeoutMs: Int? = null) : Step
         /** Quits the app and starts it again. */
-        data class LaunchApp(val appId: String? = null) : Step
+        data class LaunchApp(val appId: String? = null, val arguments: dev.dockside.project.LaunchArguments = dev.dockside.project.LaunchArguments.NONE) : Step
         data class OpenLink(val link: String) : Step
         /**
          * That the app sent a request with [query] since the last step that did something, or that it did not

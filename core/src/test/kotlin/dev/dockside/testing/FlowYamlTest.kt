@@ -4,9 +4,29 @@ import dev.dockside.device.TouchPoint
 import dev.dockside.network.RequestQuery
 import dev.dockside.testing.FlowRecorder.Step
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FlowYamlTest {
+    @Test
+    fun `launch arguments keep their type`() {
+        val yaml = """
+            - launchApp:
+                appId: dev.example
+                arguments:
+                  onboarded: true
+                  retries: 3
+                  ratio: 0.5
+                  user: "42"
+                  name: Ada L
+        """.trimIndent()
+        val step = Step.LaunchApp("dev.example", dev.dockside.project.LaunchArguments(mapOf("onboarded" to true, "retries" to 3L, "ratio" to 0.5, "user" to "42", "name" to "Ada L")))
+        assertEquals(listOf(step), steps(yaml))
+        assertEquals("written so that it reads the same", listOf(step), steps(FlowYaml.write(step).trim().let { if (it.startsWith("- ")) it else "- $it" }))
+        assertEquals(1, steps("- launchApp:\n    arguments: {a: 1, b: \"1\"}").filterIsInstance<Step.LaunchApp>().size)
+        assertTrue("a name iOS or Android cannot take", steps("- launchApp:\n    arguments:\n      RCT_jsLocation: x").single() is Step.Unsupported)
+    }
+
     private fun steps(yaml: String) = FlowYaml.read(yaml).steps
 
     @Test

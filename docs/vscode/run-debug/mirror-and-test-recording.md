@@ -218,6 +218,8 @@ On `examples/expo-app`:
 - `assertRequest` and `assertNoRequest` (`network/RequestWait.kt`, as in `rn_await_request`) are Dockside's own. A file has them
   behind `# dockside: `, since Maestro stops at a command it does not know. They look from the last step that did something
   on, and `assertNoRequest` for 3 s more unless `timeout` says otherwise; right after `launchApp` it is refused, as the app's first requests are not seen.
+- `launchApp` takes `arguments`, a map in a block. As in Maestro, a value without quotes is a number, or true or false, and one
+  in quotes is a text.
 - `${NAME}` in a text to type, an element's text or ID, or a link is a secret's name (`secrets/Secrets.kt`), as Maestro takes it with `-e NAME=value`.
 
 ## Gaps, risks, open questions

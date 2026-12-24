@@ -53,7 +53,7 @@ class McpCallLog(private val file: File, private val maxBytes: Long = 1L shl 20)
         const val FILE_NAME = "dockside-mcp-calls.log"
         const val MAX_VALUE = 200
         const val MAX_ARGUMENTS = 4000
-        private val SECRET = setOf("text", "value")
+        private val SECRET = setOf("text", "value", "arguments")
         private val TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
 
         private val LINE_BREAKS = Regex("[\\r\\n]+")

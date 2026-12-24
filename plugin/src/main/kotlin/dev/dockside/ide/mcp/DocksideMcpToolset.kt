@@ -200,7 +200,8 @@ class DocksideMcpToolset : McpToolset {
     suspend fun runApp(
         @McpDescription("Force a native rebuild") rebuild: Boolean = false,
         @McpDescription("Flavour to run (a name from rn_flavors, e.g. int); empty for the one chosen in the IDE") flavor: String = "",
-    ): String = run("rn_run_app", "rebuild" to rebuild, "flavor" to flavor)
+        @McpDescription("JSON object of what to start the app with, such as {\"skipOnboarding\": true, \"user\": \"ada\"}; kept when it is restarted, until the next run. iOS gets them as -name value, Android as extras of its intent: the app has to read them. A text may hold {{secret:NAME}}") arguments: String = "",
+    ): String = run("rn_run_app", "rebuild" to rebuild, "flavor" to flavor, "arguments" to arguments)
 
     @McpTool(name = "rn_flavors")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, idempotentHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
