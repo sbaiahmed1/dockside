@@ -3,6 +3,8 @@ package dev.dockside.ui
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.EDT
+import com.intellij.openapi.fileChooser.FileChooser
+import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.popup.JBPopupFactory
@@ -118,6 +120,10 @@ object DeviceSettingsPopup {
                     button("Send clipboard to device") {
                         val text = CopyPasteManager.getInstance().getContents<String>(DataFlavor.stringFlavor)
                         if (!text.isNullOrEmpty()) apply("the clipboard") { settings.pasteToDevice(text) }
+                    }
+                    button("Send files to device…") {
+                        val chosen = FileChooser.chooseFiles(FileChooserDescriptorFactory.createMultipleFilesNoJarsDescriptor().withTitle("Send Files to the Device"), project, null)
+                        DeviceDrop.send(project, scope, chosen.map { java.io.File(it.path) }) { WindowManager.getInstance().getStatusBar(project)?.info = it }
                     }
                     button("Copy device clipboard") {
                         scope.launch {

@@ -67,6 +67,12 @@ data class DeviceSettingsCapabilities(
 /** [copied]: how many characters the app put on the editor's clipboard; [problem]: what went wrong. Neither after another shortcut that worked. */
 @Serializable data class EditedOnDevice(val copied: Int? = null, val problem: String? = null)
 
+/** Files of this Mac, by their absolute paths. */
+@Serializable data class FilesToSend(val paths: List<String>)
+
+/** [where] they went, to show: "Added cat.png to Photos." */
+@Serializable data class FilesSent(val where: String)
+
 /** The JetBrains *Device Settings* popup (requests `deviceSettings.…`); each applies at once, a failure is an error. */
 object DeviceSettingsProtocol {
     val capabilities = Method("deviceSettings.capabilities", EMPTY, DeviceSettingsCapabilities.serializer())
@@ -85,9 +91,10 @@ object DeviceSettingsProtocol {
     val readClipboard = Method("deviceSettings.readClipboard", EMPTY, ClipboardText.serializer())
 
     val edit = Method("deviceSettings.edit", EditOnDevice.serializer(), EditedOnDevice.serializer())
+    val sendFiles = Method("deviceSettings.sendFiles", FilesToSend.serializer(), FilesSent.serializer())
 
     val all = listOf(
         capabilities, setAppearance, setTextSize, setIncreaseContrast, setCleanStatusBar, setLocale, resetLocale,
-        setLocation, setPermission, setBiometricEnrolled, biometricScan, paste, openUrl, readClipboard, edit,
+        setLocation, setPermission, setBiometricEnrolled, biometricScan, paste, openUrl, readClipboard, edit, sendFiles,
     )
 }

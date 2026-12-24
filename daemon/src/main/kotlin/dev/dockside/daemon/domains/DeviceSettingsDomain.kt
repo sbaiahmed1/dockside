@@ -10,6 +10,7 @@ import dev.dockside.device.EditKey
 import dev.dockside.daemon.protocol.DeviceSettingsCapabilities
 import dev.dockside.daemon.protocol.DeviceSettingsProtocol
 import dev.dockside.daemon.protocol.EditorProtocol
+import dev.dockside.daemon.protocol.FilesSent
 import dev.dockside.daemon.protocol.LocationChoice
 import dev.dockside.daemon.protocol.Platform
 import dev.dockside.daemon.rpc.Empty
@@ -25,6 +26,7 @@ import dev.dockside.settings.Appearance
 import dev.dockside.settings.DeviceSettingsService
 import dev.dockside.settings.PermissionAction
 import dev.dockside.settings.TextSize
+import java.io.File
 
 /** The simulator and emulator settings of the JetBrains *Device Settings* popup (requests `deviceSettings.…`). */
 class DeviceSettingsDomain(private val context: () -> DocksideContext) : Domain {
@@ -89,6 +91,7 @@ class DeviceSettingsDomain(private val context: () -> DocksideContext) : Domain 
             }
             settings().edit(key, clipboard).let { EditedOnDevice(it.copied, it.problem) }
         }
+        connection.handle(p.sendFiles) { q -> FilesSent(settings().sendFiles(q.paths.map(::File))) }
         connection.handle(p.readClipboard) { ClipboardText(settings().readClipboard()) }
         connection.handle(p.openUrl) { q ->
             val url = q.url.trim()

@@ -10,6 +10,7 @@ import { RouteBar } from '../router/RouteBar';
 import { DeviceSettingsPopover } from './DeviceSettingsPopover';
 import { Icon, ToolbarButton } from '../Toolbar';
 import { type DecodedFrame, FrameSocket } from './frames';
+import { useFileDrop } from './drop';
 import { HierarchyMenu } from './HierarchyMenu';
 import { InputOrder } from './inputOrder';
 import { type Box, Latest, pickNote, placeRect } from './inspect';
@@ -64,6 +65,8 @@ export function DeviceView() {
   /** Selected from the editor's cursor or the Components tree, while Inspect is off. */
   const [selectedRect, setSelectedRect] = useState<Rect | undefined>();
   const [note, setNote] = useState<string | undefined>();
+  const screenBox = useRef<HTMLDivElement>(null);
+  const dropping = useFileDrop(screenBox);
   /** The Layout overlay: on, and what it shows. */
   const [layout, setLayout] = useState<{ on: boolean; overlay?: LayoutOverlay }>({ on: false });
   const [preview, setPreview] = useState<string>();
@@ -271,7 +274,7 @@ export function DeviceView() {
       <RouteBar />
       <VisionFilters />
       <div className="device-screens">
-      <div className={inspecting ? 'device-screen inspecting' : 'device-screen'}>
+      <div className={`device-screen${inspecting ? ' inspecting' : ''}${dropping ? ' dropping' : ''}`} ref={screenBox}>
         <Screen slot="main" session={session} visible={panelVisible} interactive={!!caps?.interactive} onFrame={setHasFrame}
           onKeyDown={onKeyDown} order={order.current} label={selected ? `${selected.name} screen` : 'Device screen'} title={inspecting ? INSPECT_HINT : hint}
           inspecting={inspecting} outline={outline} layout={layout.on ? layout.overlay : undefined} vision={vision} a11yBoxes={a11yBoxes} design={design} touch={touch?.shown ? touch : undefined} renders={renders.on ? renders.shown : undefined}

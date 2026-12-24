@@ -881,6 +881,14 @@ export interface FilePath {
   path: string;
 }
 
+export interface FilesSent {
+  where: string;
+}
+
+export interface FilesToSend {
+  paths: string[];
+}
+
 export type FindingPlatform = "ios" | "android" | "both";
 
 export type FindingSeverity = "error" | "warning" | "info" | "ok";
@@ -2377,6 +2385,7 @@ export interface Requests {
   "deviceSettings.openUrl": { params: OpenUrl; result: Empty };
   "deviceSettings.readClipboard": { params: Empty; result: ClipboardText };
   "deviceSettings.edit": { params: EditOnDevice; result: EditedOnDevice };
+  "deviceSettings.sendFiles": { params: FilesToSend; result: FilesSent };
   "inspector.getState": { params: Empty; result: InspectMode };
   "inspector.setMode": { params: InspectMode; result: InspectMode };
   "inspector.inspectAt": { params: InspectPoint; result: InspectResult };

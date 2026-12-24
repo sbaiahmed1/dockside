@@ -1,7 +1,11 @@
 // The JetBrains *Device Settings* popup as commands (docs/vscode/run-debug/device-settings.md). Each command takes
 // its value as arguments, which is how the device view's popover calls it, or asks for it with a QuickPick or an
 // InputBox from the Command Palette. A failure is a warning, as the popup's notification.
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
+import { type DroppedFile, safeName } from './files';
 import type { DaemonClient } from '../daemon/DaemonClient';
 import type { DeviceSettingsCapabilities, EditShortcut, PermissionChange } from '../protocol/generated';
 import type { RpcConnection } from '../rpc/connection';
@@ -28,6 +32,7 @@ export class DeviceSettingsControl implements vscode.Disposable {
       register('dockside.setPermission', (permission?: string, action?: PermissionChange) => this.setPermission(permission, action)),
       register('dockside.biometrics', (action?: BiometricAction) => this.biometrics(action)),
       register('dockside.sendClipboardToDevice', () => this.sendClipboard()),
+      register('dockside.sendFilesToDevice', (files?: unknown) => this.sendFiles(files)),
       register('dockside.editOnDevice', (key: EditShortcut) => this.edit(key)),
       register('dockside.copyClipboardFromDevice', () => this.copyClipboard()),
       register('dockside.openUrlOnDevice', (url?: string) => this.openUrl(url)),
@@ -92,6 +97,7 @@ export class DeviceSettingsControl implements vscode.Disposable {
       { label: 'Permission…', command: 'dockside.setPermission' },
       { label: 'Face ID or Fingerprint…', command: 'dockside.biometrics' },
       { label: 'Send Clipboard to Device', command: 'dockside.sendClipboardToDevice' },
+      { label: 'Send Files to Device…', description: 'photos, documents', command: 'dockside.sendFilesToDevice' },
       { label: 'Copy Device Clipboard', description: 'to the Mac', command: 'dockside.copyClipboardFromDevice' },
       { label: 'Open URL on Device…', command: 'dockside.openUrlOnDevice' },
     ];
@@ -183,6 +189,38 @@ export class DeviceSettingsControl implements vscode.Disposable {
     }
     if (await this.apply('the clipboard', 'display', (c) => c.request('deviceSettings.paste', { text }))) {
       vscode.window.setStatusBarMessage('Clipboard sent to the device', 3000);
+    }
+  }
+
+  /** Adds files to the device: those dropped on it (links, or name and bytes), or those chosen here. */
+  private async sendFiles(files?: unknown): Promise<void> {
+    const given = Array.isArray(files) ? files as (string | DroppedFile)[] : [];
+    const uris = given.filter((f): f is string => typeof f === 'string').map((f) => vscode.Uri.parse(f, true));
+    const dropped = given.filter((f): f is DroppedFile => typeof f === 'object' && f !== null && typeof f.name === 'string');
+    if (!given.length) uris.push(...await vscode.window.showOpenDialog({ title: 'Send Files to Device', openLabel: 'Send', canSelectMany: true }) ?? []);
+    if (!uris.length && !dropped.length) return;
+    const c = this.connection();
+    if (!c) {
+      void vscode.window.showWarningMessage('Dockside is not running.');
+      return;
+    }
+    const folder = dropped.length ? await fs.mkdtemp(path.join(os.tmpdir(), 'dockside-drop-')) : undefined;
+    try {
+      const paths = uris.map((u) => u.fsPath);
+      for (const [i, f] of dropped.entries()) {
+        // Two may have one name.
+        const into = path.join(folder!, String(i));
+        await fs.mkdir(into);
+        const file = path.join(into, safeName(f.name));
+        await fs.writeFile(file, new Uint8Array(f.bytes));
+        paths.push(file);
+      }
+      const { where } = await vscode.window.withProgress({ location: vscode.ProgressLocation.Window, title: 'Adding files to the device…' }, () => c.request('deviceSettings.sendFiles', { paths }));
+      vscode.window.setStatusBarMessage(where, 5000);
+    } catch (e) {
+      void vscode.window.showWarningMessage(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (folder) await fs.rm(folder, { recursive: true, force: true }).catch(() => undefined);
     }
   }
 

@@ -431,6 +431,13 @@ class DocksideMcpToolset : McpToolset {
         @McpDescription("The longest text to return, up to 100000") max_chars: Int = 20_000,
     ): String = run("rn_app_files", "path" to path, "max_chars" to max_chars)
 
+    @McpTool(name = "rn_send_file")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
+    @McpDescription("Adds a file of this computer to a simulator or an Android device, where the app's pickers find it: a photo or video in its photos, contacts (.vcf) on a simulator in Contacts, anything else in Files (Downloads on Android).")
+    suspend fun sendFile(
+        @McpDescription("Absolute path, or relative to the project") path: String,
+    ): String = run("rn_send_file", "path" to path)
+
     @McpTool(name = "rn_send_push")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Sends a push notification to the app on the simulator or emulator. data is the JSON payload's custom data.")

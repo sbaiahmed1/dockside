@@ -92,7 +92,7 @@ object DocksideTools {
         "- rn_flow_record keeps the steps you play as a Maestro test in the project; rn_flow_run plays one.\n" +
         "- rn_inspect_at names the components at a point and where they are defined. rn_logs, rn_network_requests, " +
         "rn_component_tree, rn_state and rn_timeline read the app.\n" +
-        "- rn_more_tools describes the tools that are not listed: translations, app size, release checks, memory, push notifications, calls and texts, the app's files, state history and whether the setup works.\n" +
+        "- rn_more_tools describes the tools that are not listed: translations, app size, release checks, memory, push notifications, calls and texts, adding a photo or file to the device, the app's files, state history and whether the setup works.\n" +
         "- Some tools change the app's data or the project's files: rn_clear_app_data, rn_storage and rn_sqlite writes, rn_evaluate_js, " +
         "rn_state_jump, rn_component_edit, rn_app_command and rn_translations with a value."
 
@@ -120,7 +120,7 @@ object DocksideTools {
         val acts = ToolHints(readOnly = false, destructive = false, openWorld = false)
         listOf(
             "rn_tap", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_run_app", "rn_reload",
-            "rn_preview_show", "rn_accessibility_audit", "rn_app_size", "rn_send_push", "rn_phone", "rn_record",
+            "rn_preview_show", "rn_accessibility_audit", "rn_app_size", "rn_send_push", "rn_phone", "rn_send_file", "rn_record",
             "rn_network_release", "rn_rotate", "rn_alert",
         ).forEach { put(it, acts) }
         put("rn_network_resend", ToolHints(readOnly = false, destructive = false, openWorld = true))
@@ -143,7 +143,7 @@ object DocksideTools {
      * Seldom needed while working on an app, so left out of the list that every agent reads: `rn_more_tools`
      * describes them, `rn_sequence` runs them, and `dockside-mcp call` does for scripts.
      */
-    private val UNLISTED = setOf("rn_translations", "rn_app_size", "rn_release_checks", "rn_memory", "rn_send_push", "rn_phone", "rn_state_jump", "rn_inspect_mode", "rn_status", "rn_app_files")
+    private val UNLISTED = setOf("rn_translations", "rn_app_size", "rn_release_checks", "rn_memory", "rn_send_push", "rn_phone", "rn_send_file", "rn_state_jump", "rn_inspect_mode", "rn_status", "rn_app_files")
 
     private fun hinted(tool: DocksideTool): DocksideTool {
         val hints = HINTS[tool.name] ?: return tool
