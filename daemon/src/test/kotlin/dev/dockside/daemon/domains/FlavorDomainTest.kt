@@ -84,7 +84,10 @@ class FlavorDomainTest {
 
         assertEquals("int", request(3, "flavor.select", """{"name":"int"}""")["result"]!!.jsonObject.selected())
         assertNotNull(request(4, "flavor.select", """{"name":"nope"}""")["error"])
-        request(5, "flavor.list", "{}")
+        // The event is sent on its own, so it may come after an answer or two.
+        val deadline = System.currentTimeMillis() + 20_000
+        var id = 5
+        do request(id++, "flavor.list", "{}") while (events.lastOrNull()?.selected() != "int" && System.currentTimeMillis() < deadline && run { Thread.sleep(20); true })
         assertEquals("int", events.last().selected())
     }
 
