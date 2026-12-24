@@ -85,6 +85,15 @@ class NativeAccessibilityTest {
     }
 
     @Test
+    fun `finds the test or tool that keeps the connection`() {
+        fun holder(line: String) = NativeAccessibility.holder("ARGS\ninit second_stage\n$line\ncom.android.systemui\n")
+        assertEquals("com.argent.androiddevtools", holder("app_process /system/bin com.android.commands.am.Am instrument -w com.argent.androiddevtools/.SnapshotInstrumentation"))
+        assertEquals("com.example.test", holder("app_process /system/bin com.android.commands.am.Am instrument -w -e class com.example.LoginTest com.example.test/androidx.test.runner.AndroidJUnitRunner"))
+        assertEquals("dev.mobile.maestro.test", holder("cmd activity instrument -w -r dev.mobile.maestro.test/androidx.test.runner.AndroidJUnitRunner"))
+        assertEquals(null, holder("com.android.chrome"))
+    }
+
+    @Test
     fun `a dialog's elements are where they are on the screen`() {
         val nodes = """"nodes":[{"class":"android.widget.FrameLayout","bounds":[28,413,1052,1861]},{"class":"android.widget.Button","text":"Don't allow","clickable":true,"important":true,"bounds":[133,1609,947,1756]}]"""
         fun middle(json: String) = NativeAccessibility.parseAndroidJson(json).single().frame.let { it.y + it.height / 2 }

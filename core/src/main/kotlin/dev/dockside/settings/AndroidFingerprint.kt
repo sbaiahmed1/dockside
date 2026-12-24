@@ -74,6 +74,7 @@ object AndroidFingerprint {
     }
 
     private suspend fun screen(adb: Adb): List<Pair<String, IntArray>> {
+        dev.dockside.a11y.NativeAccessibility.makeRoom(adb)
         adb.shell("uiautomator", "dump", "/sdcard/dockside-ui.xml")
         val xml = adb.shell("cat", "/sdcard/dockside-ui.xml").stdout
         return Regex("""text="([^"]+)"[^>]*?bounds="\[(\d+),(\d+)]\[(\d+),(\d+)]"""").findAll(xml).map { m ->

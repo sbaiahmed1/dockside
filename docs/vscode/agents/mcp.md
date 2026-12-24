@@ -59,6 +59,9 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
   (`NativeAccessibility.read`: the sim-helper's `--accessibility`, or the dumper on Android; 0.1 to 0.2 s a read), so it
   covers any app, native views and system alerts, and needs no connection to the app. `ScreenText` writes one element a
   line with the point to tap; iOS's on-screen keyboard is one line.
+- Android lets one program at a time read the screen this way. Dockside takes the connection for the moment of a read. Argent's
+  helper keeps it, so it is stopped when it is in the way; Argent starts it again when it needs it. A test that runs (Maestro,
+  Espresso) is left alone, and `rn_screen` says which one it is.
 - `rn_screen` returns all of it. `rn_tap`, `rn_swipe`, `rn_type_text`, `rn_press_key`, `rn_press_button`, `rn_rotate` and
   `rn_navigate` answer with it too (`screen: false` leaves it out), once two reads in a row are the same, within 2.5 s.
   A screen still as it was before the action is looked at for 0.8 s, since a change may start late.

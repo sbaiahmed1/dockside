@@ -16,6 +16,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
 
 /** An element the platform's accessibility API exposes (what VoiceOver / TalkBack actually see). */
 data class NativeElement(
@@ -308,16 +309,52 @@ object NativeAccessibility {
     /** The node a screen reader has focused (TalkBack's green outline): its JSON, or null. */
     suspend fun androidFocus(adb: Adb): JsonObject? {
         if (!ensureDumper(adb)) return null
-        val result = adb.shell("CLASSPATH=$DUMPER", "app_process", "/system/bin", "dev.dockside.a11y.Dump", "focus", timeout = 20.seconds)
+        val result = dump(adb, "focus")
         val json = result.stdout.lineSequence().firstOrNull { it.startsWith("{") } ?: return null
         return runCatching { CdpClient.json.parseToJsonElement(json).jsonObject["nodes"]?.jsonArray?.firstOrNull()?.jsonObject }.getOrNull()
     }
 
+    /**
+     * Android gives one program at a time the connection that reads the screen. Dockside takes it for the moment of a
+     * read, so another one of its reads is over soon; Argent's helper keeps it while it runs, and is started again by
+     * Argent when it needs it, so it is stopped. A test that runs is not: see [holder].
+     */
+    private suspend fun dump(adb: Adb, vararg args: String): Cli.Result {
+        suspend fun once() = adb.shell("CLASSPATH=$DUMPER", "app_process", "/system/bin", "dev.dockside.a11y.Dump", *args, timeout = 30.seconds)
+        var result = once()
+        for (attempt in 1..3) {
+            if (!refused(result)) break
+            makeRoom(adb)
+            delay(150)
+            result = once()
+        }
+        return result
+    }
+
+    /** Stops Argent's helper if it keeps the connection. */
+    suspend fun makeRoom(adb: Adb) {
+        if (holder(adb) == ARGENT) adb.shell("am", "force-stop", ARGENT, timeout = 10.seconds)
+    }
+
+    /** The reader ends itself like this when another program has the connection. */
+    private fun refused(result: Cli.Result) = result.exitCode == 137 && !result.stdout.contains('{')
+
+    private const val ARGENT = "com.argent.androiddevtools"
+
+    /** The package of the test or tool that runs on the device and keeps the connection, or null when there is none. */
+    suspend fun holder(adb: Adb): String? = holder(adb.shell("ps", "-A", "-o", "ARGS", timeout = 10.seconds).stdout)
+
+    /** `… com.android.commands.am.Am instrument -w -e debug false com.example.test/androidx.test.runner.AndroidJUnitRunner` */
+    internal fun holder(processes: String): String? = processes.lineSequence().firstOrNull { " instrument " in it && ("commands.am.Am" in it || it.trimStart().startsWith("am ") || "cmd activity" in it) }
+        ?.trim()?.split(Regex("\\s+"))?.lastOrNull { '/' in it && !it.startsWith("/") && !it.startsWith("app_process") }?.substringBefore('/')
+
     private suspend fun readAndroid(adb: Adb, overlays: Boolean): List<NativeElement>? {
         if (ensureDumper(adb)) {
-            val result = adb.shell("CLASSPATH=$DUMPER", "app_process", "/system/bin", "dev.dockside.a11y.Dump", timeout = 30.seconds)
+            val result = dump(adb)
             val json = result.stdout.lineSequence().firstOrNull { it.startsWith("{") }
             if (json != null) return runCatching { parseAndroidJson(json, overlays) }.getOrNull()
+            // uiautomator needs the same connection.
+            if (refused(result)) return null
         }
         val path = "/data/local/tmp/dockside-accessibility.xml"
         adb.shell("rm", "-f", path)
