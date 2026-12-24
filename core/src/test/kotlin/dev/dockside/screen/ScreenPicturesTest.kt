@@ -80,6 +80,17 @@ class ScreenPicturesTest {
     }
 
     @Test
+    fun `texts that changed while the picture was taken are not kept with it`() {
+        var reads = 0
+        ScreenReader.getInstance(ctx).source = { listOf(NativeElement("text", if (reads++ == 0) "Loading" else "Eggs", "", NormalizedRect(0.1, 0.2, 0.5, 0.05), 80.0, 32.0, false, false)) }
+        shows(picture())
+        runBlocking { pictures.save("list") }
+        assertEquals(null, compare("list").texts)
+        runBlocking { pictures.save("list") }
+        assertEquals(emptyList<String>(), compare("list").texts)
+    }
+
+    @Test
     fun `what moves by itself is no change`() {
         val a = picture { fillRect(100, 400, 20, 20) }
         val b = picture { fillRect(140, 400, 20, 20) }

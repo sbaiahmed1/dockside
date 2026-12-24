@@ -22,8 +22,16 @@ object TextChanges {
         if (text.isEmpty()) null else ScreenTextItem(text, e.identifier, ScreenText.role(e.role), e.frame.x, e.frame.y, e.frame.width, e.frame.height)
     }
 
-    /** [regions]: where the pictures differ. [top]: where the status bar ends, above which nothing counts. */
-    fun describe(before: List<ScreenTextItem>, now: List<ScreenTextItem>, regions: List<NormalizedRect>, top: Double): List<String> {
+    /**
+     * [regions]: where the pictures differ, and [differs] whether any pixel in a place does. [top]: where the status bar
+     * ends, above which nothing counts. [moved] and [moves]: whether a text of the first and of the second list changes
+     * by itself, such as a clock. It is paired like any other, but what became of it is not told.
+     */
+    fun describe(
+        before: List<ScreenTextItem>, now: List<ScreenTextItem>, regions: List<NormalizedRect>, top: Double,
+        differs: (NormalizedRect) -> Boolean = { place -> regions.any { touches(it, place) } },
+        moved: (ScreenTextItem) -> Boolean = { false }, moves: (ScreenTextItem) -> Boolean = { false },
+    ): List<String> {
         val old = before.filter { it.y + it.height > top }.toMutableList()
         val new = now.filter { it.y + it.height > top }.toMutableList()
         val lines = mutableListOf<String>()
@@ -44,29 +52,29 @@ object TextChanges {
         val placed = pair { a, b -> a.text == b.text && a.id == b.id } + pair { a, b -> a.text == b.text }
         val reworded = pair { a, b -> a.id.isNotEmpty() && a.id == b.id } + pair { a, b -> a.id == b.id && a.role == b.role && a.frame.overlaps(b.frame) }
 
-        for ((a, b) in reworded) lines += "changed: ${quoted(a.text)} is now ${quoted(b.text)} ${at(b)}"
-        val resized = placed.filter { (a, b) -> abs(a.width - b.width) > SAME || abs(a.height - b.height) > SAME }
+        fun byItself(pair: Pair<ScreenTextItem, ScreenTextItem>) = moved(pair.first) || moves(pair.second)
+
+        for ((a, b) in reworded.filterNot(::byItself)) lines += "changed: ${quoted(a.text)} is now ${quoted(b.text)} ${at(b)}"
+        val told = placed.filterNot(::byItself)
+        val resized = told.filter { (a, b) -> abs(a.width - b.width) > SAME || abs(a.height - b.height) > SAME }
         for ((a, b) in resized) lines += "resized: ${quoted(b.text)} ${at(b)}, from ${size(a)} to ${size(b)}" +
             if (abs(a.x - b.x) > SAME || abs(a.y - b.y) > SAME) ", moved by ${three(b.x - a.x)},${three(b.y - a.y)}" else ""
         // A larger heading moves all that is under it by the same: one line, not twenty.
-        val moved = (placed - resized.toSet()).groupBy { (a, b) -> three(b.x - a.x) to three(b.y - a.y) }
-        for ((by, those) in moved) lines += "moved by ${by.first},${by.second}: ${names(those.map { it.second })}"
-        for (b in new) lines += "appeared: ${quoted(b.text)} ${at(b)}"
-        for (a in old) lines += "gone: ${quoted(a.text)} ${at(a)}"
+        val shifted = (told - resized.toSet()).groupBy { (a, b) -> three(b.x - a.x) to three(b.y - a.y) }
+        for ((by, those) in shifted) lines += "moved by ${by.first},${by.second}: ${names(those.map { it.second })}"
+        for (b in new.filterNot(moves)) lines += "appeared: ${quoted(b.text)} ${at(b)}"
+        for (a in old.filterNot(moved)) lines += "gone: ${quoted(a.text)} ${at(a)}"
         (reworded + placed).forEach { explained += it.first.frame; explained += it.second.frame }
         (new + old).forEach { explained += it.frame }
 
-        // The same text in the same place, though its pixels changed: all that lie in a region, such as when the whole
-        // screen turned dark, or else the smallest around it, not the card or the button around that.
-        val left = regions.filterNot { r -> explained.any { touches(it, r) } }
-        val looks = left.map { r ->
-            val texts = still.map { it.second }
-            r to texts.filter { covers(r, it.frame) }.ifEmpty { listOfNotNull(texts.filter { covers(it.frame, r) }.minByOrNull { it.width * it.height }) }
-        }
-        val different = looks.flatMap { it.second }.distinct()
+        // The same text in the same place, though its pixels changed, such as all of them when the screen turned dark. Not
+        // the card around one of these, nor around a text that is told of already.
+        val pixels = still.filterNot(::byItself).map { it.second }.filter { differs(it.frame) && explained.none { e -> touches(e, it.frame) } }
+        val different = pixels.filter { outer -> pixels.none { it != outer && it.frame != outer.frame && covers(outer.frame, it.frame) } }
         if (different.size > MAX_NAMES) lines += "look different: ${names(different)}"
         else for (item in different) lines += "looks different: ${quoted(item.text)} ${at(item)}"
-        for ((r, items) in looks) if (items.isEmpty()) lines += "no text there: ${three(r.x + r.width / 2)},${three(r.y + r.height / 2)} size ${three(r.width)}x${three(r.height)}"
+        for (r in regions) if (explained.none { touches(it, r) } && pixels.none { touches(it.frame, r) })
+            lines += "no text there: ${three(r.x + r.width / 2)},${three(r.y + r.height / 2)} size ${three(r.width)}x${three(r.height)}"
         return if (lines.size <= MAX_LINES) lines else lines.take(MAX_LINES) + "and ${lines.size - MAX_LINES} more"
     }
 

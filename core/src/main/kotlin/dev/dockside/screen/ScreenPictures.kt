@@ -26,6 +26,7 @@ import javax.imageio.ImageIO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -85,11 +86,12 @@ class ScreenPictures(private val ctx: DocksideContext) {
     suspend fun save(name: String): Pair<File, Boolean> = withContext(Dispatchers.IO) {
         val device = device()
         val file = file(name, device)
+        val first = elements()
         val (picture, moving) = still(device)
         val replaced = file.isFile
         val mask = if (moving.isEmpty) null else png(ScreenTour.maskImage(moving, picture.width, picture.height))
-        // What the platform tells right after, on a screen that stands still. Without it an older list would be wrong.
-        val told = ScreenReader.getInstance(ctx).read()?.let { json.encodeToString(TextChanges.items(it)).toByteArray() }
+        // Only when it was the same before and after the picture, so that the two belong together.
+        val told = elements()?.takeIf { same(first, it, moving, picture) }?.let { json.encodeToString(it).toByteArray() }
         replace(file, png(picture), listOf(mask(file) to mask, texts(file) to told))
         ctx.editors.written(file.path)
         file to replaced
@@ -100,15 +102,16 @@ class ScreenPictures(private val ctx: DocksideContext) {
         val file = file(name, device)
         val before = file.takeIf { it.isFile }?.let { ImageIO.read(it) } ?: throw Unusable("No picture is saved as $name for ${device?.name ?: "this device"}." +
             names(device).let { if (it.isEmpty()) "" else " There are: ${it.joinToString()}." })
+        val first = elements()
         val (now, ignored) = still(device)
         if (before.width != now.width || before.height != now.height) throw Unusable(
             "$name was saved at ${before.width}x${before.height}, and the screen is ${now.width}x${now.height} now: turn the device back, or save it again.")
-        mask(file).takeIf { it.isFile }?.let { ImageIO.read(it) }?.let { ignored.or(ScreenTour.maskBits(it)) }
+        val movesNow = ignored.clone() as BitSet
+        val movedThen = mask(file).takeIf { it.isFile }?.let { ImageIO.read(it) }?.let(ScreenTour::maskBits) ?: BitSet()
+        ignored.or(movedThen)
+        val old = texts(file).takeIf { it.isFile }?.let { runCatching { json.decodeFromString<List<ScreenTextItem>>(it.readText()) }.getOrNull() }
+        val new = if (old == null) null else elements()?.takeIf { same(first, it, movesNow, now) }
         val moving = ignored.cardinality().toDouble() / (now.width.toLong() * now.height)
-        /** A running clock or counter is no change either. */
-        fun moves(i: ScreenTextItem) = share(ignored, i.frame, now.width, now.height) > MOVES_FROM
-        val old = texts(file).takeIf { it.isFile }?.let { runCatching { json.decodeFromString<List<ScreenTextItem>>(it.readText()) }.getOrNull() }?.filterNot(::moves)
-        val new = if (old == null) null else ScreenReader.getInstance(ctx).read()?.let(TextChanges::items)?.filterNot(::moves)
         val top = statusBar(device, now)
         val rows = (now.height * top).toInt()
         // A clock and a battery are little of it. An app that fills the screen, or has another colour there, is not.
@@ -116,8 +119,19 @@ class ScreenPictures(private val ctx: DocksideContext) {
         if (bar > 0) ignored.set(0, rows * now.width)
         val (share, regions) = changes(before, now, ignored)
         Comparison(share, regions, outlined(now, regions), moving, file, bar,
-            if (old == null || new == null) null else TextChanges.describe(old, new, regions, bar))
+            if (old == null || new == null) null else TextChanges.describe(old, new, regions, bar, { changedIn(before, now, ignored, it) },
+                { moves(it, movedThen, now) }, { moves(it, movesNow, now) }))
     }
+
+    private suspend fun elements(): List<ScreenTextItem>? =
+        withTimeoutOrNull(ScreenReader.FIRST_READ_MS) { ScreenReader.getInstance(ctx).read() }?.let(TextChanges::items)
+
+    /** Whether a text changes by itself, like a clock: some of its pixels are in [bits]. */
+    private fun moves(item: ScreenTextItem, bits: BitSet, picture: BufferedImage) = share(bits, item.frame, picture.width, picture.height) > MOVES_FROM
+
+    /** Whether two reads tell the same, apart from what changes by itself. */
+    private fun same(a: List<ScreenTextItem>?, b: List<ScreenTextItem>, moving: BitSet, picture: BufferedImage): Boolean =
+        a?.filterNot { moves(it, moving, picture) } == b.filterNot { moves(it, moving, picture) }
 
     /** The screen of [on], and what differs from it a moment later: a spinner or a video is no change. */
     private suspend fun still(on: DeviceDescriptor?): Pair<BufferedImage, BitSet> {
@@ -209,6 +223,16 @@ class ScreenPictures(private val ctx: DocksideContext) {
 
         private fun differs(a: Int, b: Int) = a != b &&
             maxOf(kotlin.math.abs(((a shr 16) and 255) - ((b shr 16) and 255)), kotlin.math.abs(((a shr 8) and 255) - ((b shr 8) and 255)), kotlin.math.abs((a and 255) - (b and 255))) > TOLERANCE
+
+        /** Whether more than noise differs in [place]. */
+        private fun changedIn(before: BufferedImage, now: BufferedImage, ignored: BitSet, place: NormalizedRect): Boolean {
+            val (left, right) = (place.x * now.width).toInt().coerceIn(0, now.width) to ((place.x + place.width) * now.width).toInt().coerceIn(0, now.width)
+            val (top, bottom) = (place.y * now.height).toInt().coerceIn(0, now.height) to ((place.y + place.height) * now.height).toInt().coerceIn(0, now.height)
+            var changed = 0
+            for (y in top until bottom) for (x in left until right)
+                if (!ignored[y * now.width + x] && differs(before.getRGB(x, y), now.getRGB(x, y)) && ++changed >= LEAST) return true
+            return false
+        }
 
         /** The share of the first [rows] of pixels that differ. */
         private fun changedIn(before: BufferedImage, now: BufferedImage, ignored: BitSet, rows: Int): Double {

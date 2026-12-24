@@ -436,14 +436,15 @@ object DocksideTools {
             val still = (if (result.bar > 0.0) " The status bar, the top ${percent(result.bar)}, was left out." else "") +
                 if (result.moving > 0.0) " ${percent(result.moving)} of the screen moves by itself and was left out." else ""
             val texts = result.texts?.joinToString("\n  ").orEmpty()
-            if (result.regions.isEmpty()) return ToolOutput(if (texts.isEmpty()) "The same as $name.$still" else
+            val unknown = "The texts are not known for both, so only the pictures were compared."
+            if (result.regions.isEmpty()) return ToolOutput(if (texts.isEmpty()) "The same as $name.$still" + (if (result.texts == null) " $unknown" else "") else
                 "Looks the same as $name, but what the platform tells of it, such as to a screen reader, changed (positions are the middle, as fractions of the screen):\n  $texts" + if (still.isEmpty()) "" else "\n${still.trim()}")
             // The agent may open it, so it stays; the next comparison with the same picture replaces it.
             val file = ScreenPictures.resultOf(result.saved)
             javax.imageio.ImageIO.write(result.marked, "png", file)
             return ToolOutput(buildString {
                 if (texts.isNotEmpty()) append("Compared with $name (positions are the middle, as fractions of the screen):\n  $texts\n")
-                if (result.texts == null) append("The texts are not known for both, so only the pictures were compared.\n")
+                if (result.texts == null) append("$unknown\n")
                 append("${percent(result.share)} of the screen differs from $name, in ${result.regions.size} place${if (result.regions.size == 1) "" else "s"} (middle and size, as fractions of the screen):")
                 for (r in result.regions.take(MAX_REGIONS)) append("\n  at ${three(r.x + r.width / 2)},${three(r.y + r.height / 2)} size ${three(r.width)}x${three(r.height)}")
                 if (result.regions.size > MAX_REGIONS) append("\n  and ${result.regions.size - MAX_REGIONS} smaller")
