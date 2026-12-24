@@ -85,6 +85,14 @@ class DocksideMcpToolset : McpToolset {
     suspend fun tap(@McpDescription("0 = left edge, 1 = right edge") x: Double, @McpDescription("0 = top edge, 1 = bottom edge") y: Double, @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String =
         run("rn_tap", "x" to x, "y" to y, "screen" to screen)
 
+    @McpTool(name = "rn_clear_app_data")
+    @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.TRUE, openWorldHint = McpToolHintValue.FALSE)
+    @McpDescription("Empties what the app stored on the selected device and starts it again, as if just installed: files, preferences, databases and caches, and on Android its permissions too. Quicker than installing it again, and signs the user out unless the sign-in is in a simulator's keychain. Answers with what is on the screen once it settles.")
+    suspend fun clearAppData(
+        @McpDescription("On a simulator, also empty the keychain, where sign-in tokens outlive the app. It is that of all its apps: they are signed out too") keychain: Boolean = false,
+        @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true,
+    ): String = run("rn_clear_app_data", "keychain" to keychain, "screen" to screen)
+
     @McpTool(name = "rn_alert")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
     @McpDescription("Answers the alert that is open: a permission question or another alert of the system, or the app's own. Press a button by its label, or accept or dismiss one whose buttons the device tells apart (Android's, most permission questions, one with a single button). Waits for the alert to appear. With neither, reads the alert that is open now. Answers with what is on the screen once it settles.")

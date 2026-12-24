@@ -1,0 +1,70 @@
+package dev.dockside.project
+
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.device.DeviceDescriptor
+import dev.dockside.device.DeviceManager
+import dev.dockside.device.DevicePlatform
+import dev.dockside.device.ios.Devicectl
+import dev.dockside.util.Cli
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+
+/** Empties what an app stored on a device, as if it had just been installed. */
+object AppData {
+    class NotCleared(message: String) : Exception(message)
+
+    /**
+     * Quits [appId] and empties its data: files, preferences, databases, caches. On Android its permissions and keystore
+     * keys go too. On a simulator what it keeps in the keychain stays, as it does when an app is deleted; [keychain]
+     * empties that, which can be done for all apps of the simulator only.
+     */
+    suspend fun clear(ctx: DocksideContext, device: DeviceDescriptor, appId: String, keychain: Boolean) = withContext(Dispatchers.IO) {
+        when {
+            device.platform == DevicePlatform.ANDROID -> {
+                val adb = DeviceManager.getInstance(ctx).android.adbFor(device) ?: throw NotCleared("${device.name} is not connected.")
+                val result = adb.shell("pm", "clear", appId)
+                if ("Success" !in result.stdout) throw NotCleared("${device.name} did not clear $appId: ${(result.stdout + result.stderr).trim().ifEmpty { "is it installed?" }}")
+            }
+            Devicectl.isPhysical(device) -> throw NotCleared("The data of an app on an iPhone or iPad cannot be cleared from the Mac: delete the app there and run it again.")
+            else -> clearSimulator(device, appId, keychain)
+        }
+    }
+
+    private suspend fun clearSimulator(device: DeviceDescriptor, appId: String, keychain: Boolean) {
+        val container = Cli.run("xcrun", "simctl", "get_app_container", device.id, appId, "data").stdout.trim()
+        if (container.isEmpty()) throw NotCleared("$appId is not installed on ${device.name}.")
+        val folder = Path.of(container)
+        if (!isAppData(folder, device.id)) throw NotCleared("$container does not look like the data of an app, so nothing was deleted.")
+        Cli.run("xcrun", "simctl", "terminate", device.id, appId)
+        // The simulator's preferences service keeps a copy, and would write it back over the deleted file.
+        Cli.run("xcrun", "simctl", "spawn", device.id, "defaults", "delete", "$container/Library/Preferences/$appId")
+        empty(folder)
+        if (keychain) {
+            val reset = Cli.run("xcrun", "simctl", "keychain", device.id, "reset")
+            if (!reset.ok) throw NotCleared("The app's data was cleared, but the keychain was not: ${reset.stderr.trim()}")
+        }
+    }
+
+    internal fun isAppData(folder: Path, udid: String): Boolean = folder.isAbsolute && folder == folder.normalize() &&
+        folder.toString().contains("/Devices/$udid/data/Containers/Data/Application/") && folder.parent.fileName.toString() == "Application"
+
+    /** Deletes what is in the app's folders, not the folders that iOS makes for every app. A link is deleted, not followed. */
+    internal fun empty(container: Path) {
+        for (name in listOf("Documents", "Library", "tmp")) children(container.resolve(name)).forEach { child ->
+            if (name == "Library" && child.fileName.toString() in KEPT && Files.isDirectory(child, LinkOption.NOFOLLOW_LINKS)) children(child).forEach(::delete) else delete(child)
+        }
+    }
+
+    private val KEPT = setOf("Caches", "Preferences")
+
+    private fun children(folder: Path): List<Path> =
+        if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) emptyList() else Files.newDirectoryStream(folder).use { it.toList() }
+
+    private fun delete(path: Path) {
+        children(path).forEach(::delete)
+        Files.deleteIfExists(path)
+    }
+}
