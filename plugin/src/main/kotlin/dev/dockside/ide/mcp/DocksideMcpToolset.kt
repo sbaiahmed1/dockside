@@ -81,7 +81,7 @@ class DocksideMcpToolset : McpToolset {
 
     @McpTool(name = "rn_tap")
     @McpToolHints(readOnlyHint = McpToolHintValue.FALSE, destructiveHint = McpToolHintValue.FALSE, openWorldHint = McpToolHintValue.FALSE)
-    @McpDescription("Taps the device screen at a point given as fractions of its width and height. With hold_ms, keeps the finger down that long: a long press. With screenshot, takes a picture just before the finger goes up, to see how a control looks while it is pressed. Answers with what is on the screen once it settles.")
+    @McpDescription("Taps the device screen at a point given as fractions of its width and height. With hold_ms, keeps the finger down that long, such as 600 for a long press. With screenshot, takes a picture just before the finger goes up, to see how a control looks while it is pressed. Answers with what is on the screen once it settles.")
     suspend fun tap(@McpDescription("0 = left edge, 1 = right edge") x: Double, @McpDescription("0 = top edge, 1 = bottom edge") y: Double,
         @McpDescription("How long the finger stays down, 0 to 3000. React Native takes 500 or more for a long press") hold_ms: Int = 0, @McpDescription("Also take a picture while the finger is down (after 300 ms without hold_ms). Not on a device driven through adb, such as a phone") screenshot: Boolean = false,
         @McpDescription("Answer with the screen afterwards (see rn_screen)") screen: Boolean = true): String =

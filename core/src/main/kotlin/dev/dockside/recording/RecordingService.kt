@@ -226,12 +226,8 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
         private val size = DeviceManager.getInstance(ctx).requestLongSide(FULL_SIZE)
         private var taken: Frame? = null
 
-        /** A copy: the stream draws over a frame soon after. */
         fun take() {
-            val frame = DeviceManager.getInstance(ctx).session.value?.frames?.value ?: return
-            // The pixels as they are: drawing is slow the first time.
-            val copy = BufferedImage(frame.image.colorModel, frame.image.copyData(null), frame.image.isAlphaPremultiplied, null)
-            taken = Frame(copy, frame.seq, frame.timestampNanos, frame.rotation)
+            taken = copyOfLatest(DeviceManager.getInstance(ctx).session.value?.frames ?: return)
         }
 
         suspend fun save(): File = withContext(Dispatchers.IO) { write(taken ?: error("No device frame to capture.")) }
@@ -353,6 +349,17 @@ class RecordingService(private val ctx: DocksideContext) : AutoCloseable {
     }
 
     companion object : ServiceKey<RecordingService>(::RecordingService) {
+        /** The latest of [frames], copied: the stream draws over a frame once two newer ones are out. Null when it kept doing so. */
+        internal fun copyOfLatest(frames: kotlinx.coroutines.flow.StateFlow<Frame?>): Frame? {
+            repeat(5) {
+                val frame = frames.value ?: return null
+                // The pixels as they are: drawing is slow the first time.
+                val copy = BufferedImage(frame.image.colorModel, frame.image.copyData(null), frame.image.isAlphaPremultiplied, null)
+                if (frames.value.let { it != null && it.seq - frame.seq in 0..1 }) return Frame(copy, frame.seq, frame.timestampNanos, frame.rotation)
+            }
+            return null
+        }
+
         const val REPLAY_INTERVAL_MICROS = 1_000_000L / 10
         const val RECORDING_INTERVAL_MICROS = 1_000_000L / 15
         const val REPLAY_MICROS = 30_000_000L
