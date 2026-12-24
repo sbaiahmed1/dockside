@@ -16,16 +16,19 @@ import dev.dockside.device.android.Adb
 import dev.dockside.project.AppRunner
 import dev.dockside.runtime.RuntimeBridge
 import dev.dockside.util.Cli
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -493,11 +496,16 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
      */
     suspend fun edit(key: EditKey, host: HostClipboard): Edited {
         val manager = DeviceManager.getInstance(ctx)
-        if (manager.session.value == null) return Edited(problem = "No device is running.")
+        val shown = manager.session.value ?: return Edited(problem = "No device is running.")
         val done = CompletableDeferred<Edited>()
         manager.input(mirror = false) { session ->
             // Nobody waits any more: it must not change the field later.
             if (!done.isActive) return@input
+            // Another device was selected while it waited: it is not given what was meant for the first.
+            if (session !== shown) {
+                done.complete(Edited(problem = "${shown.device.name} is not shown any more."))
+                return@input
+            }
             // A phone that only shows its screen must not be given the host's clipboard either.
             if (!session.capabilities.interactive) {
                 done.complete(Edited(problem = "${session.device.name} does not take input from Dockside now."))
@@ -543,30 +551,28 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
         val own = ios && appCopies(text)
         // The clipboard of an Android phone, and of a few emulators, is out of reach: the text is typed.
         val reached = own || (ios || emulatorOf(session.device) != null) && setClipboard(text, session.device)
-        if (reached) session.edit(EditKey.PASTE) else session.key(KeyInput.Text(text))
+        val pasted = reached && try {
+            session.edit(EditKey.PASTE)
+            true
+        } catch (_: UnsupportedOperationException) {
+            // An emulator that adb does not reach has no shortcuts.
+            false
+        }
+        if (!pasted) session.key(KeyInput.Text(text))
         if (ios) delay(PASTE_WAIT)
         dev.dockside.testing.FlowRecorder.getInstance(ctx).onKey(KeyInput.Text(text))
         note("Pasted ${text.length} characters")
         return Edited(problem = PASTE_BY_HAND.takeIf { ios && !own })
     }
 
+    /** A cut is a copy first: nothing is deleted before its text is on the host's clipboard. */
     private suspend fun copy(session: DeviceSession, key: EditKey, host: HostClipboard): Edited {
-        // Fails for a phone, before anything is cut there.
-        val before = readClipboard(session.device)
-        session.edit(key)
-        note(if (key == EditKey.CUT) "Cut" else "Copied")
-        val text = withTimeoutOrNull(COPY_WAIT) {
-            var now = readClipboard(session.device)
-            while (now == before || now.isEmpty()) {
-                delay(100)
-                now = readClipboard(session.device)
-            }
-            now
-        }
-            // The same text copied twice looks like no text selected, and the host's clipboard must not be lost to that.
-            ?: return Edited(problem = "Its clipboard did not change: no text is selected, or it already held this one.")
+        val text = selected({ readClipboard(session.device) }, { setClipboard(it, session.device) }) { session.edit(EditKey.COPY) }
+            ?: return Edited(problem = "No text is selected.")
         checkShown(session)
         host.write(text)
+        if (key == EditKey.CUT) session.edit(key)
+        note(if (key == EditKey.CUT) "Cut" else "Copied")
         return Edited(copied = text.length)
     }
 
@@ -646,6 +652,36 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
 
         /** iOS fetches the text after the shortcut: a key pressed at once would come before it. */
         private val PASTE_WAIT = 150.milliseconds
+
+        /**
+         * The text that [copy] puts on a clipboard, or null when it puts none there. A clipboard that stays the same may
+         * have held that text already: [copy] is then done again over a text of our own, and one that nothing replaced
+         * gives way to what was there.
+         */
+        internal suspend fun selected(read: suspend () -> String, write: suspend (String) -> Boolean, wait: Duration = COPY_WAIT, copy: suspend () -> Unit): String? {
+            suspend fun copiedOver(old: String): String? {
+                copy()
+                return withTimeoutOrNull(wait) {
+                    var now = read()
+                    while (now == old || now.isEmpty()) {
+                        delay(100)
+                        now = read()
+                    }
+                    now
+                }
+            }
+            val before = read()
+            copiedOver(before)?.let { return it }
+            if (before.isEmpty()) return null
+            val own = "Dockside ${System.nanoTime()}"
+            var text: String? = null
+            try {
+                if (write(own)) text = copiedOver(own)
+            } finally {
+                if (text == null) withContext(NonCancellable) { write(before) }
+            }
+            return text
+        }
 
         private const val NO_ANSWER = "The device did not answer."
         private const val PASTE_BY_HAND = "The text is on the device's clipboard. If it did not appear, hold the field and choose Paste: iOS lets only your own app, connected to Dockside, paste from here."

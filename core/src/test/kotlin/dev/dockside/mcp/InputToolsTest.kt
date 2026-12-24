@@ -30,6 +30,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.awt.image.BufferedImage
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 class InputToolsTest {
@@ -247,6 +248,35 @@ class InputToolsTest {
         interactive = false
         val settings = dev.dockside.settings.DeviceSettingsService.getInstance(ctx)
         assertEquals("Phone does not take input from Dockside now.", settings.edit(dev.dockside.device.EditKey.PASTE, host).problem)
+        assertEquals(emptyList<String>(), done)
+    }
+
+    @Test
+    fun `finds the selected text, also when the clipboard held it already`() = runBlocking {
+        var clipboard = "old"
+        suspend fun selected(selection: String?) = dev.dockside.settings.DeviceSettingsService.selected({ clipboard }, { clipboard = it; true }, 150.milliseconds) { selection?.let { clipboard = it } }
+        assertEquals("new", selected("new"))
+        assertEquals("the same again", "new", selected("new"))
+        assertEquals("new", clipboard)
+        assertEquals("nothing is selected", null, selected(null))
+        assertEquals("and what was there is back", "new", clipboard)
+        clipboard = ""
+        assertEquals(null, selected(null))
+        assertEquals("an image, for example, is not written over", "", clipboard)
+    }
+
+    @Test
+    fun `a shortcut is not given to a device selected later`() = runBlocking {
+        val devices = DeviceManager.getInstance(ctx)
+        val settings = dev.dockside.settings.DeviceSettingsService.getInstance(ctx)
+        val held = kotlinx.coroutines.CompletableDeferred<Unit>()
+        devices.input { held.await() }
+        val pasted = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { settings.edit(dev.dockside.device.EditKey.PASTE, host) }
+        val first = devices.session.value
+        devices.show(phone.copy(id = "other", name = "Other"), 20.seconds)
+        assertTrue(devices.session.value !== first)
+        held.complete(Unit)
+        assertEquals("Phone is not shown any more.", pasted.await().problem)
         assertEquals(emptyList<String>(), done)
     }
 }

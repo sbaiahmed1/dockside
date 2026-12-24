@@ -169,6 +169,8 @@ and toolbar are new (a webview).
     lets an app paste only what it copied itself, or asks the person, which the simulator cannot; so the connected app is
     asked to copy the text (`copyText` in `runtime-js/src/clipboard.ts`), and elsewhere the answer says to choose Paste by
     hand. An Android phone's clipboard is out of reach, so there a paste types the text, and copying says why it cannot.
+    A cut copies first, and deletes the text once the Mac's clipboard has it. When a copy leaves the clipboard as it was,
+    it is done again over a text of Dockside's own, which tells the same text copied twice (it takes 2 to 3 s) from none.
   - protocol: `deviceSettings.edit`, which like the keys starts in the order it was sent, with `key`; answers with how
     many characters were `copied`, a `problem`, or neither after another shortcut that worked. The daemon asks for the
     clipboard (`editor.readClipboard`, `editor.writeClipboard`) when the shortcut has its turn, so ⌘V right after ⌘C
