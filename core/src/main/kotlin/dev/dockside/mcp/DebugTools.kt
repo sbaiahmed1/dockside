@@ -450,7 +450,9 @@ internal object DebugTools {
         tool("rn_send_file", "Adds a file of this computer to a simulator or an Android device, where the app's pickers find it: a photo or video in its photos, contacts (.vcf) on a simulator in Contacts, anything else in Files (Downloads on Android).",
             str("path", "Absolute path, or relative to the project")) { ctx, args ->
             val device = DocksideTools.requireInput(ctx).device
-            val file = java.io.File(args.string("path").trim()).let { if (it.isAbsolute || ctx.root == null) it else java.io.File(ctx.root, it.path) }
+            val file = java.io.File(args.string("path").trim()).let {
+                if (it.isAbsolute) it else java.io.File(ctx.root ?: throw ToolError("No project is open: give an absolute path."), it.path)
+            }
             try {
                 dev.dockside.device.SendFiles.send(ctx, device, listOf(file))
             } catch (e: dev.dockside.device.SendFiles.NotSent) {

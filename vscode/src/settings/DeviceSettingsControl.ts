@@ -204,8 +204,9 @@ export class DeviceSettingsControl implements vscode.Disposable {
       void vscode.window.showWarningMessage('Dockside is not running.');
       return;
     }
-    const folder = dropped.length ? await fs.mkdtemp(path.join(os.tmpdir(), 'dockside-drop-')) : undefined;
+    let folder: string | undefined;
     try {
+      if (dropped.length) folder = await fs.mkdtemp(path.join(os.tmpdir(), 'dockside-drop-'));
       const paths = uris.map((u) => u.fsPath);
       for (const [i, f] of dropped.entries()) {
         // Two may have one name.
