@@ -111,10 +111,12 @@ No events: the view reads on **Refresh** and after each change, as today.
       it to this computer. The app need not run, and nothing on the device is changed.
   - core: `AppFiles`: a simulator's app folder is on the Mac; on Android `run-as` lists and reads it, for debug builds
     only. Not on a physical iPhone. Paths and links that lead out of the app's folder are refused.
-  - protocol: `storage.files` (one folder), `storage.copyFile` (to a path, or to Dockside's temporary folder).
+  - protocol: `storage.files` (one folder), `storage.copyFile` (to a path, or to Dockside's temporary folder). A list
+    names its `source`, the device and app; a copy asked with it is refused once another device or app is shown. Both
+    editors list the files anew when another device is selected.
   - extension: `dockside.openAppFile` and `dockside.saveAppFile`, also in a file's context menu.
-  - agents: `rn_app_files`, left out of the list (`rn_more_tools`), returns a folder, a file's text with secrets hidden,
-    or where its copy is.
+  - agents: `rn_app_files`, left out of the list (`rn_more_tools`), returns a folder, a file's text, or where its copy is.
+    Secrets are hidden in the text and in a copy of text; any other file that holds one is not copied.
   - test: `AppFilesTest`, `DaemonTest`, `storageValues.test.ts`, and the integration check copies `lab.db`.
 
 ## Depends on

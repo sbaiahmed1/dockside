@@ -21,6 +21,9 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The files the app keeps on the device: its documents, caches and temporary files. A simulator's are on this Mac; those
@@ -32,6 +35,9 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
         val name: String get() = path.substringAfterLast('/')
     }
 
+    /** The [entries] of a folder. [source] tells whose they are: the device and the app, for [copy] to take a file from the same. */
+    class Listing(val source: String, val entries: List<Entry>)
+
     class Unreadable(message: String) : Exception(message)
 
     /** Read from the project, which takes a second or two: kept until the top folder is listed again. */
@@ -41,10 +47,13 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
     private val opened = lazy { Files.createTempDirectory("dockside-files") }
 
     /** What is in the folder [path] ("" for the app's data folder): folders first, by name. */
-    suspend fun list(path: String = ""): List<Entry> = withContext(Dispatchers.IO) {
+    suspend fun list(path: String = ""): List<Entry> = listing(path).entries
+
+    suspend fun listing(path: String = ""): Listing = withContext(Dispatchers.IO) {
         val folder = clean(path)
         if (folder.isEmpty()) identity = null
-        val found = when (val app = app()) {
+        val app = app()
+        val found = when (app) {
             is OnMac -> onMac(app.container, folder)
             is OnAndroid -> {
                 app.contain(folder)
@@ -54,21 +63,34 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
                 parse(result.stdout)
             }
         }
-        found.sortedWith(compareBy({ !it.folder }, { it.name.lowercase() }))
+        Listing(app.source, found.sortedWith(compareBy({ !it.folder }, { it.name.lowercase() })))
     }
 
-    /** Copies the file [path] to [target], or to a folder of Dockside's own to look at. Answers with the copy. */
-    suspend fun copy(path: String, target: File? = null): File = withContext(Dispatchers.IO) {
+    /** A place of its own for a copy of the file [path], which nothing else is given. */
+    fun place(path: String): File = Files.createTempDirectory(opened.value, "copy").resolve(path.substringAfterLast('/')).toFile()
+
+    /**
+     * Copies the file [path] to [target], or to a folder of Dockside's own to look at. Answers with the copy. With [from],
+     * the source of the listing it was chosen in, not when another device or app has taken its place.
+     */
+    suspend fun copy(path: String, target: File? = null, from: String? = null): File = withContext(Dispatchers.IO) {
         val file = clean(path).ifEmpty { throw Unreadable("Name a file.") }
         val app = app()
+        if (from != null && from != app.source) throw Unreadable("$file was listed for another device or app. Refresh to see the files of this one.")
         val to = target?.toPath()?.toAbsolutePath() ?: opened.value.resolve(app.id).resolve(file).also { Files.createDirectories(it.parent) }
         // Beside its place first: one that fails halfway leaves what was there.
         val part = to.resolveSibling(".${to.fileName}.${System.nanoTime()}.part")
         try {
             when (app) {
-                is OnMac -> inside(app.container, file).let { if (Files.isDirectory(it)) throw Unreadable("$file is a folder.") else Files.copy(it, part) }
+                is OnMac -> inside(app.container, file).let {
+                    if (Files.isDirectory(it)) throw Unreadable("$file is a folder.")
+                    // Reading a pipe would wait for its writer.
+                    if (!Files.isRegularFile(it)) throw Unreadable("$file is no ordinary file.")
+                    Files.copy(it, part)
+                }
                 is OnAndroid -> {
                     app.contain(file)
+                    app.checkFile(file)
                     app.cat(file, part)
                 }
             }
@@ -81,9 +103,13 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
         to.toFile()
     }
 
-    private sealed interface App { val id: String }
-    private class OnMac(override val id: String, val container: Path) : App
-    private class OnAndroid(override val id: String, val adb: Adb, val device: DeviceDescriptor) : App {
+    private sealed interface App {
+        val id: String
+        val device: DeviceDescriptor
+        val source get() = "${device.id}/$id"
+    }
+    private class OnMac(override val id: String, override val device: DeviceDescriptor, val container: Path) : App
+    private class OnAndroid(override val id: String, val adb: Adb, override val device: DeviceDescriptor) : App {
         private fun command(line: String) = "run-as $id $line"
         suspend fun runAs(line: String) = adb.shell(command(line))
 
@@ -96,6 +122,15 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
             if (!within(root, real)) throw Unreadable("$path is a link to a file that is not the app's.")
         }
 
+        /** Reading a pipe would wait for its writer. */
+        suspend fun checkFile(path: String) {
+            val kind = runAs("stat -L -c %F ${quote("./$path")}")
+            // Nothing there: the command after this one says so.
+            if (!kind.ok) return
+            if (kind.stdout.trim() == "directory") throw Unreadable("$path is a folder.")
+            if (!kind.stdout.startsWith("regular")) throw Unreadable("$path is no ordinary file.")
+        }
+
         /** Straight into the file: it may be larger than the memory there is. */
         suspend fun cat(file: String, to: Path) {
             val errors = Files.createTempFile("dockside", ".err")
@@ -104,7 +139,7 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
                     .redirectOutput(to.toFile()).redirectError(errors.toFile()).apply { environment().putAll(Adb.ENV) }.start()
                 try {
                     process.outputStream.close()
-                    val exit = runInterruptible { process.waitFor() }
+                    val exit = runInterruptible { exitOf(process, to.toFile()) } ?: throw Unreadable("${device.name} stopped sending $file.")
                     if (exit != 0) throw Unreadable(why(Cli.Result(exit, ByteArray(0), Files.readString(errors)), file))
                 } finally {
                     process.destroyForcibly()
@@ -138,7 +173,7 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
         if (Devicectl.isPhysical(device)) throw Unreadable("Dockside shows the files of an app on a simulator or on Android, not on a physical iPhone.")
         val container = Cli.run("xcrun", "simctl", "get_app_container", device.id, id, "data").stdout.trim()
         if (container.isEmpty()) throw Unreadable("$id is not installed on ${device.name}.")
-        return OnMac(id, Path.of(container))
+        return OnMac(id, device, Path.of(container))
     }
 
     override fun close() {
@@ -154,6 +189,17 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
         internal fun installed(id: String, packages: String): String {
             val found = packages.lineSequence().map { it.trim().removePrefix("package:") }.filter { it == id || it.startsWith("$id.") && !it.endsWith(".test") }.toList()
             return if (id in found) id else found.singleOrNull() ?: id
+        }
+
+        /** How [process] exits, which writes [output]; null once that has not grown for [still]. */
+        internal fun exitOf(process: Process, output: File, still: Duration = 30.seconds): Int? {
+            var size = -1L
+            while (!process.waitFor(still.inWholeMilliseconds, TimeUnit.MILLISECONDS)) {
+                val now = output.length()
+                if (now == size) return null
+                size = now
+            }
+            return process.exitValue()
         }
 
         internal fun within(root: String, path: String) = root.isNotEmpty() && (path == root || path.startsWith("$root/"))

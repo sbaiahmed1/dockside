@@ -1,13 +1,18 @@
 package dev.dockside.storage
 
 import dev.dockside.mcp.DebugTools
+import dev.dockside.secrets.Secrets
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.nio.file.Files
+import kotlin.time.Duration.Companion.milliseconds
 
 class AppFilesTest {
     @get:Rule val temp = TemporaryFolder()
@@ -66,6 +71,36 @@ class AppFilesTest {
     fun `keeps to the folder on Android too`() {
         assertEquals(listOf(true, true, false, false), listOf("/data/user/0/app", "/data/user/0/app/files/a", "/data/user/0/app2/a", "/sdcard/a").map { AppFiles.within("/data/user/0/app", it) })
         assertEquals("a folder that could not be read", false, AppFiles.within("", "/sdcard/a"))
+    }
+
+    @Test
+    fun `does not wait for ever`() {
+        val out = temp.newFile("out")
+        fun exit(vararg command: String) = ProcessBuilder(*command).redirectOutput(out).start().let { p -> try { AppFiles.exitOf(p, out, 300.milliseconds) } finally { p.destroyForcibly() } }
+        assertEquals(3, exit("sh", "-c", "exit 3"))
+        assertNull("nothing comes", exit("sleep", "20"))
+        assertEquals("slow, but something does", 0, exit("sh", "-c", "for i in 1 2 3 4 5 6 7 8; do echo x; sleep 0.1; done"))
+    }
+
+    @Test
+    fun `hides secrets in a copy too, or leaves none`() {
+        val secrets = Secrets(mapOf("TOKEN" to "s3cret-token"))
+        fun file(name: String, content: ByteArray) = File(temp.newFolder(), name).apply { writeBytes(content) }
+        val short = file("a.txt", "x s3cret-token".toByteArray())
+        assertEquals("x {{secret:TOKEN}}", DebugTools.handOver(short, secrets, 100))
+        assertFalse(short.exists())
+        val long = file("b.txt", "x s3cret-token ${"y".repeat(200)}".toByteArray())
+        assertTrue(DebugTools.handOver(long, secrets, 100).let { long.path in it && "as their names" in it })
+        assertFalse("s3cret-token" in long.readText())
+        val database = file("c.db", byteArrayOf(0, 1, 0xFF.toByte()) + "s3cret-token".toByteArray())
+        assertTrue("was not copied" in DebugTools.handOver(database, secrets, 100))
+        assertFalse(database.exists())
+        val picture = file("d.png", byteArrayOf(0, 1, 0xFF.toByte()))
+        assertEquals("Copied to ${picture.path} (3 bytes).", DebugTools.handOver(picture, secrets, 100))
+        // Over the edge between two parts.
+        val edge = file("e.bin", ByteArray(95) + "s3cret-token".toByteArray() + ByteArray(300))
+        assertTrue(secrets.showIn(edge, part = 100, overlap = 50))
+        assertFalse(Secrets(mapOf("TOKEN" to "another-one")).showIn(edge, part = 100, overlap = 50))
     }
 
     @Test
