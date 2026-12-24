@@ -244,6 +244,15 @@ class InputToolsTest {
     }
 
     @Test
+    fun `a simulator that takes no input is not said to have pasted`() = runBlocking {
+        clears = false
+        val settings = dev.dockside.settings.DeviceSettingsService.getInstance(ctx)
+        val text = object : dev.dockside.settings.DeviceSettingsService.HostClipboard by host { override suspend fun read() = "a" }
+        assertTrue(settings.edit(dev.dockside.device.EditKey.PASTE, text).problem != null)
+        assertEquals("nothing is typed", emptyList<String>(), done)
+    }
+
+    @Test
     fun `a screen that is only shown is not given the clipboard`() = runBlocking {
         interactive = false
         val settings = dev.dockside.settings.DeviceSettingsService.getInstance(ctx)
