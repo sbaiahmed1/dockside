@@ -30,6 +30,7 @@ import dev.dockside.project.AppRunner
 import dev.dockside.project.RunState
 import dev.dockside.recording.RecordingService
 import dev.dockside.screen.ScreenPictures
+import dev.dockside.screen.Alerts
 import dev.dockside.screen.ScreenReader
 import dev.dockside.secrets.Secrets
 import dev.dockside.router.RouterService
@@ -79,6 +80,7 @@ object DocksideTools {
         "and answer with what is on it, or only what changed since the screen you were last sent, so there is no need to look again after them. " +
         "Tap the point given, not one read off a picture. Positions are fractions (0 to 1) of the screen, from its top left.\n" +
         "- What takes longer than the screen settling, such as loading, is waited for with rn_await_element, rn_await_idle or rn_await_request, not by looking again.\n" +
+        "- rn_alert answers a permission question or another alert by its button's label, in one call.\n" +
         "- Never ask for a password or type one as it is: rn_type_text takes {{secret:NAME}}, whose value the user keeps in .env.local or ~/.dockside/secrets.env. " +
         "Wherever that value shows in an answer you read its name, except in a picture, when it is shorter than ${Secrets.MIN_LENGTH} characters, or shorter than ${Secrets.LONG} and inside a longer word or number.\n" +
         "- One agent at a time drives a device. When another has it, a tool fails and says for how long; looking still works.\n" +
@@ -115,7 +117,7 @@ object DocksideTools {
         listOf(
             "rn_tap", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_run_app", "rn_reload",
             "rn_preview_show", "rn_accessibility_audit", "rn_app_size", "rn_send_push", "rn_record",
-            "rn_network_release", "rn_rotate",
+            "rn_network_release", "rn_rotate", "rn_alert",
         ).forEach { put(it, acts) }
         put("rn_network_resend", ToolHints(readOnly = false, destructive = false, openWorld = true))
         // Overwrite or delete what the app or the project holds.
@@ -268,7 +270,7 @@ object DocksideTools {
     }
 
     /** The tools that drive the device, or wait for its screen, and answer with what is on it afterwards. */
-    private val SHOWS_SCREEN = setOf("rn_tap", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_rotate", "rn_navigate", "rn_await_element", "rn_await_idle", "rn_flow_record", "rn_flow_run")
+    private val SHOWS_SCREEN = setOf("rn_tap", "rn_alert", "rn_swipe", "rn_type_text", "rn_press_key", "rn_press_button", "rn_rotate", "rn_navigate", "rn_await_element", "rn_await_idle", "rn_flow_record", "rn_flow_run")
 
     private val WAITS = setOf("rn_await_element", "rn_await_idle", "rn_await_request")
 
@@ -309,7 +311,8 @@ object DocksideTools {
     private fun onlyLooks(tool: String) = HINTS[tool]?.readOnly == true || tool in OFF_DEVICE
 
     /** A call that only tells which flows there are. */
-    private fun onlyLists(tool: String, args: ToolArgs) = tool == "rn_flow_run" && args.string("name").isBlank()
+    private fun onlyLists(tool: String, args: ToolArgs) = tool == "rn_flow_run" && args.string("name").isBlank() ||
+        tool == "rn_alert" && args.string("button").isBlank() && args.string("action").isBlank()
 
     private val leases = DeviceLeases()
 
@@ -417,6 +420,14 @@ object DocksideTools {
         if (!it.capabilities.interactive) throw ToolError("${it.device.name} is shown view only: Dockside cannot tap or type on it.")
     }
 
+    private suspend fun tap(ctx: DocksideContext, point: TouchPoint) {
+        val session = requireInput(ctx)
+        val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
+        TouchEvent(TouchPhase.DOWN, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
+        delay(60)
+        TouchEvent(TouchPhase.UP, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
+    }
+
     internal fun requireApp(ctx: DocksideContext) {
         if (RuntimeBridge.getInstance(ctx).client == null) throw ToolError("The app is not connected. Run it first.")
     }
@@ -510,13 +521,29 @@ object DocksideTools {
             num("x", "0 = left edge, 1 = right edge"), num("y", "0 = top edge, 1 = bottom edge")) { ctx, args ->
             val x = fraction(args, "x")
             val y = fraction(args, "y")
-            val session = requireInput(ctx)
-            val point = TouchPoint(x, y)
-            val timeline = dev.dockside.timeline.TimelineService.getInstance(ctx)
-            TouchEvent(TouchPhase.DOWN, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
-            delay(60)
-            TouchEvent(TouchPhase.UP, listOf(point)).also { session.touch(it); timeline.onTouch(it, "agent") }
+            tap(ctx, TouchPoint(x, y))
             "Tapped ($x, $y)."
+        },
+
+        tool("rn_alert", "Answers the alert that is open: a permission question or another alert of the system, or the app's own. Press a button by its label, or accept or dismiss one whose buttons the device tells apart (Android's, most permission questions, one with a single button). " +
+            "Waits for the alert to appear. With neither, reads the alert.",
+            str("button", "The label of the button to press, or a part that only one has", ""),
+            str("action", "accept or dismiss, instead of a label", ""),
+            int("timeout_ms", "How long to wait for the alert, 0 to ${WaitTools.MAX_TIMEOUT_MS}", 3_000)) { ctx, args ->
+            val button = args.string("button").trim()
+            val action = args.string("action").trim().lowercase()
+            if (button.isNotEmpty() && action.isNotEmpty()) throw ToolError("Give button or action, not both.")
+            if (action !in setOf("", "accept", "dismiss")) throw ToolError("Unknown action $action: use accept or dismiss.")
+            val timeout = WaitTools.timeout(args)
+            requireSession(ctx)
+            val alerts = Alerts(ctx) { tap(ctx, it) }
+            try {
+                if (button.isEmpty() && action.isEmpty()) return@tool alerts.open()?.let { "The alert: $it" } ?: "No alert is open."
+                requireInput(ctx)
+                alerts.answer(if (button.isNotEmpty()) Alerts.Answer.Button(button) else Alerts.Answer.Accept(action == "accept"), timeout)
+            } catch (e: Alerts.Unanswered) {
+                throw ToolError(e.message.orEmpty())
+            }
         },
 
         tool("rn_swipe", "Swipes between two points (fractions of the screen). Swipe up (fromY > toY) to scroll content down.",

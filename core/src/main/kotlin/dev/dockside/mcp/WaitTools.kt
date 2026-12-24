@@ -19,7 +19,7 @@ import dev.dockside.screen.Waited
 object WaitTools {
     const val MAX_TIMEOUT_MS = 120_000
 
-    private fun timeout(args: ToolArgs): Long {
+    internal fun timeout(args: ToolArgs): Long {
         val ms = args.int("timeout_ms")
         if (ms !in 0..MAX_TIMEOUT_MS) throw ToolError("timeout_ms must be from 0 to $MAX_TIMEOUT_MS.")
         return ms.toLong()

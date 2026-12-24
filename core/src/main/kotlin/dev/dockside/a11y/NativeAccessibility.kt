@@ -39,6 +39,9 @@ data class NativeElement(
     val covered: Boolean = false,
 )
 
+/** What a read of the screen gave. [dialog]: whether the window in front is smaller than the screen, null where the platform does not tell (iOS). */
+class NativeScreen(val elements: List<NativeElement>, val dialog: Boolean?)
+
 enum class NativeStatus(val text: String) {
     /** Also in Dockside's React model. */
     MATCHED("In the React model"),
@@ -277,14 +280,25 @@ object NativeAccessibility {
         A11yIssue(rule, severity, message, id = 0, owners = emptyList(), element = "Native ${n.role}", frame = n.frame, site = null)
 
     /** Reads the native tree of the device's frontmost app; null when it cannot be read. */
-    suspend fun read(device: DeviceDescriptor, adb: Adb?, overlays: Boolean = false): List<NativeElement>? = when (device.platform) {
+    suspend fun read(device: DeviceDescriptor, adb: Adb?, overlays: Boolean = false): List<NativeElement>? = readScreen(device, adb, overlays)?.elements
+
+    /** Whether the window that Dockside's Android dumper read is a dialog: smaller than the display both ways. Null when it does not say. */
+    fun isDialog(json: String): Boolean? {
+        val root = CdpClient.json.parseToJsonElement(json).jsonObject
+        fun size(k: String) = root[k]?.jsonPrimitive?.int?.takeIf { it > 0 }
+        val b = root["nodes"]?.jsonArray?.firstOrNull()?.jsonObject?.get("bounds")?.jsonArray?.map { it.jsonPrimitive.int } ?: return null
+        return b[2] - b[0] < (size("width") ?: return null) && b[3] - b[1] < (size("height") ?: return null)
+    }
+
+    /** [read], and whether a dialog is in front. */
+    suspend fun readScreen(device: DeviceDescriptor, adb: Adb?, overlays: Boolean = false): NativeScreen? = when (device.platform) {
         DevicePlatform.IOS -> {
             val helper = SimHelper.locate()
             if (helper == null) {
                 null
             } else {
                 val result = Cli.run(listOf(helper.path, "--udid", device.id, "--accessibility"), timeout = 30.seconds)
-                if (result.exitCode == 0) parseIos(result.stdout, overlays) else null
+                if (result.exitCode == 0) NativeScreen(parseIos(result.stdout, overlays), dialog = null) else null
             }
         }
         DevicePlatform.ANDROID -> if (adb == null) null else readAndroid(adb, overlays)
@@ -348,11 +362,11 @@ object NativeAccessibility {
     internal fun holder(processes: String): String? = processes.lineSequence().firstOrNull { " instrument " in it && ("commands.am.Am" in it || it.trimStart().startsWith("am ") || "cmd activity" in it) }
         ?.trim()?.split(Regex("\\s+"))?.lastOrNull { '/' in it && !it.startsWith("/") && !it.startsWith("app_process") }?.substringBefore('/')
 
-    private suspend fun readAndroid(adb: Adb, overlays: Boolean): List<NativeElement>? {
+    private suspend fun readAndroid(adb: Adb, overlays: Boolean): NativeScreen? {
         if (ensureDumper(adb)) {
             val result = dump(adb)
             val json = result.stdout.lineSequence().firstOrNull { it.startsWith("{") }
-            if (json != null) return runCatching { parseAndroidJson(json, overlays) }.getOrNull()
+            if (json != null) return runCatching { NativeScreen(parseAndroidJson(json, overlays), isDialog(json)) }.getOrNull()
             // uiautomator needs the same connection.
             if (refused(result)) return null
         }
@@ -362,7 +376,7 @@ object NativeAccessibility {
         if ("dumped to" !in dump.stdout) return null
         val xml = adb.shell("cat", path).stdout
         val density = Regex("(\\d+)").findAll(adb.shell("wm", "density").stdout).lastOrNull()?.value?.toIntOrNull() ?: 160
-        return if ("<node" in xml) parseAndroid(xml, density, overlays, displaySize(adb.shell("wm", "size").stdout, xml)) else null
+        return if ("<node" in xml) NativeScreen(parseAndroid(xml, density, overlays, displaySize(adb.shell("wm", "size").stdout, xml)), dialog = null) else null
     }
 
     /** From `wm size`, whose last line is the size in use, for the way the device was turned when [xml] was dumped. */
