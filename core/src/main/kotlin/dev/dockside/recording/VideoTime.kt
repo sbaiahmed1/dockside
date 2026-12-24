@@ -62,10 +62,10 @@ internal class VideoTime(private val shorten: Boolean) {
         a == b || abs((a shr 16 and 255) - (b shr 16 and 255)) <= NOISE && abs((a shr 8 and 255) - (b shr 8 and 255)) <= NOISE && abs((a and 255) - (b and 255)) <= NOISE
 
     companion object {
-        /** A simulator's frames are JPEGs, in which a change blurs what is around it. A cursor's then is 34 pixels wide instead of 6. */
+        /** A simulator's frames are JPEGs, in which a change blurs what is around it. Left out, a cursor's change is 6 to 8 of 1206 pixels wide; with it, 34. */
         const val NOISE = 16
         const val STILL_MICROS = 1_000_000L
-        /** Of the screen's width and height: a text cursor is smaller. */
+        /** Of the screen's width and height: a text cursor's change, without [NOISE], is smaller. */
         const val CURSOR_WIDTH = 0.015
         const val CURSOR_HEIGHT = 0.05
     }

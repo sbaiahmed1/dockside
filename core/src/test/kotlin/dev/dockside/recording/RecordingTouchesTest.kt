@@ -118,7 +118,9 @@ class RecordingTouchesTest {
         fun with(vararg at: Int) = screen.copyOf().also { for (i in at) it[i] = 0x202020 }
         assertEquals(0L, time.of(screen, width, 0))
         assertNull(time.of(screen, width, 500_000))
-        assertNull("a cursor", time.of(with(5, 5 + width, 6), width, 2_000_000))
+        // As measured on a simulator, for a screen 200 wide: a tall thin line, and the blur of its JPEG around it.
+        val cursor = with(*IntArray(18) { (100 + it) * width + 25 }).also { for (y in 98 until 120) for (x in 22..28) if (it[y * width + x] == 0) it[y * width + x] = 0x0C0C0C }
+        assertNull("a cursor", time.of(cursor, width, 2_000_000))
         assertNull("the noise of a JPEG", time.of(IntArray(screen.size) { 0x0A0A0A }, width, 3_000_000))
         assertEquals("ten seconds as one", 1_000_000L, time.of(with(5, 100), width, 10_000_000))
         assertEquals("then at its own pace", 1_300_000L, time.of(screen, width, 10_300_000))
