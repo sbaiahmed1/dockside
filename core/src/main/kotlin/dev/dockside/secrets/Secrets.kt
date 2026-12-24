@@ -67,6 +67,22 @@ class Secrets internal constructor(
         if (group == null) match.value else shown[group - 1].name
     } ?: text
 
+    /** Whether a value shows in [file], text or not. Read in parts that overlap by more than a value is long. */
+    fun showIn(file: File, part: Int = 1 shl 20, overlap: Int = 1 shl 14): Boolean {
+        if (expression == null) return false
+        file.inputStream().buffered().use { input ->
+            var kept = ByteArray(0)
+            while (true) {
+                val read = input.readNBytes(part)
+                if (read.isEmpty()) return false
+                val bytes = kept + read
+                val text = String(bytes, Charsets.UTF_8)
+                if (hide(text) != text) return true
+                kept = bytes.copyOfRange(maxOf(0, bytes.size - overlap), bytes.size)
+            }
+        }
+    }
+
     /**
      * What a person typed, with each value that is in it exactly, also one a secret had before, as [named]. Unlike in
      * [hide], a text that only looks like one, such as in capitals, stays: played again it must be the same. A value too

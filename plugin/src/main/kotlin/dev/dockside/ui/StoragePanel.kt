@@ -18,6 +18,7 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
+import dev.dockside.device.DeviceManager
 import dev.dockside.host.getInstance
 import dev.dockside.storage.AppFiles
 import dev.dockside.storage.StorageService
@@ -27,6 +28,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.BorderLayout
@@ -86,6 +90,8 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
     /** The folder shown, and what is in it: the rows after the one that leads back up. */
     private var folder = ""
     private var files = emptyList<AppFiles.Entry>()
+    /** Whose they are. */
+    private var source: String? = null
     private var reading: Job? = null
     private var filesShown = false
 
@@ -184,6 +190,19 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
             runSql()
         }
         showSource()
+        // Another device has other files, which may have the same names.
+        uiScope.launch {
+            DeviceManager.getInstance(project).selected.map { it?.id }.distinctUntilChanged().drop(1).collect {
+                reading?.cancel()
+                if (picker.selectedItem is Source.Files) {
+                    listFiles("", emptyList())
+                    showFiles("")
+                } else {
+                    folder = ""
+                    files = emptyList()
+                }
+            }
+        }
     }
 
     fun refresh() {
@@ -250,7 +269,9 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
         if (path != folder || table.columnCount != FILE_COLUMNS.size || table.getColumnName(0) != FILE_COLUMNS[0]) listFiles(path, emptyList())
         reading = uiScope.launch {
             try {
-                listFiles(path, AppFiles.getInstance(project).list(path))
+                val listing = AppFiles.getInstance(project).listing(path)
+                source = listing.source
+                listFiles(path, listing.entries)
                 status.text = "${path.ifEmpty { "The app's data folder" }} · ${files.size} item(s)"
             } catch (e: CancellationException) {
                 throw e
@@ -284,7 +305,7 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
         when {
             file == null -> if (table.selectedRow == 0 && folder.isNotEmpty()) showFiles(folder.substringBeforeLast('/', ""))
             file.folder -> showFiles(file.path)
-            else -> copyFile(file, null) { copy ->
+            else -> copyFile(file, null, source) { copy ->
                 val opened = withContext(Dispatchers.IO) { com.intellij.openapi.vfs.LocalFileSystem.getInstance().refreshAndFindFileByIoFile(copy) }
                 // Read again: an open editor shows what the app has now.
                 opened?.refresh(true, false)
@@ -296,15 +317,16 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
     private fun saveFile() {
         val file = selectedFile()?.takeIf { !it.folder } ?: return
         val descriptor = com.intellij.openapi.fileChooser.FileSaverDescriptor("Save File of the App", "Copies ${file.name} to this computer")
+        val from = source
         val target = com.intellij.openapi.fileChooser.FileChooserFactory.getInstance().createSaveFileDialog(descriptor, project)
             .save(null as java.nio.file.Path?, file.name)?.file ?: return
-        copyFile(file, target) { status.text = "Saved ${it.path}" }
+        copyFile(file, target, from) { status.text = "Saved ${it.path}" }
     }
 
-    private fun copyFile(file: AppFiles.Entry, target: java.io.File?, then: suspend (java.io.File) -> Unit) {
+    private fun copyFile(file: AppFiles.Entry, target: java.io.File?, from: String?, then: suspend (java.io.File) -> Unit) {
         uiScope.launch {
             try {
-                then(AppFiles.getInstance(project).copy(file.path, target))
+                then(AppFiles.getInstance(project).copy(file.path, target, from))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -1,9 +1,5 @@
 package dev.dockside.mcp
 
-import dev.dockside.device.PhoneEvent
-import dev.dockside.secrets.Secrets
-import dev.dockside.core.mcp.ToolError
-import dev.dockside.core.host.DocksideContext
 import dev.dockside.cdp.StackFrame
 import dev.dockside.components.ComponentDetails
 import dev.dockside.components.ComponentNode
@@ -11,7 +7,10 @@ import dev.dockside.components.ComponentTreeService
 import dev.dockside.components.EditTarget
 import dev.dockside.components.ValueItem
 import dev.dockside.core.host.Dockside
+import dev.dockside.core.host.DocksideContext
+import dev.dockside.core.mcp.ToolError
 import dev.dockside.crash.CrashService
+import dev.dockside.device.PhoneEvent
 import dev.dockside.inspector.InspectorService
 import dev.dockside.logs.NativeLogService
 import dev.dockside.mcp.DocksideTools.bool
@@ -29,6 +28,7 @@ import dev.dockside.preview.PreviewService
 import dev.dockside.preview.RegisteredPreview
 import dev.dockside.recording.RecordingService
 import dev.dockside.runtime.RuntimeBridge
+import dev.dockside.secrets.Secrets
 import dev.dockside.settings.AppPermission
 import dev.dockside.settings.DeviceSettingsService
 import dev.dockside.settings.PermissionAction
@@ -37,7 +37,11 @@ import dev.dockside.settings.TextSize
 import dev.dockside.state.StateService
 import dev.dockside.storage.AppFiles
 import dev.dockside.storage.StorageService
+import java.io.File
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -45,7 +49,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import java.util.Locale
 
 /**
  * The tools that reach Dockside's other tabs: previews, components, state, storage, crashes, native
@@ -668,14 +671,30 @@ internal object DebugTools {
                 if (all.size > MOST_FILES) append("… ${all.size - MOST_FILES} more\n")
             }.trimEnd().ifEmpty { "The folder is empty." }
         }
-        val copy = files.copy(clean)
-        // A character is at most 4 bytes.
-        val text = if (copy.length() > maxChars * 4L) null else textOf(copy.readBytes())?.let { Secrets.of(ctx).hide(it) }
-        return if (text != null && text.length <= maxChars) text.ifEmpty { "The file is empty." } else "Copied to ${copy.path} (${copy.length()} bytes)."
+        return withContext(Dispatchers.IO) { handOver(files.copy(clean, files.place(clean)), Secrets.of(ctx), maxChars) }
+    }
+
+    /** The text of [copy], or where it is. It is read by the agent either way, so secrets are hidden in it too, and one that cannot be changed is not left there. */
+    internal fun handOver(copy: File, secrets: Secrets, maxChars: Int): String {
+        val text = if (copy.length() > MOST_TEXT) null else textOf(copy.readBytes())
+        val hidden = text?.let(secrets::hide)
+        if (hidden != null && hidden.length <= maxChars) {
+            copy.delete()
+            return hidden.ifEmpty { "The file is empty." }
+        }
+        if (hidden == null && secrets.showIn(copy)) {
+            copy.delete()
+            return "${copy.name} holds a secret, which can only be hidden in a text of up to 32 MB: it was not copied. The user can save it, with Files in Dockside's Storage tab."
+        }
+        if (hidden != text) copy.writeText(hidden.orEmpty())
+        copy.setReadOnly()
+        return "Copied to ${copy.path} (${copy.length()} bytes)." + if (hidden != text) " Secrets show in it as their names." else ""
     }
 
     /** [bytes] as text, or null when they are not. */
     internal fun textOf(bytes: ByteArray): String? = runCatching { Charsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString() }.getOrNull()?.takeIf { '\u0000' !in it }
 
     private const val MOST_FILES = 500
+    /** Bytes of a file that are read as one text. */
+    private const val MOST_TEXT = 32L * 1024 * 1024
 }

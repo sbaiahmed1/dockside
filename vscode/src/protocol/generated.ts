@@ -212,6 +212,7 @@ export interface AppFileInfo {
 export interface AppFileList {
   files?: AppFileInfo[];
   error?: string;
+  source?: string;
 }
 
 export interface AppFolder {
@@ -514,6 +515,7 @@ export interface CopiedAppFile {
 export interface CopyAppFile {
   path: string;
   to?: string;
+  source?: string;
 }
 
 export interface Count {

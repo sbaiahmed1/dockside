@@ -57,10 +57,10 @@ class StorageDomain(private val context: () -> DocksideContext) : Domain {
             )
         }
         connection.handle(StorageProtocol.files) { p ->
-            read({ AppFileList(error = it) }) { AppFileList(files().list(p.path).map { AppFileInfo(it.path, it.folder, it.size, it.modifiedMillis) }) }
+            read({ AppFileList(error = it) }) { files().listing(p.path).let { l -> AppFileList(l.entries.map { AppFileInfo(it.path, it.folder, it.size, it.modifiedMillis) }, source = l.source) } }
         }
         connection.handle(StorageProtocol.copyFile) { p ->
-            read({ CopiedAppFile(error = it) }) { CopiedAppFile(files().copy(p.path, p.to?.let(::File)).path) }
+            read({ CopiedAppFile(error = it) }) { CopiedAppFile(files().copy(p.path, p.to?.let(::File), p.source).path) }
         }
     }
 

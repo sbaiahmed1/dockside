@@ -9,7 +9,7 @@ import {
   cell, emptyValueText, fileName, folderStatus, formatSize, parentOf, rowsOf, type QueryRows, entryMeta, NOTHING_FOUND, queryStatus, rowFields, sourceKey, sources as sourcesOf, sourceTitle, tableOf, TABLES_SQL,
   tableSql, valueTree, type Source,
 } from '../../src/storage/values';
-import { command, onRaw, request, requestRaw } from '../bus';
+import { command, on, onRaw, request, requestRaw } from '../bus';
 import { ToolbarButton } from '../Toolbar';
 import { StateTree } from '../state/StateTree';
 
@@ -28,7 +28,20 @@ export function StorageView({ active }: { active: boolean }) {
   const [row, setRow] = useState<number | undefined>();
   // The files: the folder shown, the one chosen in it, and how often Refresh was asked.
   const [folder, setFolder] = useState('');
-  const [file, setFile] = useState<AppFileInfo | undefined>();
+  const [file, setFile] = useState<ListedFile | undefined>();
+  /** Another device has other files, which may have the same names: they are listed anew from the top. */
+  const [device, setDevice] = useState<string | undefined>();
+  useEffect(() => {
+    let last: string | undefined;
+    void request('device.getState', {}).then((s) => { last ??= s.selected?.id; }, () => undefined);
+    return on('device/selected', (e) => {
+      if (e.device?.id === last) return;
+      last = e.device?.id;
+      setDevice(last);
+      setFolder('');
+      setFile(undefined);
+    });
+  }, []);
   const [reads, setReads] = useState(0);
 
   const source = all?.find((s) => sourceKey(s) === chosen);
@@ -102,7 +115,7 @@ export function StorageView({ active }: { active: boolean }) {
     if (action === 'refresh') return void refresh();
     if (action === 'saveFile' || action === 'openFile') {
       if (source?.kind !== 'files' || !file || file.folder) return warn('Choose one of the app\'s files first.');
-      return command(action === 'saveFile' ? 'dockside.saveAppFile' : 'dockside.openAppFile', { path: file.path });
+      return command(action === 'saveFile' ? 'dockside.saveAppFile' : 'dockside.openAppFile', { path: file.path, source: file.source });
     }
     if (!store) return warn('Choose Async Storage, an MMKV store or SecureStore first.');
     const target = { kind: store.kind, id: store.id, label: store.label };
@@ -139,7 +152,7 @@ export function StorageView({ active }: { active: boolean }) {
           <ValueView value={entry.value} />
         </Details>
       )}
-      {source?.kind === 'files' && <Files folder={folder} reads={reads} selected={file?.path} onFolder={setFolder} onSelect={setFile} onStatus={setStatus} />}
+      {source?.kind === 'files' && <Files key={device ?? ''} folder={folder} reads={reads} selected={file?.path} onFolder={setFolder} onSelect={setFile} onStatus={setStatus} />}
       {db && (
         <div className="storage-db">
           <ul className="storage-tables" role="listbox" aria-label="Tables">
@@ -204,6 +217,9 @@ function KeyValues(props: {
   );
 }
 
+/** With whose it is, so that no file of another device is copied in its place. */
+type ListedFile = AppFileInfo & { source?: string };
+
 /** A folder of the app's files. A folder opens here, a file in the editor. */
 function Files(props: {
   folder: string;
@@ -211,11 +227,11 @@ function Files(props: {
   reads: number;
   selected?: string;
   onFolder(path: string): void;
-  onSelect(file: AppFileInfo | undefined): void;
+  onSelect(file: ListedFile | undefined): void;
   onStatus(text: string): void;
 }) {
   const { folder, reads, selected, onFolder, onSelect, onStatus } = props;
-  const [files, setFiles] = useState<AppFileInfo[]>([]);
+  const [files, setFiles] = useState<ListedFile[]>([]);
   const [up, setUp] = useState(false);
   const shown = useRef<string | undefined>(undefined);
   const chosen = useRef(selected);
@@ -228,9 +244,9 @@ function Files(props: {
       onSelect(undefined);
     }
     shown.current = folder;
-    void request('storage.files', { path: folder }).catch((e: Error) => ({ files: undefined, error: e.message })).then((r) => {
+    void request('storage.files', { path: folder }).catch((e: Error) => ({ files: undefined, source: undefined, error: e.message })).then((r) => {
       if (!live) return;
-      const found = r.files ?? [];
+      const found = (r.files ?? []).map((f) => ({ ...f, source: r.source ?? undefined }));
       setFiles(found);
       if (!found.some((f) => f.path === chosen.current)) onSelect(undefined);
       onStatus(r.error ?? folderStatus(folder, found));
@@ -240,9 +256,9 @@ function Files(props: {
     };
   }, [folder, reads, onSelect, onStatus]);
 
-  const open = (f: AppFileInfo) => (f.folder ? onFolder(f.path) : command('dockside.openAppFile', { path: f.path }));
+  const open = (f: ListedFile) => (f.folder ? onFolder(f.path) : command('dockside.openAppFile', { path: f.path, source: f.source }));
   const goUp = () => onFolder(parentOf(folder));
-  const choose = (f: AppFileInfo | undefined) => {
+  const choose = (f: ListedFile | undefined) => {
     setUp(false);
     onSelect(f);
   };
@@ -269,7 +285,7 @@ function Files(props: {
           {files.map((f) => (
             <tr key={f.path} className={f.path === selected ? 'selected' : undefined} title={f.path} onClick={() => choose(f)} onDoubleClick={() => open(f)}
               onContextMenu={() => choose(f)}
-              data-vscode-context={JSON.stringify({ webviewSection: f.folder ? 'appFolder' : 'appFile', preventDefaultContextMenuItems: true, path: f.path })}>
+              data-vscode-context={JSON.stringify({ webviewSection: f.folder ? 'appFolder' : 'appFile', preventDefaultContextMenuItems: true, path: f.path, source: f.source })}>
               <td>{fileName(f.path)}{f.folder ? '/' : ''}</td>
               <td className="cell-type">{f.folder ? '' : formatSize(f.size)}</td>
               <td className="cell-type">{new Date(f.modifiedMillis).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' })}</td>

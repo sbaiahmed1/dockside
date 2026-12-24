@@ -57,13 +57,13 @@ data class AppFolder(val path: String = "")
 @Serializable
 data class AppFileInfo(val path: String, val folder: Boolean, val size: Long, val modifiedMillis: Long)
 
-/** Folders first; [error] when they could not be read. */
+/** Folders first; [error] when they could not be read. [source]: whose files they are, for `storage.copyFile`. */
 @Serializable
-data class AppFileList(val files: List<AppFileInfo> = emptyList(), val error: String? = null)
+data class AppFileList(val files: List<AppFileInfo> = emptyList(), val error: String? = null, val source: String? = null)
 
-/** Copies the app's file [path] to [to] on this computer, or to a temporary folder to look at it. */
+/** Copies the app's file [path] to [to] on this computer, or to a temporary folder to look at it. Refused when the [source] of its list is no longer the device and app shown. */
 @Serializable
-data class CopyAppFile(val path: String, val to: String? = null)
+data class CopyAppFile(val path: String, val to: String? = null, val source: String? = null)
 
 /** [path]: where the copy is. */
 @Serializable
