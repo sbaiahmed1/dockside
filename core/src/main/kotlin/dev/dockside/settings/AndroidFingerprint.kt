@@ -29,8 +29,16 @@ object AndroidFingerprint {
         }
         adb.shell("am", "start", "-a", "android.settings.FINGERPRINT_ENROLL")
         delay(2500)
+        var unread = 0
         for (step in 1..40) {
+            // Not a guess from the screen before: a tap would land on something else. While it animates it cannot be read.
             val items = screen(adb)
+            if (items == null) {
+                if (++unread == MAX_UNREAD) error("The fingerprint screen could not be read; finish the enrollment in the emulator's Settings app.")
+                delay(1500)
+                continue
+            }
+            unread = 0
             val texts = items.map { it.first }
             when {
                 texts.any { it.equals("Fingerprint added", ignoreCase = true) } -> {
@@ -73,14 +81,18 @@ object AndroidFingerprint {
         adb.shell("locksettings", "clear", "--old", PIN)
     }
 
-    private suspend fun screen(adb: Adb): List<Pair<String, IntArray>> {
+    /** The texts on the screen and where they are, null when it cannot be read. */
+    private suspend fun screen(adb: Adb): List<Pair<String, IntArray>>? {
         dev.dockside.a11y.NativeAccessibility.makeRoom(adb)
-        adb.shell("uiautomator", "dump", "/sdcard/dockside-ui.xml")
+        adb.shell("rm", "-f", "/sdcard/dockside-ui.xml")
+        if ("dumped to" !in adb.shell("uiautomator", "dump", "/sdcard/dockside-ui.xml").stdout) return null
         val xml = adb.shell("cat", "/sdcard/dockside-ui.xml").stdout
         return Regex("""text="([^"]+)"[^>]*?bounds="\[(\d+),(\d+)]\[(\d+),(\d+)]"""").findAll(xml).map { m ->
             m.groupValues[1] to intArrayOf(m.groupValues[2].toInt(), m.groupValues[3].toInt(), m.groupValues[4].toInt(), m.groupValues[5].toInt())
         }.toList()
     }
+
+    private const val MAX_UNREAD = 6
 
     private suspend fun tap(adb: Adb, bounds: IntArray) {
         adb.shell("input", "tap", ((bounds[0] + bounds[2]) / 2).toString(), ((bounds[1] + bounds[3]) / 2).toString())
