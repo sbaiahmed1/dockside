@@ -290,6 +290,13 @@ object NativeAccessibility {
         return b[2] - b[0] < (size("width") ?: return null) && b[3] - b[1] < (size("height") ?: return null)
     }
 
+    /** The same of a `uiautomator dump`, on a [display] of that size: its first node is the window too. */
+    internal fun isDialog(xml: String, display: Pair<Int, Int>?): Boolean? {
+        val (width, height) = display ?: return null
+        val (left, top, right, bottom) = Regex("<node [^>]*?bounds=\"\\[(-?\\d+),(-?\\d+)]\\[(-?\\d+),(-?\\d+)]\"").find(xml)?.destructured ?: return null
+        return right.toInt() - left.toInt() < width && bottom.toInt() - top.toInt() < height
+    }
+
     /** [read], and whether a dialog is in front. */
     suspend fun readScreen(device: DeviceDescriptor, adb: Adb?, overlays: Boolean = false): NativeScreen? = when (device.platform) {
         DevicePlatform.IOS -> {
@@ -376,7 +383,8 @@ object NativeAccessibility {
         if ("dumped to" !in dump.stdout) return null
         val xml = adb.shell("cat", path).stdout
         val density = Regex("(\\d+)").findAll(adb.shell("wm", "density").stdout).lastOrNull()?.value?.toIntOrNull() ?: 160
-        return if ("<node" in xml) NativeScreen(parseAndroid(xml, density, overlays, displaySize(adb.shell("wm", "size").stdout, xml)), dialog = null) else null
+        val display = displaySize(adb.shell("wm", "size").stdout, xml)
+        return if ("<node" in xml) NativeScreen(parseAndroid(xml, density, overlays, display), isDialog(xml, display)) else null
     }
 
     /** From `wm size`, whose last line is the size in use, for the way the device was turned when [xml] was dumped. */

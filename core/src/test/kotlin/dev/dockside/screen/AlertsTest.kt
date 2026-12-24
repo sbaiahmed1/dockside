@@ -51,6 +51,10 @@ class AlertsTest {
         assertEquals(false, NativeAccessibility.isDialog(json("[0,0,1080,2400]")))
         assertEquals("a sheet across the screen", false, NativeAccessibility.isDialog(json("[0,1200,1080,2400]")))
         assertNull(NativeAccessibility.isDialog("""{"density":420,"nodes":[]}"""))
+        fun xml(bounds: String) = """<hierarchy rotation="0"><node index="0" text="" class="android.widget.FrameLayout" bounds="$bounds"><node index="0" bounds="[60,60][90,90]" /></node></hierarchy>"""
+        assertEquals("as uiautomator writes it", true, NativeAccessibility.isDialog(xml("[28,413][1052,1861]"), 1080 to 2400))
+        assertEquals(false, NativeAccessibility.isDialog(xml("[0,0][1080,2400]"), 1080 to 2400))
+        assertNull(NativeAccessibility.isDialog(xml("[28,413][1052,1861]"), null))
         assertNull(alert(location, dialog = false))
         val wide = listOf(e("text", "Allow Camera?", 40, 290, 260, 42), e("RadioButton", "Precise", 40, 340, 100, 90), e("button", "DON’T ALLOW", 50, 700, 300, 50, "permission_deny_button"))
         assertEquals(listOf("DON’T ALLOW"), alert(wide, dialog = true)!!.labels)
