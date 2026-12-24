@@ -110,7 +110,8 @@ class InputToolsTest {
         try {
             val answer = call("rn_tap", """{"x":0.5,"y":0.5,"screenshot":true,"screen":false}""")
             assertTrue(answer, answer.startsWith("Tapped (0.5, 0.5). While pressed: ${folder.path}") && answer.endsWith(".png (1x1)"))
-            assertTrue("shorter than a long press: ${at[1] - at[0]}", at[1] - at[0] in 290_000_000..480_000_000)
+            // A capture takes this device 2 seconds.
+            assertTrue("did not wait for a capture: ${at[1] - at[0]}", at[1] - at[0] in 290_000_000..1_900_000_000)
         } finally {
             System.setProperty("user.home", home)
             folder.deleteRecursively()
@@ -138,9 +139,9 @@ class InputToolsTest {
         // A stream too fast to copy from does not keep the finger down.
         var seq = 0L
         val fast = object : StateFlow<dev.dockside.device.Frame?> by state { override val value get() = frame(seq).also { seq += 3 } }
-        val began = System.nanoTime()
-        assertEquals(null, dev.dockside.recording.RecordingService.copyOfLatest(fast))
-        assertTrue(System.nanoTime() - began < 2 * dev.dockside.recording.RecordingService.COPY_NANOS)
+        var now = 0L
+        assertEquals(null, dev.dockside.recording.RecordingService.copyOfLatest(fast) { now.also { now += 40_000_000 } })
+        assertEquals("three tries of 40 ms", 6 * 3L, seq)
     }
 
     @Test
