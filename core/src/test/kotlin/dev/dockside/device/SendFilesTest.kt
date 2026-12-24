@@ -14,6 +14,18 @@ class SendFilesTest {
     }
 
     @Test
+    fun `keeps only a live photo together`() {
+        val files = listOf("live.heic", "live.mov", "a.png", "a.jpg", "b.png", "b.mp4", "b.vcf").map(::File)
+        assertEquals(listOf(listOf("live.heic", "live.mov"), listOf("a.png"), listOf("a.jpg"), listOf("b.png"), listOf("b.mp4"), listOf("b.vcf")), SendFiles.together(files).map { it.map(File::getName) })
+    }
+
+    @Test
+    fun `knows whether Android indexed a file`() {
+        val answers = listOf("STREAM=content://media/external/images/media/31", "STREAM=Supplier{VAL_PARCELABLE@64+144}", "STREAM=null").map { "Result: Bundle[{android.intent.extra.$it}]" }
+        assertEquals(listOf(true, true, false, false), (answers + "Error while accessing provider:media").map(SendFiles::isIndexed))
+    }
+
+    @Test
     fun `never takes the name of a file that is there`() {
         val there = setOf("a.pdf", "a 2.pdf", "notes", ".env")
         assertEquals(listOf("b.pdf", "a 3.pdf", "notes 2", ".env 2"), listOf("b.pdf", "a.pdf", "notes", ".env").map { SendFiles.freeName(it, there::contains) })

@@ -6,6 +6,8 @@ import dev.dockside.device.android.AdbShell.Companion.quote
 import dev.dockside.device.ios.Devicectl
 import dev.dockside.util.Cli
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
@@ -16,24 +18,28 @@ import kotlin.time.Duration.Companion.minutes
 object SendFiles {
     class NotSent(message: String) : Exception(message)
 
+    /** One at a time: two that look for a free name at once would find the same one. */
+    private val sending = Mutex()
+
     /** Answers with where they went, for people: "Added cat.png to Photos." */
     suspend fun send(ctx: DocksideContext, device: DeviceDescriptor, files: List<File>): String = withContext(Dispatchers.IO) {
         if (files.isEmpty()) throw NotSent("No files were given.")
         files.firstOrNull { !it.isFile }?.let { throw NotSent(if (it.isDirectory) "${it.name} is a folder: send the files in it." else "There is no file ${it.path}.") }
-        val sent = when {
-            Devicectl.isPhysical(device) -> throw NotSent("Apple's tools can't add files to a physical iPhone: use AirDrop.")
-            device.platform == DevicePlatform.ANDROID ->
+        if (Devicectl.isPhysical(device)) throw NotSent("Apple's tools can't add files to a physical iPhone: use AirDrop.")
+        val sent = sending.withLock {
+            if (device.platform == DevicePlatform.ANDROID) {
                 toAndroid(DeviceManager.getInstance(ctx).android.adbFor(device) ?: throw NotSent("${device.name} is not connected."), files)
-            else -> toSimulator(device.id, files)
+            } else {
+                toSimulator(device.id, files)
+            }
         }
         summary(sent)
     }
 
     /** Photos, videos and contacts go where iOS keeps them, the rest, and what it refuses, to On My iPhone in the Files app. */
     private suspend fun toSimulator(udid: String, files: List<File>): List<Pair<File, String>> {
-        // One by one: at a broken picture simctl crashes, and leaves out what comes after it. The photo and the video of a
-        // live photo, which have one name, must come together.
-        val refused = files.filter { kind(it.name) != Kind.OTHER }.groupBy { it.nameWithoutExtension }.values
+        // One by one: at a broken picture simctl crashes, and leaves out what comes after it.
+        val refused = together(files.filter { kind(it.name) != Kind.OTHER })
             .filterNot { Cli.run(listOf("xcrun", "simctl", "addmedia", udid) + it.map(File::getPath), 5.minutes).ok }.flatten()
         val others = files.filter { kind(it.name) == Kind.OTHER || it in refused }
         if (others.isNotEmpty()) {
@@ -65,10 +71,18 @@ object SendFiles {
             val pushed = adb.run("push", file.path, path, timeout = 10.minutes)
             if (!pushed.ok) throw NotSent("${file.name} could not be copied: ${(pushed.stderr + pushed.stdout).trim().take(500)}")
             // Android's pickers list what it has indexed.
-            if (index) adb.shell("content call --uri content://media/ --method scan_file --arg ${quote(path)}")
-            else adb.shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", quote(Path.of(path).toUri().toString()))
-            file to folder
+            val indexed = if (index) isIndexed(adb.shell("content call --uri content://media/ --method scan_file --arg ${quote(path)}").stdout)
+            else adb.shell("am", "broadcast", "-a", "android.intent.action.MEDIA_SCANNER_SCAN_FILE", "-d", quote(Path.of(path).toUri().toString())).ok
+            file to if (indexed) folder else "$folder (Android did not index it: the app's pickers may show it only after the device restarts)"
         }
+    }
+
+    /** From what `scan_file` answers: the file's link in the index, or null. How the link is printed depends on the Android version. */
+    internal fun isIndexed(answer: String) = "STREAM=" in answer && "STREAM=null" !in answer
+
+    /** Each file alone, but the photo and the video of a live photo, which have one name. */
+    internal fun together(files: List<File>): List<List<File>> = files.groupBy { it.nameWithoutExtension }.values.flatMap { named ->
+        if (named.size == 2 && named.map { kind(it.name) }.toSet() == setOf(Kind.PHOTO, Kind.VIDEO)) listOf(named) else named.map(::listOf)
     }
 
     internal enum class Kind { PHOTO, VIDEO, CONTACT, OTHER }
