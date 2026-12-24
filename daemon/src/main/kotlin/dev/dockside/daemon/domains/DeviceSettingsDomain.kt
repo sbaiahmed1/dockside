@@ -75,7 +75,7 @@ class DeviceSettingsDomain(private val context: () -> DocksideContext) : Domain 
             if (q.text.isEmpty()) invalid("The clipboard is empty.")
             settings().pasteToDevice(q.text); Empty
         }
-        connection.handle(p.edit) { q ->
+        connection.handle(p.edit, inOrder = true) { q ->
             val key = when (q.key) {
                 EditShortcut.selectAll -> EditKey.SELECT_ALL
                 EditShortcut.copy -> EditKey.COPY

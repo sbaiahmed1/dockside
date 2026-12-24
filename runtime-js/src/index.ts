@@ -8,6 +8,7 @@ import { installTree } from "./tree";
 import { installA11y } from "./a11y";
 import { installLayout } from "./layout";
 import { installMotion } from "./motion";
+import { installClipboard } from "./clipboard";
 import { installConditions } from "./conditions";
 import { installPerf } from "./perf";
 import { installStorage } from "./storage";
@@ -61,6 +62,7 @@ function install(): Runtime {
   installTesting(runtime, globalThis);
   installMirror(runtime, globalThis);
   installOverlays(runtime, globalThis);
+  installClipboard(runtime, globalThis);
 
   runtime.send("ready", {
     hermes: typeof globalThis.HermesInternal !== "undefined",
