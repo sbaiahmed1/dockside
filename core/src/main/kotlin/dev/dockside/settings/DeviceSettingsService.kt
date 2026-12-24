@@ -554,8 +554,9 @@ class DeviceSettingsService(private val ctx: DocksideContext) {
         val pasted = reached && try {
             session.edit(EditKey.PASTE)
             true
-        } catch (_: UnsupportedOperationException) {
-            // An emulator that adb does not reach has no shortcuts.
+        } catch (e: UnsupportedOperationException) {
+            // An emulator that adb does not reach has no shortcuts, but takes text. A simulator without the one takes neither.
+            if (ios) throw e
             false
         }
         if (!pasted) session.key(KeyInput.Text(text))
