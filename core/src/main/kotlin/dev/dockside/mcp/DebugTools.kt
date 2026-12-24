@@ -663,7 +663,8 @@ internal object DebugTools {
     private suspend fun appFiles(ctx: DocksideContext, files: AppFiles, path: String, maxChars: Int): String {
         val clean = AppFiles.clean(path)
         // The folder it is in knows whether it is a file.
-        val entry = if (clean.isEmpty()) null else files.list(clean.substringBeforeLast('/', "")).firstOrNull { it.path == clean } ?: throw ToolError("The app has no $clean.")
+        val listing = if (clean.isEmpty()) null else files.listing(clean.substringBeforeLast('/', ""))
+        val entry = if (listing == null) null else listing.entries.firstOrNull { it.path == clean } ?: throw ToolError("The app has no $clean.")
         if (entry == null || entry.folder) {
             val all = files.list(clean)
             return buildString {
@@ -671,7 +672,7 @@ internal object DebugTools {
                 if (all.size > MOST_FILES) append("… ${all.size - MOST_FILES} more\n")
             }.trimEnd().ifEmpty { "The folder is empty." }
         }
-        return withContext(Dispatchers.IO) { handOver(files.copy(clean, files.place(clean)), Secrets.of(ctx), maxChars) }
+        return withContext(Dispatchers.IO) { handOver(files.copy(clean, files.place(clean), listing?.source), Secrets.of(ctx), maxChars) }
     }
 
     /** The text of [copy], or where it is. It is read by the agent either way, so secrets are hidden in it too, and one that cannot be changed is not left there. */

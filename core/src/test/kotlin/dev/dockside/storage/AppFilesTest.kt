@@ -74,6 +74,12 @@ class AppFilesTest {
     }
 
     @Test
+    fun `takes a package's name only`() {
+        for (id in listOf("com.example.app", "com.example_2.App.debug")) assertTrue(id, AppFiles.isPackage(id))
+        for (id in listOf("com.example;reboot", "a b", "\$(id)", "-e", "", "com..app", "com.app\n")) assertFalse(id, AppFiles.isPackage(id))
+    }
+
+    @Test
     fun `does not wait for ever`() {
         val out = temp.newFile("out")
         fun exit(vararg command: String) = ProcessBuilder(*command).redirectOutput(out).start().let { p -> try { AppFiles.exitOf(p, out, 300.milliseconds) } finally { p.destroyForcibly() } }
@@ -100,6 +106,8 @@ class AppFilesTest {
         // Over the edge between two parts.
         val edge = file("e.bin", ByteArray(95) + "s3cret-token".toByteArray() + ByteArray(300))
         assertTrue(secrets.showIn(edge, part = 100, overlap = 50))
+        val key = "k3y-".repeat(100)
+        assertTrue("a value longer than the overlap", Secrets(mapOf("KEY" to key)).showIn(file("f.bin", ByteArray(150) + key.toByteArray() + ByteArray(300)), part = 200, overlap = 50))
         assertFalse(Secrets(mapOf("TOKEN" to "another-one")).showIn(edge, part = 100, overlap = 50))
     }
 

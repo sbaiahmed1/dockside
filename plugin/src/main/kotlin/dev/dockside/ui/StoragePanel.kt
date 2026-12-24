@@ -266,7 +266,8 @@ class StoragePanel(private val project: Project, parent: Disposable) : SimpleToo
 
     private fun showFiles(path: String) {
         reading?.cancel()
-        if (path != folder || table.columnCount != FILE_COLUMNS.size || table.getColumnName(0) != FILE_COLUMNS[0]) listFiles(path, emptyList())
+        // The rows of another source are not files, whatever their columns are called.
+        if (path != folder || !filesShown) listFiles(path, emptyList())
         reading = uiScope.launch {
             try {
                 val listing = AppFiles.getInstance(project).listing(path)

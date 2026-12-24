@@ -248,7 +248,8 @@ function Files(props: {
       if (!live) return;
       const found = (r.files ?? []).map((f) => ({ ...f, source: r.source ?? undefined }));
       setFiles(found);
-      if (!found.some((f) => f.path === chosen.current)) onSelect(undefined);
+      // As it is listed now: the app may be another one.
+      onSelect(found.find((f) => f.path === chosen.current));
       onStatus(r.error ?? folderStatus(folder, found));
     });
     return () => {

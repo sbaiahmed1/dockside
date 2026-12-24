@@ -8,6 +8,7 @@ import dev.dockside.device.DevicePlatform
 import dev.dockside.device.android.Adb
 import dev.dockside.device.android.AdbShell.Companion.quote
 import dev.dockside.device.ios.Devicectl
+import dev.dockside.project.AppData
 import dev.dockside.project.AppIdentity
 import dev.dockside.project.AppIdentityResolver
 import dev.dockside.project.AppRunner
@@ -77,7 +78,7 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
         val file = clean(path).ifEmpty { throw Unreadable("Name a file.") }
         val app = app()
         if (from != null && from != app.source) throw Unreadable("$file was listed for another device or app. Refresh to see the files of this one.")
-        val to = target?.toPath()?.toAbsolutePath() ?: opened.value.resolve(app.id).resolve(file).also { Files.createDirectories(it.parent) }
+        val to = target?.toPath()?.toAbsolutePath() ?: opened.value.resolve(app.device.id.replace(UNSAFE, "_")).resolve(app.id).resolve(file).also { Files.createDirectories(it.parent) }
         // Beside its place first: one that fails halfway leaves what was there.
         val part = to.resolveSibling(".${to.fileName}.${System.nanoTime()}.part")
         try {
@@ -167,13 +168,17 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
         val id = (AppRunner.getInstance(ctx).identity ?: identity ?: RnProjectDetector.detect(ctx)?.let { AppIdentityResolver.resolve(ctx, it) }?.also { identity = it })
             ?.idFor(device.platform) ?: throw Unreadable("Run the app first so its identifier is known.")
         if (device.platform == DevicePlatform.ANDROID) {
+            // It comes from the project's files, and goes into commands of the device's shell.
+            if (!isPackage(id)) throw Unreadable("$id is no Android package.")
             val adb = devices.android.adbFor(device) ?: throw Unreadable("${device.name} is not connected.")
             return OnAndroid(installed(id, adb.shell("pm", "list", "packages", id).stdout), adb, device)
         }
         if (Devicectl.isPhysical(device)) throw Unreadable("Dockside shows the files of an app on a simulator or on Android, not on a physical iPhone.")
         val container = Cli.run("xcrun", "simctl", "get_app_container", device.id, id, "data").stdout.trim()
         if (container.isEmpty()) throw Unreadable("$id is not installed on ${device.name}.")
-        return OnMac(id, device, Path.of(container))
+        val folder = Path.of(container)
+        if (!AppData.isAppData(folder, device.id)) throw Unreadable("$container does not look like the data of an app.")
+        return OnMac(id, device, folder)
     }
 
     override fun close() {
@@ -184,6 +189,10 @@ class AppFiles(private val ctx: DocksideContext) : AutoCloseable {
         /** Kind, size, time in seconds, path: the path last, as it may hold anything, a new line too; so each starts with [RECORD]. */
         private const val RECORD = '\u001e'
         private const val STAT = "$RECORD%F|%s|%Y|%n"
+
+        private val UNSAFE = Regex("[^A-Za-z0-9._-]")
+
+        internal fun isPackage(id: String) = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]+)*").matches(id)
 
         /** The package that is there: [id], or the only one with a suffix, as a debug build may have (`.debug`). */
         internal fun installed(id: String, packages: String): String {
