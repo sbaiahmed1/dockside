@@ -316,10 +316,10 @@ private const val MAX_PRESSES = 12
 private const val PIECE_GAP_MS = 110L
 
 /** Sends [text] in [pieces], with time in between to type each. One that no key types takes none. */
-internal suspend fun typePieces(text: String, send: suspend (String) -> Unit) {
+internal suspend fun typePieces(text: String, pause: suspend (Long) -> Unit = { delay(it) }, send: suspend (String) -> Unit) {
     var busy = false
     for (piece in pieces(text)) {
-        if (busy) delay(PIECE_GAP_MS)
+        if (busy) pause(PIECE_GAP_MS)
         send(piece)
         busy = piece.codePointAt(0) <= LAST_KEY
     }

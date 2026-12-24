@@ -2,7 +2,6 @@ package dev.dockside.device.android
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EmulatorTextTest {
@@ -16,10 +15,10 @@ class EmulatorTextTest {
 
     @Test
     fun `waits for what is being typed only`() = runBlocking {
-        suspend fun ms(text: String): Long { val start = System.nanoTime(); typePieces(text) {}; return (System.nanoTime() - start) / 1_000_000 }
-        assertTrue(ms("é".repeat(600)) < 500)
-        assertTrue(ms("a".repeat(36)) >= 200)
-        assertTrue("the last piece is not waited for", ms("a".repeat(12)) < 80)
+        suspend fun steps(text: String) = buildList { typePieces(text, { add("pause") }) { add(it) } }
+        assertEquals(List(3) { "é" }, steps("ééé"))
+        assertEquals("the last piece is not waited for", listOf("a".repeat(12), "pause", "a".repeat(12), "pause", "a"), steps("a".repeat(25)))
+        assertEquals(listOf("é", "ab", "pause", "é", "c"), steps("éabéc"))
     }
 
     @Test
