@@ -7,6 +7,7 @@ import dev.dockside.device.DeviceDescriptor
 import dev.dockside.device.HardwareButton
 import dev.dockside.device.HidKeys
 import dev.dockside.device.KeyInput
+import dev.dockside.device.SpecialKey
 import dev.dockside.device.Orientation
 import dev.dockside.device.SessionCapabilities
 import dev.dockside.device.TouchEvent
@@ -188,6 +189,12 @@ class SimHelperSession(
             // (US key codes would give "Qdq" for "Ada" on a French layout).
             is KeyInput.Text -> send(buildJsonObject { put("cmd", "type"); put("text", input.text) })
         }
+    }
+
+    override suspend fun clearField() {
+        if (viewOnly) return
+        send(buildJsonObject { put("cmd", "selectAll") })
+        key(KeyInput.Special(SpecialKey.BACKSPACE))
     }
 
     override suspend fun button(button: HardwareButton) {

@@ -222,7 +222,13 @@
                 "type": "object",
                 "properties": {
                     "text": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "The text; may be empty with clear, to only empty the field"
+                    },
+                    "clear": {
+                        "type": "boolean",
+                        "description": "Empty the field first, instead of typing where its cursor is",
+                        "default": false
                     },
                     "screen": {
                         "type": "boolean",
@@ -251,6 +257,11 @@
                 "properties": {
                     "key": {
                         "type": "string"
+                    },
+                    "times": {
+                        "type": "integer",
+                        "description": "How often, 1 to 100",
+                        "default": 1
                     },
                     "screen": {
                         "type": "boolean",

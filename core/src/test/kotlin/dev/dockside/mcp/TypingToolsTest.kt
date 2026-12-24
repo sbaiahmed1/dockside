@@ -1,0 +1,81 @@
+package dev.dockside.mcp
+
+import dev.dockside.core.mcp.ToolError
+import dev.dockside.core.testContext
+import dev.dockside.device.BaseDeviceSession
+import dev.dockside.device.DeviceDescriptor
+import dev.dockside.device.DeviceManager
+import dev.dockside.device.DevicePlatform
+import dev.dockside.device.DeviceProvider
+import dev.dockside.device.HardwareButton
+import dev.dockside.device.KeyInput
+import dev.dockside.device.Orientation
+import dev.dockside.device.SessionCapabilities
+import dev.dockside.device.TouchEvent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.awt.image.BufferedImage
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.seconds
+
+class TypingToolsTest {
+    private val ctx = testContext("typing")
+    private val phone = DeviceDescriptor("one", "Phone", DevicePlatform.IOS, "27.3", running = true)
+    private val done = CopyOnWriteArrayList<String>()
+    private var clears = true
+
+    private inner class FakeSession(device: DeviceDescriptor, scope: CoroutineScope) : BaseDeviceSession(device, scope) {
+        override val capabilities = SessionCapabilities(true, false, false, emptySet(), "fake")
+        override suspend fun start() { publish(BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB)) }
+        override suspend fun touch(event: TouchEvent) {}
+        override suspend fun key(input: KeyInput) { done += when (input) { is KeyInput.Text -> input.text; is KeyInput.Special -> input.key.domKey } }
+        override suspend fun clearField() { if (clears) done += "clear" else super.clearField() }
+        override suspend fun button(button: HardwareButton) {}
+        override suspend fun rotate(orientation: Orientation) {}
+    }
+
+    init {
+        val devices = ctx.service(DeviceManager) { DeviceManager(it, listOf(object : DeviceProvider {
+            override val platform = DevicePlatform.IOS
+            override suspend fun unavailableReason(): String? = null
+            override suspend fun list() = listOf(phone)
+            override suspend fun boot(device: DeviceDescriptor) = device
+            override suspend fun shutdown(device: DeviceDescriptor) {}
+            override fun openSession(device: DeviceDescriptor, scope: CoroutineScope) = FakeSession(device, scope)
+        })) }
+        runBlocking { devices.show(phone, 20.seconds) }
+    }
+
+    private fun call(tool: String, args: String): String = runBlocking { DocksideTools.call(ctx, tool, Json.parseToJsonElement(args).jsonObject).text }
+
+    @Test
+    fun `empties the field before typing, only when asked`() {
+        assertEquals("Typed 2 characters.", call("rn_type_text", """{"text":"ab","screen":false}"""))
+        assertEquals("Cleared the field. Typed 2 characters.", call("rn_type_text", """{"text":"cd","clear":true,"screen":false}"""))
+        assertEquals("Cleared the field.", call("rn_type_text", """{"text":"","clear":true,"screen":false}"""))
+        assertEquals(listOf("ab", "clear", "cd", "clear"), done)
+    }
+
+    @Test
+    fun `leaves the field alone when what to type is not known, and types nothing where it cannot be emptied`() {
+        assertThrows(ToolError::class.java) { call("rn_type_text", """{"text":"{{secret:NOT_THERE}}","clear":true,"screen":false}""") }
+        clears = false
+        assertThrows(ToolError::class.java) { call("rn_type_text", """{"text":"ab","clear":true,"screen":false}""") }
+        assertTrue("$done", done.isEmpty())
+    }
+
+    @Test
+    fun `presses a key as often as asked, up to 100`() {
+        call("rn_press_key", """{"key":"Backspace","screen":false}""")
+        assertTrue(call("rn_press_key", """{"key":"Tab","times":3,"screen":false}""").contains("3 times"))
+        assertEquals(listOf("Backspace", "Tab", "Tab", "Tab"), done)
+        for (times in listOf(0, 101)) assertThrows(ToolError::class.java) { call("rn_press_key", """{"key":"Tab","times":$times,"screen":false}""") }
+        assertEquals(4, done.size)
+    }
+}

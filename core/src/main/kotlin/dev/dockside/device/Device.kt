@@ -109,6 +109,9 @@ interface DeviceSession : AutoCloseable {
 
     suspend fun touch(event: TouchEvent)
     suspend fun key(input: KeyInput)
+
+    /** Empties the text field that has the focus, wherever its cursor is. Does nothing to one that is empty. */
+    suspend fun clearField() { throw UnsupportedOperationException("Dockside cannot clear a field on this device.") }
     suspend fun button(button: HardwareButton)
     suspend fun rotate(orientation: Orientation)
 

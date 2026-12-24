@@ -468,6 +468,8 @@ object DocksideTools {
     }
 
     private const val MAX_REGIONS = 8
+    private const val MAX_TIMES = 100
+    private const val KEY_GAP_MS = 30L
     private fun three(value: Double) = String.format(java.util.Locale.ROOT, "%.3f", value)
     private fun percent(share: Double) = if (share < 0.0001) "Under 0.01 %" else String.format(java.util.Locale.ROOT, "%.2f %%", share * 100)
 
@@ -563,21 +565,36 @@ object DocksideTools {
             "Swiped."
         },
 
-        tool("rn_type_text", "Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows. For a password or another secret write {{secret:NAME}}: Dockside types its value and shows you only the name (one shorter than ${Secrets.MIN_LENGTH} characters may still show, and one shorter than ${Secrets.LONG} inside a longer word or number); an unknown name answers with those there are.", str("text")) { ctx, args ->
+        tool("rn_type_text", "Types text into the focused field. Use rn_press_key for Enter, Backspace, arrows. For a password or another secret write {{secret:NAME}}: Dockside types its value and shows you only the name (one shorter than ${Secrets.MIN_LENGTH} characters may still show, and one shorter than ${Secrets.LONG} inside a longer word or number); an unknown name answers with those there are.", str("text", "The text; may be empty with clear, to only empty the field"),
+            bool("clear", "Empty the field first, instead of typing where its cursor is", false)) { ctx, args ->
             val text = args.string("text")
+            val clear = args.boolean("clear")
             val session = requireInput(ctx)
-            session.key(KeyInput.Text(Secrets.of(ctx).fill(text)))
+            // An unknown secret is refused before the field is emptied.
+            val filled = Secrets.of(ctx).fill(text)
+            if (clear) {
+                try { session.clearField() } catch (e: UnsupportedOperationException) { throw ToolError(e.message.orEmpty()) }
+                if (text.isEmpty()) return@tool "Cleared the field."
+                delay(KEY_GAP_MS)
+            }
+            session.key(KeyInput.Text(filled))
             // The timeline and the answer keep the name of a secret, not its value or its length.
             dev.dockside.timeline.TimelineService.getInstance(ctx).onKey(KeyInput.Text(text), "agent")
-            if (Secrets.hasPlaceholder(text)) "Typed $text." else "Typed ${text.length} characters."
+            (if (clear) "Cleared the field. " else "") + if (Secrets.hasPlaceholder(text)) "Typed $text." else "Typed ${text.length} characters."
         },
 
-        tool("rn_press_key", "Presses a special key: Enter, Escape, Backspace, Tab, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight.", str("key")) { ctx, args ->
+        tool("rn_press_key", "Presses a special key: Enter, Escape, Backspace, Tab, Delete, ArrowUp, ArrowDown, ArrowLeft, ArrowRight.", str("key"), int("times", "How often, 1 to $MAX_TIMES", 1)) { ctx, args ->
             val key = args.string("key")
             val special = SpecialKey.entries.firstOrNull { it.domKey.equals(key, ignoreCase = true) } ?: throw ToolError("Unknown key $key")
-            requireInput(ctx).key(KeyInput.Special(special))
-            dev.dockside.timeline.TimelineService.getInstance(ctx).onKey(KeyInput.Special(special), "agent")
-            "Pressed $key."
+            val times = args.int("times")
+            if (times !in 1..MAX_TIMES) throw ToolError("times must be from 1 to $MAX_TIMES.")
+            val session = requireInput(ctx)
+            repeat(times) {
+                if (it > 0) delay(KEY_GAP_MS)
+                session.key(KeyInput.Special(special))
+                dev.dockside.timeline.TimelineService.getInstance(ctx).onKey(KeyInput.Special(special), "agent")
+            }
+            if (times == 1) "Pressed $key." else "Pressed $key $times times."
         },
 
         tool("rn_press_button", "Presses a hardware button: home, back (Android), app_switch (Android), lock, volume_up, volume_down.", str("button")) { ctx, args ->

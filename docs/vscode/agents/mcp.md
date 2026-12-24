@@ -74,6 +74,9 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
   (`permission_deny_button`, `kTCCService…-deny-button`, `button1` and `button2` of an Android alert with two) or there is
   only one; labels are in the device's language,
   and iOS's location question has no identifiers, so there the label is needed.
+- `rn_type_text` with `clear` empties the focused field first: Cmd+A and Backspace on a simulator, Ctrl+A and Delete on Android
+  (over adb, since the emulator's API cannot hold a key; Android 11 and older delete from the end, up to 300 characters).
+  `rn_press_key` takes `times`.
 - In `rn_sequence` the next step runs once the screen settles, within 1 s, instead of after a fixed 300 ms (`wait_ms` sets
   a fixed pause). Steps that only read are not waited for, and two taps at the same point are 80 ms apart, a double tap.
 - `core/…/mcp/WaitTools.kt` waits so that an agent does not take one screenshot after another. A wait that ends without
