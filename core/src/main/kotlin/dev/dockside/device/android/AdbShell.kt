@@ -87,7 +87,12 @@ class AdbShell(private val adb: Adb) : AutoCloseable {
 
 /**
  * A shell command line that empties the focused text field: Ctrl+A and Delete. Android 11 and older cannot press two
- * keys at once, so there it deletes from the end, up to 300 characters.
+ * keys at once, so there it deletes from the end, up to [CLEARED_AT_MOST] characters.
  */
 internal val CLEAR_FIELD = "if [ \$(getprop ro.build.version.sdk) -ge 31 ]; then input keycombination KEYCODE_CTRL_LEFT KEYCODE_A && input keyevent KEYCODE_DEL; " +
-    "else input keyevent KEYCODE_MOVE_END" + " 67".repeat(300) + "; fi"
+    "else input keyevent KEYCODE_MOVE_END" + " 67".repeat(CLEARED_AT_MOST) + "; fi"
+
+private const val CLEARED_AT_MOST = 300
+
+/** How many characters [CLEAR_FIELD] deletes at most on the device, null for all. */
+internal suspend fun clearedAtMost(adb: Adb): Int? = CLEARED_AT_MOST.takeIf { (adb.sdkLevel() ?: 0) < 31 }

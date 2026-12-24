@@ -225,11 +225,14 @@ class EmulatorGrpcSession(
     }
 
     /** Over adb: the emulator's own API has no way to hold Control. */
-    override suspend fun clearField() {
-        val adb = adb ?: return super.clearField()
-        // Not in the middle of a text that is still being typed.
-        val result = typing.withLock { adb.shell(CLEAR_FIELD) }
-        check(result.ok) { "The device refused to clear the field: ${result.stderr.trim()}" }
+    override suspend fun clearField(text: String): Int? = withContext(Dispatchers.IO) {
+        val adb = adb ?: return@withContext super.clearField(text)
+        typing.withLock {
+            val result = adb.shell(CLEAR_FIELD)
+            check(result.ok) { "The device refused to clear the field: ${result.stderr.trim()}" }
+            typePieces(text) { blocking.sendKey(KeyboardEvent.newBuilder().setText(it).build()) }
+        }
+        clearedAtMost(adb)
     }
 
     override suspend fun button(button: HardwareButton) = withContext(Dispatchers.IO) {

@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -29,13 +30,17 @@ class TypingToolsTest {
     private val phone = DeviceDescriptor("one", "Phone", DevicePlatform.IOS, "27.3", running = true)
     private val done = CopyOnWriteArrayList<String>()
     private var clears = true
+    private var most: Int? = null
+
+    @After
+    fun close() = ctx.close()
 
     private inner class FakeSession(device: DeviceDescriptor, scope: CoroutineScope) : BaseDeviceSession(device, scope) {
         override val capabilities = SessionCapabilities(true, false, false, emptySet(), "fake")
         override suspend fun start() { publish(BufferedImage(1, 1, BufferedImage.TYPE_INT_RGB)) }
         override suspend fun touch(event: TouchEvent) {}
         override suspend fun key(input: KeyInput) { done += when (input) { is KeyInput.Text -> input.text; is KeyInput.Special -> input.key.domKey } }
-        override suspend fun clearField() { if (clears) done += "clear" else super.clearField() }
+        override suspend fun clearField(text: String): Int? { if (clears) done += "clear, $text" else super.clearField(text); return most }
         override suspend fun button(button: HardwareButton) {}
         override suspend fun rotate(orientation: Orientation) {}
     }
@@ -59,7 +64,11 @@ class TypingToolsTest {
         assertEquals("Typed 2 characters.", call("rn_type_text", """{"text":"ab","screen":false}"""))
         assertEquals("Cleared the field. Typed 2 characters.", call("rn_type_text", """{"text":"cd","clear":true,"screen":false}"""))
         assertEquals("Cleared the field.", call("rn_type_text", """{"text":"","clear":true,"screen":false}"""))
-        assertEquals(listOf("ab", "clear", "cd", "clear"), done)
+        assertEquals(listOf("ab", "clear, cd", "clear, "), done)
+        most = 300
+        assertTrue("says what it may have left", "300" in call("rn_type_text", """{"text":"","clear":true,"screen":false}"""))
+        val events = runBlocking { dev.dockside.timeline.TimelineService.getInstance(ctx).events(0) }.map { it.title }
+        assertEquals(listOf("Typed \"ab\"", "Cleared the field", "Typed \"cd\"", "Cleared the field", "Cleared the field"), events)
     }
 
     @Test
