@@ -112,7 +112,7 @@ interface DeviceSession : AutoCloseable {
 
     /**
      * Empties the text field that has the focus, wherever its cursor is, then types [text], with no other key in between.
-     * Does nothing to a field that is empty. Returns how many characters it deletes at most, null for all.
+     * Does nothing to a field that is empty. Returns how many characters it deletes at most on each side of the cursor, null for all.
      */
     suspend fun clearField(text: String = ""): Int? { throw UnsupportedOperationException("Dockside cannot clear a field on this device.") }
     suspend fun button(button: HardwareButton)

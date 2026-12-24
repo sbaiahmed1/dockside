@@ -576,7 +576,7 @@ object DocksideTools {
             val cleared = if (!clear) "" else {
                 val most = try { session.clearField(filled) } catch (e: UnsupportedOperationException) { throw ToolError(e.message.orEmpty()) }
                 timeline.note(dev.dockside.timeline.Lane.INPUT, "Cleared the field", "agent")
-                "Cleared the field" + most?.let { " (its last $it characters: this Android cannot select them all)" }.orEmpty() + "."
+                "Cleared the field" + most?.let { " (up to $it characters on each side of the cursor: this Android cannot select them all)" }.orEmpty() + "."
             }
             if (clear && text.isEmpty()) return@tool cleared
             if (!clear) session.key(KeyInput.Text(filled))
