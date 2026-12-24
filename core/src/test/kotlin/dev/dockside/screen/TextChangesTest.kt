@@ -1,5 +1,6 @@
 package dev.dockside.screen
 
+import dev.dockside.a11y.NativeElement
 import dev.dockside.inspector.NormalizedRect
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -7,6 +8,14 @@ import org.junit.Test
 class TextChangesTest {
     private fun item(text: String, y: Double, id: String = "", height: Double = 0.04, x: Double = 0.1, width: Double = 0.4) = ScreenTextItem(text, id, "text", x, y, width, height)
     private fun changes(before: List<ScreenTextItem>, now: List<ScreenTextItem>, vararg regions: NormalizedRect) = TextChanges.describe(before, now, regions.toList(), 0.07)
+
+    @Test
+    fun `an element is told by what shows of it, its text once`() {
+        val field = NativeElement("text field", "Save", " Save\n", NormalizedRect(-0.1, 0.9, 0.5, 0.2), 80.0, 32.0, true, false)
+        val item = TextChanges.items(listOf(field)).single()
+        assertEquals("Save", item.text)
+        assertEquals(listOf(0.0, 0.9, 0.4, 0.1), listOf(item.x, item.y, item.width, item.height).map { Math.round(it * 1000) / 1000.0 })
+    }
 
     @Test
     fun `tells what happened to each text`() {

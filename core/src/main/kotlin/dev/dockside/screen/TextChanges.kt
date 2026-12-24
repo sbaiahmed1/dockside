@@ -18,8 +18,9 @@ data class ScreenTextItem(val text: String, val id: String, val role: String, va
  */
 object TextChanges {
     fun items(elements: List<NativeElement>): List<ScreenTextItem> = ScreenText.visible(elements).mapNotNull { e ->
-        val text = listOf(e.label, e.value).filter { it.isNotBlank() }.distinct().joinToString(": ") { it.trim().replace(Regex("\\s+"), " ") }
-        if (text.isEmpty()) null else ScreenTextItem(text, e.identifier, ScreenText.role(e.role), e.frame.x, e.frame.y, e.frame.width, e.frame.height)
+        val text = listOf(e.label, e.value).map { it.trim().replace(Regex("\\s+"), " ") }.filter { it.isNotEmpty() }.distinct().joinToString(": ")
+        val seen = ScreenText.seen(e)
+        if (text.isEmpty()) null else ScreenTextItem(text, e.identifier, ScreenText.role(e.role), seen.x, seen.y, seen.width, seen.height)
     }
 
     /**

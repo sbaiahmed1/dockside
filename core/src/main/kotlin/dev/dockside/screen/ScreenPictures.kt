@@ -102,14 +102,14 @@ class ScreenPictures(private val ctx: DocksideContext) {
         val file = file(name, device)
         val before = file.takeIf { it.isFile }?.let { ImageIO.read(it) } ?: throw Unusable("No picture is saved as $name for ${device?.name ?: "this device"}." +
             names(device).let { if (it.isEmpty()) "" else " There are: ${it.joinToString()}." })
-        val first = elements()
+        val old = texts(file).takeIf { it.isFile }?.let { runCatching { json.decodeFromString<List<ScreenTextItem>>(it.readText()) }.getOrNull() }
+        val first = if (old == null) null else elements()
         val (now, ignored) = still(device)
         if (before.width != now.width || before.height != now.height) throw Unusable(
             "$name was saved at ${before.width}x${before.height}, and the screen is ${now.width}x${now.height} now: turn the device back, or save it again.")
         val movesNow = ignored.clone() as BitSet
         val movedThen = mask(file).takeIf { it.isFile }?.let { ImageIO.read(it) }?.let(ScreenTour::maskBits) ?: BitSet()
         ignored.or(movedThen)
-        val old = texts(file).takeIf { it.isFile }?.let { runCatching { json.decodeFromString<List<ScreenTextItem>>(it.readText()) }.getOrNull() }
         val new = if (old == null) null else elements()?.takeIf { same(first, it, movesNow, now) }
         val moving = ignored.cardinality().toDouble() / (now.width.toLong() * now.height)
         val top = statusBar(device, now)

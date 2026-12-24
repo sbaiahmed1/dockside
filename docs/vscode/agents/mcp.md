@@ -93,8 +93,9 @@ pointing at the daemon's endpoint, which replaces the JetBrains `mcpServer.mcpTo
   changed there than a clock and a battery do. Simulators and emulators share pictures by their name, a phone has its own. What
   moved when the picture was saved is kept as `moving/<name>.png`. It takes the device like a tap does, since another agent's tap would look like something that moves.
   `screen/TextChanges.kt` names the texts that changed, moved, were resized, appeared or went, from the platform's element
-  list saved as `texts/<name>.json`, and those that only look different (same text and place, other pixels). It reads no
-  pixels for text, so it says nothing of a text inside an image, nor which colour or font changed. Previews and the screen tour keep their own.
+  list saved as `texts/<name>.json`, and those that only look different (same text and place, other pixels). It recognizes
+  no text in the pixels, it only sees whether those of a known text changed: it says nothing of a text inside an image, nor
+  which colour or font changed. Previews and the screen tour keep their own.
 - `core/…/mcp/FlowTools.kt` records and plays Maestro flows. `rn_flow_record` plays steps through `testing/FlowPlayer.kt`, keeps
   those that pass in `FlowRecorder.draft` (apart from what a person records) and saves them; `rn_flow_run` plays a file.
 - Input tools fail on a device that is shown view only, instead of answering "Tapped".

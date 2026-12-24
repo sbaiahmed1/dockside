@@ -2,6 +2,7 @@ package dev.dockside.screen
 
 import dev.dockside.a11y.NativeElement
 import dev.dockside.device.TouchPoint
+import dev.dockside.inspector.NormalizedRect
 import java.util.Locale
 
 /** The screen as text, one element a line, with the point to tap: `button "Log samples" #log at 0.220,0.363 size 0.270x0.038`. */
@@ -55,6 +56,9 @@ object ScreenText {
         val (i, o) = shown(inner) to shown(outer)
         return i[0] >= o[0] && i[1] >= o[1] && i[2] <= o[2] && i[3] <= o[3]
     }
+
+    /** The part of [e] that is on the screen. */
+    fun seen(e: NativeElement): NormalizedRect = shown(e).let { (left, top, right, bottom) -> NormalizedRect(left, top, right - left, bottom - top) }
 
     /** The middle of what shows of [e]: where to tap it. */
     fun middle(e: NativeElement): TouchPoint = shown(e).let { (left, top, right, bottom) -> TouchPoint((left + right) / 2, (top + bottom) / 2) }
