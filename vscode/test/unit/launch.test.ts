@@ -26,6 +26,8 @@ describe('resolveLaunch', () => {
     expect(launch.command).toBe(path.join(ext, 'daemon/bin/dockside-daemon'));
     expect(launch.env.JAVA_HOME).toBe(path.join(ext, 'daemon/runtime'));
     expect(launch.env.PATH).toBe('/usr/bin');
+    expect(launch.env.DOCKSIDE_USER_JAVA_HOME).toBe('');
+    expect(resolveLaunch(ext, settings, { ...dirs, env: { JAVA_HOME: '/my/jdk' }, platform: 'darwin' }).env).toMatchObject({ JAVA_HOME: path.join(ext, 'daemon/runtime'), DOCKSIDE_USER_JAVA_HOME: '/my/jdk' });
     expect(launch.args).toEqual(['--stdio', '--data-dir', '/data', '--log-dir', '/logs', '--sim-helper', path.join(ext, 'bin/dockside-sim-helper')]);
   });
 
