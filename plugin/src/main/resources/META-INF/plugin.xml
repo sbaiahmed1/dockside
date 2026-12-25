@@ -26,6 +26,156 @@
     <p>Needs macOS with Xcode for iOS, the Android SDK for Android, and React Native 0.76+ or Expo SDK 52+.</p>
     ]]></description>
     <change-notes><![CDATA[
+    <p><b>0.5.0</b></p>
+    <ul>
+      <li>fold and unfold the iPhone Duo, and show the screen that is lit</li>
+      <li>add dropped files to the device</li>
+      <li>browse the app&#x27;s files in the Storage tab</li>
+      <li>show touches in recordings, and shorten the parts where nothing moves</li>
+      <li>have the app copy the text before a paste, which iOS otherwise refuses</li>
+      <li>copy and paste between the Mac and the app with the usual keys on the device view</li>
+      <li>send the Android emulator calls and texts with rn_phone</li>
+      <li>start the app with arguments, from rn_run_app and from a test&#x27;s launchApp</li>
+      <li>hold a tap, and take a picture while it is pressed</li>
+      <li>clear what the app stored with rn_clear_app_data</li>
+      <li>empty a field before typing, and press a key several times</li>
+      <li>answer an alert by its button with rn_alert</li>
+      <li>name the texts that changed since a saved picture</li>
+      <li>compare a screen with a saved picture</li>
+      <li>check in a flow what the app sent</li>
+      <li>name a flow&#x27;s steps by what only one element has, and warn when it checks nothing</li>
+      <li>let agents record and run Maestro flows</li>
+      <li>give agents one short skill along with the tools</li>
+      <li>connect Cursor, Codex and GitHub Copilot to Dockside</li>
+      <li>tell from dockside_status whether the device, the app and the build tools are ready</li>
+      <li>keep seldom used tools out of the agent&#x27;s list, and run any tool from a script</li>
+      <li>let one agent at a time drive a device</li>
+      <li>type secrets by name and hide them in what agents read</li>
+      <li>wait for an element, a still screen or a request</li>
+      <li>answer with the screen after each action</li>
+      <li>reach a Metro that serves HTTPS with server.tls</li>
+      <li>copy a JS error or send it to the AI chat from the Logs panel</li>
+      <li>copy the device&#x27;s clipboard to the Mac</li>
+      <li>open development builds without Expo&#x27;s dev menu in the way</li>
+      <li>name GraphQL requests by operation and flag their errors</li>
+      <li>warn when an iOS app without scenes won&#x27;t launch with Xcode 27</li>
+      <li>show the call stack that made each request</li>
+      <li>refuse pixel positions, read native logs from a cursor, log tool calls</li>
+      <li>run several tools in one call with rn_sequence</li>
+      <li>tell agents what each tool may do and how to start</li>
+      <li>rotate the device from an agent with rn_rotate</li>
+      <li>Fixed: fold a phone whose lit screen is not known yet, and only when no finger is down</li>
+      <li>Fixed: keep a fold to the phone and the request it was meant for, and recover when its other screen cannot be shown</li>
+      <li>Fixed: fold only the phone that was asked for, and tell the mirror&#x27;s screen too</li>
+      <li>Fixed: send the other files when one cannot be sent, and name the Files app alike on an iPad</li>
+      <li>Fixed: never replace a file on the device, and tell the name it was given</li>
+      <li>Fixed: send files one at a time, and say when Android did not index one</li>
+      <li>Fixed: keep the opened copies of each device and app apart</li>
+      <li>Fixed: read the files of the app that was listed, and only a package&#x27;s or an app folder&#x27;s</li>
+      <li>Fixed: hide secrets in copies of the app&#x27;s files, and copy only from the device they were listed for</li>
+      <li>Fixed: keep to the app&#x27;s folder on Android, and find a debug build&#x27;s package</li>
+      <li>Fixed: cut still parts in landscape too, whatever the clock starts at</li>
+      <li>Fixed: end a recording with the last screen, and stop it once</li>
+      <li>Fixed: say so when a simulator cannot paste</li>
+      <li>Fixed: cut only what the Mac&#x27;s clipboard has, and give a shortcut to no other device</li>
+      <li>Fixed: end a clipboard shortcut with its caller, keep it on its device, and touches behind it</li>
+      <li>Fixed: keep a clipboard shortcut in order with the keys and shortcuts around it</li>
+      <li>Fixed: send keys and touches to the device in the order they came</li>
+      <li>Fixed: see that a call was answered, and wait 5 seconds at most for the emulator</li>
+      <li>Fixed: send a text only when the emulator can take it, and say which characters it loses</li>
+      <li>Fixed: keep launch arguments out of a test&#x27;s log, and say when a build starts the app without them</li>
+      <li>Fixed: keep secrets in launch arguments out of the log and of saved tests, and refuse numbers Android cannot hold</li>
+      <li>Fixed: keep each start&#x27;s own arguments, and their secrets out of errors</li>
+      <li>Fixed: check the device that is pressed, and limit how long its picture may take</li>
+      <li>Fixed: press one finger at a time, and never save a half drawn frame</li>
+      <li>Fixed: take the picture of a press without making it longer, and keep a short hold on a phone</li>
+      <li>Fixed: refuse a hold that is no whole number, and call 500 ms a long press</li>
+      <li>Fixed: clear no app folder that is a link</li>
+      <li>Fixed: clear only under this Mac&#x27;s simulators, and start the app again when the keychain stays</li>
+      <li>Fixed: clear the app&#x27;s data of the device&#x27;s current user, and wait for the new connection only</li>
+      <li>Fixed: stop clearing when the app does not quit, and say what stays</li>
+      <li>Fixed: read a simulator&#x27;s clipboard back after writing it</li>
+      <li>Fixed: copy text to a simulator, which simctl pbcopy of Xcode 27.3 does not</li>
+      <li>Fixed: count whole numbers exactly, and wait for a simulator&#x27;s keyboard before clearing</li>
+      <li>Fixed: clear on both sides of the cursor on older Androids, and fail when a simulator takes no keys</li>
+      <li>Fixed: clear a field and type into it in one step, and tell what may be left</li>
+      <li>Fixed: keep a long text on the emulator together, and wait only for what is typed</li>
+      <li>Fixed: type texts of 16 characters and more on the Android emulator</li>
+      <li>Fixed: know an Android alert without Dockside&#x27;s helper too</li>
+      <li>Fixed: know an alert by its exact shape, and count its disabled buttons</li>
+      <li>Fixed: note the keyboard language before it is set, and type accents with Option too</li>
+      <li>Fixed: type with the keyboard layout that the app reads keys with</li>
+      <li>Fixed: build Android apps with the user&#x27;s Java, not the bundled one</li>
+      <li>Fixed: never tap from an old screen while a fingerprint is enrolled</li>
+      <li>Fixed: say that a screen cannot be read also when the reason is not known</li>
+      <li>Fixed: read an Android screen that Argent&#x27;s helper keeps to itself</li>
+      <li>Fixed: compare texts by what shows of them</li>
+      <li>Fixed: keep texts only with the picture they belong to, and tell all that changed</li>
+      <li>Fixed: give the elements of an Android dialog their place on the screen</li>
+      <li>Fixed: name all the texts that look different, not one of them</li>
+      <li>Fixed: write compared pictures to a private folder</li>
+      <li>Fixed: keep the old picture when a new one cannot be saved</li>
+      <li>Fixed: give each phone and each name its own picture, and compare what fills the status bar&#x27;s place</li>
+      <li>Fixed: compare a screen only with its own device&#x27;s picture</li>
+      <li>Fixed: do not pass a request check on what is not known</li>
+      <li>Fixed: count a flow&#x27;s requests from the last step that did something and is kept</li>
+      <li>Fixed: count a flow&#x27;s requests from its own steps, and read a body only once</li>
+      <li>Fixed: leave a typed template as it is</li>
+      <li>Fixed: save a typed secret by its name also when it is short or was changed since</li>
+      <li>Fixed: name a recorded tap only by what it was on, and a typed secret by its name</li>
+      <li>Fixed: record a label that holds a secret by the secret&#x27;s name</li>
+      <li>Fixed: tell two buttons that overlap from a button and its text</li>
+      <li>Fixed: take a secret&#x27;s value in a selector for text, not for an expression</li>
+      <li>Fixed: drop a flow&#x27;s input when its step was stopped, and mirror it by element</li>
+      <li>Fixed: find a secret on the screen by its name, and start the app again only on its own device</li>
+      <li>Fixed: save a flow with the user&#x27;s own file permissions</li>
+      <li>Fixed: write a flow through a temporary file nobody can prepare</li>
+      <li>Fixed: lift a stopped swipe where it had got to, and write a flow at once</li>
+      <li>Fixed: fail a flow&#x27;s step that was not done, and lift the finger when it is stopped</li>
+      <li>Fixed: remember for each device that its app must be started again</li>
+      <li>Fixed: keep saying why the screen is empty until the app was started again</li>
+      <li>Fixed: read the screen again after Maestro or XCUITest used the simulator</li>
+      <li>Fixed: refuse a Codex configuration with an unfinished string</li>
+      <li>Fixed: read values over several lines in the Codex configuration</li>
+      <li>Fixed: keep what the user set for Dockside when it is added to an agent again</li>
+      <li>Fixed: list the devices for the first status, and say when that takes too long</li>
+      <li>Fixed: find an Android SDK installed while the editor is open, and drop solved device problems from the status</li>
+      <li>Fixed: say in the status that Android devices need the emulator, and what to do without an app</li>
+      <li>Fixed: look a device up without selecting the one used last</li>
+      <li>Fixed: select a device that was not listed first</li>
+      <li>Fixed: do not take the status of a session that another selection is closing</li>
+      <li>Fixed: wait for the new picture when the shown device is selected again</li>
+      <li>Fixed: end the console of a process that ends as it is attached</li>
+      <li>Fixed: always send the exit of a process that ends as it is shown</li>
+      <li>Fixed: let a sequence that only reads run while another agent has the device</li>
+      <li>Fixed: keep an agent&#x27;s lease right when its file cannot be written</li>
+      <li>Fixed: take two devices or neither when a lease cannot be written</li>
+      <li>Fixed: take the old and the new device in one step</li>
+      <li>Fixed: read the secrets before the first log and request</li>
+      <li>Fixed: hide secrets before texts are cut, and after they change</li>
+      <li>Fixed: hide secrets in the bug report&#x27;s source locations</li>
+      <li>Fixed: hide secrets in more encodings, and in the page&#x27;s data only</li>
+      <li>Fixed: wait for what is really there</li>
+      <li>Fixed: keep a screen&#x27;s reads within their time, and mark what is covered</li>
+      <li>Fixed: trust a local certificate at literal addresses only</li>
+      <li>Fixed: say what an error report leaves out, and attach the line that threw</li>
+      <li>Fixed: mark rn_device_clipboard read-only</li>
+      <li>Fixed: quote links for the Android shell and read Expo&#x27;s SDK only where it is certain</li>
+      <li>Fixed: parse only bodies that may be GraphQL</li>
+      <li>Fixed: tell GraphQL from a search, and keep names after eviction</li>
+      <li>Fixed: check scene adoption for real, and keep its build warning</li>
+      <li>Fixed: queue each listed request&#x27;s call stack once</li>
+      <li>Fixed: read call stack columns right and map each place once</li>
+      <li>Fixed: recognise a native log cursor from before a restart</li>
+      <li>Fixed: keep the call log within its size whatever a call carries</li>
+      <li>Fixed: refuse a sequence with a position in pixels, hide broken JSON</li>
+      <li>Fixed: keep hidden values out of the call log, and log refused calls</li>
+      <li>Fixed: check rn_sequence step values&#x27; types before running any</li>
+      <li>Fixed: give rn_sequence the hints of its riskiest step</li>
+      <li>Fixed: check rn_sequence steps&#x27; required arguments and wait range before running any</li>
+      <li>Fixed: give rn_rotate its tool hints</li>
+      <li>Fixed: turn the device in its input queue and wait for it in rn_rotate</li>
+    </ul>
     <p><b>0.4.3</b></p>
     <ul>
       <li>Fixed: point a physical device at the Mac&#x27;s current network address</li>
